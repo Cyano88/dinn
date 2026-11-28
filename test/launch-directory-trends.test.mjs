@@ -10,7 +10,7 @@ test('liquidity leads the directory, market cap breaks ties and trending require
 });
 test('a high-liquidity launch from the second database page appears first, and pages do not overlap',async()=>{
  const launches=Array.from({length:12},(_,i)=>({name:String(i),token:'0x'+String(i+1).padStart(40,'0')}));
- const service=createPonsLaunchService({env:{DATABASE_URL:'configured'},verify:async()=>'tester',storeFactory:async()=>({list:async({limit,offset})=>({total:12,items:launches.slice(offset,offset+limit)})}),readMetrics:async({address})=>({market:{liquidityUsd:Number(address.slice(-2))},phase:0})});
+ const service=createPonsLaunchService({env:{DATABASE_URL:'configured'},verify:async()=>'tester',storeFactory:async()=>({list:async({limit,offset})=>({total:12,items:launches.slice(offset,offset+limit)}),getValuationSnapshots:async()=>({}),saveValuationSnapshot:async()=>{}}),readMetrics:async({address})=>({market:{liquidityUsd:Number(address.slice(-2))},phase:0})});
  const page=async offset=>(await service.handle({headers:{authorization:'Bearer test'}},'/api/dinn/launches/list',{offset,filter:'all'})).body;
  const first=await page(0),second=await page(10);
  assert.equal(first.items[0].name,'11');assert.equal(first.items.length,10);assert.equal(second.items.length,2);

@@ -5,7 +5,6 @@ const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.
 export async function requestPonsClaim({prepared,provider,sendTransaction,address,source='external',storage,key,isCurrent,withLock}){
  if(!withLock)throw Error('This browser cannot safely coordinate claims.');
  return withLock(async()=>{
- const walletAction=JSON.parse(storage.getItem('dinn.robinhood.wallet.v1:'+prepared.claim.account.toLowerCase())||'null');if(walletAction&&!['verified','refunded','reverted','rejected'].includes(walletAction.state))throw Error('Resolve your saved wallet transfer, bridge or swap first.');
  const old=JSON.parse(storage.getItem(key)||'null');if(old&&!['verified','reverted','rejected'].includes(old.phase))throw Error('Check the previous claim before submitting another.');
  const tx=claimTransaction(prepared.claim);if(prepared.simulated!==true||!Number.isFinite(prepared.expiresAt)||prepared.expiresAt<Date.now()||prepared.expiresAt>Date.now()+60000)throw Error('Claim review expired. Refresh it.');
  for(const k of Object.keys(tx))if(!same(tx[k],prepared.transaction?.[k]))throw Error('Claim does not match the review.');

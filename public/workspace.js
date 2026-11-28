@@ -20,7 +20,7 @@ import {mountDinnLaunches} from './dinn-launches.js';
 
 import {renderInspection} from './token-report.js';
 
-import {appendChatState,restoreChatState,isSwapStatusQuestion,savedSwap,swapReceipt} from './chat-state.js';
+import {appendChatState,restoreChatState,isSwapStatusQuestion,savedSwap,swapReceipt,walletActionKey} from './chat-state.js';
 
 import {dexCheckoutFor,profileText} from './dex-profile.js';
 
@@ -343,7 +343,7 @@ function handlePendingChatApproval(text){
  if(!chatPendingApproval)return false;
  if(/^(?:cancel|decline|no|stop|never mind|nevermind|keep setup)[.!]?$/i.test(text.trim())){const pending=chatPendingApproval;chatPendingApproval=null;pending.cancel?.();if(pending.action)forgetWalletApproval(pending.action);recordSetupReply(text,'Canceled. No transaction was sent.');return true;}
  if(!/^(?:yes|yes do it|proceed|accept|go ahead|approve|approve this|approve action|approve transaction|confirm|confirm this|continue)[.!]?$/i.test(text.trim()))return false;
- const pending=chatPendingApproval;chatPendingApproval=null;if(pending.action)forgetWalletApproval(pending.action);const body=recordSetupReply(text,walletSource==='embedded'?'Dinn is submitting the reviewed '+pending.label+' from your Dinn wallet now.':'Your external wallet will open for your confirmation of the reviewed '+pending.label+'.');chatApprovalBusy=true;void Promise.resolve(pending.run(body)).catch(error=>appendChatActionNote(body,'Could not continue the wallet action: '+error.message)).finally(()=>{chatApprovalBusy=false;});return true;
+ const pending=chatPendingApproval;chatPendingApproval=null;if(pending.action)forgetWalletApproval(pending.action);const body=recordSetupReply(text,walletSource==='embedded'?'Dinn is submitting the reviewed '+pending.label+' from your Dinn wallet now.':'Your external wallet will open for your confirmation of the reviewed '+pending.label+'.');chatApprovalBusy=true;void Promise.resolve(pending.run(body)).catch(error=>appendChatActionNote(body,/Resolve your pending wallet action first/i.test(error.message)?'A previous wallet action is still unresolved. Open Wallet and check its status before starting or approving another transfer. No new transaction was sent.':'Could not continue the wallet action: '+error.message)).finally(()=>{chatApprovalBusy=false;});return true;
 }
 
 function startFreshTokenSetup(){
@@ -356,6 +356,7 @@ function savedSetupWasLaunched(){try{const record=JSON.parse(accountRecords.getI
 $('chat').onsubmit=async e=>{
  e.preventDefault();if(!user)return;const text=$('prompt').value.trim();if(!text)return;if(chatApprovalBusy||claimBusy){say('Dinn is still checking or processing the current wallet action. Please wait before starting another one.');$('prompt').value='';return;}
  if(handlePendingChatApproval(text)){$('prompt').value='';return;}
+ if(!chatPendingApproval&&/^(?:yes|yes do it|proceed|accept|go ahead|approve|approve this|approve action|approve transaction|confirm|confirm this|continue)[.!]?$/i.test(text.trim())){say('There is no current approval waiting in this chat. Ask Dinn to review the action again. If a wallet request is already pending, check its status in Wallet first.');$('prompt').value='';return;}
  if(chatPendingApproval){const pending=chatPendingApproval;chatPendingApproval=null;if(pending.action)forgetWalletApproval(pending.action);say('I cleared the earlier approval review before handling this request. Ask me to check the current terms again before proceeding.');}
  const bankrStatus=text.trim().match(/^check (?:my |the )?base launch(?: status)?(?: (0x[a-f0-9]{64}))?[.!?]?$/i);
  if(bankrStatus){
@@ -1029,7 +1030,7 @@ function watchChatSwap(body,record,initialText){
    update=swapReceipt(record,result);
    if(update.done&&['verified','refunded','reverted'].includes(result.state)){
     const latest=savedSwap(accountRecords,account);
-    if(latest?.hash===record.hash)await accountRecords.setItem('dinn.robinhood.wallet.v1:'+owner.toLowerCase(),JSON.stringify({...latest,state:result.state}));
+    if(latest?.hash===record.hash)await accountRecords.setItem(walletActionKey(owner,record.review.chainId),JSON.stringify({...latest,state:result.state}));
    }
   }catch{}
   if(update?.text&&update.text!==prior&&current()){
@@ -1055,8 +1056,8 @@ function resumeChatSwap(){
 }
 window.addEventListener('focus',resumeChatSwap);
 async function approveWalletFromChat(action,body){
- let pendingNote;try{
-  const review=action.review;if(!review)throw Error('This review is unavailable. Ask Dinn to check the action again.');if(!walletUI)throw Error('Your wallet is not ready. Reconnect it, then ask Dinn to review the action again.');pendingNote=appendChatActionNote(body,walletSource==='embedded'?'Dinn is submitting from your Dinn wallet…':'Waiting for your external wallet confirmation…',{pending:true});const record=await walletUI.approveChat(review);
+ let pendingNote,review;try{
+  review=action.review;if(!review)throw Error('This review is unavailable. Ask Dinn to check the action again.');if(!walletUI)throw Error('Your wallet is not ready. Reconnect it, then ask Dinn to review the action again.');pendingNote=appendChatActionNote(body,walletSource==='embedded'?'Dinn is submitting from your Dinn wallet…':'Waiting for your external wallet confirmation…',{pending:true});const record=await walletUI.approveChat(review);
   if(record.state==='rejected'){pendingNote.classList.remove('chat-action-pending');appendChatActionNote(body,'Wallet request declined. Nothing was sent.');return;}
   if(!record.hash){pendingNote.classList.remove('chat-action-pending');appendChatActionNote(body,'Wallet result is uncertain. Check wallet activity before asking Dinn to review it again.');return;}
   if(review.kind==='swap'&&!review.ponsTradeKind&&[4663,8453].includes(review.chainId)){
@@ -1076,7 +1077,7 @@ async function approveWalletFromChat(action,body){
    if(result.state==='refund-reported'||result.needsRecovery){clearPending();appendChatActionNote(body,result.message||'This transfer needs another step. Check its status before trying again.');return;}
    if(attempts++<18){setTimeout(check,10000);return;}clearPending();appendChatActionNote(body,'Confirmation is still pending. Ask Dinn to check this transaction again.');
   }catch(error){if(epoch===actionEpoch&&account===actionAccount){clearPending();appendChatActionNote(body,'Could not verify the transaction status yet. No additional transaction was sent. '+error.message);}}};setTimeout(check,2500);
- }catch(error){pendingNote?.classList.remove('chat-action-pending');appendChatActionNote(body,error.message||'Wallet approval could not be completed.');}
+ }catch(error){pendingNote?.classList.remove('chat-action-pending');if(/A transfer on this network still needs a status check/i.test(error.message)){appendChatActionNote(body,'A previous transfer on this network still needs a status check. I opened it in Wallet; no new transfer was sent.');view('wallet');walletUI?.openRecovery(review?.chainId);return;}appendChatActionNote(body,error.message||'Wallet approval could not be completed.');}
 }
 function researchSummary(report){
  const name=[report.tokenName,report.symbol&&'('+report.symbol+')'].filter(Boolean).join(' ')||'Token';
@@ -1101,7 +1102,7 @@ function renderToolResult(body,result){
  if(result.toolsUsed?.some(name=>['research_base_stock','research_base_stock_paired_token'].includes(name)))selectedToken=null;
  else if(result.tokenAddress&&/^0x[0-9a-f]{40}$/i.test(result.tokenAddress))selectedToken=result.tokenAddress;
 
- for(const a of result.actions||[]){if(a.id==='wallet_approve'){const kind=a.review?.kind||'wallet',label=({send:'transfer',bridge:'bridge',swap:'swap',burn:'burn','pons-approval':'token approval','pons-buy':'token buy','pons-sell':'token sell'}[kind]||'wallet action');chatPendingApproval={label,action:a,run:body=>approveWalletFromChat(a,body)};continue;}if(a.id==='claim'){if(!result.restored)void openFeeClaim(a.address);continue;}if(a.id==='pinklock'){const link=document.createElement('a');link.className='inline-link';link.href='https://www.pinksale.finance/pinklock/create';link.target='_blank';link.rel='noopener noreferrer';link.textContent='Create a lock or vesting schedule on PinkSale';body.append(document.createTextNode(' '),link);continue;}if(a.id==='dex'&&a.address){try{const link=document.createElement('a');link.className='inline-link';link.href=dexCheckoutFor(a.address);link.target='_blank';link.rel='noopener noreferrer';link.textContent='Pay for a DEX Screener profile';body.append(document.createTextNode(' '),link);if(a.preparation?.profile){const content=profileText(a.preparation.profile);const pre=document.createElement('pre');pre.className='research-transcript';pre.textContent=content;body.append(pre);}}catch{}}}
+ for(const a of result.actions||[]){if(a.id==='wallet_approve'){if(result.restored){const note=document.createElement('p');note.className='research-transcript';note.textContent='This wallet review expired when the chat was reopened. Ask Dinn to check the current terms again before approving.';body.append(note);continue;}const kind=a.review?.kind||'wallet',label=({send:'transfer',bridge:'bridge',swap:'swap',burn:'burn','pons-approval':'token approval','pons-buy':'token buy','pons-sell':'token sell'}[kind]||'wallet action');chatPendingApproval={label,action:a,run:body=>approveWalletFromChat(a,body)};continue;}if(a.id==='claim'){if(!result.restored)void openFeeClaim(a.address);continue;}if(a.id==='pinklock'){const link=document.createElement('a');link.className='inline-link';link.href='https://www.pinksale.finance/pinklock/create';link.target='_blank';link.rel='noopener noreferrer';link.textContent='Create a lock or vesting schedule on PinkSale';body.append(document.createTextNode(' '),link);continue;}if(a.id==='dex'&&a.address){try{const link=document.createElement('a');link.className='inline-link';link.href=dexCheckoutFor(a.address);link.target='_blank';link.rel='noopener noreferrer';link.textContent='Pay for a DEX Screener profile';body.append(document.createTextNode(' '),link);if(a.preparation?.profile){const content=profileText(a.preparation.profile);const pre=document.createElement('pre');pre.className='research-transcript';pre.textContent=content;body.append(pre);}}catch{}}}
  if(!result.restored&&(result.actions||[]).some(a=>a.id==='review')&&$('chat-review').disabled){view('assistant');queueMicrotask(()=>submitChoice('resume setup'));}
  if(!result.restored&&(result.actions||[]).some(a=>['new_setup','resume_setup'].includes(a.id))){view('assistant');launchReturnPending=true;return;}
  if(!result.restored&&(result.actions||[]).some(a=>a.id==='launch')){view('assistant');queueMicrotask(()=>submitChoice('resume setup'));}

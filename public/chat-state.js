@@ -37,12 +37,26 @@ export function restoreChatState(raw){
 const explorers={8453:'https://basescan.org',4663:'https://robinhoodchain.blockscout.com'};
 const networks={8453:'Base',4663:'Robinhood Chain'};
 const hash=value=>/^0x[0-9a-f]{64}$/i.test(value||'');
+export const walletActionKey=(account,chainId)=>'dinn.wallet.action.v1:'+chainId+':'+account.toLowerCase();
+export const walletActionHistoryKey=(account,chainId)=>'dinn.wallet.history.v1:'+chainId+':'+account.toLowerCase();
+export function archiveWalletAction(storage,account,chainId,record){
+ if(!record||record.review?.account?.toLowerCase()!==account.toLowerCase()||Number(record.review.chainId)!==Number(chainId))return;
+ const key=walletActionHistoryKey(account,chainId);let rows=[];try{const saved=JSON.parse(storage.getItem(key)||'[]');if(Array.isArray(saved))rows=saved;}catch{}
+ rows.push({...record,archiveId:record.archiveId||Math.random().toString(36).slice(2),archivedAt:new Date().toISOString()});
+ storage.setItem(key,JSON.stringify(rows.slice(-25)));
+}
+export function readWalletActionHistory(storage,account,chainId){try{const rows=JSON.parse(storage.getItem(walletActionHistoryKey(account,chainId))||'[]');return Array.isArray(rows)?rows.filter(row=>row?.review?.account?.toLowerCase()===account.toLowerCase()&&row.review.chainId===Number(chainId)).slice(-25):[];}catch{return[];}}
+export function updateWalletActionHistory(storage,account,chainId,record){if(!record?.archiveId)return false;const rows=readWalletActionHistory(storage,account,chainId),index=rows.findIndex(row=>row.archiveId===record.archiveId);if(index<0)return false;rows[index]=record;storage.setItem(walletActionHistoryKey(account,chainId),JSON.stringify(rows));return true;}
+export function readWalletAction(storage,account,chainId){
+ if(!/^0x[0-9a-f]{40}$/i.test(account||'')||![4663,8453,42161].includes(Number(chainId)))return null;
+ try{const current=JSON.parse(storage.getItem(walletActionKey(account,chainId))||'null');if(current?.review?.account?.toLowerCase()===account.toLowerCase()&&current.review.chainId===Number(chainId))return current;const legacy=JSON.parse(storage.getItem('dinn.robinhood.wallet.v1:'+account.toLowerCase())||'null');return legacy?.review?.account?.toLowerCase()===account.toLowerCase()&&legacy.review.chainId===Number(chainId)?legacy:null;}catch{return null;}
+}
 export function isSwapStatusQuestion(text){
  return /^(?:check(?: the| my)?(?: status of)?|show(?: me)?(?: my| the)?|what(?: is|'s)(?: the)? status of(?: my| the)?|did(?: my| the)?)?\s*(?:(?:my|the|last|latest)\s+)*swap(?:\s+(?:status|receipt|go through|complete|finish))?[.!?]?$/i.test(text.trim())&&!/^swap[.!?]?$/i.test(text.trim());
 }
 export function savedSwap(storage,account){
  if(!/^0x[0-9a-f]{40}$/i.test(account||''))return null;
- try{const r=JSON.parse(storage.getItem('dinn.robinhood.wallet.v1:'+account.toLowerCase()));return r?.review?.kind==='swap'&&r.review.account?.toLowerCase()===account.toLowerCase()&&explorers[r.review.chainId]&&r.review.chainId===r.review.destinationChainId&&hash(r.hash)?r:null;}catch{return null;}
+ try{const old=JSON.parse(storage.getItem('dinn.robinhood.wallet.v1:'+account.toLowerCase())||'null');for(const chainId of [4663,8453]){const r=JSON.parse(storage.getItem(walletActionKey(account,chainId))||'null')||(old?.review?.chainId===chainId?old:null);if(r?.review?.kind==='swap'&&r.review.account?.toLowerCase()===account.toLowerCase()&&explorers[r.review.chainId]&&r.review.chainId===r.review.destinationChainId&&hash(r.hash))return r;}return null;}catch{return null;}
 }
 export function swapReceipt(record,result){
  const q=record.review,network=networks[q.chainId],link=(label,h)=>'['+label+']('+explorers[q.chainId]+'/tx/'+h+')';

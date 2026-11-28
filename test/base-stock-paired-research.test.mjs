@@ -141,3 +141,9 @@ test('a saved launch survives a missing Bankr API record and still requires the 
   assert.equal(r.launch.transactionHash,txHash);
  }
 });
+test('the current Bankr public launch index is verified against the onchain factory when it has no transaction hash',async()=>{
+ const bankrLaunch={chain:'base',tokenAddress:token,poolId,name:'Indexed Example',symbol:'INDEX',provider:'bankr_v4',launchpadId:'6',quoteAddress:stock,launcher:other,feeRecipient:other,deployedAt:new Date().toISOString(),hidden:true,market:{priceUsd:null,marketCapUsd:null,volume24hUsd:0}};
+ const deps=setup(),fetchImpl=async(input,options={})=>{const url=String(input);if(url==='https://api.bankr.bot/token-launches')return response({launches:[]});if(url===`https://api.bankr.bot/token-launches/${token}/fees`||url===`https://api.bankr.bot/token-launches/${token}/vesting`)return response({},404);if(url===`https://api.bankr.bot/launches/base/${token}`)return response(bankrLaunch);return deps.fetchImpl(input,options);};
+ const result=await researchBaseStockPairedToken({address:token},{...deps,fetchImpl,holderSnapshotEnabled:false,bankrPoolInfoImpl:async()=>({token,poolId,quote:stock,key:poolKey,blockNumber:'16',blockHash:'0x'+'c'.repeat(64),launchpadId:'6',autoLpPercent:null,autoLpStatus:'not-enabled'})});
+ assert.equal(result.classification,'verified-bankr-stock-paired-token');assert.equal(result.verification.source,'Bankr V4 factory poolOf on Base');assert.equal(result.verification.poolId,poolId);assert.equal(result.launch.name,'Indexed Example');assert.match(result.coverage.bankrLaunchFeed,/Bankr public launch index/);
+});
