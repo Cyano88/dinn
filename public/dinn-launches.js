@@ -62,7 +62,7 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
     const link=node('a','',label);link.href=url;link.target='_blank';link.rel='noopener noreferrer';body.append(link);
    }
   }
-  if(market.liquidityUsd!=null)detail('Reported liquidity',formatUsd(String(market.liquidityUsd)));if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCapUsd&&m.launchCap?.usd==null&&m.launchCap?.quote==null)body.append(node('p','','No current valuation is available from the market sources.'));detail('Contract',item.token);detail('Network',base?'Base':'Robinhood Chain');
+  if(fdv)detail('Fully diluted value',(market.fdvUsd?'': '\u2248 ')+formatUsd(fdv)+(fdvSource?' ? '+fdvSource:''));if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCapUsd&&m.launchCap?.usd==null&&m.launchCap?.quote==null)body.append(node('p','','No current valuation is available from the market sources.'));detail('Contract',item.token);detail('Network',base?'Base':'Robinhood Chain');
   const dateLabel=value=>value?new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(new Date(value))+' UTC':null;
   const metric=(label,value,source,checkedAt)=>{const cell=node('div','dinn-launch-market');cell.append(node('span','metric-label',label),node('strong','',value||'—'));if(source)detail(label,'Reported by '+source+(checkedAt?' · checked '+dateLabel(checkedAt):''));return cell;};
   const fdv=market.fdvUsd||m.curveFdvUsd,fdvSource=market.fdvUsd?(market.fdvSource||(base?'DEX Screener':'GeckoTerminal')):m.curveFdvUsd?'Estimated from the curve and pair price':null;
@@ -70,7 +70,7 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
   if(market.poolPrice&&pair){
    const spot=market.poolPrice,number=value=>Number(value).toLocaleString('en-US',{maximumSignificantDigits:5});
    const priceLine=number(spot.priceQuote)+' '+pair+' per '+(item.symbol||'token');
-   detail('Pool price',priceLine+' at Base block '+spot.blockNumber);
+   detail('Pool price',priceLine+' ? Base block '+spot.blockNumber);
    if(spot.fdvQuote){
     if(!fdvCell.querySelector('strong').textContent||fdvCell.querySelector('strong').textContent==='—')fdvCell.querySelector('strong').textContent=spot.fdvUsd?'≈ '+formatUsd(spot.fdvUsd):'—';
     detail('FDV estimate',number(spot.fdvQuote)+' '+pair+' from total supply at the pool price.'+(spot.referenceAt?' USD uses the Coinbase reference from '+spot.referenceAt+'.':''));
@@ -80,12 +80,10 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
   const capSource=cap?.usd!=null||cap?.quote!=null?'Pons':market.marketCapUsd?(market.marketCapSource||(base?'DEX Screener':'GeckoTerminal')):null;
   const capCell=metric('Market cap',capValue,capSource,market.marketCapUsdAsOf||market.checkedAt||m.market.checkedAt);
   if(market.volume24hUsd!=null)detail('24-hour volume','Reported by '+(market.volume24hUsdSource||market.source||'market provider')+' · '+formatUsd(String(market.volume24hUsd))+(market.volume24hUsdAsOf?' · checked '+dateLabel(market.volume24hUsdAsOf):''));
-  if(m.outsideValueUsd!=null)detail('Value outside curve',formatUsd(m.outsideValueUsd));
-  else if(m.outsideValueQuote!=null)detail('Value outside curve',m.outsideValueQuote+' '+(pair||''));
   const phase=node('div','dinn-launch-phase'),onCurve=!base&&m.phase===0,pool=inPool(item);
-  phase.append(node('span','launch-state '+(onCurve?'on-curve':pool?'graduated':'unknown'),onCurve?'On bonding curve':pool?'In pool':base?'Bankr launch':m.status||'Stage unavailable'));
-  if(onCurve&&m.curve?.progressPercent!=null)detail('Curve progress',m.curve.progressPercent+'% of the quote-reserve target');
-  if(market.priceUsd||m.curvePriceUsd)detail('Price',formatUsd(market.priceUsd||m.curvePriceUsd)+(m.curvePriceUsd&&!market.priceUsd?' (curve estimate)':''));
+  phase.append(node('span','launch-state '+(onCurve?'on-curve':pool?'graduated':'unknown'),onCurve?'On bonding curve'+(m.curve?.progressPercent!=null?' ? '+m.curve.progressPercent+'%':''):pool?'In pool':base?'In pool':m.status||'Stage unavailable'));
+
+
   const actions=node('div','dinn-launch-actions');
   if(!base||pair){const research=node('button','subtle','Research');research.type='button';research.setAttribute('aria-label','Research '+(item.name||item.symbol));research.onclick=()=>onResearch(item.token,base?8453:4663);actions.append(research);}
   const open=node('a','','Open on '+platform);open.href=(base?'https://bankr.bot/trade/':'https://ponsfamily.com/launchpad/')+item.token;open.target='_blank';open.rel='noopener noreferrer';body.append(open);
