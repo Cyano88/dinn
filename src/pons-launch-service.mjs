@@ -73,6 +73,12 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
     const key='8453:'+item.token.toLowerCase(),cached=metricsCache.get(key);
     if(cached&&now()-cached.at<60000)return {...item,metrics:cached.value};
     const market=await bankrDirectoryMarket(item,fetchImpl);
+    const snapshots=await store.getValuationSnapshots(8453,item.token);
+    for(const field of ['fdvUsd','marketCapUsd']){
+     if(market[field])await store.saveValuationSnapshot(8453,item.token,field,market[field],market[field==='fdvUsd'?'fdvSource':'marketCapSource']||market.source,market.checkedAt);
+     else if(snapshots[field]){market[field]=snapshots[field].value;market[field==='fdvUsd'?'fdvSource':'marketCapSource']=snapshots[field].source;market[field+'AsOf']=snapshots[field].checkedAt;}
+    }
+    if(market.volume24hUsd)await store.saveValuationSnapshot(8453,item.token,'volume24hUsd',market.volume24hUsd,market.source,market.checkedAt);
     const metrics={market};metricsCache.set(key,{at:now(),value:metrics});if(metricsCache.size>500)metricsCache.delete(metricsCache.keys().next().value);
     return {...item,metrics};
    }try{const key=item.token.toLowerCase(),cached=metricsCache.get(key);let metrics,logo=cached?.logo;if(cached&&now()-cached.at<60000)metrics=cached.value;else{const state=await readMetrics({address:item.token},{includeLogo:!item.logo,launchValuation:true});metrics=publicMetrics(state);logo=state.logo;
@@ -84,7 +90,14 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
       const a=record.attributes;
       Object.assign(metrics.market,poolStats(a.reserve_in_usd,a.price_change_percentage?.h24,a.volume_usd?.h24,pool));
      }
-    }catch{/* Token-level figures remain available. */}}metricsCache.set(key,{at:now(),value:metrics,logo});if(metricsCache.size>500)metricsCache.delete(metricsCache.keys().next().value);}return {...publicLaunch(item),logo:item.logo||logo||null,metrics};}catch{return {...publicLaunch(item),metrics:null};}});
+    }catch{/* Token-level figures remain available. */}}
+    const snapshots=await store.getValuationSnapshots(4663,item.token);
+    for(const field of ['fdvUsd','marketCapUsd','volume24hUsd']){
+     const current=field==='volume24hUsd'?metrics.market.volume24hUsd:metrics.market[field];
+     if(current)await store.saveValuationSnapshot(4663,item.token,field,current,metrics.market.source,metrics.market.checkedAt||metrics.checkedAt);
+     else if(snapshots[field]){metrics.market[field]=Number(snapshots[field].value);metrics.market[field+'AsOf']=snapshots[field].checkedAt;metrics.market[field+'Source']=snapshots[field].source;}
+    }
+    metricsCache.set(key,{at:now(),value:metrics,logo});if(metricsCache.size>500)metricsCache.delete(metricsCache.keys().next().value);}return {...publicLaunch(item),logo:item.logo||logo||null,metrics};}catch{return {...publicLaunch(item),metrics:null};}});
    const items=enriched.filter(Boolean);
    const ranked=rankLaunches(items,filter);
    if(filter==='special')for(const row of ranked)row.special=pickFor(row);

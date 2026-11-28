@@ -4,6 +4,7 @@ export async function createPonsLaunchStore({env=process.env,db}={}){
  await db.query(`CREATE TABLE IF NOT EXISTS dinn_pons_launches(owner TEXT NOT NULL,transaction_hash TEXT NOT NULL,token_address TEXT NOT NULL,curve_address TEXT NOT NULL,deployer TEXT NOT NULL,name TEXT NOT NULL,symbol TEXT NOT NULL,logo TEXT NOT NULL,pair_token TEXT NOT NULL,pair_symbol TEXT NOT NULL,launch_block BIGINT NOT NULL,launched_at TIMESTAMPTZ NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(owner,transaction_hash),UNIQUE(owner,token_address))`);
  await db.query("ALTER TABLE dinn_pons_launches ADD COLUMN IF NOT EXISTS website text NOT NULL DEFAULT ''");
  await db.query(`CREATE TABLE IF NOT EXISTS dinn_bankr_launches(transaction_hash TEXT PRIMARY KEY,token_address TEXT NOT NULL UNIQUE,pool_id TEXT NOT NULL,name TEXT NOT NULL,symbol TEXT NOT NULL,logo TEXT NOT NULL,pair_token TEXT NOT NULL,pair_symbol TEXT NOT NULL,launch_block BIGINT NOT NULL,launched_at TIMESTAMPTZ NOT NULL)`);
+ await db.query(`CREATE TABLE IF NOT EXISTS dinn_launch_valuation_snapshots(chain_id INTEGER NOT NULL,token_address TEXT NOT NULL,field TEXT NOT NULL,value NUMERIC NOT NULL,source TEXT NOT NULL,checked_at TIMESTAMPTZ NOT NULL,PRIMARY KEY(chain_id,token_address,field))`);
  const catalog=`WITH launches AS (
    SELECT DISTINCT ON (token_address) 4663 AS chain_id,transaction_hash,token_address,curve_address,name,symbol,logo,pair_token,pair_symbol,launch_block,launched_at FROM dinn_pons_launches ORDER BY token_address,launched_at DESC,created_at DESC
  ), catalog AS (
@@ -16,6 +17,8 @@ export async function createPonsLaunchStore({env=process.env,db}={}){
    await db.query(`INSERT INTO dinn_bankr_launches(transaction_hash,token_address,pool_id,name,symbol,logo,pair_token,pair_symbol,launch_block,launched_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,TO_TIMESTAMP($10))
     ON CONFLICT(transaction_hash) DO UPDATE SET logo=COALESCE(NULLIF(EXCLUDED.logo,''),dinn_bankr_launches.logo)`,[item.hash.toLowerCase(),item.token.toLowerCase(),item.poolId,item.name,item.symbol,item.logo,item.pairToken,item.pairSymbol,item.blockNumber,item.launchedAtSeconds]);
   },
+  async saveValuationSnapshot(chainId,token,field,value,source,checkedAt){if(![4663,8453].includes(chainId)||!/^0x[0-9a-f]{40}$/i.test(token)||!['fdvUsd','marketCapUsd','volume24hUsd'].includes(field)||!(Number(value)>0)||!source||!Number.isFinite(Date.parse(checkedAt)))return;await db.query(`INSERT INTO dinn_launch_valuation_snapshots(chain_id,token_address,field,value,source,checked_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(chain_id,token_address,field) DO UPDATE SET value=EXCLUDED.value,source=EXCLUDED.source,checked_at=EXCLUDED.checked_at`,[chainId,token.toLowerCase(),field,String(value),source,checkedAt]);},
+  async getValuationSnapshots(chainId,token){const rows=(await db.query(`SELECT field,value::text,source,checked_at FROM dinn_launch_valuation_snapshots WHERE chain_id=$1 AND token_address=$2`,[chainId,token.toLowerCase()])).rows;return Object.fromEntries(rows.map(row=>[row.field,{value:row.value,source:row.source,checkedAt:new Date(row.checked_at).toISOString()}]));},
   async list({query='',limit=10,offset=0}={}){
    const term=query.replace(/^\$/,''),q=term?'%'+term+'%':null;
    const filtered=' FROM catalog WHERE ($1::text IS NULL OR name ILIKE $1 OR symbol ILIKE $1 OR token_address ILIKE $1)';
