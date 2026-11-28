@@ -1,3 +1,4 @@
+import {readBankrPoolPrice} from './bankr-pool-price.mjs';
 import {poolStats} from './launch-directory-trends.mjs';
 export async function bankrDirectoryMarket(item,fetchImpl){
  const token=item.token.toLowerCase(),poolId=item.curve.toLowerCase(),quote=item.pairToken.toLowerCase();
@@ -27,8 +28,12 @@ export async function bankrDirectoryMarket(item,fetchImpl){
  const priced=Number(gecko?.reserve_in_usd)>0;
  const fdvUsd=dexFdv||(priced?usd(gecko.fdv_usd):null);
  const marketCapUsd=bankrCap||dexCap||(priced?usd(gecko.market_cap_usd):null);
+ const poolPrice=fdvUsd?null:await readBankrPoolPrice(item,{fetchImpl}).catch(()=>null);
+ const reportedLiquidity=dex?.liquidity?.usd??gecko?.reserve_in_usd;
+ const liquidityUsd=poolPrice&&Number(reportedLiquidity)===0?null:reportedLiquidity;
  return {
-  ...poolStats(dex?.liquidity?.usd??gecko?.reserve_in_usd,dex?.priceChange?.h24??(priced?gecko.price_change_percentage?.h24:null),dex?.volume?.h24??gecko?.volume_usd?.h24??bankr?.volume24hUsd,poolId),
+  ...(poolPrice?{poolPrice}:{}),
+  ...poolStats(liquidityUsd,dex?.priceChange?.h24??(priced?gecko.price_change_percentage?.h24:null),dex?.volume?.h24??gecko?.volume_usd?.h24??bankr?.volume24hUsd,poolId),
   fdvUsd,fdvSource:dexFdv?'DEX Screener':fdvUsd?'GeckoTerminal':null,
   marketCapUsd,marketCapSource:bankrCap?'Bankr':dexCap?'DEX Screener':marketCapUsd?'GeckoTerminal':null
  };

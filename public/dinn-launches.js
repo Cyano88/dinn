@@ -62,10 +62,20 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
     const link=node('a','',label);link.href=url;link.target='_blank';link.rel='noopener noreferrer';body.append(link);
    }
   }
-  if(market.liquidityUsd!=null)detail('Reported liquidity',formatUsd(String(market.liquidityUsd)));if(!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCapUsd&&m.launchCap?.usd==null&&m.launchCap?.quote==null)body.append(node('p','','No current valuation is available from the market sources.'));detail('Contract',item.token);detail('Network',base?'Base':'Robinhood Chain');
+  if(market.liquidityUsd!=null)detail('Reported liquidity',formatUsd(String(market.liquidityUsd)));if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCapUsd&&m.launchCap?.usd==null&&m.launchCap?.quote==null)body.append(node('p','','No current valuation is available from the market sources.'));detail('Contract',item.token);detail('Network',base?'Base':'Robinhood Chain');
   const metric=(label,value,source)=>{const cell=node('div','dinn-launch-market');cell.append(node('span','metric-label',label),node('strong','',value||'—'));detail(label,source);return cell;};
   const fdv=market.fdvUsd||m.curveFdvUsd,fdvSource=market.fdvUsd?(market.fdvSource||(base?'DEX Screener':'GeckoTerminal')):m.curveFdvUsd?'Estimated from the curve and pair price':null;
   const fdvCell=metric('FDV',fdv?(market.fdvUsd?'':'≈ ')+formatUsd(fdv):null,fdvSource);
+  if(market.poolPrice&&pair){
+   const spot=market.poolPrice,number=value=>Number(value).toLocaleString('en-US',{maximumSignificantDigits:5});
+   const priceLine=number(spot.priceQuote)+' '+pair+' per '+(item.symbol||'token');
+   title.append(node('span','',priceLine));
+   detail('Pool price',priceLine+' at Base block '+spot.blockNumber);
+   if(spot.fdvQuote&&!fdv){
+    fdvCell.querySelector('strong').textContent=spot.fdvUsd?'\u2248 '+formatUsd(spot.fdvUsd):'\u2248 '+number(spot.fdvQuote)+' '+pair;
+    detail('FDV estimate','Total supply at the pool price.'+(spot.referenceAt?' USD uses the Coinbase reference from '+spot.referenceAt+'.':''));
+   }
+  }
   const cap=m.launchCap,capValue=cap?.usd!=null?formatUsd(cap.usd):cap?.quote!=null?Number(cap.quote).toLocaleString(undefined,{maximumSignificantDigits:5})+' '+(pair||''):market.marketCapUsd?formatUsd(market.marketCapUsd):null;
   const capCell=metric('Market cap',capValue,cap?.usd!=null||cap?.quote!=null?'Pons':market.marketCapUsd?(market.marketCapSource||(base?'DEX Screener':'GeckoTerminal')):null);
   if(m.outsideValueUsd!=null)detail('Value outside curve',formatUsd(m.outsideValueUsd));
