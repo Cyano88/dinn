@@ -14,6 +14,22 @@ export async function bankrDirectoryMarket(item,fetchImpl){
  const b=index.value;
  const bankr=b?.chain==='base'&&b.tokenAddress?.toLowerCase()===token&&b.poolId?.toLowerCase()===poolId&&b.quoteAddress?.toLowerCase()===quote?b.market:null;
  const dex=pairs.value?.pairs?.find(p=>p.chainId==='base'&&p.pairAddress?.toLowerCase()===poolId&&p.baseToken?.address?.toLowerCase()===token&&p.quoteToken?.address?.toLowerCase()===quote);
- const fdvUsd=usd(dex?.fdv),bankrCap=usd(bankr?.marketCapUsd),marketCapUsd=bankrCap||usd(dex?.marketCap);
- return {...poolStats(dex?.liquidity?.usd,dex?.priceChange?.h24,dex?.volume?.h24,poolId),fdvUsd,fdvSource:fdvUsd?'DEX Screener':null,marketCapUsd,marketCapSource:bankrCap?'Bankr':marketCapUsd?'DEX Screener':null};
+ const dexFdv=usd(dex?.fdv), dexCap=usd(dex?.marketCap), bankrCap=usd(bankr?.marketCapUsd);
+ let gecko;
+ if(!dexFdv||(!bankrCap&&!dexCap)){
+  try{
+   const {data}=await get('https://api.geckoterminal.com/api/v2/networks/base/pools/'+poolId);
+   if(data?.id?.toLowerCase()==='base_'+poolId&&data.attributes?.address?.toLowerCase()===poolId&&
+      data.relationships?.base_token?.data?.id?.toLowerCase()==='base_'+token&&
+      data.relationships?.quote_token?.data?.id?.toLowerCase()==='base_'+quote)gecko=data.attributes;
+  }catch{/* Keep independently matched Bankr and DEX Screener data. */}
+ }
+ const priced=Number(gecko?.reserve_in_usd)>0;
+ const fdvUsd=dexFdv||(priced?usd(gecko.fdv_usd):null);
+ const marketCapUsd=bankrCap||dexCap||(priced?usd(gecko.market_cap_usd):null);
+ return {
+  ...poolStats(dex?.liquidity?.usd??gecko?.reserve_in_usd,dex?.priceChange?.h24??(priced?gecko.price_change_percentage?.h24:null),dex?.volume?.h24??gecko?.volume_usd?.h24??bankr?.volume24hUsd,poolId),
+  fdvUsd,fdvSource:dexFdv?'DEX Screener':fdvUsd?'GeckoTerminal':null,
+  marketCapUsd,marketCapSource:bankrCap?'Bankr':dexCap?'DEX Screener':marketCapUsd?'GeckoTerminal':null
+ };
 }

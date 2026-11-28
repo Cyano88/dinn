@@ -15,3 +15,15 @@ test('unpriced and unrelated Bankr launches fall back only to a matching pool',a
   assert.equal((await read(index,{...dex,pairAddress:'other'})).marketCapUsd,null);
  }
 });
+
+test('GeckoTerminal fallback binds both assets and ignores unpriced pool valuations',async()=>{
+ const data={id:'base_0x123',attributes:{address:'0x123',fdv_usd:'120',market_cap_usd:'99',reserve_in_usd:'50'},relationships:{base_token:{data:{id:'base_0xabc'}},quote_token:{data:{id:'base_0xdef'}}}};
+ const check=()=>bankrDirectoryMarket(item,async url=>Response.json(url.includes('geckoterminal')?{data}:{}));
+ assert.equal((await check()).fdvSource,'GeckoTerminal');
+ assert.equal((await check()).marketCapUsd,'99');
+ data.attributes.reserve_in_usd='0';
+ assert.equal((await check()).marketCapUsd,null);
+ data.attributes.reserve_in_usd='50';
+ data.relationships.quote_token.data.id='base_other';
+ assert.equal((await check()).fdvUsd,null);
+});

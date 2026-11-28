@@ -39,7 +39,7 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
    }
    cell.append(svg);
   }
-  const text=node('span',measured?(change>0?'up':change<0?'down':'flat'):'',measured?label:candles.length>=2?'Hourly candles':'â€”');
+  const text=node('span',measured?(change>0?'up':change<0?'down':'flat'):'',measured?label:candles.length>=2?'Hourly candles':'—');
   cell.append(text);cell.title=measured?'24-hour price change: '+label:candles.length>=2?'Available hourly trading history':'24-hour trend unavailable';
   return cell;
  }
@@ -50,7 +50,7 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
   const url=imageSource(item.logo);
   if(url){const img=node('img');img.src=url;img.alt='';img.loading='lazy';img.onerror=()=>logo.textContent=(item.symbol||'D')[0];logo.replaceChildren(img);}
   const pair=item.stockPair||m.pair?.symbol||item.pairSymbol||(item.pairToken==='0x'+'0'.repeat(40)?'ETH':null);
-  title.append(node('strong','',item.name||item.symbol||'Unnamed token'),node('span','',[ [item.symbol,pair].filter(Boolean).join(' / '),platform,item.launchedAt&&ago(item.launchedAt)].filter(Boolean).join(' Â· ')));
+  title.append(node('strong','',item.name||item.symbol||'Unnamed token'),node('span','',[ [item.symbol,pair].filter(Boolean).join(' / '),platform,item.launchedAt&&ago(item.launchedAt)].filter(Boolean).join(' · ')));
   identity.append(logo,title);
   const details=node('details','dinn-launch-details'),summary=node('summary','','Details'),body=node('div','launch-details-body');details.append(summary,body);
   const detail=(label,value)=>{if(value)body.append(node('p','',label+' '+value));};
@@ -62,10 +62,10 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
     const link=node('a','',label);link.href=url;link.target='_blank';link.rel='noopener noreferrer';body.append(link);
    }
   }
-  if(market.liquidityUsd!=null)detail('Reported liquidity',formatUsd(String(market.liquidityUsd)));detail('Contract',item.token);detail('Network',base?'Base':'Robinhood Chain');
-  const metric=(label,value,source)=>{const cell=node('div','dinn-launch-market');cell.append(node('span','metric-label',label),node('strong','',value||'Unavailable'));detail(label,source);return cell;};
+  if(market.liquidityUsd!=null)detail('Reported liquidity',formatUsd(String(market.liquidityUsd)));if(!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCapUsd&&m.launchCap?.usd==null&&m.launchCap?.quote==null)body.append(node('p','','No current valuation is available from the market sources.'));detail('Contract',item.token);detail('Network',base?'Base':'Robinhood Chain');
+  const metric=(label,value,source)=>{const cell=node('div','dinn-launch-market');cell.append(node('span','metric-label',label),node('strong','',value||'—'));detail(label,source);return cell;};
   const fdv=market.fdvUsd||m.curveFdvUsd,fdvSource=market.fdvUsd?(market.fdvSource||(base?'DEX Screener':'GeckoTerminal')):m.curveFdvUsd?'Estimated from the curve and pair price':null;
-  const fdvCell=metric('FDV',fdv?(market.fdvUsd?'':'â‰ˆ ')+formatUsd(fdv):null,fdvSource);
+  const fdvCell=metric('FDV',fdv?(market.fdvUsd?'':'≈ ')+formatUsd(fdv):null,fdvSource);
   const cap=m.launchCap,capValue=cap?.usd!=null?formatUsd(cap.usd):cap?.quote!=null?Number(cap.quote).toLocaleString(undefined,{maximumSignificantDigits:5})+' '+(pair||''):market.marketCapUsd?formatUsd(market.marketCapUsd):null;
   const capCell=metric('Market cap',capValue,cap?.usd!=null||cap?.quote!=null?'Pons':market.marketCapUsd?(market.marketCapSource||(base?'DEX Screener':'GeckoTerminal')):null);
   if(m.outsideValueUsd!=null)detail('Value outside curve',formatUsd(m.outsideValueUsd));
