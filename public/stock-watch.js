@@ -84,20 +84,23 @@ export function launchAngle(watch){
 const formerInvite='Want to start setting up a token for this idea on Pons?';
 export const setupInvite='Would you like to set up your token on Robinhood Chain or check whether you can launch it on Base?';
 export const conceptLabel=idea=>idea.symbol?idea.name+' ($'+idea.symbol+')':idea.name;
+const specialNote='Dinn considers standout Tokenized Research launches for Dinn Special.';
 export function ideaReply(watch){
  const idea=launchAngle(watch);if(!idea)return 'Which stock story would you like to research first?';
- return '**'+conceptLabel(idea)+'**\n\n'+idea.activity+'\n\nInspired by '+label(idea.article)+(idea.question?'\n\nWhat to watch: '+idea.question:'')+'\n\n'+(watch.launchChainId===8453?'Would you like to check the Bankr launch terms on Base?':watch.launchChainId===4663?'Would you like to start your Pons launch setup on Robinhood Chain?':setupInvite);
+ return '**'+conceptLabel(idea)+'**\n\n'+idea.activity+'\n\nInspired by '+label(idea.article)+(idea.question?'\n\nWhat to watch: '+idea.question:'')+'\n\n'+specialNote+'\n\n'+(watch.launchChainId===8453?'Would you like to check the Bankr launch terms on Base?':watch.launchChainId===4663?'Would you like to start your Pons launch setup on Robinhood Chain?':setupInvite);
 }
 export function ideaChoice(text,watch,last){
  if(!watch?.ideaSource)return null;
+ const review=ideaReply(watch).replace(specialNote+'\n\n','');
+ last=last?.replace(specialNote+'\n\n','');
  const t=text.trim().replace(/[.!?]+$/,'').toLowerCase();
  if(last?.endsWith(ideaInvite(watch.ticker))){
   if(/^(?:yes|yes please|sure|go ahead|show me|give me (?:an?|the) (?:launch )?idea)$/.test(t))return 'idea';
   if(/^(?:no|no thanks|skip|just research)$/.test(t))return 'decline';
  }
- if((last?.endsWith(ideaInvite(watch.ticker))||last===ideaReply(watch)||last?.endsWith('Or choose Pons, Bankr, or watch the story.'))&&/^what (?:could|can|should) (?:i|we) launch around (?:this|that)(?: story| finding| research)?$/.test(t))return 'idea';
+ if((last?.endsWith(ideaInvite(watch.ticker))||last===review||last?.endsWith('Or choose Pons, Bankr, or watch the story.'))&&/^what (?:could|can|should) (?:i|we) launch around (?:this|that)(?: story| finding| research)?$/.test(t))return 'idea';
  if(last?.endsWith(ideaInvite(watch.ticker))&&/^(?:can (?:i|you)|give me|show me|suggest|create|build).*\blaunch idea\b/.test(t))return 'idea';
- const currentIdea=last===ideaReply(watch)||last===setupInvite||Boolean(last&&last===ideaReply(watch).replace(/\n\nWhat to watch: [^\n]+/,''));
+ const currentIdea=last===review||last===setupInvite||Boolean(last&&last===review.replace(/\n\nWhat to watch: [^\n]+/,''));
  const previousIdea=last?.endsWith(formerInvite);
  if((currentIdea||previousIdea)&&/^(?:yes|yep|yeah|sure|go ahead|yes please|let.s do it|start setup|use this idea)$/.test(t))return previousIdea?'launch':watch.launchChainId===8453?'bankr':watch.launchChainId===4663?'launch':'choose-network';
  if(currentIdea&&/^(?:no|no thanks|not now|maybe later)$/.test(t))return 'decline';
