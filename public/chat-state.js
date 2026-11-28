@@ -37,6 +37,7 @@ export function restoreChatState(raw){
 const explorers={8453:'https://basescan.org',4663:'https://robinhoodchain.blockscout.com'};
 const networks={8453:'Base',4663:'Robinhood Chain'};
 const hash=value=>/^0x[0-9a-f]{64}$/i.test(value||'');
+export function walletActionConfirmed(review,result){return result?.state==='verified'||review?.kind==='send'&&result?.state==='confirmed';}
 export const walletActionKey=(account,chainId)=>'dinn.wallet.action.v1:'+chainId+':'+account.toLowerCase();
 export const walletActionHistoryKey=(account,chainId)=>'dinn.wallet.history.v1:'+chainId+':'+account.toLowerCase();
 export function archiveWalletAction(storage,account,chainId,record){
