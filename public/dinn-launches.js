@@ -69,15 +69,17 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
   if(market.poolPrice&&pair){
    const spot=market.poolPrice,number=value=>Number(value).toLocaleString('en-US',{maximumSignificantDigits:5});
    const priceLine=number(spot.priceQuote)+' '+pair+' per '+(item.symbol||'token');
-   title.append(node('span','',priceLine));
    detail('Pool price',priceLine+' at Base block '+spot.blockNumber);
-   if(spot.fdvQuote&&!fdv){
-    fdvCell.querySelector('strong').textContent=spot.fdvUsd?'\u2248 '+formatUsd(spot.fdvUsd):'\u2248 '+number(spot.fdvQuote)+' '+pair;
-    detail('FDV estimate','Total supply at the pool price.'+(spot.referenceAt?' USD uses the Coinbase reference from '+spot.referenceAt+'.':''));
+   if(spot.fdvQuote){
+    if(!fdvCell.querySelector('strong').textContent||fdvCell.querySelector('strong').textContent==='—')fdvCell.querySelector('strong').textContent=spot.fdvUsd?'≈ '+formatUsd(spot.fdvUsd):'—';
+    detail('FDV estimate',number(spot.fdvQuote)+' '+pair+' from total supply at the pool price.'+(spot.referenceAt?' USD uses the Coinbase reference from '+spot.referenceAt+'.':''));
    }
   }
   const cap=m.launchCap,capValue=cap?.usd!=null?formatUsd(cap.usd):cap?.quote!=null?Number(cap.quote).toLocaleString(undefined,{maximumSignificantDigits:5})+' '+(pair||''):market.marketCapUsd?formatUsd(market.marketCapUsd):null;
   const capCell=metric('Market cap',capValue,cap?.usd!=null||cap?.quote!=null?'Pons':market.marketCapUsd?(market.marketCapSource||(base?'DEX Screener':'GeckoTerminal')):null);
+  const valuationSource=base?market.source:cap?.usd!=null||cap?.quote!=null?'Pons':market.source;
+  const valuationCheckedAt=base?market.checkedAt:m.checkedAt||market.checkedAt;
+  if(valuationSource||valuationCheckedAt)detail('Valuation update',[valuationSource,valuationCheckedAt?new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short'}).format(new Date(valuationCheckedAt))+' UTC':null].filter(Boolean).join(' · '));
   if(m.outsideValueUsd!=null)detail('Value outside curve',formatUsd(m.outsideValueUsd));
   else if(m.outsideValueQuote!=null)detail('Value outside curve',m.outsideValueQuote+' '+(pair||''));
   const phase=node('div','dinn-launch-phase'),onCurve=!base&&m.phase===0,pool=inPool(item);
