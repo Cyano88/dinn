@@ -64,7 +64,7 @@ export async function* streamProductChat(context,messages,{env=process.env,fetch
   if(['send','bridge','swap'].includes(meaning))direct={name:'open_wallet_action',args:{kind:meaning}};
   else if(meaning!=='launch'){direct=null;excludeLaunchTool=true;}
  }
- if(direct?.name==='open_wallet_action'&&direct.args.recipient&&/^To send this, which address should receive your /i.test(lastAssistant)){
+ if(direct?.name==='open_wallet_action'&&direct.args.recipient&&((/^To send this, which address should receive your /i.test(lastAssistant))||(lastAssistant.includes('?')&&/\b(?:recipient|address)\b/i.test(lastAssistant)&&/\b(?:send|transfer)\b/i.test(lastAssistant)))){
   const r=await run(direct.name,direct.args);yield {type:'delta',text:r.message};yield {type:'done',result:{...r,toolsUsed,mode:'chat-wallet-action'}};return;
  }
  if(direct?.name==='open_wallet_action'&&direct.args.kind==='send'&&!context.message.match(/0x[0-9a-f]{40}/i)&&!/^To send this,/i.test(lastAssistant)){

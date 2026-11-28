@@ -144,7 +144,8 @@ async function walletActionReview(args,context,dependencies){
   context={...context,history:[],message:'swap '+amount+' '+swap.asset+' for '+swap.outputAsset+' on '+networks[swap.chainId].name};
  }
  const kind=args.kind,history=context.history||[],lastAssistant=history.at(-1)?.content||'',pending=/^To (send|bridge|swap) this,(?!\s*review:)/i.exec(lastAssistant);let sourceMessages=[context.message||''];
- if(pending&&pending[1].toLowerCase()===kind&&!newChatTask(context.message||'')){let assistantIndex=history.length-1;while(assistantIndex>=0){const m=history[assistantIndex],sameFlow=m?.role==='assistant'&&new RegExp('^To '+kind+' this,(?!\\s*review:)','i').test(m.content);if(!sameFlow)break;assistantIndex-=2;}const firstFlowAssistant=assistantIndex+2,start=Math.max(0,firstFlowAssistant-1);sourceMessages=[...history.slice(start).filter(m=>m.role==='user').map(m=>m.content),context.message||''];}
+ const asksWalletField=history.at(-1)?.role==='assistant'&&lastAssistant.includes('?')&&new RegExp('\\b'+kind+'\\b','i').test(lastAssistant)&&/\b(?:network|recipient|address|asset|amount)\b/i.test(lastAssistant);
+ if((pending&&pending[1].toLowerCase()===kind||asksWalletField)&&!newChatTask(context.message||'')){let start=-1;for(let i=history.length-1;i>=0;i--){if(history[i]?.role==='user'&&newChatTask(history[i].content||'')===kind){start=i;break;}}if(start>=0)sourceMessages=[...history.slice(start).filter(m=>m.role==='user').map(m=>m.content),context.message||''];}
  const source=sourceMessages.join('\n');
  const prefix=kind==='send'?'To send this, ':kind==='bridge'?'To bridge this, ':'To swap this, ',missing=question=>({message:prefix+question,actions:[]});
  if(!addr(context.walletAccount))return missing('connect your wallet from the account menu first, then tell me to continue.');
@@ -325,6 +326,11 @@ export function directProductIntent(text,context={}){
   return {name:'open_wallet_action',args:{kind:'send'}};
  }
  if(task==='send'&&/^\s*(?:(?:actually|please)[, ]+)*move\b/i.test(t))return {name:'open_wallet_action',args:{kind:'send'}};
+ if(task==='send'&&/\bsebd\b/i.test(t)&&/\b(?:to|address|wallet)\b/i.test(t))return {name:'open_wallet_action',args:{kind:'send'}};
+ if(addr(t)&&lastAssistant.includes('?')&&/\b(?:recipient|address)\b/i.test(lastAssistant)&&/\b(?:send|transfer)\b/i.test(lastAssistant)){
+  const started=[...(context.history||[])].reverse().find(m=>m?.role==='user'&&newChatTask(m.content||'')==='send');
+  if(started)return {name:'open_wallet_action',args:{kind:'send',recipient:t}};
+ }
  const sendRecipientPrompt=lastAssistant.match(/^To send this, which address should receive your (\w+) on (Base|Robinhood Chain)\?$/i);
  if(sendRecipientPrompt&&/^0x[0-9a-f]{40}$/i.test(t))return {name:'open_wallet_action',args:{kind:'send',network:/^Base$/i.test(sendRecipientPrompt[2])?'8453':'4663',asset:sendRecipientPrompt[1],recipient:t}};
  const pendingQuote=/^Quote for .*? \((0x[0-9a-f]{40})\)\. (?:(buy|sell):\s*)?/i.exec(lastAssistant);
