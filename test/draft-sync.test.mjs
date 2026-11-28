@@ -29,6 +29,12 @@ test('server derives draft ownership from verified token and validates writes',a
  assert.throws(()=>validateDraft({version:1,values:{provider:'secret'}}));assert.throws(()=>validateDraft({version:1,values:{chat:'x'.repeat(300001)}}));
  }finally{await db.close();}
 });
+test('account record service accepts chain-scoped wallet action records and rejects malformed keys',async()=>{
+ const db=new PGlite();try{const store=await createDraftStore({db}),service=createDraftService({env:{DATABASE_URL:'configured'},storeFactory:async()=>store,verify:async token=>token==='alice'?'alice':null}),request={headers:{authorization:'Bearer alice'}},address='0x'+'a'.repeat(40);
+  for(const kind of ['action','history'])for(const chainId of [4663,8453,42161]){const key=`dinn.wallet.${kind}.v1:${chainId}:${address}`,result=await service.handle(request,'/api/drafts/record',{key,revision:0,value:'{}'});assert.equal(result.status,200,key);}
+  for(const key of [`dinn.wallet.action.v1:1:${address}`,`dinn.wallet.history.v1:8453:not-an-address`,`dinn.wallet.action.v1:8453:${address}:extra`])assert.equal((await service.handle(request,'/api/drafts/record',{key,revision:0,value:'{}'})).status,400,key);
+ }finally{await db.close();}
+});
 function harness(remote={revision:0,data:emptyDraft()}){
  const local=storage();let cloud=remote,latest={};
  const controller=createDraftSync({storage:local,delay:1,onStatus:s=>latest=s,request:async(action,body)=>{if(action==='get')return structuredClone(cloud);if(body.revision!==cloud.revision){const e=Error('Conflict');e.status=409;throw e;}cloud={revision:cloud.revision+1,data:structuredClone(body.data)};return structuredClone(cloud);}});
