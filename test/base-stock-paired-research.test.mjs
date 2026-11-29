@@ -46,6 +46,13 @@ test('verifies stock pairing only when the successful Base receipt event matches
  assert.equal(result.coverage.contractSafety,'not assessed');
 });
 
+test('falls back to the current Bankr factory pool if a launch receipt cannot be read',async()=>{
+ const deps=setup(),baseRpc='https://mainnet.base.org',poolInfo={token,poolId,quote:stock,key:poolKey,blockNumber:'16',blockHash:'0x'+'c'.repeat(64),launchpadId:'6',autoLpPercent:null,autoLpStatus:'not-enabled'};
+ const fetchImpl=async(input,options={})=>{if(new URL(String(input)).href===new URL(baseRpc).href&&JSON.parse(options.body).method==='eth_getTransactionReceipt')return response({result:null});return deps.fetchImpl(input,options);};
+ const result=await researchBaseStockPairedToken({address:token},{...deps,fetchImpl,bankrPoolInfoImpl:async()=>poolInfo});
+ assert.equal(result.classification,'verified-bankr-stock-paired-token');assert.equal(result.verification.source,'Bankr V4 factory poolOf on Base');assert.equal(result.verification.poolId,poolId);
+});
+
 test('does not verify a launch when the receipt event pairs the token with another asset',async()=>{
  const deps=setup({receiptQuote:other});
  const result=await researchBaseStockPairedToken({address:token},{...deps});

@@ -30,7 +30,7 @@ export async function robinhoodRouteQuote(input,o={}){
   let report=null,candidate=null;
   for(const [possibleToken,possiblePair] of [[token,outputAsset],[outputAsset,token]]){
    const result=o.baseResearchResult&&same(o.baseResearchResult.address,possibleToken)?o.baseResearchResult:await (o.baseResearch||researchBaseStockPairedToken)({address:possibleToken},{env:o.env||process.env,fetchImpl:o.fetcher||fetch,holderSnapshotEnabled:false});
-   if(same(result?.address,possibleToken)&&result?.classification==='verified-bankr-stock-paired-token'&&result?.verification?.status==='verified'&&result?.market?.matchesBankrPool===true&&/^0x[0-9a-f]{64}$/i.test(result?.launch?.poolId||'')&&same(result?.stock?.address,result?.launch?.pairedStock?.address)&&same(result.launch.pairedStock.address,possiblePair)){report=result;candidate=possibleToken;break;}
+   if(same(result?.address,possibleToken)&&result?.classification==='verified-bankr-stock-paired-token'&&result?.verification?.status==='verified'&&/^0x[0-9a-f]{64}$/i.test(result?.launch?.poolId||'')&&same(result?.stock?.address,result?.launch?.pairedStock?.address)&&same(result.launch.pairedStock.address,possiblePair)){report=result;candidate=possibleToken;break;}
   }
   if(!report)throw Error('I could not verify this exact Bankr token and stock pair. Research it again before trading.');
   if(!report.launch?.poolKey||!hash(report.verification?.blockHash)||!same(baseV4PoolId(report.launch.poolKey),report.launch.poolId)||report.verification?.computedPoolId!==report.launch.poolId)throw Error('The Bankr pool key could not be verified from its launch receipt. No quote was prepared.');

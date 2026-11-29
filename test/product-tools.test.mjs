@@ -48,7 +48,7 @@ test('Base stock-paired research runs directly in human chat and returns the che
  assert.equal(inferenceCalls,0);assert.equal(toolCalls,1);assert.deepEqual(events.filter(event=>event.type==='delta').map(event=>event.text),['Verified stock-paired research. Sources: Bankr · Coinbase.']);assert.deepEqual(events.at(-1).result.actions,[]);assert.deepEqual(events.at(-1).result.toolsUsed,['research_base_stock_paired_token']);
 });
 test('Base stock-pair trade requests return a read-only estimate and hand execution to Bankr',async()=>{
- const token=baseToken,stock='0x'+'9'.repeat(40),reportMessage=`**Pairing**\n\nExample (EX) is confirmed as paired with NVDA on Base.\n\nToken address: ${token}.`,report={address:token,classification:'verified-bankr-stock-paired-token',verification:{status:'verified'},market:{matchesBankrPool:true},launch:{symbol:'EX',poolId:'0x'+'c'.repeat(64),pairedStock:{address:stock,symbol:'NVDA'}},stock:{address:stock,symbol:'NVDA'}};
+ const token=baseToken,stock='0x'+'9'.repeat(40),reportMessage=`**Pairing**\n\nExample (EX) is confirmed as paired with NVDA on Base.\n\nToken address: ${token}.`,report={address:token,classification:'verified-bankr-stock-paired-token',verification:{status:'verified'},market:null,launch:{symbol:'EX',poolId:'0x'+'c'.repeat(64),pairedStock:{address:stock,symbol:'NVDA'}},stock:{address:stock,symbol:'NVDA'}};
  let quoted=0,researchOptions;
  const dependencies={baseStockResearch:async(_input,options)=>{researchOptions=options;return report;},quoteRoute:async(input,options)=>{quoted++;assert.deepEqual(input,{kind:'swap',chainId:8453,account,amount:'10',asset:stock,outputAsset:token});assert.equal(options.baseResearchResult,report);return {amount:'10',asset:{symbol:'NVDA'},outputAsset:{symbol:'EX'},expectedAmount:'500',minimumAmount:'495',provider:'Uniswap V4 pool reference'};}};
  const availabilityEvents=[];
@@ -57,6 +57,7 @@ test('Base stock-pair trade requests return a read-only estimate and hand execut
   return {message:'Check the NTA quote on Bankr.',actions:[]};
  }}))availabilityEvents.push(event);
  assert.match(availabilityEvents.filter(event=>event.type==='delta').map(event=>event.text).join(''),/quote on Bankr/);
+ const availability=await executeProductTool('base_stock_trade',{kind:'availability',address:token},{message:'Can I trade this?',history:[{role:'assistant',content:reportMessage}]},{baseStockResearch:async()=>({...report,market:null})});assert.match(availability.message,/current market statistics are unavailable/i);assert.match(availability.message,/tell me how much/i);assert.deepEqual(availability.actions,[]);
  const context={walletAccount:account,message:'Buy 10 NVDA',history:[{role:'assistant',content:reportMessage}]};
  const quote=await executeProductTool('base_stock_trade',{kind:'buy',address:token},context,dependencies);
  assert.match(quote.message,/Estimated output: 500 EX/);assert.match(quote.message,/not Bankr's execution quote/);assert.match(quote.message,new RegExp('https://bankr\\.bot/trade/'+token));assert.match(quote.message,/Bankr must provide its executable quote and perform the required location check/);assert.match(quote.message,/No wallet permission or transaction was prepared/);assert.deepEqual(quote.actions,[]);assert.equal(quoted,1);assert.equal(researchOptions.holderSnapshotEnabled,false);

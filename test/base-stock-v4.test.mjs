@@ -29,6 +29,15 @@ test('Base stock-pair trade requests return a read-only pool estimate and never 
  assert.throws(()=>walletTransaction({kind:'swap',chainId:8453,account,recipient:account,asset:{address:stock,decimals:8},outputAsset:{address:token,decimals:18},amount:'1',requestId:'0x'+'a'.repeat(64),depositAddress:account,destinationChainId:8453,baseStockPair:{tokenAddress:token,stockAddress:stock,bankrPoolId:poolId,locationConfirmedByUser:true},bankrLocationConfirmed:true}),/Unsupported source asset/);
 });
 
+test('a verified Base pool remains quoteable when market-indexer statistics are unavailable',async()=>{
+ const input={kind:'swap',chainId:8453,account,asset:stock,outputAsset:token,amount:'1'},options={client:fixture(),now:()=>now,baseResearchResult:{...report,market:null}};
+ const quote=await robinhoodRouteQuote(input,options);
+ assert.equal(quote.provider,'Uniswap V4 pool reference');
+ assert.equal(quote.expectedAmount,'700230599.727128292141976176');
+ assert.equal(quote.executionEnabled,false);
+ assert.equal(quote.transaction,undefined);
+});
+
 test('an unverified or different Bankr stock pair cannot receive a quote',async()=>{
  const input={kind:'swap',chainId:8453,account,asset:stock,outputAsset:'0x'+'7'.repeat(40),amount:'1'};
  await assert.rejects(()=>robinhoodRouteQuote(input,{client:fixture(),now:()=>now,baseResearchResult:report,baseResearch:async()=>null}),/exact Bankr token and stock pair/);

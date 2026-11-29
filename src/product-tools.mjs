@@ -93,7 +93,7 @@ function baseStockResearchMessage(data){
   ...[chatLockEvidence(data.tokenLocks,symbol),chatLockEvidence(data.stockLocks,stock)].filter(Boolean),
   '**Holders**\n\n'+holderItems.map(item=>'- '+item).join('\n'),
   '**Contract**\n\n'+contractLine+'\n\nThis is not a full safety check and does not confirm that a token can be sold.',
-  data.classification==='verified-bankr-stock-paired-token'?'**If you want to trade**\n\nAsk Dinn for a buy or sell estimate. Dinn can show an estimate from the public Base market. For a real trade, Bankr must check the route and your location. Dinn will not send a trade.':'**Trade check**\n\nThis token pair could not be confirmed, so Dinn will not prepare a trade estimate.',
+  data.classification==='verified-bankr-stock-paired-token'?'**If you want to trade**\n\nAsk Dinn for a buy or sell estimate. Dinn checks the requested amount against the verified Base pool; public market statistics may be unavailable. Bankr must still provide the executable quote and check your location. Dinn will not send a trade.':'**Trade check**\n\nThis token pair could not be confirmed, so Dinn will not prepare a trade estimate.',
   '**Sources**\n\n'+sources.join(' · ')
  ].join('\n\n');
 }
@@ -113,9 +113,9 @@ async function baseStockTradeAction(args,context,dependencies={}){
  const latestDirection=previousUsers.findLast(({m})=>/\b(?:buy|sell)\b/i.test(m.content||''));
  const flow=[...(currentDirection?[]:latestDirection?previousUsers.filter(({index})=>index>=latestDirection.index).map(({m})=>m.content||''):[]),context.message||''];
  const report=await (dependencies.baseStockResearch||researchBaseStockPairedToken)({address:found.address},{fetchImpl:dependencies.fetchImpl,env:context.env||process.env,holderSnapshotEnabled:false});
- if(!same(report?.address,found.address)||report.classification!=='verified-bankr-stock-paired-token'||report.verification?.status!=='verified'||report.market?.matchesBankrPool!==true||!same(report.stock?.address,report.launch?.pairedStock?.address))return {message:'I could not re-verify this Bankr stock pair, so I did not prepare a trade. Run the research check again.',actions:[]};
+ if(!same(report?.address,found.address)||report.classification!=='verified-bankr-stock-paired-token'||report.verification?.status!=='verified'||!same(report.stock?.address,report.launch?.pairedStock?.address))return {message:'I could not re-verify this Bankr stock pair, so I did not prepare a trade. Run the research check again.',actions:[]};
  if(kind==='availability'){
-  if(!(Number(report.market.liquidityUsd)>0))return {message:'The stock pair is verified, but I could not confirm liquidity in its pool. I cannot confirm a trade route.',actions:[]};
+  if(!(Number(report.market?.liquidityUsd)>0))return {message:`The ${report.launch.symbol}/${report.stock.symbol} pool is verified, but current market statistics are unavailable. Tell me how much you want to buy or sell, and I will check that exact amount against the pool. Bankr still needs to provide the executable quote and check your location.`,actions:[]};
   return {message:`The token you researched is ${report.launch.symbol}, paired with ${report.stock.symbol} on Base. [Check ${report.launch.symbol} on Bankr](https://bankr.bot/trade/${found.address}) for a current quote and location check. Dinn can estimate a buy or sell from the pool. The final price comes from Bankr.`,actions:[]};
  }
  const tokenSymbol=report.launch.symbol||'token',pairSymbol=report.stock.symbol||report.launch.pairedStock.symbol||'stock pair',amountLines=flow.filter(text=>/\d/.test(text)&&!/(?:verified|eligible|location check)/i.test(text)),source=amountLines.join('\n').replace(new RegExp(found.address,'ig'),' '),amounts=source.match(/(?<![\d.])\d+(?:\.\d+)?(?![\d.])/g)||[];

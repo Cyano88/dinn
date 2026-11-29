@@ -7,7 +7,7 @@ import {baseStockOptions} from './base-stock-data.mjs';
 import {inspectToken} from './token-inspection.mjs';
 import {serverRpcUrl} from './rpc-config.mjs';
 import {blockscoutRead} from './blockscout.mjs';
-import {decodeAbiParameters,encodeAbiParameters,keccak256,parseAbiParameters} from 'viem';
+import {decodeAbiParameters,encodeAbiParameters,keccak256,parseAbi,parseAbiParameters} from 'viem';
 import {baseV4PoolId} from './base-stock-v4.mjs';
 
 const ADDRESS=/^0x[0-9a-f]{40}$/i;
@@ -186,6 +186,13 @@ async function researchBaseStockPairedTokenUncached(input,{fetchImpl=fetch,baseS
    const match=events.find(event=>event.poolId===launchPoolId&&event.currency0!==event.currency1&&[event.currency0,event.currency1].includes(token)&&[event.currency0,event.currency1].includes(quoteAddress));
    chainCheck={status:r?.status==='0x1'&&match&&match.poolId===match.computedPoolId?'verified':r?.status==='0x0'?'failed':'unverified',transactionHash:launch.txHash,blockNumber:r?.blockNumber?parseInt(r.blockNumber,16):null,blockHash:r?.blockHash||null,poolId:match?.poolId||null,computedPoolId:match?.computedPoolId||null,currency0:match?.currency0||null,currency1:match?.currency1||null,poolKey:match?.poolKey||null,tokenAddress:match?token:null,quoteAddress:match?quoteAddress:null,source:'Base JSON-RPC transaction receipt'};
   }catch{chainCheck={status:'unavailable',transactionHash:launch.txHash,source:'Base JSON-RPC transaction receipt'};}
+ }
+ if(launch&&HASH.test(launch.txHash||'')&&chainCheck.status!=='verified'&&chainCheck.status!=='failed'){
+  try{
+   bankrPoolInfo=await bankrPoolInfoImpl(token,baseRpc);
+   const matches=bankrPoolInfo&&sameAddress(bankrPoolInfo.token,token)&&sameAddress(bankrPoolInfo.poolId,launchPoolId)&&sameAddress(bankrPoolInfo.quote,quoteAddress)&&sameAddress(baseV4PoolId(bankrPoolInfo.key),launchPoolId);
+   if(matches)chainCheck={status:'verified',poolId:bankrPoolInfo.poolId,computedPoolId:baseV4PoolId(bankrPoolInfo.key),blockNumber:Number(bankrPoolInfo.blockNumber),blockHash:bankrPoolInfo.blockHash,poolKey:bankrPoolInfo.key,source:'Bankr V4 factory poolOf on Base'};
+  }catch{}
  }
  if(launch&&!HASH.test(launch.txHash||'')){
   try{
