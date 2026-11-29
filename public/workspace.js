@@ -109,7 +109,7 @@ function syncBrief(){invalidateLaunch();for(const f of ['name','symbol','descrip
 
 function message(role,text){const el=document.createElement('div');el.className='message '+role;const label=document.createElement('small');label.textContent=role==='user'?'You':'Dinn';const body=document.createElement('div');body.className='message-body';if(role==='assistant')renderAssistantText(body,text);else body.textContent=text;el.append(label,body);$('messages').append(el);$('welcome').hidden=true;scrollChat();return body;}
 
-function restore(){const restored=restoreChatState(read('chat'));chatPendingApproval=null;chatResults=restored.results;history=restored.messages.map((m,i)=>m.role==='assistant'&&/reply\s+[“"]approve[”"]/i.test(m.content)&&!chatResults[i]?.actions?.some(action=>action.id==='wallet_approve')?{...m,content:m.content.replace(/If these details are correct, reply\s+[“"]approve[”"].*$/im,'This approval review expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.').replace(/If these terms are right, reply\s+[“"]approve[”"].*$/im,'This launch check expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.')}:m);$('messages').replaceChildren();history.forEach((m,i)=>{const body=message(m.role,m.content);if(chatResults[i])renderToolResult(body,{message:m.content,...chatResults[i],restored:true});});try{const saved=JSON.parse(read('pons-brief'));brief=saved?.launchpad==='pons'&&saved.chainId===4663?cleanBrief(Object.fromEntries(['name','symbol','description'].filter(f=>saved[f]!==undefined).map(f=>[f,saved[f]]))):{};}catch{brief={};}try{const setup=JSON.parse(read('setup'));awaiting=setup?.awaiting||null;setupActive=setup?.active===true;requestedSupply=typeof setup?.requestedSupply==='string'&&/^[1-9]\d{0,23}$/.test(setup.requestedSupply)?setup.requestedSupply:null;}catch{awaiting=null;setupActive=false;requestedSupply=null;}syncBrief();queueMicrotask(resumeChatSwap);}
+function restore(){const restored=restoreChatState(read('chat'));chatPendingApproval=null;chatResults=restored.results;history=restored.messages.map((m,i)=>m.role==='assistant'&&/reply\s+[“"]approve[”"]/i.test(m.content)&&!chatResults[i]?.actions?.some(action=>action.id==='wallet_approve')?{...m,content:m.content.replace(/If these details are correct, reply\s+[“"]approve[”"].*$/im,'This approval review expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.').replace(/If these terms are right, reply\s+[“"]approve[”"].*$/im,'This launch check expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.')}:m);$('messages').replaceChildren();history.forEach((m,i)=>{const body=message(m.role,m.content);body.dataset.historyIndex=String(i);if(chatResults[i])renderToolResult(body,{message:m.content,...chatResults[i],restored:true});});try{const saved=JSON.parse(read('pons-brief'));brief=saved?.launchpad==='pons'&&saved.chainId===4663?cleanBrief(Object.fromEntries(['name','symbol','description'].filter(f=>saved[f]!==undefined).map(f=>[f,saved[f]]))):{};}catch{brief={};}try{const setup=JSON.parse(read('setup'));awaiting=setup?.awaiting||null;setupActive=setup?.active===true;requestedSupply=typeof setup?.requestedSupply==='string'&&/^[1-9]\d{0,23}$/.test(setup.requestedSupply)?setup.requestedSupply:null;}catch{awaiting=null;setupActive=false;requestedSupply=null;}syncBrief();queueMicrotask(()=>{resumeChatSwap();resumeRestoredWalletActions();});}
 
 function keepBrief(){save('pons-brief',{...brief,launchpad:'pons',chainId:4663});save('setup',{awaiting,active:setupActive,requestedSupply});syncBrief();}
 
@@ -761,7 +761,7 @@ if(user&&((nextUser===user)||d.state==='loading'&&!nextUser)){
  if(d.state==='connected'&&d.address===account){provider=d.provider||provider;walletSource=d.source||walletSource;walletSendTransaction=d.sendTransaction||null;$('wallet-status').textContent='';$('wallet-use-dinn').hidden=true;walletUI?.changed('',false);if(!$('wallet-view').hidden)void walletUI?.refresh();return;}
  if(d.state==='connected'||d.state==='wallet-needed'){
   epoch++;controller?.abort();chatPendingApproval=null;launchBusy=false;confirmedLaunchWallet=null;invalidateLaunch();launchActivity.stop();account=d.address||null;provider=d.provider||null;walletSource=d.source||null;walletSendTransaction=d.sendTransaction||null;
-  $('wallet-address').textContent=account||'';$('wallet-balance').textContent=' - ETH';$('wallet-status').textContent=d.walletStatus||'';$('wallet-use-dinn').hidden=!d.canUseEmbedded;walletUI?.changed(d.state==='wallet-needed'?d.walletStatus:'',false);if(account&&!$('wallet-view').hidden)void walletUI?.refresh();if(account)queueMicrotask(resumeChatSwap);return;
+  $('wallet-address').textContent=account||'';$('wallet-balance').textContent=' - ETH';$('wallet-status').textContent=d.walletStatus||'';$('wallet-use-dinn').hidden=!d.canUseEmbedded;walletUI?.changed(d.state==='wallet-needed'?d.walletStatus:'',false);if(account&&!$('wallet-view').hidden)void walletUI?.refresh();if(account)queueMicrotask(()=>{resumeChatSwap();resumeRestoredWalletActions();});return;
  }
 }
 if(nextUser===user&&d.state==='connected'&&d.address===account&&d.provider===provider)return;showLaunchStage(null,false);if(!$('pons-review-dialog').hidden)showLaunchStage(null);epoch++;launchBusy=false;logoCreator.reset();controller?.abort();launchActivity.stop();selectedToken=null;confirmedLaunchWallet=null;resetWalletCopy();account=d.address||null;provider=d.provider||null;walletSource=d.source||null;walletSendTransaction=d.sendTransaction||null;invalidateLaunch();launchReturnPending=false;user=d.authenticated?(d.userId||account):null;const loading=d.state==='loading';$('session-loading').hidden=!loading;$('auth-gate').hidden=loading||!!user;$('workspace').hidden=loading||!user;$('workspace').inert=loading||!user;history=[];$('messages').replaceChildren();for(const id of ['feedback','brief-status','wallet-status'])$(id).textContent='';$('wallet-address').textContent=account||'';$('wallet-balance').textContent=' -  ETH';$('wallet-status').textContent=d.walletStatus||'';$('wallet-use-dinn').hidden=!d.canUseEmbedded;if(user){restore();restoreLaunch();restoreSettings();if(account){let prior;try{prior=JSON.parse(read('last-deployer'));}catch{}const recipient=$('launch-recipient');if(prior&&recipient.value.toLowerCase()===prior.toLowerCase()){recipient.value=account;saveSettings();}}renderTokenSummary();renderSetupChoices();}else {brief={};awaiting=null;syncBrief();}if(!user)for(const f of ['name','symbol','description'])$('brief-'+f).value='';if(!user)void accountRecords.start(null);draftSync.start(user);walletUI?.changed(d.state==='wallet-needed'?d.walletStatus:'',d.state==='wallet-changing');if(d.state==='wallet-changing'&&!account)walletUI?.switching();else if(d.state==='wallet-changing'&&account&&!$('wallet-view').hidden)void walletUI?.refresh();});
@@ -1053,6 +1053,39 @@ function resumeChatSwap(){
  const bodies=$('messages').querySelectorAll('.message.assistant .message-body');
  for(const body of bodies){
   if(body.textContent.includes('Waiting for confirmation.')&&Array.from(body.querySelectorAll('a')).some(a=>a.href.endsWith('/tx/'+record.hash)))watchChatSwap(body,record,pending);
+ }
+}
+function resumeRestoredWalletActions(){
+ if(!account||!user)return;
+ const viewer=user,bodies=Array.from($('messages').querySelectorAll('.message.assistant .message-body'));
+ const chainNames={4663:'Robinhood Chain',8453:'Base',42161:'Arbitrum'},explorers={4663:'https://robinhoodchain.blockscout.com',8453:'https://basescan.org',42161:'https://arbiscan.io'};
+ const update=(body,text,success=false)=>{const index=Number(body.dataset.historyIndex);if(!Number.isInteger(index)||!history[index])return;history[index]={...history[index],content:text};body.replaceChildren();renderAssistantText(body,text);if(success)body.classList.add('operation-success');save('chat',{messages:history,results:chatResults});};
+ for(const chainId of [4663,8453,42161]){
+  let record;try{record=JSON.parse(accountRecords.getItem(walletActionKey(account,chainId))||'null');}catch{continue;}
+  const review=record?.review;if(!review||review.account?.toLowerCase()!==account.toLowerCase()||review.chainId!==chainId||!['send','bridge','swap'].includes(review.kind))continue;
+  const stale=bodies.filter(node=>node.textContent.includes('Dinn is submitting')||node.textContent.includes('Transfer submitted on')||node.textContent.includes('Bridge started from')||node.textContent.includes('Checking '+chainNames[chainId]+' for your transaction')||node.textContent.includes('Checking '+chainNames[chainId]+' for your transfer'));const body=stale.find(node=>{const index=Number(node.dataset.historyIndex),needle=[review.recipient,review.amount,review.asset?.symbol,chainNames[chainId]].filter(Boolean).map(value=>String(value).toLowerCase());return Number.isInteger(index)&&history.slice(0,index).some(message=>message.role==='assistant'&&needle.every(value=>message.content.toLowerCase().includes(value)));})||(stale.length===1?stale[0]:null);
+  if(!body)continue;
+  if(!record.hash){update(body,'I could not confirm whether this wallet request was sent. Check wallet activity before trying again; Dinn will not resend it.');continue;}
+  const sourceLink='['+(review.kind==='bridge'?'View bridge transaction':'View transaction')+']('+explorers[chainId]+'/tx/'+record.hash+')';
+  if(review.kind==='swap')update(body,swapReceipt(record).text);
+  else update(body,review.kind==='bridge'?'Bridge started from '+chainNames[chainId]+'. Waiting for funds to arrive on Robinhood Chain. '+sourceLink:'Checking '+chainNames[chainId]+' for your transfer. '+sourceLink);
+  const check=async(attempt=0)=>{
+   if(!body.isConnected||user!==viewer)return;
+   try{
+    const endpoint=review.kind==='send'?'/api/robinhood/wallet/receipt':'/api/robinhood/route/status',result=await api(endpoint,{hash:record.hash,review});
+    if(!body.isConnected||user!==viewer)return;
+    if(result.hash?.toLowerCase()!==record.hash.toLowerCase()){update(body,'The status check did not match this transaction. No new transaction was sent.');return;}
+    if(review.kind==='send'&&walletActionConfirmed(review,result)){update(body,'✓ '+review.amount+' '+review.asset.symbol+' sent to '+review.recipient+' on '+chainNames[chainId]+'. '+sourceLink,true);if(account.toLowerCase()===review.account.toLowerCase())void walletUI?.refresh();return;}
+    if(review.kind==='bridge'&&result.state==='verified'){const dest=result.destinationHash?' ['+'View arrival transaction]('+explorers[4663]+'/tx/'+result.destinationHash+')':'';update(body,'✓ Funds arrived on Robinhood Chain.'+dest,true);return;}
+    if(review.kind==='swap'){
+     const status=swapReceipt(record,result);if(status.done){update(body,status.text,status.text.startsWith('✓'));return;}
+    }
+    if(result.state==='reverted'){update(body,review.kind==='swap'?'The swap failed on '+chainNames[chainId]+'. '+sourceLink:'The transfer failed on '+chainNames[chainId]+'. No funds were sent. '+sourceLink);return;}
+   }catch{}
+   if(attempt<18)setTimeout(()=>void check(attempt+1),3000);
+   else update(body,'The transaction is still processing. Its status is saved; no new transaction was sent. '+sourceLink);
+  };
+  void check();
  }
 }
 window.addEventListener('focus',resumeChatSwap);

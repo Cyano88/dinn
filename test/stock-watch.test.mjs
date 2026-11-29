@@ -51,8 +51,9 @@ test('the orbital data center idea gives a creator one actionable next step',()=
  const w={ticker:'SPCX',ideaSource:article('FCC approves SpaceX plan to put AI data centers in space',25)};
  const reply=ideaReply(w);
  assert.match(reply,/mission patch/);
- assert.match(reply,/check whether you can launch it on Base\?$/);
- assert.doesNotMatch(reply,/choose Pons|Say "Share research"|Bankr/);
+ assert.match(reply,/Choose Base with Bankr or Robinhood Chain with Pons\.$/);
+ assert.match(reply,/Bankr/);assert.match(reply,/Pons/);
+ assert.doesNotMatch(reply,/choose Pons|Say "Share research"/);
  assert.equal(ideaChoice('yes',w,reply),'choose-network');
  for(const request of ['Base please','Can I launch this on Base?','Check whether I can launch it on Base'])assert.equal(ideaChoice(request,w,reply),'bankr');
  assert.equal(ideaChoice('Set up my token on Robinhood Chain',w,reply),'launch');
@@ -68,7 +69,7 @@ test('Base creators see the next evidence to watch and can continue anyway',()=>
  const watch={ticker:'SPCX',launchChainId:8453,ideaSource:article('FCC approves SpaceX plan to put AI data centers in space',25)};
  const reply=ideaReply(watch);
  assert.match(reply,/What to watch: Has anyone published a launch date/);
- assert.equal(ideaChoice('yes',watch,reply),'bankr');
+ assert.equal(ideaChoice('yes',watch,reply),'choose-network');
  const olderReply=reply.replace(/\n\nWhat to watch: [^\n]+/,'');
- assert.equal(ideaChoice('yes',watch,olderReply),'bankr');
+ assert.equal(ideaChoice('yes',watch,olderReply),'choose-network');
 });
