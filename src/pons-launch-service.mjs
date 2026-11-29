@@ -54,13 +54,14 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
   if(!PATHS.has(path))return {status:404,body:{error:'Unknown launch history action.'}};
   if(!enabled())return {status:503,body:{error:'Dinn launch history is unavailable.'}};
   if(!data||typeof data!=='object'||Array.isArray(data))return {status:400,body:{error:'Invalid launch history request.'}};
-  if(!env.DATABASE_URL&&env.DINN_DRAFT_SYNC_URL){if(path.endsWith('/list')&&Object.keys(data).some(k=>!['query','limit','offset','filter'].includes(k))||path.endsWith('/register')&&Object.keys(data).some(k=>!['hash','configuration','quote'].includes(k)))return {status:400,body:{error:'Unexpected launch history field.'}};if(path.endsWith('/register')&&(!hashValid(data.hash)||!data.configuration||!data.quote))return {status:400,body:{error:'Invalid verified launch record.'}};return proxy(path,req,data);}
+  if(!env.DATABASE_URL&&env.DINN_DRAFT_SYNC_URL){if(path.endsWith('/list')&&Object.keys(data).some(k=>!['query','limit','offset','filter','chainId'].includes(k))||path.endsWith('/register')&&Object.keys(data).some(k=>!['hash','configuration','quote'].includes(k)))return {status:400,body:{error:'Unexpected launch history field.'}};if(path.endsWith('/register')&&(!hashValid(data.hash)||!data.configuration||!data.quote))return {status:400,body:{error:'Invalid verified launch record.'}};return proxy(path,req,data);}
   let owner;try{owner=await ownerFrom(req);}catch(error){return {status:error.status||401,body:{error:error.message}};}
   if(path.endsWith('/list')){
-   if(Object.keys(data).some(k=>!['query','limit','offset','filter'].includes(k)))return {status:400,body:{error:'Unexpected launch history field.'}};
+   if(Object.keys(data).some(k=>!['query','limit','offset','filter','chainId'].includes(k)))return {status:400,body:{error:'Unexpected launch history field.'}};
    const query=data.query===undefined?'':data.query;if(typeof query!=='string'||query.length>64||/[\x00-\x1f\x7f]/.test(query))return {status:400,body:{error:'Search must be 64 characters or fewer.'}};
    const limit=data.limit===undefined?10:data.limit,offset=data.offset===undefined?0:data.offset;if(!Number.isInteger(limit)||limit<1||limit>10||!Number.isInteger(offset)||offset<0||offset>10000)return {status:400,body:{error:'Invalid launch history page.'}};
    const filter=data.filter??'all';if(!['all','trending','special','curve','graduated'].includes(filter))return {status:400,body:{error:'Unknown launch filter.'}};
+   const chainId=data.chainId;if(chainId!==undefined&&chainId!==8453&&chainId!==4663)return {status:400,body:{error:'Unsupported launch network.'}};
    const store=await getStore();
    const rows=await store.list({query:query.trim(),limit:10,offset:0});
    while(rows.items.length<rows.total){
@@ -68,7 +69,8 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
     if(!next.items.length)break;
     rows.items.push(...next.items);
    }
-   const selected=filter==='special'?rows.items.filter(pickFor):rows.items;
+   const catalogRows=chainId===8453?rows.items.filter(item=>item.chainId===8453):rows.items;
+   const selected=filter==='special'?catalogRows.filter(pickFor):catalogRows;
    const enriched=await mapLimit(selected,3,async item=>{if(item.chainId===8453){
     const key='8453:'+item.token.toLowerCase(),cached=metricsCache.get(key);
     if(cached&&now()-cached.at<60000)return {...item,metrics:cached.value};
@@ -111,7 +113,7 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
    const external=[];
    let searchNotice='';
    const term=query.trim().replace(/^\$/,'');
-   if(filter!=='special'&&(!offset||data.filter!==undefined)&&(validAddress(term)||term.length>=2&&!/^0x/i.test(term))){
+   if(chainId!==8453&&filter!=='special'&&(!offset||data.filter!==undefined)&&(validAddress(term)||term.length>=2&&!/^0x/i.test(term))){
     try{
      let candidates=[term];
      if(!validAddress(term)){

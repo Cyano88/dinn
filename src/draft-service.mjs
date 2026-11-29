@@ -15,10 +15,10 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
   pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});
   return (await pending).findings(id);
  },async handle(req,path,data){
-  if(!['/api/drafts/get','/api/drafts/save','/api/drafts/records','/api/drafts/record','/api/drafts/share-finding','/api/drafts/creator-idea','/api/drafts/bankr-preview','/api/drafts/bankr-register','/api/drafts/bankr-receipt','/api/drafts/open-idea'].includes(path))return {status:404,body:{error:'Unknown draft action.'}};
+  if(!['/api/drafts/get','/api/drafts/save','/api/drafts/records','/api/drafts/record','/api/drafts/share-finding','/api/drafts/creator-idea','/api/drafts/bankr-preview','/api/drafts/bankr-pairs','/api/drafts/bankr-register','/api/drafts/bankr-receipt','/api/drafts/open-idea'].includes(path))return {status:404,body:{error:'Unknown draft action.'}};
   if(!enabled())return {status:503,body:{error:'Account draft storage is unavailable.'}};
   const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token||token.length>12000)return {status:401,body:{error:'Sign in to sync your draft.'}};
-  if(Object.keys(data).some(k=>!(path.endsWith('/save')?['revision','data']:path.endsWith('/record')?['key','revision','value']:path.endsWith('/open-idea')?['id']:path.endsWith('/bankr-receipt')?['hash','token','poolId','launcher','quote','callHash']:path.endsWith('/bankr-register')?['address']:path.endsWith('/bankr-preview')?['ticker','name','symbol','launcher','startFdv','expectedPair','assets','openingPurchase']:path.endsWith('/creator-idea')?['ticker','url']:path.endsWith('/share-finding')?['ticker','url','publishedAt','finding','idea','activity','source','followUp','question']:[]).includes(k)))return {status:400,body:{error:'Unexpected draft request field.'}};
+  if(Object.keys(data).some(k=>!(path.endsWith('/save')?['revision','data']:path.endsWith('/record')?['key','revision','value']:path.endsWith('/open-idea')?['id']:path.endsWith('/bankr-receipt')?['hash','token','poolId','launcher','quote','callHash']:path.endsWith('/bankr-register')?['address']:path.endsWith('/bankr-pairs')?['ticker','expectedPair']:path.endsWith('/bankr-preview')?['ticker','name','symbol','launcher','startFdv','expectedPair','quoteKind','quoteAddress','assets','openingPurchase']:path.endsWith('/creator-idea')?['ticker','url']:path.endsWith('/share-finding')?['ticker','url','publishedAt','finding','idea','activity','source','followUp','question']:[]).includes(k)))return {status:400,body:{error:'Unexpected draft request field.'}};
   if(path.endsWith('/save')){if(!Number.isSafeInteger(data.revision)||data.revision<0)return {status:400,body:{error:'Invalid draft revision.'}};try{data={revision:data.revision,data:validateDraft(data.data)};}catch(e){return {status:400,body:{error:e.message}};}}
   // Local development forwards the verified user's bearer token to this app's hosted API.
   // It never opens the production database to the browser or to the local network.
@@ -54,6 +54,10 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
   if(path.endsWith('/bankr-preview')){
    try{const {bankrLaunchPreview}=await import('./bankr-launch-preview.mjs');return {status:200,body:await bankrLaunchPreview(data,{env,publishMetadata:async fields=>{pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});const {publishProjectMetadata}=await import('./bankr-project-metadata.mjs');return publishProjectMetadata(await pending,env,fields);}})};}
    catch{return {status:503,body:{error:'Dinn could not verify the Bankr launch terms on Base. Try again shortly.'}};}
+  }
+  if(path.endsWith('/bankr-pairs')){
+   try{const {bankrPairOptions}=await import('./bankr-launch-preview.mjs');return {status:200,body:await bankrPairOptions(data,{env})};}
+   catch{return {status:503,body:{status:'unavailable',pairs:[],message:'Dinn could not verify the current Base launch options.'}};}
   }
   pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});const store=await pending;
   if(path.endsWith('/share-finding')||path.endsWith('/creator-idea')){

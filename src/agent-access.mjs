@@ -159,7 +159,7 @@ function inspectionDeliverable(report,ponsState,ponsStateUnavailable=false){
    if(typeof lock.pinkSaleUrl==='string'&&/^https:\/\/www\.pinksale\.finance\/pinklock\/robinhood\/record\/\d+$/.test(lock.pinkSaleUrl))lines.push('  PinkSale lock record: '+lock.pinkSaleUrl);
    if(typeof lock.sourceUrl==='string'&&/^https:\/\/robinhoodchain\.blockscout\.com\/address\/0x[0-9a-f]{40}\?tab=read_contract$/i.test(lock.sourceUrl))lines.push('  Lock contract source: '+lock.sourceUrl);
   }
- }
+  }
  lines.push('','## Contract and launch checks');
  for(const check of report.checks.slice(0,40))lines.push('- **'+safeLine(check.label,100)+'** ('+safeLine(check.status,40)+'): '+safeLine(check.detail));
  lines.push('','## Market and fee context');
@@ -299,6 +299,13 @@ export async function agentAccessRequest(request,dependencies={}){
    if(original){result.originalResearch=original;deliverable+='\n\nOriginal Dinn research: '+safeLine(original.article.title)+' · '+original.article.url+' · '+original.checkedAt;}
   }catch{result.originalResearchCoverage='unavailable';}
  }
+ if(request.service==='token.research'&&result.protocol?.name==='Pons v2'){
+  const phase=Number(result.ponsState?.phase),ponsUrl='https://ponsfamily.com/launchpad/'+result.address;
+  if([0,2].includes(phase)){
+   const stage=phase===0?'active bonding curve':'active Pons pool';
+   deliverable+='\n\n## Open on Pons\nThis token is in an '+stage+' and is currently available on Pons. [Open the token on Pons]('+ponsUrl+') to review its current trade options. Dinn provided research only; no trade was prepared or placed.';
+  }else if([1,3].includes(phase))deliverable+='\n\n## Pons trading status\nThe token is registered on Pons, but its current phase ('+safeLine(result.ponsState?.status||'unavailable',80)+') is not confirmed as actively tradable. [Open the token on Pons]('+ponsUrl+') to check its current status. Dinn did not prepare or place a trade.';
+  }
  if(result.equityContext)deliverable=[deliverable,'## Underlying U.S. stock',equityMessage(result.equityContext)].join('\n\n');
  if(request.service==='xlayer.stock.research')deliverable+='\n\n'+launchGuidance(result.launchOptions);
  deliverable=leadWithLockFinding(result,focus,deliverable);

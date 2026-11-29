@@ -7,6 +7,8 @@ import {marketSnapshot} from './base-stock-research.mjs';
 import {baseStockLookup} from './base-stock-data.mjs';
 import {serverRpcUrl} from './rpc-config.mjs';
 
+export const BASE_WETH='0x4200000000000000000000000000000000000006';
+
 // Bankr stores each launchpad payee's share of the remaining fee as a WAD.
 const dinnShareBps=1000;
 const dinnShareWad=BigInt(dinnShareBps)*10n**14n;
@@ -27,8 +29,26 @@ export function purchaseUsdEstimate(stock,amount,market,now=Date.now()){
  return 'Estimated purchase value: '+value+' USD. [DEX Screener](https://dexscreener.com/base/'+pool.pairAddress+'), checked '+date+' UTC. Gas is separate.';
 }
 
-export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,expectedPair,assets,openingPurchase},{readMarket=marketSnapshot,readBalance=async(client,address,owner)=>readContract(client,{address,abi:erc20Abi,functionName:'balanceOf',args:[owner]}),publishMetadata,env=process.env,lookup=baseStockLookup,client}={}){
- if(typeof ticker!=='string'||!/^[A-Z][A-Z0-9.-]{0,12}$/.test(ticker)||typeof name!=='string'||!name.trim()||name.length>40||typeof symbol!=='string'||!/^[A-Z0-9]{1,12}$/.test(symbol))throw Error('Invalid creator brief');
+export async function bankrPairOptions({ticker,expectedPair},{env=process.env,lookup=baseStockLookup,client}={}){
+ if(expectedPair!==undefined&&!isAddress(expectedPair))throw Error('Invalid Base pair address.');
+ client??=createLaunchClient({chain:'base',rpcUrl:serverRpcUrl(8453,env)});
+ const state=await client.status();
+ if(!state.deployed||state.fork||state.paused||state.gated)return {status:'unavailable',pairs:[]};
+ const pad=env.DINN_BANKR_BASE_LAUNCHPAD_ID;
+ if(!pad||!/^([1-9]\d{0,76})$/.test(pad))return {status:'setup',pairs:[]};
+ const launchpadId=BigInt(pad),settings=client.contracts().settings,pairs=[];
+ const weth=await settings.padQuote(launchpadId,BASE_WETH);
+ if(weth.launches)pairs.push({kind:'weth',symbol:'WETH',address:BASE_WETH,decimals:18});
+ if(typeof ticker==='string'&&/^[A-Z][A-Z0-9.-]{0,12}$/.test(ticker)){
+  const found=(await lookup(expectedPair?{address:expectedPair}:{query:ticker+'c'})).stocks;
+  const stock=found.find(row=>row.symbol.toUpperCase()===ticker+'C'&&row.bankrPairSupported&&(!expectedPair||row.address.toLowerCase()===expectedPair.toLowerCase()));
+  if(stock&&(await settings.padQuote(launchpadId,stock.address)).launches)pairs.push({kind:'stock',symbol:stock.symbol,address:stock.address,decimals:stock.decimals});
+ }
+ return {status:'ready',pairs};
+}
+
+export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,expectedPair,quoteKind='stock',quoteAddress,assets,openingPurchase},{readMarket=marketSnapshot,readBalance=async(client,address,owner)=>readContract(client,{address,abi:erc20Abi,functionName:'balanceOf',args:[owner]}),publishMetadata,env=process.env,lookup=baseStockLookup,client}={}){
+ if(!['stock','weth'].includes(quoteKind)||quoteKind==='stock'&&(typeof ticker!=='string'||!/^[A-Z][A-Z0-9.-]{0,12}$/.test(ticker))||quoteKind==='weth'&&(ticker!==undefined||expectedPair!==undefined)||typeof name!=='string'||!name.trim()||name.length>40||typeof symbol!=='string'||!/^[A-Z0-9]{1,12}$/.test(symbol))throw Error('Invalid creator brief');
  const providedClient=client;
  let simulatedPermission=false;
  client??=createLaunchClient({chain:'base',rpcUrl:serverRpcUrl(8453,env)});
@@ -41,8 +61,15 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,e
  const treasury=env.DINN_BANKR_BASE_FEE_RECIPIENT;
  if(!isAddress(treasury||'')||treasury.toLowerCase()===zeroAddress)return {status:'setup',message:'The Dinn Base fee wallet has not been configured.'};
  if(expectedPair!==undefined&&!isAddress(expectedPair))throw Error('Invalid Base pair address.');
- const stock=(await lookup(expectedPair?{address:expectedPair}:{query:ticker+'c'})).stocks.find(row=>row.symbol.toUpperCase()===ticker+'C'&&row.bankrPairSupported&&(!expectedPair||row.address.toLowerCase()===expectedPair.toLowerCase()));
- if(!stock)return {status:'unsupported',message:'Dinn could not verify a Base stock pair for '+ticker+' in both the Coinbase and Bankr lists.'};
+ let stock;
+ if(quoteKind==='weth'){
+  if(quoteAddress&&quoteAddress.toLowerCase()!==BASE_WETH.toLowerCase())throw Error('Invalid Base WETH address.');
+  stock={address:BASE_WETH,symbol:'WETH',decimals:18};
+ }else{
+  stock=(await lookup(expectedPair?{address:expectedPair}:{query:ticker+'c'})).stocks.find(row=>row.symbol.toUpperCase()===ticker+'C'&&row.bankrPairSupported&&(!expectedPair||row.address.toLowerCase()===expectedPair.toLowerCase()));
+  if(!stock)return {status:'unsupported',message:'Dinn could not verify a Base stock pair for '+ticker+' in both the Coinbase and Bankr lists.'};
+  if(quoteAddress&&quoteAddress.toLowerCase()!==stock.address.toLowerCase())throw Error('The selected stock pair changed. Check it again before launching.');
+ }
  const launchpadId=BigInt(pad);
  if(!(await client.contracts().settings.padQuote(launchpadId,stock.address)).launches)return {status:'unsupported',message:'This launchpad does not currently allow '+stock.symbol+' as the pairing asset.'};
  if(!isAddress(launcher||''))return {status:'wallet',message:'Select your Base launch wallet to check this launch.'};
@@ -124,5 +151,5 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,e
    }
   }
  }
- return {status:'simulated',execution,chainId:8453,launchpadId:pad,quote:stock.address,launcher,predictedToken:sim.token,poolId:sim.poolId,creatorFeeRecipient:launcher,dinnFeeRecipient:treasury,dinnShareBps,creatorSideShareBps:10000-dinnShareBps,message:'Launch on Base with Dinn, powered by Bankr.\n\nBankr simulated '+name+' ($'+symbol+') paired with '+stock.symbol+' on Base. '+(startFdv?'Starting value for the full supply: '+startFdv+' '+stock.symbol+'. Automatic liquidity additions: off. ':'')+'After Bankr and any referral fee, Dinn receives 10% of the remaining trading fees. The other 90% goes to creator-side allocations. Creator fee wallet: '+launcher+'.'+(metadata?'\n\nLogo: '+(metadata.doc.image||'Skipped')+'\n\nWebsite: '+(metadata.doc.external_url||'Skipped')+'\n\n':'')+'\n\n'+buyText+feeSummary+(execution?' Approve this launch in your wallet?':' This is a preview; nothing was signed or sent.')};
+ return {status:'simulated',execution,chainId:8453,launchpadId:pad,quote:stock.address,quoteSymbol:stock.symbol,quoteKind,launcher,predictedToken:sim.token,poolId:sim.poolId,creatorFeeRecipient:launcher,dinnFeeRecipient:treasury,dinnShareBps,creatorSideShareBps:10000-dinnShareBps,message:'Launch on Base with Dinn, powered by Bankr.\n\nBankr simulated '+name+' ($'+symbol+') paired with '+stock.symbol+' on Base. '+(startFdv?'Starting value for the full supply: '+startFdv+' '+stock.symbol+'. Automatic liquidity additions: off. ':'')+'After Bankr and any referral fee, Dinn receives 10% of the remaining trading fees. The other 90% goes to creator-side allocations. Creator fee wallet: '+launcher+'.'+(metadata?'\n\nLogo: '+(metadata.doc.image||'Skipped')+'\n\nWebsite: '+(metadata.doc.external_url||'Skipped')+'\n\n':'')+'\n\n'+buyText+feeSummary+(execution?' Approve this launch in your wallet?':' This is a preview; nothing was signed or sent.')};
 }

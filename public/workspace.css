@@ -176,6 +176,13 @@ select{font:inherit;border:1px solid #dce3dd;border-radius:8px;padding:12px;back
 .tools-action-link,.tools-action-external{padding:3px 0;border:0;background:transparent;color:#416b4a;font:inherit;font-size:12px;font-weight:550;text-decoration:none;white-space:nowrap;cursor:pointer}
 .tools-action-link:hover,.tools-action-external:hover{text-decoration:underline;text-underline-offset:3px}
 .tools-action-external{color:#707a72;font-weight:450}
+.robinhood-research-form{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;min-width:min(100%,390px)}
+.robinhood-research-form input{flex:1 1 220px;min-width:0;padding:9px 11px;border:1px solid #dce4de;border-radius:9px;background:#fff;color:#26372a;font:inherit;font-size:12px}
+.robinhood-research-form input:focus-visible{outline:2px solid #4e7558;outline-offset:2px}
+.robinhood-research-form button:disabled{opacity:.55;cursor:wait}
+.robinhood-research-status{flex:1 0 100%;margin:0;color:#68736b;font-size:11px}
+.robinhood-research-result{padding:12px 0 0;max-width:800px;line-height:1.6}
+.robinhood-research-result .research-evidence{margin-top:12px}
 @media(max-width:700px){.tools-network-grid{grid-template-columns:1fr;gap:10px}.tools-network-card{min-height:122px;padding:17px}.tools-action-row{align-items:flex-start;flex-direction:column;gap:10px}.tools-action-controls{justify-content:flex-start;gap:18px}.tools-action-directory{gap:18px}}
 
 #wallet-operation details > summary {list-style:none;cursor:pointer}

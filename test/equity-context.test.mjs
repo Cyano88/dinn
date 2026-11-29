@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {equityContext,equityMessage} from '../src/equity-context.mjs';
 import {directProductIntent} from '../src/product-tools.mjs';
+import {productSystemPrompt} from '../src/product-policy.mjs';
 
 const now=Date.UTC(2026,10,23,16);
 const article=(title,time,url)=>'<item><title>'+title+'</title><link>'+url+'</link><pubDate>'+new Date(time).toUTCString()+'</pubDate></item>';
@@ -34,6 +35,19 @@ test('future headlines, stale prices and invented references cannot establish a 
 });
 test('a direct move question resolves the stock without inventing a blockchain',()=>{
  assert.deepEqual(directProductIntent('Why did NVIDIA surge?'),{name:'equity_market_context',args:{ticker:'NVDA'}});
+});
+
+test('Robinhood Markets the company is not mistaken for paused Robinhood Chain',()=>{
+ const result=directProductIntent('Research Robinhood Markets stock news');
+ assert.doesNotMatch(result?.message||'',/Robinhood Chain and Pons actions are paused/);
+ assert.doesNotMatch(productSystemPrompt(),/Dinn wallet supports Robinhood Chain 4663 and Base 8453/);
+});
+
+test('research instructions require exact tool-returned citations and support for catalyst claims',()=>{
+ const prompt=productSystemPrompt();
+ assert.match(prompt,/exact source URL returned/);
+ assert.match(prompt,/does not prove the article caused the move/);
+ assert.match(prompt,/Never invent, rewrite, or infer a citation/);
 });
 
 test('a token comparison cannot borrow the underlying stock percentage',()=>{

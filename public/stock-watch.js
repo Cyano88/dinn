@@ -82,12 +82,12 @@ export function launchAngle(watch){
  return {name,activity,question,article:a};
 }
 const formerInvite='Want to start setting up a token for this idea on Pons?';
-export const setupInvite='Want to turn this research into a token? Choose Base with Bankr or Robinhood Chain with Pons.';
+export const setupInvite='Want to build a token around this research? Say “Tokenize your research” to start on Base with Bankr.';
 export const conceptLabel=idea=>idea.symbol?idea.name+' ($'+idea.symbol+')':idea.name;
 const specialNote='Dinn considers standout Tokenized Research launches for Dinn Special.';
-export function ideaReply(watch){
+export function ideaReply(watch,{wethAvailable=false}={}){
  const idea=launchAngle(watch);if(!idea)return 'Which stock story would you like to research first?';
- return '**'+conceptLabel(idea)+'**\n\n'+idea.activity+'\n\nInspired by '+label(idea.article)+(idea.question?'\n\nWhat to watch: '+idea.question:'')+'\n\n'+specialNote+'\n\n'+setupInvite;
+ return '**'+conceptLabel(idea)+'**\n\n'+idea.activity+'\n\nInspired by '+label(idea.article)+(idea.question?'\n\nWhat to watch: '+idea.question:'')+'\n\n'+specialNote+'\n\n'+setupInvite+'\n\nHave a different idea? Say “Launch my own idea with a tokenized stock pair.”'+(wethAvailable?' Or say “Launch my own idea with WETH.”':'');
 }
 export function ideaChoice(text,watch,last){
  if(!watch?.ideaSource)return null;
@@ -100,15 +100,18 @@ export function ideaChoice(text,watch,last){
  }
  if((last?.endsWith(ideaInvite(watch.ticker))||last===review||last?.endsWith('Or choose Pons, Bankr, or watch the story.'))&&/^what (?:could|can|should) (?:i|we) launch around (?:this|that)(?: story| finding| research)?$/.test(t))return 'idea';
  if(last?.endsWith(ideaInvite(watch.ticker))&&/^(?:can (?:i|you)|give me|show me|suggest|create|build).*\blaunch idea\b/.test(t))return 'idea';
- const currentIdea=last===review||last===setupInvite||Boolean(last&&last===review.replace(/\n\nWhat to watch: [^\n]+/,''));
+ const currentIdea=last===review||last===setupInvite||Boolean(last?.includes(setupInvite))||Boolean(last&&last===review.replace(/\n\nWhat to watch: [^\n]+/,''));
  const previousIdea=last?.endsWith(formerInvite);
- if((currentIdea||previousIdea)&&/^(?:yes|yep|yeah|sure|go ahead|yes please|let.s do it|start setup|use this idea)$/.test(t))return previousIdea?'launch':'choose-network';
+ if((currentIdea||previousIdea)&&/^(?:yes|yep|yeah|sure|go ahead|yes please|let.s do it|start setup|use this idea|tokenize your research|launch from dinn research)$/.test(t))return previousIdea?'launch':'research-bankr';
  if(currentIdea&&/^(?:no|no thanks|not now|maybe later)$/.test(t))return 'decline';
  if(currentIdea||previousIdea||last?.endsWith('Or choose Pons, Bankr, or watch the story.')){
-  const networkChoice=t.match(/^(?:(?:can (?:i|we|you) |i want to |i.d like to |let.s )?(?:check (?:whether |if )?(?:i|we) can )?(?:launch|set up|start|preview)(?: (?:it|this|my token|this token|a token|the launch|this idea))? on |(?:use |on |go with |what about |how about |try |check )?)(base|robinhood(?: chain)?)(?: please)?$/);
-  if(networkChoice)return networkChoice[1]==='base'?'bankr':'launch';
-  if(/^(?:pons|(?:check|launch|use|start)(?: this| the)?(?: pair)? on pons)$/.test(t))return 'launch';
-  if(/^(?:bankr|launch on bankr|on bankr|use bankr|(?:prepare |create )?(?:a |the )?brief for bankr)$/.test(t))return 'bankr';
+  if(/^(?:tokenize your research|launch from dinn research|launch this research on base|launch this idea on base|launch on base with bankr)$/.test(t))return 'research-bankr';
+  if(/^(?:launch my own idea with (?:a )?(?:tokenized )?stock pair|launch my idea with (?:a )?(?:tokenized )?stock pair|my own idea with (?:a )?(?:tokenized )?stock pair)$/.test(t))return 'own-stock';
+  if(/^(?:launch my own idea with weth|launch my idea with weth|my own idea with weth)$/.test(t))return 'own-weth';
+  if(/^(?:pons|robinhood(?: chain)?|launch on pons|launch on robinhood(?: chain)?)$/.test(t))return 'unsupported-chain';
+  const networkChoice=t.match(/^(?:(?:can (?:i|we|you) |i want to |i.d like to |let.s )?(?:check (?:whether |if )?(?:i|we) can )?(?:launch|set up|start|preview)(?: (?:it|this|my token|this token|a token|the launch|this idea))? on |(?:use |on |go with |what about |how about |try |check )?)(base)$/);
+  if(networkChoice)return 'research-bankr';
+  if(/^(?:bankr|launch on bankr|on bankr|use bankr|(?:prepare |create )?(?:a |the )?brief for bankr)$/.test(t))return 'research-bankr';
   if(/^(?:watch|just watch|watch (?:it|the story|this story))$/.test(t))return 'watch-idea';
  }
  return null;
@@ -119,9 +122,9 @@ export function valuationQuestion(pair){
 export function awaitingValuation(last,pair){
  return Boolean(last&&(last.endsWith(valuationQuestion(pair))||last.endsWith('enter a starting value in '+pair+', or say cancel.')));
 }
-export function bankrBrief(watch,availability){
- const i=launchAngle(watch);
- return '**'+conceptLabel(i)+' on Base**\n\n'+(availability||'Check current pair support with Bankr.');
+export function bankrBrief(watch,availability,project){
+ const i=project|| (watch?.baseCreator?.complete?watch.baseCreator:launchAngle(watch));
+ return (i?'**'+conceptLabel(i)+' on Base**\n\n':'')+(availability||'Check current pair support with Bankr.');
 }
 function findings(original,current,question){
  const known=new Set(original.articles.map(a=>a.url));

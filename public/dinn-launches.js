@@ -90,7 +90,7 @@ if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCa
   details.dataset.token=(item.chainId||4663)+':'+item.token;
   row.append(identity,fdvCell,capCell,phase,trendCell(market),actions,details);return row;
  }
- function render(){const expanded=new Set([...list.querySelectorAll('details[open]')].map(el=>el.dataset.token));list.replaceChildren();if(!items.length){const empty=node('div','dinn-launch-empty');empty.append(node('h3','',filter==='special'?'No matching Dinn Special picks':filter==='trending'?'No trending launches right now':query||filter!=='all'?'No matching launches found':'No Dinn launches yet'),node('p','',filter==='special'?'Dinn Special shows launches selected by the Dinn team.':filter==='trending'?'A launch appears here when its price rises over 24 hours with reported trading volume.':query||filter!=='all'?'Try another filter or search.':'Paste a Bankr or Pons contract address to find a launch.'));list.append(empty);}else for(const item of items){const row=card(item),details=row.querySelector('details');details.open=expanded.has(details.dataset.token);list.append(row);}pager.hidden=total<=10;previous.disabled=offset===0;next.disabled=offset+10>=total;pageNumber.textContent='Page '+(Math.floor(offset/10)+1)+' of '+Math.max(1,Math.ceil(total/10));}
+ function render(){const expanded=new Set([...list.querySelectorAll('details[open]')].map(el=>el.dataset.token));list.replaceChildren();if(!items.length){const empty=node('div','dinn-launch-empty');empty.append(node('h3','',filter==='special'?'No matching Dinn Special picks':filter==='trending'?'No trending launches right now':query||filter!=='all'?'No matching launches found':'No Dinn launches yet'),node('p','',filter==='special'?'Dinn Special shows launches selected by the Dinn team.':filter==='trending'?'A launch appears here when its price rises over 24 hours with reported trading volume.':query||filter!=='all'?'Try another filter or search.':'Paste a Bankr token address to find a launch.'));list.append(empty);}else for(const item of items){const row=card(item),details=row.querySelector('details');details.open=expanded.has(details.dataset.token);list.append(row);}pager.hidden=total<=10;previous.disabled=offset===0;next.disabled=offset+10>=total;pageNumber.textContent='Page '+(Math.floor(offset/10)+1)+' of '+Math.max(1,Math.ceil(total/10));}
  function schedule(){clearTimeout(timer);if(active&&!doc.hidden)timer=setTimeout(()=>void load({quiet:true}),interval);}
  async function load({start=offset,quiet=false}={}){
   if(!active)return;controller?.abort();const request=new AbortController();controller=request;const epoch=ownerEpoch;
@@ -99,11 +99,11 @@ if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCa
   try{
    const token=await getAccessToken();if(request!==controller||epoch!==ownerEpoch||!active)return;
    if(!token)throw Error('Sign in again to view Dinn launches.');
-   const response=await fetch(apiBase+'/list',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({query,filter,limit:10,offset:start}),signal:request.signal});
+   const response=await fetch(apiBase+'/list',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({query,filter,limit:10,offset:start,chainId:8453}),signal:request.signal});
    const data=await response.json();if(!response.ok)throw Error(data.error||'Launches could not be loaded.');
    if(request!==controller||epoch!==ownerEpoch||!active)return;
    if(start>0&&start>=data.total)return void load({start:Math.max(0,Math.floor((data.total-1)/10)*10)});
-   items=[...new Map([...data.items,...(data.external||[])].map(row=>[(row.chainId||4663)+':'+row.token.toLowerCase(),row])).values()];
+   items=[...new Map([...data.items,...(data.external||[])].filter(row=>Number(row.chainId)===8453||row.origin==='bankr'||row.origin==='dinn-bankr').map(row=>[(row.chainId||8453)+':'+row.token.toLowerCase(),row])).values()];
    offset=start;total=data.total;render();status.textContent=data.searchNotice||'';
   }catch(error){if(error.name!=='AbortError'&&request===controller&&epoch===ownerEpoch){if(!items.length)list.replaceChildren();status.textContent=error.message;}}
   finally{if(request===controller&&epoch===ownerEpoch){previous.disabled=offset===0;next.disabled=offset+10>=total;schedule();}}

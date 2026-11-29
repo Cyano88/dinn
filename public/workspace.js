@@ -119,7 +119,7 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset
 
 $('chat-review').onclick=()=>{$('review-launch').click();};
 
-const promptExamples=['Launch a token on Pons','Research a token or contract','Research a Base token paired with a stock','Check my wallet balances','Swap or bridge assets','Check and claim Pons fees'];
+const promptExamples=['Launch a token on Base with Dinn','Find a stock launch idea on Base','Research a Coinbase stock token','Research a Bankr stock-paired token','Check my Base wallet balances','Send or swap assets on Base'];
 const prompt=$('prompt'),reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
 let exampleIndex=0;
 prompt.placeholder=promptExamples[exampleIndex];
@@ -421,7 +421,8 @@ $('chat').onsubmit=async e=>{
    const ticker=idea.asset.symbol,current={ticker,checkedAt:idea.checkedAt,articles:[idea.article],sources:[]};
    const next={ticker,launchChainId:idea.chainId,pairAddress:idea.asset.address,original:current,latest:current,question:'',ideaSource:idea.article,concept:idea.concept,reference};
    await accountRecords.setItem(key('stock-watch'),JSON.stringify(next));
-   if(user===owner&&epoch===generation){recordSetupReply('Open my marketplace launch idea',ideaReply(next));$('prompt').value='';}
+   const pairOptions=await accountRequest('bankr-pairs',{ticker},owner).catch(()=>null);
+   if(user===owner&&epoch===generation){recordSetupReply('Open my marketplace launch idea',ideaReply(next,{wethAvailable:pairOptions?.pairs?.some(pair=>pair.kind==='weth')===true}));$('prompt').value='';}
   }catch{if(user===owner&&epoch===generation)say('I could not open that launch brief. Retry opening it.');}
   finally{if(user===owner)setupBusy=false;}
   return;
@@ -450,23 +451,29 @@ $('chat').onsubmit=async e=>{
   try{const result=await accountRequest('share-finding',entry,id);if(user===id&&epoch===run)recordSetupReply(text,'Published. [View and share the feed entry]('+location.origin+'/feedback#stock-'+result.id+')');}
   catch(error){if(user===id&&epoch===run)recordSetupReply(text,error.message);}return;
  }
- const bankrValuation=watch?.concept&&awaitingValuation(history.at(-1)?.content,watch.ticker+'c');
+ const useOwnLaunch=watch?.activeLaunchMode==='own'&&watch?.baseCreator?.complete;
+ const previewQuote=useOwnLaunch?watch.baseCreator.quoteSymbol:watch?.ticker?watch.ticker+'c':null;
+ const bankrValuation=(watch?.concept||watch?.baseCreator?.complete)&&awaitingValuation(history.at(-1)?.content,previewQuote);
  const valuationAmount=bankrValuation&&text.trim().match(/^(\d{1,18}(?:\.\d{1,18})?)(?:\s+([a-z0-9.]+))?$/i);
  if(bankrValuation&&/^cancel[.!]?$/i.test(text)){recordSetupReply(text,'Base launch preview canceled.');$('prompt').value='';return;}
  if(bankrValuation&&/^(?:what (?:does (?:that|this) mean|is (?:the |a )?starting value)|how (?:does (?:that|this) work|much do i (?:pay|spend)))[?.!]*$/i.test(text.trim())){recordSetupReply(text,'For example, a starting value of 100 '+watch.ticker+'c would price the entire supply at 100 '+watch.ticker+'c at launch. Trying that number here costs nothing. '+valuationQuestion(watch.ticker+'c'));$('prompt').value='';return;}
- if(valuationAmount?.[2]&&valuationAmount[2].toLowerCase()!==(watch.ticker+'c').toLowerCase()){recordSetupReply(text,'This pair uses '+watch.ticker+'c. '+valuationQuestion(watch.ticker+'c'));$('prompt').value='';return;}
+ if(valuationAmount?.[2]&&valuationAmount[2].toLowerCase()!==(previewQuote||'').toLowerCase()){recordSetupReply(text,'This pair uses '+previewQuote+'. '+valuationQuestion(previewQuote));$('prompt').value='';return;}
  const purchase=watch?.basePurchase;
- const savedBuy=purchase&&account&&purchase.wallet===account.toLowerCase()&&purchase.symbol===watch.concept?.symbol&&purchase.source===watch.ideaSource?.url?purchase:null;
+ const creator=useOwnLaunch?watch.baseCreator:null;
+ const buySymbol=creator?.symbol||watch?.concept?.symbol;
+ const buyAsset=creator?.quoteSymbol||watch?.ticker&&watch.ticker+'c';
+ const buySource=creator?'':watch?.ideaSource?.url;
+ const savedBuy=purchase&&buyAsset&&buySymbol&&account&&purchase.wallet===account.toLowerCase()&&purchase.symbol===buySymbol&&purchase.source===(buySource||'')?purchase:null;
  const lastReply=history.at(-1)?.content||'';
  const answeringBuy=savedBuy&&(lastReply.includes('After funding this address')||lastReply.includes('"skip purchase"')||lastReply.includes('Would you like to buy some $'));
  const fundingPrompt=savedBuy&&(lastReply.includes('Your Base wallet holds')||lastReply.includes('After funding this address'));
  const fundingStep=fundingPrompt||(savedBuy?.funding&&/^(?:i |i['?]ve |i have )?(?:funded|topped up)\b/i.test(text.trim()));
- const fundingIntent=fundingStep?stockFundingReply(text,watch.ticker+'c'):null;
+ const fundingIntent=fundingStep?stockFundingReply(text,buyAsset||''):null;
  const directStock=!/\b(?:usdc|usdt|wbtc)\b/i.test(text.split(/\s+(?:using|with|for)\s+/i)[0])&&text.match(/^buy\s+([A-Z][A-Z0-9.]{0,10}c)(?: on Base)?(?: (?:with|for|using) (.+))?[.!]?$/i);
  const priorStock=lastReply.match(/^Buying ([A-Z][A-Z0-9.]{0,10}c) on Base\b/i)?.[1];
  const stockStatus=/^check (?:my )?stock purchase[.!]?$/i.test(text);
  const budgetReply=priorStock&&/^(?:(?:use|pay|spend) )?(?:\d|\.)/i.test(text);
- if(fundingIntent==='buy'||directStock||budgetReply||stockStatus){
+ if(fundingIntent==='buy'&&!creator||directStock||budgetReply||stockStatus){
   $('prompt').value='';
   if(!account||!provider){recordSetupReply(text,'Select your Dinn wallet or an external wallet to buy a stock on Base.');return;}
   if(setupBusy||controller||launchBusy)return;
@@ -507,20 +514,80 @@ $('chat').onsubmit=async e=>{
  }
  const resumeBuy=fundingIntent==='recheck'||savedBuy&&/^review (?:my |the )?(?:base launch|opening purchase)[.!?]?$/i.test(text.trim());
  const editBuy=savedBuy&&/^(?:(?:change|edit|add|set)(?: my| the| an?)? (?:first buy|opening purchase|dev buy)|(?:i (?:want|would like) to )?buy (?:some |my )?dev supply)[.!?]?$/i.test(text.trim());
- if(editBuy){recordSetupReply(text,'How much '+watch.ticker+'c would you like to spend on $'+watch.concept.symbol+' at launch? Enter an amount or say "skip purchase".');$('prompt').value='';return;}
- const amount=answeringBuy?readOpeningPurchase(text,watch.ticker+'c'):null;
+ if(editBuy){recordSetupReply(text,'How much '+buyAsset+' would you like to spend on $'+buySymbol+' at launch? Enter an amount or say "skip purchase".');$('prompt').value='';return;}
+ const amount=answeringBuy?readOpeningPurchase(text,buyAsset):null;
  if(answeringBuy&&!resumeBuy&&amount===null&&/^(?:yes$|nope$|\d|\.|skip purchase$)/i.test(text.trim())){
-  recordSetupReply(text,'Enter how much '+watch.ticker+'c to spend, or say "skip purchase".');$('prompt').value='';return;
+  recordSetupReply(text,'Enter how much '+buyAsset+' to spend, or say "skip purchase".');$('prompt').value='';return;
  }
- const resumeBaseAssets=/^check base launch terms[.!?]?$/i.test(text.trim());
- const choice=amount!==null||resumeBuy||valuationAmount||resumeBaseAssets&&watch?.concept?'bankr':ideaChoice(text,watch,history.at(-1)?.content);
- if(watch?.concept&&watch.ideaSource&&!launchConversationStep){
-  baseAssets.bind({owner:user,epoch,ticker:watch.ticker,name:watch.concept.name,symbol:watch.concept.symbol,description:(watch.concept.activity||'').slice(0,500),source:watch.ideaSource.url});
-  if(await baseAssets.handle(text,choice==='bankr')){$('prompt').value='';return;}
+ const resumeBaseAssets=/^(?:check base launch terms|review my base launch)[.!?]?$/i.test(text.trim());
+ const ownLaunchChoice=/^(?:launch my own idea with (?:a )?(?:tokenized )?stock pair|launch my idea with (?:a )?(?:tokenized )?stock pair|my own idea with (?:a )?(?:tokenized )?stock pair)$/i.test(text.trim())?'own-stock':/^(?:launch my own idea with weth|launch my idea with weth|my own idea with weth)$/i.test(text.trim())?'own-weth':null;
+ const launchOptionsChoice=/^(?:(?:i (?:want|would like) to |help me |let(?:.s| us) )?(?:launch|create)(?: a| my| new)?(?: token)?(?: on base)?)[.!?]?$/i.test(text.trim())?'launch-options':null;
+ const tokenizeResearchChoice=/^(?:tokenize your research|launch from dinn research)$/i.test(text.trim())?(watch?.ideaSource?(watch.concept?'research-bankr':'idea'):'need-research'):null;
+ let choice=amount!==null||resumeBuy||valuationAmount||resumeBaseAssets&&(watch?.concept||watch?.baseCreator?.complete)?'bankr':ownLaunchChoice||launchOptionsChoice||tokenizeResearchChoice||ideaChoice(text,watch,history.at(-1)?.content);
+ if(choice==='own-stock'||choice==='own-weth'){
+  if(controller||setupBusy||launchBusy)return;
+  const owner=user,run=epoch;setupBusy=true;
+  try{
+   if(choice==='own-weth'){
+    const options=await accountRequest('bankr-pairs',{},owner);
+    if(user!==owner||epoch!==run)return;
+    if(options.status!=='ready'||!options.pairs?.some(pair=>pair.kind==='weth')){recordSetupReply(text,'WETH is not enabled for Dinn’s Base launchpad right now. Choose a tokenized stock pair or bring your own research instead.');$('prompt').value='';return;}
+   }
+   watch={...(watch||{}),activeLaunchMode:'own',baseCreator:{pairKind:choice==='own-weth'?'weth':'stock',step:'name'}};
+   await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
+   recordSetupReply(text,'Let’s set up your Base token. What name would you like to use?');$('prompt').value='';return;
+  }catch{if(user===owner&&epoch===run)recordSetupReply(text,'I could not check the live Bankr launch options. Try again shortly.');return;}
+  finally{if(user===owner)setupBusy=false;}
+ }
+ if(watch?.baseCreator&&!watch.baseCreator.complete){
+  const owner=user,run=epoch,flow=watch.baseCreator,value=text.trim();
+  if(/^(?:cancel|stop|pause setup)$/i.test(value)){watch={...watch,baseCreator:null,activeLaunchMode:watch.ideaSource&&watch.concept?'research':null};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));recordSetupReply(text,'Canceled this setup. Nothing was launched.');$('prompt').value='';return;}
+  if(flow.step==='name'){
+   if(value.length<2||value.length>40){recordSetupReply(text,'Use a token name between 2 and 40 characters, or say “cancel”.');$('prompt').value='';return;}
+   watch={...watch,baseCreator:{...flow,name:value,step:'symbol'}};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));recordSetupReply(text,'What ticker should it use?');$('prompt').value='';return;
+  }
+  if(flow.step==='symbol'){
+   const symbol=value.replace(/^\$/,'').toUpperCase();if(!/^[A-Z0-9]{2,12}$/.test(symbol)){recordSetupReply(text,'Use a ticker with 2–12 letters or numbers.');$('prompt').value='';return;}
+   watch={...watch,baseCreator:{...flow,symbol,step:'description'}};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));recordSetupReply(text,'In one or two sentences, what does the token or its community represent?');$('prompt').value='';return;
+  }
+  if(flow.step==='description'){
+   if(value.length<8||value.length>500){recordSetupReply(text,'Add a short description between 8 and 500 characters.');$('prompt').value='';return;}
+   const next={...flow,description:value,step:flow.pairKind==='stock'?'pair':'ready'};
+   if(next.step==='pair'){watch={...watch,baseCreator:next};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));recordSetupReply(text,'Which tokenized stock should it pair with? Give me a ticker such as NVDA or TSLA.');$('prompt').value='';return;}
+   const options=await accountRequest('bankr-pairs',{},owner);if(user!==owner||epoch!==run)return;
+   const weth=options.pairs?.find(pair=>pair.kind==='weth');if(options.status!=='ready'||!weth){recordSetupReply(text,'WETH is no longer enabled on the live launchpad. Your token details are saved. Choose a tokenized stock pair to continue, or cancel.');watch={...watch,baseCreator:{...next,pairKind:'stock',step:'pair'}};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));return;}
+   watch={...watch,baseCreator:{...next,quoteAddress:weth.address,quoteSymbol:weth.symbol,complete:true}};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
+   baseAssets.bind({owner,epoch,ticker:'WETH',name:next.name,symbol:next.symbol,description:next.description,source:''});
+   await baseAssets.handle(text,true);$('prompt').value='';return;
+  }
+  if(flow.step==='pair'){
+   const ticker=value.replace(/^\$/,'').replace(/c$/i,'').toUpperCase();if(!/^[A-Z][A-Z0-9.-]{0,12}$/.test(ticker)){recordSetupReply(text,'Send a supported stock ticker, such as NVDA or TSLA.');$('prompt').value='';return;}
+   const options=await accountRequest('bankr-pairs',{ticker},owner);if(user!==owner||epoch!==run)return;
+   const pair=options.pairs?.find(candidate=>candidate.kind==='stock');if(options.status!=='ready'||!pair){recordSetupReply(text,'I could not verify '+ticker+' as an enabled stock pair on the Dinn Bankr launchpad. Try another supported stock ticker.');$('prompt').value='';return;}
+   const next={...flow,pairTicker:ticker,quoteAddress:pair.address,quoteSymbol:pair.symbol,complete:true};watch={...watch,baseCreator:next};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
+   baseAssets.bind({owner,epoch,ticker,name:next.name,symbol:next.symbol,description:next.description,source:''});await baseAssets.handle(text,true);$('prompt').value='';return;
+  }
+ }
+ if(choice==='idea'||choice==='research-bankr'){watch={...watch,activeLaunchMode:'research'};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));}
+ const researchProject=watch?.concept&&watch.ideaSource?{ticker:watch.ticker,name:watch.concept.name,symbol:watch.concept.symbol,description:(watch.concept.activity||'').slice(0,500),source:watch.ideaSource.url,quoteKind:'stock'}:null;
+ const ownProject=watch?.baseCreator?.complete?{ticker:watch.baseCreator.pairTicker||'WETH',name:watch.baseCreator.name,symbol:watch.baseCreator.symbol,description:watch.baseCreator.description,source:'',quoteKind:watch.baseCreator.pairKind,quoteAddress:watch.baseCreator.quoteAddress}:null;
+ const project=watch?.activeLaunchMode==='research'?researchProject:watch?.activeLaunchMode==='own'?ownProject:ownProject||researchProject;
+ if(project&&!launchConversationStep){
+  baseAssets.bind({owner:user,epoch,...project});
+  if(await baseAssets.handle(text,choice==='bankr'||choice==='research-bankr'||!!(project===ownProject&&ownProject))){$('prompt').value='';return;}
  }else baseAssets.reset();
  if(choice&&choice!=='launch'){
   if(controller||setupBusy||launchBusy)return;
   let answer;
+  if(choice==='need-research')answer='First, give me a stock ticker or ask “Find stock launch ideas on Base.” I’ll research the story and build the launch idea with its sources before you decide whether to tokenize it.';
+  if(choice==='launch-options'){
+   const owner=user,run=epoch;setupBusy=true;
+   try{
+    const options=await accountRequest('bankr-pairs',{},owner);if(user!==owner||epoch!==run)return;
+    answer='Choose how you want to start on Base with Bankr:\n\n1. **Tokenize your research** — find a stock story, ask Dinn for a community idea, then say “Tokenize your research.”\n2. **Your idea + a tokenized stock** — say “Launch my own idea with a tokenized stock pair.”\n'+(options.status==='ready'&&options.pairs?.some(pair=>pair.kind==='weth')?'3. **Your idea + WETH** — say “Launch my own idea with WETH.”':'')+'\n\nDinn checks the selected pair and launch terms before anything reaches your wallet.';
+   }catch{if(user!==owner||epoch!==run)return;answer='I could not check the live Base launch options just now. Try again shortly.';}
+   finally{if(user===owner)setupBusy=false;}
+  }
   if(choice==='idea'){
    const owner=user,run=epoch;setupBusy=true;
    $('prompt').value='';const pending=say('Thinking...');pending?.classList.add('thinking');
@@ -528,20 +595,24 @@ $('chat').onsubmit=async e=>{
     const {concept}=await accountRequest('creator-idea',{ticker:watch.ticker,url:watch.ideaSource.url},owner);
     if(user!==owner||epoch!==run)return;
     watch={...watch,concept};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
-    if(user!==owner||epoch!==run)return;answer=ideaReply(watch);
+    if(user!==owner||epoch!==run)return;const pairOptions=await accountRequest('bankr-pairs',{ticker:watch.ticker},owner).catch(()=>null);if(user!==owner||epoch!==run)return;answer=ideaReply(watch,{wethAvailable:pairOptions?.pairs?.some(pair=>pair.kind==='weth')===true});
    }catch(error){if(user===owner&&epoch===run)recordSetupReply(text,error.status===429?error.message:'I could not prepare a fresh idea this time. Your research is saved.');return;}
    finally{pending?.closest('.message')?.remove();if(user===owner)setupBusy=false;}
   }
-  if(choice==='bankr'){
+  if(choice==='bankr'||choice==='research-bankr'){
    const owner=user,run=epoch;setupBusy=true;
    try{
-    const idea=launchAngle(watch);
+    const isResearchLaunch=watch.activeLaunchMode==='research'||choice==='research-bankr';
+    const idea=!isResearchLaunch&&watch.baseCreator?.complete?{name:watch.baseCreator.name,symbol:watch.baseCreator.symbol,activity:watch.baseCreator.description}:launchAngle(watch);
     const fdv=valuationAmount?valuationAmount[1]:(amount!==null||resumeBuy?savedBuy?.fdv:undefined);
     const openingPurchase=amount??(resumeBuy?savedBuy?.amount:undefined);
-    const preview=idea.symbol?await accountRequest('bankr-preview',{ticker:watch.ticker,name:idea.name,symbol:idea.symbol,launcher:account,assets:baseAssets.assets(),...(watch.launchChainId===8453?{expectedPair:watch.pairAddress}:{}),...(fdv?{startFdv:fdv}:{}),...(openingPurchase?{openingPurchase}:{})},owner):{message:'Ask for a named token idea to check its Base launch terms.'};
-    if(user!==owner||run!==epoch)return;answer=bankrBrief(watch,preview.message);
+    const quoteKind=!isResearchLaunch&&watch.baseCreator?.complete?watch.baseCreator.pairKind:'stock';
+    const pairTicker=!isResearchLaunch&&watch.baseCreator?.complete?(quoteKind==='weth'?undefined:watch.baseCreator.pairTicker):watch.ticker;
+    const quoteAddress=!isResearchLaunch&&watch.baseCreator?.complete?watch.baseCreator.quoteAddress:watch.launchChainId===8453?watch.pairAddress:undefined;
+    const preview=idea?.symbol?await accountRequest('bankr-preview',{...(pairTicker?{ticker:pairTicker}:{}),name:idea.name,symbol:idea.symbol,launcher:account,quoteKind,...(quoteAddress?{quoteAddress}:{}),assets:baseAssets.assets(),...(isResearchLaunch&&watch.launchChainId===8453?{expectedPair:watch.pairAddress}:{}),...(fdv?{startFdv:fdv}:{}),...(openingPurchase?{openingPurchase}:{})},owner):{message:'Ask for a named token idea to check its Base launch terms.'};
+    if(user!==owner||run!==epoch)return;answer=bankrBrief(watch,preview.message,idea);
     if(['purchase','approval','simulated'].includes(preview.status)){
-     watch={...watch,basePurchase:{wallet:account.toLowerCase(),source:watch.ideaSource.url,symbol:idea.symbol,fdv,amount:openingPurchase,funding:preview.fundingRequired===true}};
+     watch={...watch,basePurchase:{wallet:account.toLowerCase(),source:watch.ideaSource?.url||'',symbol:idea.symbol,fdv,amount:openingPurchase,funding:preview.fundingRequired===true}};
      await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
      if(user!==owner||run!==epoch)return;
     }
@@ -573,6 +644,9 @@ $('chat').onsubmit=async e=>{
    finally{if(user===owner)setupBusy=false;}
   }
   if(choice==='choose-network')answer=setupInvite;
+  if(choice==='own-stock')answer='Tell me the token name, ticker and what the community will do. I’ll ask which stock to pair it with after that.';
+  if(choice==='own-weth')answer='Tell me the token name, ticker and what the community will do. I’ll check whether WETH is enabled before preparing anything.';
+  if(choice==='unsupported-chain')answer='This launch flow is currently set up for Base through Bankr. Robinhood Chain research is separate and read-only; launches there are not part of this flow.';
   if(choice==='decline')answer='Sure. What else would you like to research?';
   if(choice==='watch-idea'){
    const question=launchAngle(watch).question;
@@ -620,7 +694,7 @@ $('chat').onsubmit=async e=>{
  const command=workspaceCommand(requestText);
  const launchEntry=command==='start-launch'||/^(?:back to (?:my |the )?(?:token )?launch|resume(?: setup| launch)?|continue (?:my |the |saved )?(?:token launch|launch|setup))[.!]?$/i.test(text);
  if(requestText===text&&launchReturnPending){const choice=launchReturnChoice(text);launchReturnPending=false;if(choice==='cancel'){recordSetupReply(text,'Your launch progress is saved. Come back whenever you are ready.');$('prompt').value='';return;}if(choice==='continue'){if(restoreLaunchConversation(()=>recordSetupReply(text,'Continuing your saved launch setup.'))){$('prompt').value='';return;}requestText='resume setup';}else if(choice==='new'){startFreshTokenSetup();requestText='create a token';}}
- else if(launchEntry&&hasLaunchProgress(brief,currentSettings())){if(controller||setupBusy||launchBusy){$('feedback').textContent='Please wait for the current action to finish.';return;}if(savedSetupWasLaunched()){startFreshTokenSetup();requestText='create a token';}else{launchReturnPending=true;showLaunchStage(null,false);const label=brief.name?(brief.name+(brief.symbol?' ('+brief.symbol+')':'')):'your saved token';recordSetupReply(text,'You have a launch in progress for '+label+'. Would you like to continue with it or start a new token? Starting a new token replaces this unfinished setup.');$('prompt').value='';return;}}
+ else if(launchEntry&&hasLaunchProgress(brief,currentSettings())){if(controller||setupBusy||launchBusy){$('feedback').textContent='Please wait for the current action to finish.';return;}showLaunchStage(null,false);recordSetupReply(text,'Your saved Robinhood Chain launch setup is paused and unchanged. Start a Base launch idea with Dinn whenever you are ready.');$('prompt').value='';return;}
  if(command==='clear-chat'){clearConversation();return;}
  if(command==='reset-draft'){
   resetDraftPending=true;recordSetupReply(text,'This clears the token setup and conversation but keeps saved transaction records. Reply “confirm reset” to continue, or “keep setup” to cancel.');$('prompt').value='';return;
@@ -1152,7 +1226,7 @@ function renderToolDirectory(capabilities){
  const available=id=>{const c=(capabilities||{})[id];return c&&!['unavailable','coming-soon'].includes(c.status);};
  const networkInfo={
   base:{name:'Base',logo:'/brand/wallet/base.svg',summary:'Research Coinbase stock tokens and Bankr stock-paired launches, plus wallet tools.',highlights:'Stock research · Paired launches · Wallet'},
-  robinhood:{name:'Robinhood Chain',logo:'/brand/wallet/robinhood.jpg',summary:'Launch and explore Pons tokens, research activity, and use wallet tools.',highlights:'Pons launches · Research · Wallet'}
+  robinhood:{name:'Robinhood Chain',logo:'/brand/wallet/robinhood.jpg',summary:'Experimental, read-only research for a Robinhood Chain token or contract.',highlights:'Token research · No wallet actions'}
  };
  host.replaceChildren();
  if(!activeToolNetwork){
@@ -1169,8 +1243,19 @@ function renderToolDirectory(capabilities){
   return;
  }
  const network=networkInfo[activeToolNetwork];if(!network){activeToolNetwork=null;renderToolDirectory(capabilities);return;}
- host.className='tools-directory tools-action-directory';heading.textContent=network.name;intro.textContent='What you can do on '+network.name+' with Dinn.';
+ host.className='tools-directory tools-action-directory';heading.textContent=network.name;intro.textContent=activeToolNetwork==='robinhood'?'Experimental research only. Choose Robinhood Chain here, then enter a token contract address. This check cannot launch, trade, or move funds.':'What you can do on Base with Dinn.';
  const back=document.createElement('button');back.type='button';back.className='tools-back';back.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Networks</span>';back.onclick=()=>{activeToolNetwork=null;renderToolDirectory(capabilities);heading.focus();};host.append(back);
+ if(activeToolNetwork==='robinhood'){
+  const section=document.createElement('section');section.className='tools-action-group';
+  const label=document.createElement('h3');label.textContent='Experimental · read-only';section.append(label);
+  const row=document.createElement('article');row.className='tools-action-row robinhood-research-row';
+  const copy=document.createElement('div');copy.className='tools-action-copy';const title=document.createElement('h4');title.textContent='Research a Robinhood Chain token';const detail=document.createElement('p');detail.textContent='Check the contract, launch activity, holder sample, and available lock or vesting records when supported. Missing evidence stays unknown.';copy.append(title,detail);
+  const form=document.createElement('form');form.className='robinhood-research-form';const input=document.createElement('input');input.type='text';input.inputMode='text';input.autocomplete='off';input.spellcheck=false;input.maxLength=42;input.placeholder='0x token contract address';input.setAttribute('aria-label','Robinhood Chain token contract address');input.required=true;
+  const submit=document.createElement('button');submit.type='submit';submit.className='tools-action-link';submit.textContent='Research token';const status=document.createElement('p');status.className='robinhood-research-status';status.setAttribute('role','status');form.append(input,submit,status);
+  const result=document.createElement('div');result.className='robinhood-research-result';result.hidden=true;
+  form.onsubmit=async event=>{event.preventDefault();const address=input.value.trim();if(!/^0x[0-9a-fA-F]{40}$/.test(address)||/^0x0{40}$/i.test(address)){status.textContent='Enter a valid Robinhood Chain contract address.';return;}submit.disabled=true;status.textContent='Checking the contract on Robinhood Chain…';result.hidden=true;result.replaceChildren();try{const report=await api('/api/tools/robinhood-research',{address});status.textContent='Research checked on Robinhood Chain.';renderAssistantText(result,report.message||'No research result was returned.');if(report.inspection){const transcript=document.createElement('div');renderInspection(transcript,report.inspection);transcript.querySelectorAll('button,.inspection-controls').forEach(node=>node.remove());const details=document.createElement('details');details.className='research-evidence';const summary=document.createElement('summary');summary.textContent='View research details';details.append(summary,...transcript.childNodes);result.append(details);}result.hidden=false;}catch(error){status.textContent=error.message||'Robinhood Chain research could not finish.';}finally{submit.disabled=false;}};
+  row.append(copy,form);section.append(row,result);host.append(section);return;
+ }
  const actions={
    idea:{title:'Tokenized Research',description:'Find a sourced stock story and turn it into a launch idea for your community.',prompt:activeToolNetwork==='base'?'Find stock launch ideas on Base':'Find stock launch ideas on Pons'},
    baseStock:{title:'Research a Coinbase stock token',description:'Check the official stock registry against the Base token’s B20 data, including its transfer rules and pause state. See dated NAV, market pairs, and holder evidence when available. Ask to buy the stock with ETH or USDC on Base for a wallet-specific quote.',prompt:'Research Coinbase stock token NVDAc'},
@@ -1193,10 +1278,10 @@ function renderToolDirectory(capabilities){
   bridge:{title:'Bridge to Robinhood Chain',description:'Move ETH, USDC, or USDT from Base to Robinhood Chain. Dinn checks the send and arrival separately.',prompt:activeToolNetwork==='base'?'Bridge funds from Base to Robinhood Chain':'Bridge funds to Robinhood Chain'},
   transaction:{title:'Check a transaction',description:'Check whether a Robinhood Chain transaction is pending, confirmed, or failed.',prompt:'Check a transaction'}
  };
- const groups=activeToolNetwork==='base'?[{title:'Research',items:['idea','baseStock','baseResearch']},{title:'Wallet',items:['balances','transfer','swap','bridge']}]:[{title:'Research',items:['idea','rhStock','rhPair','inspect']},{title:'Pons',items:['launch','launches','options','buy','sell','claim','burn','lock','dex']},{title:'Wallet',items:['balances','transfer','swap','bridge','transaction']}];
+ const groups=[{title:'Research',items:['idea','baseStock','baseResearch']},{title:'Launches',items:['launches']},{title:'Wallet',items:['balances','transfer','swap']}];
  for(const group of groups){
   const items=group.items.filter(id=>{
-   const required=id==='balances'?['portfolio','balance']:id==='bridge'?['fund']:id==='baseResearch'?['baseResearch']:id==='baseStock'?['baseStock']:id==='launches'?[]:({rhStock:['inspect'],rhPair:['inspect'],inspect:['inspect'],launch:['launch'],options:['options'],buy:['buy'],sell:['sell'],claim:['claim'],burn:['burn'],lock:['lock'],dex:['dex'],transfer:['transfer'],swap:['swap'],transaction:['transaction']})[id]||[];
+   const required=id==='balances'?['portfolio','balance']:id==='baseResearch'?['baseResearch']:id==='baseStock'?['baseStock']:id==='launches'?[]:({transfer:['transfer'],swap:['swap']})[id]||[];
    return id==='launches'||id==='idea'||required.some(available);
   });
   if(!items.length)continue;
@@ -1278,7 +1363,7 @@ function researchLaunch(address,chainId){
  view('assistant');
  submitChoice(chainId===8453?'Research the Bankr stock-paired token '+address+' on Base':'Research '+address+' on Robinhood Chain');
 }
-launchesView=mountDinnLaunches({host:$('launches-view'),getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('create a token');},onResearch:researchLaunch});
+launchesView=mountDinnLaunches({host:$('launches-view'),getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch});
 let launchesOwner=user;window.addEventListener('launchflow:auth',event=>{const detail=event.detail||{},next=detail.authenticated?(detail.userId||detail.address):null;if(next!==launchesOwner){launchesView?.reset();launchesOwner=next;}});
 
 const ideaTarget=new URLSearchParams(location.hash.slice(1)).get('idea');
