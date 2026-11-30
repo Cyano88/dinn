@@ -19,9 +19,9 @@ const services=[
  ['base.stock-paired.discover',{metric:'liquidity'},{candidates:[]}],
  ['token.research',{address:payer},{protocol:{name:'Pons v2'}}]
 ];
-function signed(id,target=resource,accepted=terms){
+function signed(id,target=resource,accepted=terms,validBefore='9999999999'){
  return encodePaymentSignatureHeader({x402Version:2,resource:target,accepted,payload:{
-  signature:'0x'+id.toString(16).padStart(130,'0'),authorization:{from:payer,to:payTo,value:'100000',validAfter:'0',validBefore:'9999999999',nonce:'0x'+id.toString(16).padStart(64,'0')}
+  signature:'0x'+id.toString(16).padStart(130,'0'),authorization:{from:payer,to:payTo,value:'100000',validAfter:'0',validBefore,nonce:'0x'+id.toString(16).padStart(64,'0')}
  }});
 }
 test('direct payment endpoint is disabled without merchant configuration',async()=>{
@@ -31,13 +31,13 @@ test('all supported report types use the same settlement and recovery path',asyn
  const db=new PGlite();
  await db.query('CREATE TABLE dinn_base_research_payments(payer text,request_id text,nonce text,proof text,request_hash text,start_block bigint,valid_before bigint,report jsonb,receipt jsonb,PRIMARY KEY(payer,request_id),UNIQUE(payer,nonce))');
  const receipt={payer,network,success:true,transaction:tx};
- let settlements=0,reportCalls=0,uncertain=false;
+ let settlements=0,reportCalls=0,uncertain=false,chainHasPayment=true;
  const client={query:async(sql,args)=>{const r=await db.query(sql,args);return {...r,rowCount:r.affectedRows};},release:()=>{}};
  const server={findMatchingRequirements:()=>terms,validateExtensions:()=>({valid:true}),verifyPayment:async()=>({isValid:true,payer}),settlePayment:async()=>{
   settlements++;if(uncertain)throw Error('Lost settlement response');return receipt;
  }};
  const runtime={db:{connect:async()=>client},resource,requirements:terms,challenge:{x402Version:2,resource,accepts:[terms]},server,
-  chain:{getBlockNumber:async()=>50n,getLogs:async()=>[{transactionHash:tx}],getTransactionReceipt:async()=>({status:'success',logs:[{
+  chain:{getBlockNumber:async()=>50n,getLogs:async()=>chainHasPayment?[{transactionHash:tx}]:[],getTransactionReceipt:async()=>({status:'success',logs:[{
    address:usdc,topics:encodeEventTopics({abi:[parseAbiItem('event Transfer(address indexed from,address indexed to,uint256 value)')],args:{from:payer,to:payTo}}),
    data:encodeAbiParameters([{type:'uint256'}],[100000n])}]})}};
  const deps={runtime,xlayerLookup:async()=>({symbol:'TSLA',pools:[],issuerIdentity:{status:'verified'}}),lookup:async()=>({sources:{coinbase:{status:'available'}},stocks:[{address:payTo,symbol:'NVDAc',name:'NVIDIA Corporation'}]}),
@@ -85,8 +85,9 @@ test('all supported report types use the same settlement and recovery path',asyn
   try{assert.equal((await paidResearch(simultaneous,signed(30),parallel)).status,409);}
   finally{finish();}
   assert.equal((await first).status,200);
-  uncertain=true;
-  await assert.rejects(paidResearch(req,signed(20),deps),/Lost settlement response/);
+  uncertain=true;chainHasPayment=false;
+  assert.equal((await paidResearch(req,signed(20),deps)).status,409);
+  chainHasPayment=true;
   assert.equal((await paidResearch(req,signed(20),deps)).status,200);
   assert.equal(settlements,services.length+2);assert.equal(reportCalls,services.length+2);
   uncertain=false;
@@ -133,6 +134,35 @@ test('all supported report types use the same settlement and recovery path',asyn
   const okxAuth=signed(41,offer.body.resource,okxTerms);
   assert.equal((await paidResearch(queryRequest,authorization,okxDeps)).status,400);
   assert.equal((await paidResearch(queryRequest,okxAuth,okxDeps)).body.payment.network,'eip155:196');
+ }finally{await db.close();}
+});
+
+test('expired unused payment authorization can be replaced without leaving the report request stuck',async()=>{
+ const db=new PGlite();
+ await db.query('CREATE TABLE dinn_base_research_payments(payer text,request_id text,nonce text,proof text,request_hash text,start_block bigint,valid_before bigint,report jsonb,receipt jsonb,PRIMARY KEY(payer,request_id),UNIQUE(payer,nonce))');
+ let chainHasPayment=false,settlements=0,reports=0;
+ const receipt={payer,network,success:true,transaction:tx};
+ const client={query:async(sql,args)=>{const r=await db.query(sql,args);return {...r,rowCount:r.affectedRows};},release:()=>{}};
+ const server={findMatchingRequirements:()=>terms,validateExtensions:()=>({valid:true}),verifyPayment:async()=>({isValid:true,payer}),settlePayment:async()=>{
+  settlements++;if(settlements===1)throw Error('Facilitator response lost');chainHasPayment=true;return receipt;
+ }};
+ const runtime={db:{connect:async()=>client},resource,requirements:terms,challenge:{x402Version:2,resource,accepts:[terms]},server,chain:{
+  getBlockNumber:async()=>50n,getBlock:async()=>({timestamp:2n,number:50n}),readContract:async()=>false,
+  getLogs:async()=>chainHasPayment?[{transactionHash:tx}]:[],getTransactionReceipt:async()=>({status:'success',logs:[{
+   address:usdc,topics:encodeEventTopics({abi:[parseAbiItem('event Transfer(address indexed from,address indexed to,uint256 value)')],args:{from:payer,to:payTo}}),
+   data:encodeAbiParameters([{type:'uint256'}],[100000n])}]})
+ }};
+ const deps={runtime,lookup:async()=>({sources:{coinbase:{status:'available'}},stocks:[{address:payTo,symbol:'NVDAc',name:'NVIDIA Corporation'}]}),report:async()=>{
+  reports++;return {status:'completed',service:'base.stock.research',result:{address:payTo,identity:{status:'matched',symbol:'NVDAc'}}};
+ }};
+ try{
+  const req={requestId:'replace-expired',service:'base.stock.research',input:{query:'NVDAc'}};
+  assert.equal((await paidResearch(req,signed(51,resource,terms,'1'),deps)).status,409);
+  const retried=await paidResearch(req,signed(52),deps);
+  assert.equal(retried.status,200);
+  assert.equal(retried.body.payment.transaction,tx);
+  assert.equal(settlements,2);
+  assert.equal(reports,2);
  }finally{await db.close();}
 });
 

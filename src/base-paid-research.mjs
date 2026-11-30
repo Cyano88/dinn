@@ -224,25 +224,27 @@ export async function paidResearch(request,signature,{env=process.env,lookup=bas
   const existing=(await client.query(`SELECT * FROM ${table} WHERE payer=$1 AND (request_id=$2 OR nonce=$3)`,[payer,requestId,nonce])).rows;
   if(existing.length){
    const prev=existing[0];
-   if(existing.length!==1||prev.request_id!==requestId||prev.request_hash!==requestHash||prev.proof!==proof||prev.nonce!==nonce)return problem(409,'Request ID or authorization already used. Replay the original request and payment.');
-   if(prev.receipt)return delivered(prev.report,prev.receipt);
-   const recovered=await recoverPaymentReceipt(state.chain,prev,requirements);
-   if(!recovered){
-    // Only release the reservation once chain finality proves the original authorization
-    // expired unused. An uncertain payment must never cause a second charge.
-    const finalized=await state.chain.getBlock({blockTag:'finalized'});
-    if(finalized.timestamp>BigInt(prev.valid_before)){
-     const used=await state.chain.readContract({address:asset,abi:[parseAbiItem('function authorizationState(address,bytes32) view returns (bool)')],
-      functionName:'authorizationState',args:[payer,nonce],blockNumber:finalized.number});
-     if(!used){
-      await client.query(`DELETE FROM ${table} WHERE payer=$1 AND request_id=$2 AND receipt IS NULL`,[payer,requestId]);
-      return problem(402,'The previous authorization expired unused. Request fresh payment terms for this request ID.');
-     }
-    }
-    return retry();
+   if(existing.length!==1||prev.request_id!==requestId||prev.request_hash!==requestHash)return problem(409,'Request ID or authorization already used. Replay the original request and payment.');
+   if(prev.receipt){
+    if(prev.proof!==proof||prev.nonce!==nonce)return problem(409,'Request ID or authorization already used. Replay the original request and payment.');
+    return delivered(prev.report,prev.receipt);
    }
-   await client.query(`UPDATE ${table} SET receipt=$3 WHERE payer=$1 AND request_id=$2`,[payer,requestId,recovered]);
-   return delivered(prev.report,recovered);
+   const recovered=await recoverPaymentReceipt(state.chain,prev,requirements);
+   if(recovered){
+    await client.query(`UPDATE ${table} SET receipt=$3 WHERE payer=$1 AND request_id=$2`,[payer,requestId,recovered]);
+    return delivered(prev.report,recovered);
+   }
+   // Only release a reservation once chain finality proves the original authorization
+   // expired unused. A replacement signature can then safely retry the same report.
+   const finalized=await state.chain.getBlock({blockTag:'finalized'});
+   if(finalized.timestamp>BigInt(prev.valid_before)){
+    const used=await state.chain.readContract({address:asset,abi:[parseAbiItem('function authorizationState(address,bytes32) view returns (bool)')],
+     functionName:'authorizationState',args:[payer,prev.nonce],blockNumber:finalized.number});
+    if(!used){
+     await client.query(`DELETE FROM ${table} WHERE payer=$1 AND request_id=$2 AND receipt IS NULL`,[payer,requestId]);
+     if(prev.proof===proof&&prev.nonce===nonce)return problem(402,'The previous authorization expired unused. Request fresh payment terms for this request ID.');
+    }else return retry();
+   }else return retry();
   }
   if(legacyReplay)return problem(400,'This research service is unavailable on Base.');
   const verification=await server.verifyPayment(payment,requirements,discovery);
@@ -266,25 +268,22 @@ export async function paidResearch(request,signature,{env=process.env,lookup=bas
   let receipt;
   let settlementError;
   try{receipt=await server.settlePayment(payment,requirements,discovery);}
-  catch(error){if(!okx)throw error;settlementError=error;}
-  if(okx){
-   // Record only structured facilitator diagnostics. Never log its raw payload or buyer signature.
-   const code=settlementError?.errorReason??receipt?.errorReason??receipt?.code;
-   const reason=typeof code==='string'&&/^[a-z][a-z0-9_]{1,63}$/i.test(code)?code:null;
-   const facilitatorStatus=['pending','success','failed','timeout'].includes(receipt?.status)?receipt.status:null;
-   // The facilitator can broadcast before its response or the RPC head reflects settlement.
-   // Match this authorization and transfer on chain before releasing the stored report.
-   for(let attempt=0;attempt<5;attempt++){
-    if(attempt)await new Promise(resolve=>setTimeout(resolve,1000));
-    receipt=await recoverPaymentReceipt(state.chain,{start_block:startBlock,payer,nonce},requirements);
-    if(receipt)break;
-   }
-   if(!receipt)console.warn('OKX research settlement unconfirmed',{
-    request:hash(requestId).slice(0,16),reason,facilitatorStatus,
-    httpStatus:Number.isInteger(settlementError?.statusCode)?settlementError.statusCode:null,
-    facilitatorThrew:Boolean(settlementError)
-   });
+  catch(error){settlementError=error;}
+  // Either facilitator may broadcast before its response reaches Dinn. Confirm the
+  // exact authorization and USDC transfer on-chain before returning the paid report.
+  const code=settlementError?.errorReason??receipt?.errorReason??receipt?.code;
+  const reason=typeof code==='string'&&/^[a-z][a-z0-9_]{1,63}$/i.test(code)?code:null;
+  const facilitatorStatus=['pending','success','failed','timeout'].includes(receipt?.status)?receipt.status:null;
+  for(let attempt=0;attempt<5;attempt++){
+   if(attempt)await new Promise(resolve=>setTimeout(resolve,1000));
+   receipt=await recoverPaymentReceipt(state.chain,{start_block:startBlock,payer,nonce},requirements);
+   if(receipt)break;
   }
+  if(!receipt)console.warn('Paid research settlement unconfirmed',{
+   request:hash(requestId).slice(0,16),network,reason,facilitatorStatus,
+   httpStatus:Number.isInteger(settlementError?.statusCode)?settlementError.statusCode:null,
+   facilitatorThrew:Boolean(settlementError)
+  });
   if(!receipt?.success||(receipt.status&&receipt.status!=='success')||receipt.network!==network||receipt.payer?.toLowerCase()!==payer||!/^0x[0-9a-f]{64}$/i.test(receipt.transaction||''))return retry();
   await client.query(`UPDATE ${table} SET receipt=$3 WHERE payer=$1 AND request_id=$2`,[payer,requestId,receipt]);
   return delivered(result,receipt);
