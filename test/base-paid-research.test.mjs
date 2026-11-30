@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {encodePaymentSignatureHeader} from '@x402/core/http';
 import {encodeEventTopics,encodeAbiParameters,parseAbiItem} from 'viem';
-import {paidResearch} from '../src/base-paid-research.mjs';
+import {paidResearch,recoverPaymentReceipt} from '../src/base-paid-research.mjs';
 
 const payer='0x'+'1'.repeat(40),payTo='0x'+'2'.repeat(40),tx='0x'+'3'.repeat(64);
 const usdc='0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',network='eip155:8453';
@@ -19,6 +19,21 @@ const services=[
  ['base.stock-paired.discover',{metric:'liquidity'},{candidates:[]}],
  ['token.research',{address:payer},{protocol:{name:'Pons v2'}}]
 ];
+test('receipt recovery falls back when the primary Base RPC is rate-limited',async()=>{
+ const nonce='0x'+'4'.repeat(64);
+ const primary={getBlockNumber:async()=>{throw Error('429 request limit reached');}};
+ const fallback={
+  getBlockNumber:async()=>100n,
+  getLogs:async()=>[{transactionHash:tx}],
+  getTransactionReceipt:async()=>({status:'success',logs:[{
+   address:usdc,
+   topics:encodeEventTopics({abi:[parseAbiItem('event Transfer(address indexed from,address indexed to,uint256 value)')],args:{from:payer,to:payTo}}),
+   data:encodeAbiParameters([{type:'uint256'}],[100000n])
+  }]})
+ };
+ const receipt=await recoverPaymentReceipt(primary,{start_block:'90',payer,nonce},terms,fallback);
+ assert.deepEqual(receipt,{success:true,network,payer,transaction:tx});
+});
 function signed(id,target=resource,accepted=terms,validBefore='9999999999'){
  return encodePaymentSignatureHeader({x402Version:2,resource:target,accepted,payload:{
   signature:'0x'+id.toString(16).padStart(130,'0'),authorization:{from:payer,to:payTo,value:'100000',validAfter:'0',validBefore,nonce:'0x'+id.toString(16).padStart(64,'0')}

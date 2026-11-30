@@ -60,16 +60,20 @@ const authorizationUsed=parseAbiItem('event AuthorizationUsed(address indexed au
 const transfer=parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
 
 // The facilitator may settle even if its HTTP response never reaches Dinn.
-export async function recoverPaymentReceipt(chain,row,requirements){
+export async function recoverPaymentReceipt(chain,row,requirements,fallbackChain){
  const {asset,network}=requirements;
  const first=BigInt(row.start_block);
- const latest=await chain.getBlockNumber({cacheTime:0});
+ const read=async operation=>{
+  try{return await operation(chain);}
+  catch(error){if(!fallbackChain)throw error;return operation(fallbackChain);}
+ };
+ const latest=await read(client=>client.getBlockNumber({cacheTime:0}));
  const step=network===okxRail.network?100n:512n;
  for(let from=first;from<=latest && from<first+4096n;from+=step){
   const to=from+step-1n<latest?from+step-1n:latest;
-  const logs=await chain.getLogs({address:asset,event:authorizationUsed,args:{authorizer:row.payer,nonce:row.nonce},fromBlock:from,toBlock:to});
+  const logs=await read(client=>client.getLogs({address:asset,event:authorizationUsed,args:{authorizer:row.payer,nonce:row.nonce},fromBlock:from,toBlock:to}));
   for(const log of logs){
-   const tx=await chain.getTransactionReceipt({hash:log.transactionHash});
+   const tx=await read(client=>client.getTransactionReceipt({hash:log.transactionHash}));
    if(tx.status!=='success')continue;
    const paid=tx.logs.some(entry=>{
     if(entry.address.toLowerCase()!==asset.toLowerCase())return false;
@@ -100,6 +104,7 @@ async function initialize(env,rail){
  const origin=new URL(env.DINN_PAID_ORIGIN);
  if(origin.protocol!=='https:'||origin.origin!==env.DINN_PAID_ORIGIN)throw Error('Invalid paid research origin.');
  const chain=createPublicClient({chain:okx?xLayer:base,transport:http(okx?'https://rpc.xlayer.tech':serverRpcUrl(8453,env))});
+ const recoveryChain=okx?null:createPublicClient({chain:base,transport:http('https://base-rpc.publicnode.com')});
  const resource={
   url:origin.origin+path,mimeType:'application/json',serviceName:'Dinn Labs',
   iconUrl:new URL('/brand/dinn-icon.png',origin).href,
@@ -124,7 +129,7 @@ async function initialize(env,rail){
   request_hash text NOT NULL, start_block bigint NOT NULL, valid_before bigint NOT NULL, report jsonb NOT NULL, receipt jsonb,
   PRIMARY KEY(payer,request_id), UNIQUE(payer,nonce))`);}
  catch(error){await db.end();throw error;}
- return {server,requirements,resource,challenge,db,chain};
+ return {server,requirements,resource,challenge,db,chain,recoveryChain};
 }
 
 async function paidStockTarget(input,lookup){
@@ -231,7 +236,7 @@ export async function paidResearch(request,signature,{env=process.env,lookup=bas
     if(prev.proof!==proof||prev.nonce!==nonce)return problem(409,'Request ID or authorization already used. Replay the original request and payment.');
     return delivered(prev.report,prev.receipt);
    }
-   const recovered=await recoverPaymentReceipt(state.chain,prev,requirements);
+   const recovered=await recoverPaymentReceipt(state.chain,prev,requirements,state.recoveryChain);
    if(recovered){
     await client.query(`UPDATE ${table} SET receipt=$3 WHERE payer=$1 AND request_id=$2`,[payer,requestId,recovered]);
     return delivered(prev.report,recovered);
@@ -278,7 +283,7 @@ export async function paidResearch(request,signature,{env=process.env,lookup=bas
   const facilitatorStatus=['pending','success','failed','timeout'].includes(receipt?.status)?receipt.status:null;
   for(let attempt=0;attempt<5;attempt++){
    if(attempt)await new Promise(resolve=>setTimeout(resolve,1000));
-   receipt=await recoverPaymentReceipt(state.chain,{start_block:startBlock,payer,nonce},requirements);
+   receipt=await recoverPaymentReceipt(state.chain,{start_block:startBlock,payer,nonce},requirements,state.recoveryChain);
    if(receipt)break;
   }
   if(!receipt)console.warn('Paid research settlement unconfirmed',{
