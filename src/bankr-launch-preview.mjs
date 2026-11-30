@@ -8,6 +8,7 @@ import {baseStockLookup} from './base-stock-data.mjs';
 import {serverRpcUrl} from './rpc-config.mjs';
 
 export const BASE_WETH='0x4200000000000000000000000000000000000006';
+export const BASE_USDC='0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
 
 // Bankr stores each launchpad payee's share of the remaining fee as a WAD.
 const dinnShareBps=1000;
@@ -16,6 +17,24 @@ function matchesDinnFee(terms,treasury){
  const matches=shares=>shares?.length===1&&shares[0]===dinnShareWad;
  return terms?.payees?.length===1&&terms.payees[0]?.toLowerCase()===treasury.toLowerCase()
   &&matches(terms.steadySharesWad)&&(terms.decay?.on===false||terms.decay?.on===true&&matches(terms.decay.sharesWad));
+}
+
+function unitsForUsd(usd,price,decimals){
+ const parts=value=>{const text=String(value);if(!/^\d+(?:\.\d+)?$/.test(text))return null;const [whole,fraction='']=text.split('.');return {units:BigInt(whole+fraction),scale:10n**BigInt(fraction.length)};};
+ const usdValue=parts(usd),priceValue=parts(price);
+ if(!Number.isInteger(decimals)||decimals<0||decimals>36||!usdValue||!priceValue||usdValue.units<=0n||priceValue.units<=0n)return null;
+ const numerator=usdValue.units*priceValue.scale*10n**BigInt(decimals),denominator=usdValue.scale*priceValue.units;
+ return (numerator+denominator-1n)/denominator;
+}
+
+function tokenAmount(raw,decimals){
+ const value=formatUnits(raw,decimals);
+ return value.includes('.')?value.replace(/0+$/,'').replace(/\.$/,''):value;
+}
+
+function stockReferenceFresh(stock,now=Date.now()){
+ const price=Number(stock.referencePrice),updated=Date.parse(stock.referencePriceUpdatedAt||'');
+ return Number.isFinite(price)&&price>0&&Number.isFinite(updated)&&updated<=now&&now-updated<=7*24*60*60*1000;
 }
 
 export function purchaseUsdEstimate(stock,amount,market,now=Date.now()){
@@ -71,9 +90,39 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,e
   if(quoteAddress&&quoteAddress.toLowerCase()!==stock.address.toLowerCase())throw Error('The selected stock pair changed. Check it again before launching.');
  }
  const launchpadId=BigInt(pad);
- if(!(await client.contracts().settings.padQuote(launchpadId,stock.address)).launches)return {status:'unsupported',message:'This launchpad does not currently allow '+stock.symbol+' as the pairing asset.'};
- if(!isAddress(launcher||''))return {status:'wallet',message:'Select your Base launch wallet to check this launch.'};
  const input={launchpadId,launcher,feeRecipient:launcher,name,symbol,quote:stock.address};
+ const settings=client.contracts().settings;
+ const [padQuote,quoteTerms,launchpad,usdcTerms]=await Promise.all([settings.padQuote(launchpadId,stock.address),settings.quote(stock.address),settings.pad(launchpadId),settings.quote(BASE_USDC)]);
+ if(!padQuote.launches)return {status:'unsupported',message:'This launchpad does not currently allow '+stock.symbol+' as the pairing asset.'};
+ const autoLpBps=Number(launchpad.knobs.autoLpBps?.default);
+ if(!Number.isInteger(autoLpBps)||autoLpBps<0||autoLpBps>10000)return {status:'setup',message:'Dinn could not verify Bankr current automatic-liquidity share. No launch preview was prepared.'};
+ input.autoLpBps=autoLpBps;
+ let liquidity={enabled:autoLpBps>0,shareBps:autoLpBps,floor:null,cap:null,decimals:stock.decimals,referencePrice:null,referencePriceUpdatedAt:null,thresholdSource:null};
+ const configuredFloor=padQuote.ownAmounts?padQuote.compoundFloor:quoteTerms.compoundFloor;
+ const configuredCap=padQuote.ownAmounts?padQuote.compoundCap:quoteTerms.compoundCap;
+ if(autoLpBps>0&&(configuredFloor===0n||configuredCap===0n)){
+  if(!launchpad.switches.launchCompoundAmounts)return {status:'liquidity-configuration',message:'Bankr allows this stock pairing, but the Dinn launchpad has not enabled the minimum and limit needed for automatic liquidity on this quote. I have not prepared a launch with fee-funded liquidity switched off. Dinn needs one launchpad settings update before this stock pair can be reviewed.'};
+  if(quoteKind!=='stock'||!stockReferenceFresh(stock))return {status:'liquidity-configuration',message:'Dinn could not verify a recent reference value for '+stock.symbol+' to set Bankr liquidity thresholds. No launch preview was prepared.'};
+  if(!usdcTerms.listed||!Number.isInteger(usdcTerms.decimals)||usdcTerms.decimals<0||usdcTerms.decimals>36||usdcTerms.compoundFloor<=0n||usdcTerms.compoundCap<usdcTerms.compoundFloor)return {status:'liquidity-configuration',message:'Dinn could not verify Bankr current USDC liquidity thresholds. No launch preview was prepared.'};
+  const floorUsd=formatUnits(usdcTerms.compoundFloor,usdcTerms.decimals),capUsd=formatUnits(usdcTerms.compoundCap,usdcTerms.decimals);
+  const floor=unitsForUsd(floorUsd,stock.referencePrice,stock.decimals),cap=unitsForUsd(capUsd,stock.referencePrice,stock.decimals);
+  if(!floor||!cap||floor<=0n||cap<floor)return {status:'liquidity-configuration',message:'Dinn could not calculate Bankr liquidity thresholds for '+stock.symbol+'. No launch preview was prepared.'};
+  input.autoLp={floor,cap};
+  liquidity={...liquidity,floor:floor.toString(),cap:cap.toString(),floorUsd,capUsd,referencePrice:String(stock.referencePrice),referencePriceUpdatedAt:stock.referencePriceUpdatedAt,thresholdSource:'Bankr live Base USDC thresholds converted at Coinbase reference value'};
+ }
+ if(autoLpBps>0){
+  const floor=padQuote.ownAmounts?padQuote.compoundFloor:quoteTerms.compoundFloor;
+  const cap=padQuote.ownAmounts?padQuote.compoundCap:quoteTerms.compoundCap;
+  if(floor>0n&&cap>=floor){liquidity={...liquidity,floor:floor.toString(),cap:cap.toString(),decimals:quoteTerms.decimals||stock.decimals,thresholdSource:padQuote.ownAmounts?'Dinn launchpad quote settings':'Bankr quote settings'};}
+ }
+ if(autoLpBps>0&&(!liquidity.floor||!liquidity.cap))return {status:'liquidity-configuration',message:'Bankr live settings do not provide the minimum and limit needed for automatic liquidity on '+stock.symbol+'. No launch preview was prepared.'};
+ const liquiditySummary=autoLpBps===0?'Automatic fee-funded liquidity is off in the current Dinn launchpad settings.':(()=>{
+  const decimals=liquidity.decimals,floor=BigInt(liquidity.floor),cap=BigInt(liquidity.cap),share=(autoLpBps/100).toString().replace(/\.0$/,'');
+  const amounts='after at least '+tokenAmount(floor,decimals)+' '+stock.symbol+' has accumulated, up to '+tokenAmount(cap,decimals)+' '+stock.symbol+' per addition';
+  const usd=liquidity.floorUsd?' (about $'+Number(liquidity.floorUsd).toLocaleString('en-US',{maximumFractionDigits:2})+' to trigger and up to $'+Number(liquidity.capUsd).toLocaleString('en-US',{maximumFractionDigits:2})+' per addition at Coinbase reference value $'+Number(liquidity.referencePrice).toLocaleString('en-US',{maximumFractionDigits:4})+', updated '+new Date(liquidity.referencePriceUpdatedAt).toISOString().slice(0,10)+')':'';
+  return 'Automatic liquidity: '+share+'% of the creator-side trading fees is assigned to locked pool liquidity. Bankr can add from that fee balance on later trades when its timing and price checks allow, '+amounts+usd+'. This adds liquidity from fees over time; it does not guarantee trading activity or pool depth.';
+ })();
+ if(!isAddress(launcher||''))return {status:'wallet',message:'Select your Base launch wallet to check this launch.'};
  const askBuy='Would you like to buy some $'+symbol+' for your wallet at launch? Enter how much '+stock.symbol+' to spend, or say "skip purchase". Gas is paid separately in ETH.';
  const buying=openingPurchase!==undefined&&openingPurchase!=='skip';
  let usdEstimate='';
@@ -100,9 +149,8 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,e
   if(startFdv!==undefined){
    if(typeof startFdv!=='string'||!/^\d{1,18}(?:\.\d{1,18})?$/.test(startFdv)||!Number.isInteger(stock.decimals)||(startFdv.split('.')[1]?.length||0)>stock.decimals)throw Error('Invalid starting value.');
    input.startFdv=parseUnits(startFdv,stock.decimals);if(input.startFdv<=0n)throw Error('Invalid starting value.');
-   input.autoLpBps=0;
   }
-  if(startFdv!==undefined&&openingPurchase===undefined)return {status:'purchase',message:askBuy};
+  if(startFdv!==undefined&&openingPurchase===undefined)return {status:'purchase',liquidity,message:liquiditySummary+'\n\n'+askBuy};
   plan=await client.plan(input);
  }catch(e){
   if(startFdv===undefined&&e?.code==='INVALID_PARAMS'&&e.detail?.includes('set startFdv'))return {status:'valuation',message:'Your token would trade against '+stock.symbol+' on Base through Bankr. The starting value sets the opening price for your token. You can try a value here without spending funds.\n\n'+valuationQuestion(stock.symbol)};
@@ -110,8 +158,9 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,e
   if(buying&&['CREATOR_CAP_EXCEEDED','DEV_BUY_UNAVAILABLE'].includes(e?.code))return {status:'purchase',message:e.code==='CREATOR_CAP_EXCEEDED'?'That purchase exceeds the permitted size. Try a smaller amount or say "skip purchase".':'Bankr could not include this purchase in the launch. Say "skip purchase" to review a launch without it.'};
   throw e;
  }
+ if(Number(plan.economics?.autoLpBps)!==autoLpBps)return {status:'liquidity-configuration',message:'Bankr did not confirm the automatic-liquidity share Dinn read from the launchpad. No launch preview was prepared.'};
  if(!matchesDinnFee(plan.resolved?.padTerms,treasury))return {status:'fee-mismatch',message:'The launchpad fee terms differ from the approved Dinn split. This launch preview is unavailable.'};
- if(openingPurchase===undefined)return {status:'purchase',message:askBuy};
+ if(openingPurchase===undefined)return {status:'purchase',liquidity,message:liquiditySummary+'\n\n'+askBuy};
  const sim=await client.simulate(plan);
  let buyText='No opening purchase.';
  if(buying){
@@ -151,5 +200,5 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,e
    }
   }
  }
- return {status:'simulated',execution,chainId:8453,launchpadId:pad,quote:stock.address,quoteSymbol:stock.symbol,quoteKind,launcher,predictedToken:sim.token,poolId:sim.poolId,creatorFeeRecipient:launcher,dinnFeeRecipient:treasury,dinnShareBps,creatorSideShareBps:10000-dinnShareBps,message:'Launch on Base with Dinn, powered by Bankr.\n\nBankr simulated '+name+' ($'+symbol+') paired with '+stock.symbol+' on Base. '+(startFdv?'Starting value for the full supply: '+startFdv+' '+stock.symbol+'. Automatic liquidity additions: off. ':'')+'After Bankr and any referral fee, Dinn receives 10% of the remaining trading fees. The other 90% goes to creator-side allocations. Creator fee wallet: '+launcher+'.'+(metadata?'\n\nLogo: '+(metadata.doc.image||'Skipped')+'\n\nWebsite: '+(metadata.doc.external_url||'Skipped')+'\n\n':'')+'\n\n'+buyText+feeSummary+(execution?' Approve this launch in your wallet?':' This is a preview; nothing was signed or sent.')};
+ return {status:'simulated',execution,liquidity,chainId:8453,launchpadId:pad,quote:stock.address,quoteSymbol:stock.symbol,quoteKind,launcher,predictedToken:sim.token,poolId:sim.poolId,creatorFeeRecipient:launcher,dinnFeeRecipient:treasury,dinnShareBps,creatorSideShareBps:10000-dinnShareBps,message:'Launch on Base with Dinn, powered by Bankr.\n\nBankr simulated '+name+' ($'+symbol+') paired with '+stock.symbol+' on Base. '+(startFdv?'Starting value for the full supply: '+startFdv+' '+stock.symbol+'. ':'')+liquiditySummary+' After Bankr and any referral fee, Dinn receives 10% of the remaining trading fees. The other 90% goes to creator-side allocations. Creator fee wallet: '+launcher+'.'+(metadata?'\n\nLogo: '+(metadata.doc.image||'Skipped')+'\n\nWebsite: '+(metadata.doc.external_url||'Skipped')+'\n\n':'')+'\n\n'+buyText+feeSummary+(execution?' Approve this launch in your wallet?':' This is a preview; nothing was signed or sent.')};
 }

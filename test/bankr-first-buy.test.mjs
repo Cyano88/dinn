@@ -1,7 +1,7 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {erc20Abi,encodeFunctionData} from 'viem';
-import {bankrLaunchPreview,purchaseUsdEstimate} from '../src/bankr-launch-preview.mjs';
+import {bankrLaunchPreview,purchaseUsdEstimate,BASE_USDC} from '../src/bankr-launch-preview.mjs';
 import {stockFundingReply,readOpeningPurchase} from '../public/bankr-launch-action.js';
 
 const address=n=>'0x'+n.repeat(40);
@@ -10,7 +10,8 @@ const poolId='0x'+'a'.repeat(64);
 const input={name:'Turkey',symbol:'TURKEY',ticker:'NFLX',launcher,startFdv:'100'};
 function options({allow=false,balance=500000000n,wrong=false}={}){
  const out=500n*10n**18n;
- const client={status:async()=>({deployed:true}),contracts:()=>({settings:{padQuote:async()=>({launches:true})}}),
+ const currentPad={switches:{launchCompoundAmounts:true},knobs:{autoLpBps:{default:3000n}}};
+ const client={status:async()=>({deployed:true}),contracts:()=>({settings:{padQuote:async()=>({launches:true,ownAmounts:false,compoundFloor:0n,compoundCap:0n}),quote:async token=>token.toLowerCase()===BASE_USDC.toLowerCase()?{listed:true,decimals:6,compoundFloor:250000000n,compoundCap:500000000n}:{listed:false,decimals:0,compoundFloor:0n,compoundCap:0n},pad:async()=>currentPad}}),
   publicClient:{request:async({method})=>{if(method==='eth_gasPrice')return '0x100';if(method==='eth_estimateGas')return '0xffff';throw Error(method);}},
   plan:async p=>{
    const amount=p.devBuy?.amount||0n;
@@ -18,10 +19,10 @@ function options({allow=false,balance=500000000n,wrong=false}={}){
    const schedule={startPips:500,steadyPips:500,decaySecs:0};
    return {value:0n,factory,predictedToken:token,poolId,approvals:amount&&!allow?[{to:quote,from:launcher,value:0n,chainId:8453,data}]:[],
     params:{devBuyAmountIn:amount,devBuyMinOut:out*99n/100n,deadline:BigInt(Math.floor(Date.now()/1000)+300)},
-    volumeSplit:{feePips:500,creatorPips:190},economics:{buy:schedule,sell:schedule},resolved:{padTerms:{payees:[treasury],steadySharesWad:[100000000000000000n],decay:{on:false}}}};
+    volumeSplit:{feePips:500,creatorPips:190},economics:{buy:schedule,sell:schedule,autoLpBps:3000},resolved:{padTerms:{payees:[treasury],steadySharesWad:[100000000000000000n],decay:{on:false}}}};
   },simulate:async p=>({token,poolId,devBuyOut:out,assumedApprovals:p.approvals.length>0}),
   buildLaunchTx:()=>({chainId:8453,from:launcher,to:factory,value:0n,data:'0x1234',gas:100000n})};
- return {client,readMarket:async()=>({checkedAt:new Date().toISOString(),pairs:[{tokenIsBase:true,baseToken:{address:quote},pairAddress:factory,tokenPriceUsd:60,volume1hUsd:100,liquidityUsd:2000}]}),readBalance:async()=>balance,env:{DINN_BANKR_BASE_LAUNCHPAD_ID:'6',DINN_BANKR_BASE_FEE_RECIPIENT:treasury},lookup:async()=>({stocks:[{address:quote,symbol:'NFLXc',decimals:8,bankrPairSupported:true}]})};
+ return {client,readMarket:async()=>({checkedAt:new Date().toISOString(),pairs:[{tokenIsBase:true,baseToken:{address:quote},pairAddress:factory,tokenPriceUsd:60,volume1hUsd:100,liquidityUsd:2000}]}),readBalance:async()=>balance,env:{DINN_BANKR_BASE_LAUNCHPAD_ID:'6',DINN_BANKR_BASE_FEE_RECIPIENT:treasury},lookup:async()=>({stocks:[{address:quote,symbol:'NFLXc',decimals:8,referencePrice:'100',referencePriceUpdatedAt:new Date().toISOString(),bankrPairSupported:true}]})};
 }
 test('explicit purchase choice is required; decimals and wallet balance are checked',async()=>{
  for(const purchase of [undefined,'0','-1','0.000000001','20']){
