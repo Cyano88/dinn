@@ -28,21 +28,28 @@ const examples={
  'base.stock-paired.discover':{metric:'liquidity'},
  'token.research':{address:'0x43468fc21c46d30cf765e1a1d0ed32ecb6bd89a4'}
 };
-const okxExamples={...examples,'xlayer.stock.research':{query:'COIN'}};
+const okxExamples={'xlayer.stock.research':{query:'COIN'}};
 const inputSchema={type:'object',additionalProperties:false,required:['requestId','service','input'],
  properties:{
   requestId:{type:'string',pattern:'^[A-Za-z0-9._-]{1,100}$',description:'Choose an ID for this report. Reuse it when retrying the same payment.',examples:['research-001']},
-  service:{type:'string',enum:Object.keys(examples),description:'Choose a stock-inspired community launch idea (stock.launch-idea with chainId 8453 for Base or 4663 for Robinhood Chain), Base stock research, Bankr stock-pair research or discovery, or Robinhood stock, Pons stock-pair or general Pons launch research.',examples:['base.stock.research']},
-  input:{type:'object',description:'For a Base or Robinhood stock, send its ticker as query. For a Bankr or Pons token report, send its contract address as address. For discovery, send metric as liquidity or volume.',examples:[examples['base.stock.research']]}
+  service:{type:'string',enum:Object.keys(examples),description:'Paid in USDC on Base. Main services: Base stock research, Bankr stock-pair research and Base launch ideas. Experimental, read-only services: Robinhood Chain stock research and Pons stock-pair or token research.',examples:['base.stock.research']},
+  input:{type:'object',description:'On this endpoint, stock.launch-idea only supports chainId 8453 (Base). Robinhood Chain/Pons requests are research-only. For a stock, send its ticker as query. For a Bankr or Pons token report, send its contract address as address. For discovery, send metric as liquidity or volume.',examples:[examples['base.stock.research']]}
  },
- oneOf:Object.keys(examples).map(service=>({properties:{service:{const:service},input:{
-  type:'object',additionalProperties:false,required:agentServices[service].required,properties:agentServices[service].properties
- }}}))};
+ oneOf:Object.keys(examples).map(service=>{const properties={...agentServices[service].properties};if(service==='stock.launch-idea')properties.chainId={...properties.chainId,enum:[8453]};return {properties:{service:{const:service},input:{
+  type:'object',additionalProperties:false,required:agentServices[service].required,properties
+ }}};})};
 const extension=declareDiscoveryExtension({method:'POST',bodyType:'json',input:{requestId:'research-001',service:'base.stock.research',input:examples['base.stock.research']},inputSchema,
  output:{example:{status:'completed',charged:true,service:'base.stock.research',result:{
   checkedAt:'2026-11-22T08:39:17.701Z',address:'0xb20000000000000000000078ee7ce2fe4908108c',
   identity:{status:'matched',symbol:'NVDAc',name:'NVIDIA Corporation'}
  }}}});
+const okxInputSchema={type:'object',additionalProperties:false,required:['requestId','service','input'],properties:{
+ requestId:inputSchema.properties.requestId,
+ service:{type:'string',enum:['xlayer.stock.research'],description:'Research a tokenized stock on X Layer. No Base or Robinhood Chain services are offered on this payment route.'},
+ input:{type:'object',description:'Send a stock name or ticker as query.',examples:[okxExamples['xlayer.stock.research']]}
+},oneOf:[{properties:{service:{const:'xlayer.stock.research'},input:{type:'object',additionalProperties:false,required:['query'],properties:{query:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9 .-]{0,59}$'}}}}}]};
+const okxExtension=declareDiscoveryExtension({method:'POST',bodyType:'json',input:{requestId:'research-001',service:'xlayer.stock.research',input:okxExamples['xlayer.stock.research']},inputSchema:okxInputSchema,
+ output:{example:{status:'completed',charged:true,service:'xlayer.stock.research',result:{query:'COIN',chainId:196,checkedAt:'2026-11-22T08:39:17.701Z'}}}});
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const reply=(status,body,headers={})=>({status,body,headers});
 const problem=(status,error)=>reply(status,{error});
@@ -96,15 +103,18 @@ async function initialize(env,rail){
  const resource={
   url:origin.origin+path,mimeType:'application/json',serviceName:'Dinn Labs',
   iconUrl:new URL('/brand/dinn-icon.png',origin).href,
-  tags:['Token research','Tokenized stocks','Base','Bankr','Pons',...(okx?['X Layer']:[])],
-  description:'Research tokenized stocks and stock-paired tokens on Base and Robinhood Chain.'+(okx?' Verify X Layer xStocks deployments and check OKXICE pools independently.':'')+' Read dated company news and available SEC filings alongside market activity, holder data and lock schedules for supported assets. Ask for a stock-inspired community launch idea on either chain and get a sourced brief or a dated wait finding. One report per call.'
+  tags:okx?['Tokenized stocks','X Layer','OKXICE','Company research']:['Token research','Tokenized stocks','Base','Bankr','Pons'],
+  description:okx?'Research tokenized stocks on X Layer using issuer-listed contract checks, OKXICE pool coverage, and available company news or filings. This research endpoint is enabled and paid in USDT0 on X Layer. It does not offer Base or Robinhood reports, token launches, or trade execution.':'Research Coinbase tokenized stocks and Bankr stock-paired tokens on Base with dated market and company-news evidence. Experimental Robinhood Chain/Pons reports are read-only; when the checked Pons state confirms active trading, the report links to the token page for the user to review current options. Launch ideas are Base through Bankr only. X Layer research is served separately through the enabled OKX endpoint, not this Base service. One report per call, paid in USDC on Base.'
  };
+ resource.description=okx
+  ?'Stock research for trading agents on X Layer. '+resource.description
+  :'Research for trading agents. Launch ideas for creator agents. '+resource.description;
  const facilitator=okx?new OKXFacilitatorClient({apiKey:env.OKX_API_KEY,secretKey:env.OKX_SECRET_KEY,passphrase:env.OKX_PASSPHRASE,syncSettle:true}):new HTTPFacilitatorClient(createFacilitatorConfig(env.CDP_API_KEY_ID,env.CDP_API_KEY_SECRET));
  const server=new x402ResourceServer(facilitator).register(network,new ExactEvmScheme());
  await server.initialize();
  const [requirements]=await server.buildPaymentRequirements({network,scheme:'exact',payTo:recipient,price:okx?{asset,amount:'100000',extra:{name:'USD\u20ae0',version:'1'}}:'$0.10',maxTimeoutSeconds:180});
  if(requirements?.asset.toLowerCase()!==asset.toLowerCase()||requirements.amount!=='100000'||requirements.payTo.toLowerCase()!==recipient.toLowerCase()||requirements.network!==network||(okx&&(requirements.extra?.name!=='USD\u20ae0'||requirements.extra?.version!=='1')))throw Error('Unexpected payment terms.');
- const challenge=await server.createPaymentRequiredResponse([requirements],resource,undefined,extension);
+ const challenge=await server.createPaymentRequiredResponse([requirements],resource,undefined,okx?okxExtension:extension);
  const db=new Pool({connectionString:env.DATABASE_URL,max:6,connectionTimeoutMillis:5000,statement_timeout:8000,allowExitOnIdle:true});
  db.on('error',()=>console.error('Paid research database unavailable.'));
  try{await db.query(`CREATE TABLE IF NOT EXISTS ${table}(
@@ -141,16 +151,16 @@ export async function paidResearch(request,signature,{env=process.env,lookup=bas
    const inputText=okx&&queryUrl&&/^%7B/i.test(request.input)?decodeURIComponent(request.input):request.input;
    request={...request,input:JSON.parse(inputText)};
   }
-  if(request.service==='stock.launch-idea'&&![8453,4663].includes(request.input?.chainId))return problem(400,'Which launch chain? Send chainId 8453 for Base or 4663 for Robinhood Chain before paying.');
+  if(request.service==='stock.launch-idea'&&!okx&&request.input?.chainId!==8453)return problem(400,'Base Agentic Market launch ideas use Bankr on Base (chainId 8453). Robinhood Chain/Pons is research-only on this endpoint.');
   const missing=validateAgentRequest(request,{okx:okx||legacyReplay});
   if(missing.length)return problem(400,'Supply the required research input: '+missing.join(', ')+'.');}
- catch{return problem(400,'Check requestId and the input fields. Example input for '+request.service+': '+JSON.stringify(okxExamples[request.service])+'.');}
+ catch{return problem(400,'Check requestId and the input fields. Example input for '+request.service+': '+JSON.stringify(allowed[request.service]||{})+'.');}
  const {service,input,requestId}=request;
  if(!runtime&&!setups.has(rail))setups.set(rail,initialize(env,rail).catch(error=>{setups.delete(rail);throw error;}));
  const state=runtime||await setups.get(rail);
  const {server,requirements,db}=state;
  let {challenge,resource}=state;
- let discovery=extension;
+ let discovery=okx?okxExtension:extension;
  if(queryUrl){
   const url=new URL(queryUrl,resource.url);
   if(url.origin!==new URL(resource.url).origin||url.pathname!==path)return problem(400,'Invalid research URL.');
@@ -160,24 +170,26 @@ export async function paidResearch(request,signature,{env=process.env,lookup=bas
   challenge=await server.createPaymentRequiredResponse([requirements],resource,undefined,discovery);
  }
  if(!signature){
-  if(okx){
-   try{
-    if(service==='pons.stock.research')await stockLookup(input.query);
-    if(service==='token.research'||service==='pons.stock-paired.research'){
-     const launch=await ponsLookup({token:input.address});
-     if(service==='pons.stock-paired.research')await stockLookup(launch.pair.address);
+  try{
+   if(service==='pons.stock.research')await stockLookup(input.query);
+   if(service==='token.research'||service==='pons.stock-paired.research'){
+    const launch=await ponsLookup({token:input.address});
+    if(service==='pons.stock-paired.research'){
+     const pairAddress=launch?.pair?.address;
+     if(!pairAddress)return problem(422,'This Pons launch does not have a verifiable stock pairing.');
+     await stockLookup(pairAddress);
     }
-    if(service==='base.stock-paired.research'){
-     const launch=await bankrLookup(input,{env,verifyPairOnly:true});
-     if(launch.classification!=='verified-bankr-stock-paired-token')return problem(422,'Use the Base contract of a verified Bankr stock-paired launch. For a stock token itself, use base.stock.research.');
-    }
-   }catch(error){
-    if(error.message?.startsWith('No unique active Robinhood stock'))return problem(422,'Use an active Robinhood stock ticker or contract. For a Pons stock pair, its pairing asset must be a Robinhood stock.');
-    if(error.message?.includes('not a registered Pons'))return problem(422,'Use the contract of a registered Pons v2 launch on Robinhood Chain.');
-    return problem(503,'Dinn could not verify this research target with its sources. Check the chain and contract, then retry.');
    }
+   if(service==='base.stock-paired.research'){
+    const launch=await bankrLookup(input,{env,verifyPairOnly:true});
+    if(launch.classification!=='verified-bankr-stock-paired-token')return problem(422,'Use the Base contract of a verified Bankr stock-paired launch. For a stock token itself, use base.stock.research.');
+   }
+  }catch(error){
+   if(error.message?.startsWith('No unique active Robinhood stock'))return problem(422,'Use an active Robinhood stock ticker or contract. For a Pons stock pair, its pairing asset must be a Robinhood stock.');
+   if(error.message?.includes('not a registered Pons'))return problem(422,'Use the contract of a registered Pons v2 launch on Robinhood Chain.');
+   return problem(503,'Dinn could not verify this research target with its sources. Check the chain and contract, then retry.');
   }
-  if(service==='xlayer.stock.research'){
+  if(okx&&service==='xlayer.stock.research'){
    try{stockCode(input.query);}catch{return problem(422,'Use an exact company name or stock ticker.');}
    try{
     const directory=await xlayerLookup(input.query);

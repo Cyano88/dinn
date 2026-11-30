@@ -41,6 +41,7 @@ test('all supported report types use the same settlement and recovery path',asyn
    address:usdc,topics:encodeEventTopics({abi:[parseAbiItem('event Transfer(address indexed from,address indexed to,uint256 value)')],args:{from:payer,to:payTo}}),
    data:encodeAbiParameters([{type:'uint256'}],[100000n])}]})}};
  const deps={runtime,xlayerLookup:async()=>({symbol:'TSLA',pools:[],issuerIdentity:{status:'verified'}}),lookup:async()=>({sources:{coinbase:{status:'available'}},stocks:[{address:payTo,symbol:'NVDAc',name:'NVIDIA Corporation'}]}),
+  ponsLookup:async()=>({pair:{address:payTo}}),stockLookup:async()=>({symbol:'NVDA'}),bankrLookup:async()=>({classification:'verified-bankr-stock-paired-token'}),
   report:async(req,{paidResearch:paid})=>{assert.equal(paid,true);reportCalls++;return {status:'completed',service:req.service,result:[...services,xlayerExample].find(s=>s[0]===req.service)[2]};}};
  try{
   for(const [i,[service,input]] of services.entries()){
@@ -54,7 +55,7 @@ test('all supported report types use the same settlement and recovery path',asyn
   assert.equal(settlements,services.length);assert.equal(reportCalls,services.length);
   const req={requestId:'recover',service:'base.stock.research',input:{query:'NVDAc'}};
   assert.equal((await paidResearch({...req,input:JSON.stringify(req.input)},null,deps)).status,402);
-  assert.equal((await paidResearch({...req,input:'null'},null,deps)).status,400);
+  const malformed=await paidResearch({...req,input:'null'},null,deps);assert.equal(malformed.status,400);assert.doesNotMatch(JSON.stringify(malformed.body),/undefined/);
   assert.equal((await paidResearch({...req,input:{query:'UNKNOWN'}},null,deps)).status,422);
   assert.equal((await paidResearch({...req,service:'swap.quote'},null,deps)).status,400);
   assert.equal((await paidResearch(req,'invalid',deps)).status,400);
@@ -135,30 +136,65 @@ test('all supported report types use the same settlement and recovery path',asyn
  }finally{await db.close();}
 });
 
-test('launch ideas clarify a missing or unsupported chain before requesting payment',async()=>{
- for(const chainId of [undefined,1,'8453']){
+test('Base marketplace launch ideas reject missing, invalid or Robinhood chains before requesting payment',async()=>{
+ for(const chainId of [undefined,1,'8453',4663]){
   const request={service:'stock.launch-idea',requestId:'choose-chain',input:{chainId}};
   const reply=await paidResearch(request,null,{runtime:{},report:()=>assert.fail()});
   assert.equal(reply.status,400);
-  assert.match(JSON.stringify(reply.body),/8453 for Base or 4663 for Robinhood Chain/);
+  assert.match(JSON.stringify(reply.body),/Base \(chainId 8453\)/);
+  assert.match(JSON.stringify(reply.body),/Robinhood Chain\/Pons is research-only/);
   assert.equal(reply.headers?.['PAYMENT-REQUIRED'],undefined);
  }
 });
 
-test('OKX checks Pons and Bankr targets before advertising a price',async()=>{
- const deps={runtime:{challenge:{},resource:{}},okx:true};
- const missingPons=async()=>{throw Error('This address is not a registered Pons v2 token on Robinhood Chain.');};
- const missingStock=async()=>{throw Error('No unique active Robinhood stock token matches.');};
- const unavailable=async()=>{throw Error('Provider unavailable');};
- for(const [service,input,lookups,status] of [
-  ['token.research',{address:payer},{ponsLookup:missingPons},422],
-  ['pons.stock.research',{query:'UNKNOWN'},{stockLookup:missingStock},422],
-  ['pons.stock-paired.research',{address:payer},{ponsLookup:async()=>({pair:{address:payTo}}),stockLookup:missingStock},422],
-  ['base.stock-paired.research',{address:payer},{bankrLookup:async(_input,opts)=>{assert.equal(opts.verifyPairOnly,true);return {classification:'unverified'};}},422],
-  ['base.stock-paired.research',{address:payer},{bankrLookup:unavailable},503]
+test('OKX payment route excludes Base and Robinhood services',async()=>{
+ let providerCalls=0;
+ const deps={runtime:{challenge:{},resource:{}},okx:true,stockLookup:async()=>{providerCalls++;},ponsLookup:async()=>{providerCalls++;},bankrLookup:async()=>{providerCalls++;}};
+ for(const [service,input] of [
+  ['stock.launch-idea',{chainId:8453}],
+  ['token.research',{address:payer}],
+  ['pons.stock.research',{query:'NVDA'}],
+  ['pons.stock-paired.research',{address:payer}],
+  ['base.stock.research',{query:'NVDAc'}],
+  ['base.stock-paired.research',{address:payer}],
+  ['base.stock-paired.discover',{metric:'liquidity'}]
  ]){
-  const r=await paidResearch({requestId:'check',service,input},null,{...deps,...lookups});
-  assert.equal(r.status,status);
-  assert.equal(r.headers['PAYMENT-REQUIRED'],undefined);
+  const r=await paidResearch({requestId:'reject-'+service,service,input},null,deps);
+  assert.equal(r.status,400,service);
+  assert.equal(r.headers['PAYMENT-REQUIRED'],undefined,service);
  }
+ assert.equal(providerCalls,0);
+});
+
+test('Base marketplace exposes Robinhood research only after target preflight succeeds',async()=>{
+ const runtime={resource:{url:resource},requirements:terms,challenge:{x402Version:2,resource,accepts:[terms]}};
+ const deps={runtime};
+ for(const [service,input,lookups,status] of [
+  ['token.research',{address:payer},{ponsLookup:async()=>{throw Error('This address is not a registered Pons v2 token on Robinhood Chain.');}},422],
+  ['pons.stock.research',{query:'UNKNOWN'},{stockLookup:async()=>{throw Error('No unique active Robinhood stock token matches.');}},422],
+  ['pons.stock-paired.research',{address:payer},{ponsLookup:async()=>({pair:{address:payTo}}),stockLookup:async()=>{throw Error('No unique active Robinhood stock token matches.');}},422],
+  ['base.stock-paired.research',{address:payer},{bankrLookup:async()=>({classification:'unverified'})},422]
+ ]){
+  const result=await paidResearch({requestId:'preflight-'+service,service,input},null,{...deps,...lookups});
+  assert.equal(result.status,status,service);
+  assert.equal(result.headers['PAYMENT-REQUIRED'],undefined,service);
+ }
+ let ponsChecked=0,stockChecked=0;
+ for(const [service,input] of [
+  ['token.research',{address:payer}],
+  ['pons.stock.research',{query:'NVDA'}],
+  ['pons.stock-paired.research',{address:payer}]
+ ]){
+  const result=await paidResearch({requestId:'accepted-'+service,service,input},null,{...deps,
+   ponsLookup:async()=>{ponsChecked++;return {pair:{address:payTo}};},
+   stockLookup:async()=>{stockChecked++;return {};}
+  });
+  assert.equal(result.status,402,service);
+ }
+ assert.equal(ponsChecked,2);
+ assert.equal(stockChecked,2);
+ const bankr=await paidResearch({requestId:'accepted-base-bankr',service:'base.stock-paired.research',input:{address:payer}},null,{...deps,
+  bankrLookup:async()=>({classification:'verified-bankr-stock-paired-token'})
+ });
+ assert.equal(bankr.status,402);
 });
