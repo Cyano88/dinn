@@ -90,7 +90,13 @@ async function servePaidResearch(req,res,data,queryUrl,okx=false){
   const result=await paidResearch(data,req.headers['payment-signature'],{queryUrl,okx});
   for(const [key,value] of Object.entries(result.headers))res.setHeader(key,value);
   return json(res,result.status,result.body);
- }catch{return json(res,503,{error:'Research or payment verification unavailable. Retry the same request ID and signed payment.'});}
+ }catch(error){
+  const name=typeof error?.name==='string'&&/^[A-Za-z][A-Za-z0-9]{0,39}$/.test(error.name)?error.name:'Error';
+  const code=typeof error?.code==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(error.code)?error.code:null;
+  const statusCode=Number.isInteger(error?.statusCode)?error.statusCode:null;
+  console.error('Paid research request failed',{name,code,statusCode});
+  return json(res,503,{error:'Research or payment verification unavailable. Retry the same request ID and signed payment.'});
+ }
 }
 let walletReadStarts=[],paidResearchStarts=[];
 const server=createServer(async(req,res)=>{
