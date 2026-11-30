@@ -99,7 +99,7 @@ async function servePaidResearch(req,res,data,queryUrl,okx=false){
    .replace(/\b0x[0-9a-f]{40,}\b/gi,'[hex]')
    .replace(/\bBearer\s+\S+/gi,'Bearer [redacted]')
    .replace(/((?:authorization(?:[-_ ]?header)?|signature|secret|api[-_ ]?key|password|token)\s*["']?\s*[:=]\s*["']?)[^,\s"'{}]+/gi,'$1[redacted]')
-   .replace(/[\r\n\t]+/g,' ').slice(0,180):null;
+   .replace(/[\r\n\t]+/g,' ').slice(0,600):null;
   console.error('Paid research request failed',{name,code,statusCode,summary});
   return json(res,503,{error:'Research or payment verification unavailable. Retry the same request ID and signed payment.'});
  }
