@@ -44,11 +44,12 @@ function stockResearchLead(value){
  if(explicitChain&&Number(explicitChain)!==expectedChain)return null;
  const instructions=head[4];
  if(!instructions)return head[1];
+ const actionableInstructions=instructions.replace(/\bdo\s+not\s+recommend\s+or\s+execute\s+a\s+trade\b/gi,'');
  if(/\b(?:solana|arbitrum|ethereum|polygon|avalanche|x\s*layer|bankr|robinhood|pons|on\s+base)\b/i.test(instructions)
   ||/\b[A-Z][A-Z0-9]{1,12}c\b|\$[A-Za-z]|0x[\da-f]{40}/.test(instructions)
-  ||/\b(?:execute|broadcast|sign|swap|transfer\s+(?!controls?\b|restrictions?\b|polic(?:y|ies)\b)|buy\s+(?:it|some|the|\$|\d)|sell\s+(?:it|some|the|\$|\d)|compare\s+(?:it\s+)?(?:with|to)|also\s+research)\b/i.test(instructions))return null;
+  ||/\b(?:execute|broadcast|sign|swap|transfer\s+(?!controls?\b|restrictions?\b|polic(?:y|ies)\b)|buy\s+(?:it|some|the|\$|\d)|sell\s+(?:it|some|the|\$|\d)|compare\s+(?:it\s+)?(?:with|to)|also\s+research)\b/i.test(actionableInstructions))return null;
  const clauses=instructions.split(/(?:[.!?]\s+|\r?\n+)/).map(v=>v.trim()).filter(Boolean);
- if(!clauses.every(v=>/^(?:please\s+)?(?:check|verify|include|report|show|assess|flag|look\s+for|focus\s+on|explain|identify|list|summarize|determine|evaluate|cite|use|is\s+it|i(?:['\u2019]m|\s+am)\s+(?:evaluating|considering)|do\s+not\s+(?:make\s+or\s+suggest\s+a\s+trade|trade))\b/i.test(v)))return null;
+ if(!clauses.every(v=>/^(?:please\s+)?(?:return\s+(?:a\s+)?(?:sourced\s+)?(?:report|research|analysis)|state|check|verify|include|report|show|assess|flag|look\s+for|focus\s+on|explain|identify|list|summarize|determine|evaluate|cite|use|is\s+it|i(?:['\u2019]m|\s+am)\s+(?:evaluating|considering)|do\s+not\s+(?:make\s+or\s+suggest\s+a\s+trade|recommend\s+or\s+execute\s+a\s+trade|trade))\b/i.test(v)))return null;
  return head[1];
 }
 function requestedResearchInput(row,job){

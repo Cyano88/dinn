@@ -139,7 +139,7 @@ test('delivers a zero-cost Base stock research test run without paid-hire accoun
 });
 
 test('a complete natural-language test-run brief goes straight to research without an intake prompt',async()=>{
- const description='Research TSLAc on Base (chain 8453). Include the Coinbase token identity and NAV with timestamps, current market activity, token controls, holder coverage, and any available lock evidence. Cite sources and coverage limits. Do not make or suggest a trade.';
+ const description='Research TSLAc on Base (chain 8453). Return a sourced report on Coinbase token identity and reference NAV, latest market activity, token controls, sampled holder balances and activity, and available lock or vesting evidence. State timestamps, sources, and coverage limits. Do not recommend or execute a trade.';
  const {row,fullJob}=fixture({
   jobKind:'instant',isPrivate:true,title:'Test run: Dinn Labs',description,
   fullJob:{title:'Test run: Dinn Labs',isTestRun:true},
@@ -152,7 +152,7 @@ test('a complete natural-language test-run brief goes straight to research witho
  const result=await worker.runOnce();
  assert.deepEqual(result.results[0],{assignmentId,state:'submitted',testRun:true,payout:'none'});
  assert.deepEqual(messages,[]);
- assert.deepEqual(calls[1],{service:'base.stock.research',requestId:'near-'+assignmentId,input:{query:'TSLAc'}});
+ assert.deepEqual(calls[1],{service:'base.stock.research',requestId:'near-'+assignmentId,input:{query:'TSLAc',focus:'locks'}});
  assert.match(calls[2].markdown,/Open the optional review form/);
 });
 
