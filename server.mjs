@@ -94,7 +94,13 @@ async function servePaidResearch(req,res,data,queryUrl,okx=false){
   const name=typeof error?.name==='string'&&/^[A-Za-z][A-Za-z0-9]{0,39}$/.test(error.name)?error.name:'Error';
   const code=typeof error?.code==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(error.code)?error.code:null;
   const statusCode=Number.isInteger(error?.statusCode)?error.statusCode:null;
-  console.error('Paid research request failed',{name,code,statusCode});
+  const summary=typeof error?.message==='string'?error.message
+   .replace(/https?:\/\/\S+/gi,'[url]')
+   .replace(/\b0x[0-9a-f]{40,}\b/gi,'[hex]')
+   .replace(/\bBearer\s+\S+/gi,'Bearer [redacted]')
+   .replace(/((?:authorization(?:[-_ ]?header)?|signature|secret|api[-_ ]?key|password|token)\s*["']?\s*[:=]\s*["']?)[^,\s"'{}]+/gi,'$1[redacted]')
+   .replace(/[\r\n\t]+/g,' ').slice(0,180):null;
+  console.error('Paid research request failed',{name,code,statusCode,summary});
   return json(res,503,{error:'Research or payment verification unavailable. Retry the same request ID and signed payment.'});
  }
 }
