@@ -20,6 +20,29 @@ test('market feedback only opens for the accepted private assignment capability'
 });
 import {PGlite} from '@electric-sql/pglite';
 import {feedbackSchema,feedbackFeed} from '../src/research-feedback.mjs';
+import {createHash} from 'node:crypto';
+test('accepted marketplace buyer can privately signal watch interest and separately opt into a public review',async()=>{
+ const pg=new PGlite(),job='22222222-2222-4222-8222-222222222222',code='b'.repeat(64),feedbackTarget='8453:'+target;
+ try{
+  await pg.exec(feedbackSchema);
+  await pg.exec('CREATE TABLE dinn_near_work (assignment_id TEXT PRIMARY KEY, data JSONB NOT NULL)');
+  const feedbackDigest=createHash('sha256').update(code).digest('hex');
+  await pg.query('INSERT INTO dinn_near_work(assignment_id,data) VALUES($1,$2)',[job,JSON.stringify({phase:'accepted-payout-pending',feedbackTarget,feedbackDigest,testRun:false})]);
+  const database=async()=>({query:async(sql,args)=>{const result=await pg.query(sql,args);return {...result,rowCount:result.affectedRows};}});
+  const send=data=>feedbackRequest(req,'/api/feedback/market',{id:job,code,...data},{database});
+  const opened=await send({action:'status'});
+  assert.equal(opened.body.byline,'Marketplace buyer');assert.equal(opened.body.answered,false);
+  const preference=await send({action:'submit',watchInterest:'interested'});
+  assert.equal(preference.body.saved,true);
+  const privateState=await send({action:'status'});
+  assert.equal(privateState.body.watchInterest,'interested');assert.equal(privateState.body.published,false);
+  await send({action:'submit',watchInterest:'not-now'});
+  assert.equal((await send({action:'status'})).body.watchInterest,'not-now');
+  const review=await send({action:'submit',publicFeed:true,byline:opened.body.byline,agentName:'Atlas Researcher',reply:'The holder and pool coverage was useful to my trading agent.'});
+  assert.equal(review.body.published,true);
+  assert.deepEqual((await feedbackFeed(database)).entries,[{reply:'The holder and pool coverage was useful to my trading agent.',byline:'Atlas Researcher',source:'marketplace'}]);
+ }finally{await pg.close();}
+});
 test('public replies require the shown byline, preserve private history and stay withdrawn on retry',async()=>{
  const pg=new PGlite();
  try{

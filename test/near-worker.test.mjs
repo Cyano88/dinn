@@ -153,7 +153,18 @@ test('a complete natural-language test-run brief goes straight to research witho
  assert.deepEqual(result.results[0],{assignmentId,state:'submitted',testRun:true,payout:'none'});
  assert.deepEqual(messages,[]);
  assert.deepEqual(calls[1],{service:'base.stock.research',requestId:'near-'+assignmentId,input:{query:'TSLAc',focus:'locks'}});
- assert.match(calls[2].markdown,/Open the optional review form/);
+ assert.match(calls[2].markdown,/Share feedback/);
+});
+
+test('uses the full Marketplace job brief when the assignment summary is temporarily incomplete',()=>{
+ const description='Research TSLAc on Base (chain 8453). Return a sourced report on Coinbase token identity and reference NAV, latest market activity, token controls, sampled holder balances and activity, and available lock or vesting evidence. State timestamps, sources, and coverage limits. Do not recommend or execute a trade.';
+ const {row,fullJob}=fixture({
+  jobKind:'instant',isPrivate:true,title:'Test run: Dinn Labs',description,
+  fullJob:{title:'Test run: Dinn Labs',isTestRun:true},
+  assignment:{escrowAmount:'0',escrowToken:'USD'}
+ });
+ row.job.description='';
+ assert.deepEqual(eligibleNearResearchJob(row,fullJob,agentId,options),{service:'base.stock.research',query:'TSLAc'});
 });
 
 test('prioritizes unstarted hires instead of waiting behind older reports',async()=>{
@@ -381,7 +392,7 @@ test('test-run ticker reply resolves an intake prompt and submits a research rep
  const result=await worker.process(row);
  assert.equal(result.state,'submitted');
  assert.deepEqual(requests,[{req:{service:'base.stock.research',requestId:'near-'+assignmentId,input:{query:'TSLAc'}},context:{paidMarketplaceHire:false}}]);
- assert.match(calls[1],/Open the optional review form/);
+ assert.match(calls[1],/Share feedback/);
  assert.match(calls[1],/research-feedback#job=/);
 });
 

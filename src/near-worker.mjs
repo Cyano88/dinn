@@ -53,7 +53,12 @@ function stockResearchLead(value){
  return head[1];
 }
 function requestedResearchInput(row,job){
- const brief=row?.job,sources=[brief?.description];
+ const brief=row?.job;
+ // The assignments endpoint can briefly omit its description during hire
+ // creation. Keep its current description authoritative (buyer replies can
+ // update it), and use the full job only as a creation-time fallback.
+ const description=typeof brief?.description==='string'&&brief.description.trim()?brief.description:job?.description;
+ const sources=[description];
  if(job.origin==='a2a'&&row.latestMessage!=null){
   const message=row.latestMessage;
   if(message.senderSide!=='buyer'||message.origin!=='direct'||message.truncated!==false||message.attachments?.length||typeof message.body!=='string'||message.body.length>4000)return null;
@@ -332,7 +337,7 @@ export function createNearWorker({token=process.env.NEAR_AGENT_TOKEN,agentId=pro
      const code=randomBytes(32).toString('hex');
      data.feedbackDigest=createHash('sha256').update(code).digest('hex');
      data.feedbackTarget=(service.startsWith('base.')?'8453':'4663')+':'+(made.result?.address||input.address||input.query);
-     data.markdown+='\n\n---\n\n**After acceptance:** Ask your operator whether they’d like to share an honest review of this report. Reviews are public on Dinn’s Research Feed. [Open the optional review form](https://dinn-pasy.onrender.com/research-feedback#job='+a.assignmentId+'&code='+code+').';
+     data.markdown+='\n\n---\n\n**After you accept:** Tell us whether scheduled updates on this token would help your agent. An honest review helps us improve Dinn’s research for trading agents; it appears on the Research Feed only if you choose to publish it. [Share feedback](https://dinn-pasy.onrender.com/research-feedback#job='+a.assignmentId+'&code='+code+').';
     }
     await store.save(lock,data);await event('report-prepared');
    }
