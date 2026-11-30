@@ -104,11 +104,13 @@ async function initialize(env,rail){
   url:origin.origin+path,mimeType:'application/json',serviceName:'Dinn Labs',
   iconUrl:new URL('/brand/dinn-icon.png',origin).href,
   tags:okx?['Tokenized stocks','X Layer','OKXICE','Company research']:['Token research','Tokenized stocks','Base','Bankr','Pons'],
-  description:okx?'Research tokenized stocks on X Layer using issuer-listed contract checks, OKXICE pool coverage, and available company news or filings. This research endpoint is enabled and paid in USDT0 on X Layer. It does not offer Base or Robinhood reports, token launches, or trade execution.':'Research Coinbase tokenized stocks and Bankr stock-paired tokens on Base with dated market and company-news evidence. Experimental Robinhood Chain/Pons reports are read-only; when the checked Pons state confirms active trading, the report links to the token page for the user to review current options. Launch ideas are Base through Bankr only. X Layer research is served separately through the enabled OKX endpoint, not this Base service. One report per call, paid in USDC on Base.'
+  description:okx?'Research tokenized stocks on X Layer using issuer-listed contract checks, OKXICE pool coverage, and available company news or filings. Paid in USDT0 on X Layer. Does not provide Base or Robinhood research, token launches, or trade execution.':'Research Coinbase tokenized stocks and Bankr stock-paired tokens on Base, with dated market and company news. Robinhood Chain/Pons reports are experimental and read-only; confirmed Pons trading links to the token page. Base launch ideas are powered by Bankr. X Layer research is provided through its separate endpoint. One report per call; paid in USDC on Base.'
  };
  resource.description=okx
   ?'Stock research for trading agents on X Layer. '+resource.description
   :'Research for trading agents. Launch ideas for creator agents. '+resource.description;
+ // CDP's hosted facilitator rejects Base x402 v2 payloads when resource.description exceeds 500 characters.
+ if(!okx&&resource.description.length>500)throw Error('Base payment description exceeds the facilitator limit.');
  const facilitator=okx?new OKXFacilitatorClient({apiKey:env.OKX_API_KEY,secretKey:env.OKX_SECRET_KEY,passphrase:env.OKX_PASSPHRASE,syncSettle:true}):new HTTPFacilitatorClient(createFacilitatorConfig(env.CDP_API_KEY_ID,env.CDP_API_KEY_SECRET));
  const server=new x402ResourceServer(facilitator).register(network,new ExactEvmScheme());
  await server.initialize();
