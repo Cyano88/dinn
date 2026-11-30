@@ -6,6 +6,7 @@ import {firstBuySimulation} from './bankr-first-buy-simulation.mjs';
 import {marketSnapshot} from './base-stock-research.mjs';
 import {baseStockLookup} from './base-stock-data.mjs';
 import {serverRpcUrl} from './rpc-config.mjs';
+import {bankrStartingValueGuidance,formatBankrStartingValueGuidance} from './bankr-starting-value-guidance.mjs';
 
 export const BASE_WETH='0x4200000000000000000000000000000000000006';
 export const BASE_USDC='0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
@@ -66,8 +67,14 @@ export async function bankrPairOptions({ticker,expectedPair},{env=process.env,lo
  return {status:'ready',pairs};
 }
 
-export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,expectedPair,quoteKind='stock',quoteAddress,assets,openingPurchase},{readMarket=marketSnapshot,readBalance=async(client,address,owner)=>readContract(client,{address,abi:erc20Abi,functionName:'balanceOf',args:[owner]}),publishMetadata,env=process.env,lookup=baseStockLookup,client}={}){
+function supplyChoices(knob){
+ const min=BigInt(knob?.min??0n),max=BigInt(knob?.max??0n);
+ return [[1000000000n,'1B'],[10000000000n,'10B'],[100000000000n,'100B']].filter(([value])=>value>=min&&value<=max).map(([value,label])=>({label,value:value.toString(),maximum:value===max}));
+}
+
+export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,supply,expectedPair,quoteKind='stock',quoteAddress,assets,openingPurchase},{readMarket=marketSnapshot,readBalance=async(client,address,owner)=>readContract(client,{address,abi:erc20Abi,functionName:'balanceOf',args:[owner]}),publishMetadata,env=process.env,lookup=baseStockLookup,client}={}){
  if(!['stock','weth'].includes(quoteKind)||quoteKind==='stock'&&(typeof ticker!=='string'||!/^[A-Z][A-Z0-9.-]{0,12}$/.test(ticker))||quoteKind==='weth'&&(ticker!==undefined||expectedPair!==undefined)||typeof name!=='string'||!name.trim()||name.length>40||typeof symbol!=='string'||!/^[A-Z0-9]{1,12}$/.test(symbol))throw Error('Invalid creator brief');
+ if(supply!==undefined&&(typeof supply!=='string'||!/^[1-9]\d{0,11}$/.test(supply)))throw Error('Invalid token supply.');
  const providedClient=client;
  let simulatedPermission=false;
  client??=createLaunchClient({chain:'base',rpcUrl:serverRpcUrl(8453,env)});
@@ -94,14 +101,25 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,e
  const settings=client.contracts().settings;
  const [padQuote,quoteTerms,launchpad,usdcTerms]=await Promise.all([settings.padQuote(launchpadId,stock.address),settings.quote(stock.address),settings.pad(launchpadId),settings.quote(BASE_USDC)]);
  if(!padQuote.launches)return {status:'unsupported',message:'This launchpad does not currently allow '+stock.symbol+' as the pairing asset.'};
- const autoLpBps=Number(launchpad.knobs.autoLpBps?.default);
+ const effective=launchpad.atLaunch;
+ const supplyKnob=effective?.knobs?.supply;
+ const allowedSupplies=supplyChoices(supplyKnob),maxSupply=BigInt(supplyKnob?.max??0n);
+ if(!allowedSupplies.length||maxSupply<=0n)return {status:'setup',message:'Dinn could not verify the current Bankr supply options. No launch review was prepared.'};
+ let wholeSupply=null,supplyRaw=null;
+ if(supply!==undefined){
+  wholeSupply=BigInt(supply);
+  if(!allowedSupplies.some(option=>BigInt(option.value)===wholeSupply))return {status:'supply',supplyOptions:allowedSupplies,message:'Choose one of the currently available supplies: '+allowedSupplies.map(option=>option.label).join(', ')+'.'};
+  supplyRaw=wholeSupply*10n**18n;
+  input.supply=supplyRaw;
+ }
+ const autoLpBps=Number(effective?.knobs?.autoLpBps?.default);
  if(!Number.isInteger(autoLpBps)||autoLpBps<0||autoLpBps>10000)return {status:'setup',message:'Dinn could not verify Bankr current automatic-liquidity share. No launch preview was prepared.'};
  input.autoLpBps=autoLpBps;
  let liquidity={enabled:autoLpBps>0,shareBps:autoLpBps,floor:null,cap:null,decimals:stock.decimals,referencePrice:null,referencePriceUpdatedAt:null,thresholdSource:null};
  const configuredFloor=padQuote.ownAmounts?padQuote.compoundFloor:quoteTerms.compoundFloor;
  const configuredCap=padQuote.ownAmounts?padQuote.compoundCap:quoteTerms.compoundCap;
  if(autoLpBps>0&&(configuredFloor===0n||configuredCap===0n)){
-  if(!launchpad.switches.launchCompoundAmounts)return {status:'liquidity-configuration',message:'Bankr allows this stock pairing, but the Dinn launchpad has not enabled the minimum and limit needed for automatic liquidity on this quote. I have not prepared a launch with fee-funded liquidity switched off. Dinn needs one launchpad settings update before this stock pair can be reviewed.'};
+  if(!effective?.switches?.launchCompoundAmounts)return {status:'liquidity-configuration',message:'Bankr allows this stock pairing, but the Dinn launchpad has not enabled the minimum and limit needed for automatic liquidity on this quote. I have not prepared a launch with fee-funded liquidity switched off. Dinn needs one launchpad settings update before this stock pair can be reviewed.'};
   if(quoteKind!=='stock'||!stockReferenceFresh(stock))return {status:'liquidity-configuration',message:'Dinn could not verify a recent reference value for '+stock.symbol+' to set Bankr liquidity thresholds. No launch preview was prepared.'};
   if(!usdcTerms.listed||!Number.isInteger(usdcTerms.decimals)||usdcTerms.decimals<0||usdcTerms.decimals>36||usdcTerms.compoundFloor<=0n||usdcTerms.compoundCap<usdcTerms.compoundFloor)return {status:'liquidity-configuration',message:'Dinn could not verify Bankr current USDC liquidity thresholds. No launch preview was prepared.'};
   const floorUsd=formatUnits(usdcTerms.compoundFloor,usdcTerms.decimals),capUsd=formatUnits(usdcTerms.compoundCap,usdcTerms.decimals);
@@ -123,6 +141,14 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,e
   return 'Automatic liquidity: '+share+'% of the creator-side trading fees is assigned to locked pool liquidity. Bankr can add from that fee balance on later trades when its timing and price checks allow, '+amounts+usd+'. This adds liquidity from fees over time; it does not guarantee trading activity or pool depth.';
  })();
  if(!isAddress(launcher||''))return {status:'wallet',message:'Select your Base launch wallet to check this launch.'};
+ if(supplyRaw===null){
+  const choices=allowedSupplies.map(option=>option.label+(option.maximum?' · current maximum':''));
+  return {status:'supply',supplyOptions:allowedSupplies,message:'Choose the token supply for '+name+' ($'+symbol+'): '+choices.join(', ')+'. The current maximum is '+new Intl.NumberFormat('en-US').format(Number(maxSupply))+' tokens. Reply '+allowedSupplies.map(option=>option.label).join(', ')+'. Nothing has been launched.'};
+ }
+ if(startFdv===undefined){
+  const guidance=await bankrStartingValueGuidance({client,quote:stock.address,quoteSymbol:stock.symbol,quoteDecimals:quoteTerms.decimals});
+  return {status:'valuation',supply:supplyRaw.toString(),guidance,message:'Supply: '+new Intl.NumberFormat('en-US').format(Number(wholeSupply))+' tokens. '+formatBankrStartingValueGuidance(guidance,stock.symbol)+'\n\nThe starting value sets the opening value of the full supply in '+stock.symbol+'; it is not the amount you spend. Enter a custom value in '+stock.symbol+' to continue, or say cancel.\n\n'+valuationQuestion(stock.symbol)};
+ }
  const askBuy='Would you like to buy some $'+symbol+' for your wallet at launch? Enter how much '+stock.symbol+' to spend, or say "skip purchase". Gas is paid separately in ETH.';
  const buying=openingPurchase!==undefined&&openingPurchase!=='skip';
  let usdEstimate='';
@@ -147,17 +173,19 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,e
  let plan;
  try{
   if(startFdv!==undefined){
-   if(typeof startFdv!=='string'||!/^\d{1,18}(?:\.\d{1,18})?$/.test(startFdv)||!Number.isInteger(stock.decimals)||(startFdv.split('.')[1]?.length||0)>stock.decimals)throw Error('Invalid starting value.');
-   input.startFdv=parseUnits(startFdv,stock.decimals);if(input.startFdv<=0n)throw Error('Invalid starting value.');
+   if(typeof startFdv!=='string'||!/^\d{1,18}(?:\.\d{1,18})?$/.test(startFdv)||!Number.isInteger(stock.decimals)||(startFdv.split('.')[1]?.length||0)>stock.decimals)return {status:'valuation',message:'Enter a positive starting value in '+stock.symbol+' with up to '+stock.decimals+' decimal places. No launch was simulated.'};
+   input.startFdv=parseUnits(startFdv,stock.decimals);if(input.startFdv<=0n)return {status:'valuation',message:'Enter a positive starting value in '+stock.symbol+'. No launch was simulated.'};
   }
   if(startFdv!==undefined&&openingPurchase===undefined)return {status:'purchase',liquidity,message:liquiditySummary+'\n\n'+askBuy};
   plan=await client.plan(input);
  }catch(e){
   if(startFdv===undefined&&e?.code==='INVALID_PARAMS'&&e.detail?.includes('set startFdv'))return {status:'valuation',message:'Your token would trade against '+stock.symbol+' on Base through Bankr. The starting value sets the opening price for your token. You can try a value here without spending funds.\n\n'+valuationQuestion(stock.symbol)};
+  if(startFdv!==undefined&&['INVALID_PARAMS','OUTSIDE_LAUNCHPAD_RANGE'].includes(e?.code)&&/startFdv|start market cap/i.test(e?.detail||''))return {status:'valuation',message:'That starting value is outside Bankr’s current allowed range for '+stock.symbol+'. Choose another starting value in '+stock.symbol+'. No launch was simulated.'};
   if(buying&&simulatedPermission)return {status:'purchase',message:'Bankr could not verify a first-buy quote for this amount. Try another amount or say "skip purchase". No spending permission has been requested.'};
   if(buying&&['CREATOR_CAP_EXCEEDED','DEV_BUY_UNAVAILABLE'].includes(e?.code))return {status:'purchase',message:e.code==='CREATOR_CAP_EXCEEDED'?'That purchase exceeds the permitted size. Try a smaller amount or say "skip purchase".':'Bankr could not include this purchase in the launch. Say "skip purchase" to review a launch without it.'};
   throw e;
  }
+ if(plan.resolved?.terms?.totalSupply!==input.supply)return {status:'supply-mismatch',message:'Bankr did not confirm the token supply you chose. No launch review was prepared.'};
  if(Number(plan.economics?.autoLpBps)!==autoLpBps)return {status:'liquidity-configuration',message:'Bankr did not confirm the automatic-liquidity share Dinn read from the launchpad. No launch preview was prepared.'};
  if(!matchesDinnFee(plan.resolved?.padTerms,treasury))return {status:'fee-mismatch',message:'The launchpad fee terms differ from the approved Dinn split. This launch preview is unavailable.'};
  if(openingPurchase===undefined)return {status:'purchase',liquidity,message:liquiditySummary+'\n\n'+askBuy};
@@ -200,5 +228,5 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,e
    }
   }
  }
- return {status:'simulated',execution,liquidity,chainId:8453,launchpadId:pad,quote:stock.address,quoteSymbol:stock.symbol,quoteKind,launcher,predictedToken:sim.token,poolId:sim.poolId,creatorFeeRecipient:launcher,dinnFeeRecipient:treasury,dinnShareBps,creatorSideShareBps:10000-dinnShareBps,message:'Launch on Base with Dinn, powered by Bankr.\n\nBankr simulated '+name+' ($'+symbol+') paired with '+stock.symbol+' on Base. '+(startFdv?'Starting value for the full supply: '+startFdv+' '+stock.symbol+'. ':'')+liquiditySummary+' After Bankr and any referral fee, Dinn receives 10% of the remaining trading fees. The other 90% goes to creator-side allocations. Creator fee wallet: '+launcher+'.'+(metadata?'\n\nLogo: '+(metadata.doc.image||'Skipped')+'\n\nWebsite: '+(metadata.doc.external_url||'Skipped')+'\n\n':'')+'\n\n'+buyText+feeSummary+(execution?' Approve this launch in your wallet?':' This is a preview; nothing was signed or sent.')};
+ return {status:'simulated',execution,liquidity,chainId:8453,launchpadId:pad,quote:stock.address,quoteSymbol:stock.symbol,quoteKind,launcher,supply:supplyRaw.toString(),startFdv:startFdv||null,predictedToken:sim.token,poolId:sim.poolId,creatorFeeRecipient:launcher,dinnFeeRecipient:treasury,dinnShareBps,creatorSideShareBps:10000-dinnShareBps,message:'Launch on Base with Dinn, powered by Bankr.\n\nBankr simulated '+name+' ($'+symbol+') paired with '+stock.symbol+' on Base. Supply: '+new Intl.NumberFormat('en-US').format(Number(wholeSupply))+' tokens. '+(startFdv?'Starting value for the full supply: '+startFdv+' '+stock.symbol+'. ':'')+liquiditySummary+' After Bankr and any referral fee, Dinn receives 10% of the remaining trading fees. The other 90% goes to creator-side allocations. Creator fee wallet: '+launcher+'.'+(metadata?'\n\nLogo: '+(metadata.doc.image||'Skipped')+'\n\nWebsite: '+(metadata.doc.external_url||'Skipped')+'\n\n':'')+'\n\n'+buyText+feeSummary+(execution?' Approve this launch in your wallet?':' This is a preview; nothing was signed or sent.')};
 }

@@ -42,12 +42,12 @@ test('Bankr plan receives the published metadata URI for this token',async()=>{
  const launcher='0x'+'1'.repeat(40),quote='0x'+'2'.repeat(40),treasury='0x'+'3'.repeat(40);
  const share=100000000000000000n,uri='https://assets.example/token-metadata/test.json';
  const assets={image:'https://assets.example/test.png',website:'https://test.example',description:'Test only'};
- const client={status:async()=>({deployed:true}),contracts:()=>({settings:{padQuote:async()=>({launches:true})}}),
-  plan:async input=>{assert.equal(input.metadataUri,uri);return {resolved:{padTerms:{payees:[treasury],steadySharesWad:[share],decay:{on:false}}}};},
+ const client={status:async()=>({deployed:true}),contracts:()=>({settings:{padQuote:async()=>({launches:true}),quote:async()=>({listed:true,decimals:8,compoundFloor:0n,compoundCap:0n}),pad:async()=>({switches:{launchCompoundAmounts:false},knobs:{autoLpBps:{default:0n},supply:{min:10000000000n,max:10000000000n,default:10000000000n}},atLaunch:{switches:{launchCompoundAmounts:true},knobs:{autoLpBps:{default:0n},supply:{min:1n,max:100000000000n,default:100000000000n}}}})}}),
+  plan:async input=>{assert.equal(input.metadataUri,uri);assert.equal(input.supply,100000000000n*10n**18n);return {economics:{autoLpBps:0},resolved:{terms:{totalSupply:100000000000n*10n**18n},padTerms:{payees:[treasury],steadySharesWad:[share],decay:{on:false}}}};},
   simulate:async()=>({token:launcher,poolId:'0x'+'a'.repeat(64)})};
- const result=await bankrLaunchPreview({openingPurchase:'skip',ticker:'NFLX',name:'Test',symbol:'TEST',launcher,assets},{
+ const result=await bankrLaunchPreview({openingPurchase:'skip',ticker:'NFLX',name:'Test',symbol:'TEST',launcher,assets,supply:'100000000000',startFdv:'100'},{
   client,env:{DINN_BANKR_BASE_LAUNCHPAD_ID:'7',DINN_BANKR_BASE_FEE_RECIPIENT:treasury},
-  lookup:async()=>({stocks:[{address:quote,symbol:'NFLXc',bankrPairSupported:true}]}),
+  lookup:async()=>({stocks:[{address:quote,symbol:'NFLXc',decimals:8,bankrPairSupported:true}]}),
   publishMetadata:async fields=>{assert.equal(fields.image,assets.image);assert.equal(fields.website,assets.website);return {metadataUri:uri,doc:{image:fields.image,external_url:fields.website}};}
  });
  assert.ok(result.message.includes(assets.image));assert.ok(result.message.includes(assets.website));

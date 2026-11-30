@@ -32,6 +32,7 @@ import {pairCandidates} from './pons-assets.js';
 import {cleanBrief,cleanPonsSettings,workspaceCommand} from './pons-flow.js';
 
 import {receiveChat} from './chat.js';
+import {bankrSupplyAmount} from './bankr-launch-input.js';
 
 const $=id=>document.getElementById(id);
 $('drafts-view').append($('summary-panel'));
@@ -453,6 +454,13 @@ $('chat').onsubmit=async e=>{
  }
  const useOwnLaunch=watch?.activeLaunchMode==='own'&&watch?.baseCreator?.complete;
  const previewQuote=useOwnLaunch?watch.baseCreator.quoteSymbol:watch?.ticker?watch.ticker+'c':null;
+ const supplyPrompt=/Choose the token supply for .+Nothing has been launched\./s.test(history.at(-1)?.content||'')&&Boolean(watch?.concept||watch?.baseCreator?.complete);
+ const launchSupplyChoice=supplyPrompt?bankrSupplyAmount(text):null;
+ const launchSupplySymbol=useOwnLaunch?watch.baseCreator.symbol:watch?.concept?.symbol;
+ if(supplyPrompt&&/^cancel[.!]?$/i.test(text.trim())){recordSetupReply(text,'Launch setup paused. Your token idea and research are saved; nothing was launched.');$('prompt').value='';return;}
+ if(supplyPrompt&&!launchSupplyChoice){recordSetupReply(text,'Choose 1B, 10B, or 100B from the current Bankr options, or say cancel.');$('prompt').value='';return;}
+ if(launchSupplyChoice){watch={...watch,baseLaunchSupply:{quote:previewQuote,symbol:launchSupplySymbol,value:launchSupplyChoice}};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));}
+ const savedLaunchSupply=watch?.baseLaunchSupply?.quote===previewQuote&&watch?.baseLaunchSupply?.symbol===launchSupplySymbol?watch.baseLaunchSupply.value:undefined;
  const bankrValuation=(watch?.concept||watch?.baseCreator?.complete)&&awaitingValuation(history.at(-1)?.content,previewQuote);
  const valuationAmount=bankrValuation&&text.trim().match(/^(\d{1,18}(?:\.\d{1,18})?)(?:\s+([a-z0-9.]+))?$/i);
  if(bankrValuation&&/^cancel[.!]?$/i.test(text)){recordSetupReply(text,'Base launch preview canceled.');$('prompt').value='';return;}
@@ -523,7 +531,7 @@ $('chat').onsubmit=async e=>{
  const ownLaunchChoice=/^(?:launch my own idea with (?:a )?(?:tokenized )?stock pair|launch my idea with (?:a )?(?:tokenized )?stock pair|my own idea with (?:a )?(?:tokenized )?stock pair)$/i.test(text.trim())?'own-stock':/^(?:launch my own idea with weth|launch my idea with weth|my own idea with weth)$/i.test(text.trim())?'own-weth':null;
  const launchOptionsChoice=/^(?:(?:i (?:want|would like) to |help me |let(?:.s| us) )?(?:launch|create)(?: a| my| new)?(?: token)?(?: on base)?)[.!?]?$/i.test(text.trim())?'launch-options':null;
  const tokenizeResearchChoice=/^(?:tokenize your research|launch from dinn research)$/i.test(text.trim())?(watch?.ideaSource?(watch.concept?'research-bankr':'idea'):'need-research'):null;
- let choice=amount!==null||resumeBuy||valuationAmount||resumeBaseAssets&&(watch?.concept||watch?.baseCreator?.complete)?'bankr':ownLaunchChoice||launchOptionsChoice||tokenizeResearchChoice||ideaChoice(text,watch,history.at(-1)?.content);
+ let choice=amount!==null||resumeBuy||valuationAmount||launchSupplyChoice||resumeBaseAssets&&(watch?.concept||watch?.baseCreator?.complete)?'bankr':ownLaunchChoice||launchOptionsChoice||tokenizeResearchChoice||ideaChoice(text,watch,history.at(-1)?.content);
  if(choice==='own-stock'||choice==='own-weth'){
   if(controller||setupBusy||launchBusy)return;
   const owner=user,run=epoch;setupBusy=true;
@@ -609,7 +617,8 @@ $('chat').onsubmit=async e=>{
     const quoteKind=!isResearchLaunch&&watch.baseCreator?.complete?watch.baseCreator.pairKind:'stock';
     const pairTicker=!isResearchLaunch&&watch.baseCreator?.complete?(quoteKind==='weth'?undefined:watch.baseCreator.pairTicker):watch.ticker;
     const quoteAddress=!isResearchLaunch&&watch.baseCreator?.complete?watch.baseCreator.quoteAddress:watch.launchChainId===8453?watch.pairAddress:undefined;
-    const preview=idea?.symbol?await accountRequest('bankr-preview',{...(pairTicker?{ticker:pairTicker}:{}),name:idea.name,symbol:idea.symbol,launcher:account,quoteKind,...(quoteAddress?{quoteAddress}:{}),assets:baseAssets.assets(),...(isResearchLaunch&&watch.launchChainId===8453?{expectedPair:watch.pairAddress}:{}),...(fdv?{startFdv:fdv}:{}),...(openingPurchase?{openingPurchase}:{})},owner):{message:'Ask for a named token idea to check its Base launch terms.'};
+    const supply=launchSupplyChoice||(savedLaunchSupply&&launchSupplySymbol===idea?.symbol?savedLaunchSupply:undefined);
+    const preview=idea?.symbol?await accountRequest('bankr-preview',{...(pairTicker?{ticker:pairTicker}:{}),name:idea.name,symbol:idea.symbol,launcher:account,quoteKind,...(quoteAddress?{quoteAddress}:{}),assets:baseAssets.assets(),...(isResearchLaunch&&watch.launchChainId===8453?{expectedPair:watch.pairAddress}:{}),...(supply?{supply}:{}),...(fdv?{startFdv:fdv}:{}),...(openingPurchase?{openingPurchase}:{})},owner):{message:'Ask for a named token idea to check its Base launch terms.'};
     if(user!==owner||run!==epoch)return;answer=bankrBrief(watch,preview.message,idea);
     if(['purchase','approval','simulated'].includes(preview.status)){
      watch={...watch,basePurchase:{wallet:account.toLowerCase(),source:watch.ideaSource?.url||'',symbol:idea.symbol,fdv,amount:openingPurchase,funding:preview.fundingRequired===true}};
