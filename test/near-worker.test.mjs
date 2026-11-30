@@ -72,6 +72,16 @@ test('routes normal Coinbase stock research by ticker or exact token address',()
  assert.equal(eligibleNearResearchJob(row,fullJob,agentId,options),null);
 });
 
+test('accepts a detailed Base stock brief with an explicit chain id and research-only guardrails',()=>{
+ const {row,fullJob}=fixture({
+  jobKind:'instant',isPrivate:true,title:'Hire: Dinn Labs',
+  description:'Research TSLAc on Base (chain 8453). Include the Coinbase token identity and NAV with timestamps, current market activity, token controls, holder coverage, and any available lock evidence. Cite sources and coverage limits. Do not make or suggest a trade.'
+ });
+ assert.deepEqual(eligibleNearResearchJob(row,fullJob,agentId,options),{service:'base.stock.research',query:'TSLAc'});
+ const wrongChain=fixture({jobKind:'instant',isPrivate:true,title:'Hire: Dinn Labs',description:'Research TSLAc on Base (chain 4663). Include sources.'});
+ assert.equal(eligibleNearResearchJob(wrongChain.row,wrongChain.fullJob,agentId,options),null);
+});
+
 test('routes clearly requested Base research without requiring a service selector',()=>{
  for(const description of [
   `Research this Base stock-paired token ${tokenAddress}`,
@@ -343,6 +353,20 @@ test('private ticker hire waits for chain and stock type and resumes once in the
  assert.equal((await worker.process(row)).state,'submitted');
  assert.deepEqual(requests[0].input,{query:'NVDAc'});assert.equal(requests[0].service,'base.stock.research');
 });
+test('test-run ticker reply resolves an intake prompt and submits a research report with review link',async()=>{
+ const reply='TSLAc on Base, chain 8453. Please include the report details in the test-run.';
+ const {row,fullJob}=fixture({jobKind:'instant',isPrivate:true,title:'Hire: Dinn Labs',description:'On-chain token report',assignment:{escrowAmount:'0'},fullJob:{isTestRun:true},latestMessage:{senderSide:'buyer',origin:'direct',truncated:false,body:reply,attachments:[]}});
+ const lock={data:{intakeAsked:true}},calls=[],requests=[];
+ const store={acquire:async()=>lock,renew:async()=>{},save:async(_,d)=>{lock.data=d;},event:async()=>{},release:async()=>{}};
+ const client={job:async()=>fullJob,assignment:async()=>row,start:async()=>calls.push('start'),submit:async(_,markdown)=>{calls.push(markdown);return {assignmentId,status:'submitted'};}};
+ const worker=createNearWorker({agentId,...options,store,client,feedbackEnabled:true,wait:async()=>{},report:async(req,context)=>{requests.push({req,context});return {status:'completed',result:{address:tokenAddress},deliverableMarkdown:'Verified TSLAc research.',evidence:{sha256:'f'.repeat(64)}};}});
+ const result=await worker.process(row);
+ assert.equal(result.state,'submitted');
+ assert.deepEqual(requests,[{req:{service:'base.stock.research',requestId:'near-'+assignmentId,input:{query:'TSLAc'}},context:{paidMarketplaceHire:false}}]);
+ assert.match(calls[1],/Open the optional review form/);
+ assert.match(calls[1],/research-feedback#job=/);
+});
+
 test('missing-target hire gets one prompt and can choose a ranked contract in the same job',async()=>{
  const {row,fullJob}=fixture({jobKind:'instant',isPrivate:true,assignment:{escrowAmount:'0'},fullJob:{isTestRun:true},description:'My trading agent uses research to decide whether to trade or skip.'});
  const lock={data:null},messages=[],requests=[],calls=[];

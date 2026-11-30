@@ -37,14 +37,18 @@ export function outsideResearchScope(text){
 }
 // Marketplace briefs often give a target first, then describe the evidence the buyer needs.
 function stockResearchLead(value){
- const head=value.match(/^(.+?\bon\s+(?:base(?:\s+chain)?|robinhood(?:\s+chain)?|pons))\s*(?:[.!?]\s+|\r?\n+)([\s\S]+)$/i);
+ const head=value.match(/^(.+?\bon\s+(base(?:\s+chain)?|robinhood(?:\s+chain)?|pons))(?:\s*(\(\s*chain\s*:?\s*\d+\s*\)|,\s*chain\s*:?\s*\d+))?(?:[.!?])?(?:\s+([\s\S]+))?$/i);
  if(!head)return value;
- const instructions=head[2];
+ const explicitChain=head[3]?.match(/\d+/)?.[0];
+ const expectedChain=/base/i.test(head[2])?8453:4663;
+ if(explicitChain&&Number(explicitChain)!==expectedChain)return null;
+ const instructions=head[4];
+ if(!instructions)return head[1];
  if(/\b(?:solana|arbitrum|ethereum|polygon|avalanche|x\s*layer|bankr|robinhood|pons|on\s+base)\b/i.test(instructions)
   ||/\b[A-Z][A-Z0-9]{1,12}c\b|\$[A-Za-z]|0x[\da-f]{40}/.test(instructions)
   ||/\b(?:execute|broadcast|sign|swap|transfer\s+(?!controls?\b|restrictions?\b|polic(?:y|ies)\b)|buy\s+(?:it|some|the|\$|\d)|sell\s+(?:it|some|the|\$|\d)|compare\s+(?:it\s+)?(?:with|to)|also\s+research)\b/i.test(instructions))return null;
  const clauses=instructions.split(/(?:[.!?]\s+|\r?\n+)/).map(v=>v.trim()).filter(Boolean);
- if(!clauses.every(v=>/^(?:please\s+)?(?:check|verify|include|report|show|assess|flag|look\s+for|focus\s+on|explain|identify|list|summarize|determine|evaluate|is\s+it|i(?:['\u2019]m|\s+am)\s+(?:evaluating|considering))\b/i.test(v)))return null;
+ if(!clauses.every(v=>/^(?:please\s+)?(?:check|verify|include|report|show|assess|flag|look\s+for|focus\s+on|explain|identify|list|summarize|determine|evaluate|cite|use|is\s+it|i(?:['\u2019]m|\s+am)\s+(?:evaluating|considering)|do\s+not\s+(?:make\s+or\s+suggest\s+a\s+trade|trade))\b/i.test(v)))return null;
  return head[1];
 }
 function requestedResearchInput(row,job){
@@ -90,7 +94,7 @@ function requestedResearchInput(row,job){
   if(leads.includes(null))return null;
   const robinhood=leads.map(x=>/^(?:please\s+)?(?:research|check|inspect)\s+\$?([a-z][\w.-]{0,19})\s+on\s+(?:pons|robinhood(?: chain)?)[.!?]?$/i.exec(x)?.[1]).filter(Boolean);
   if(new Set(robinhood.map(x=>x.toLowerCase())).size===1&&!/\b(?:base|bankr|solana|arbitrum|ethereum)\b/i.test(text))return {service:'pons.stock.research',query:robinhood[0]};
-  const ticker=/^(?:please\s+)?(?:research|check|inspect|look up)\s+\$?([a-z][a-z0-9._-]{0,14})\s+on\s+base(?:\s+chain)?[.!?]?$/i;
+  const ticker=/^(?:(?:please\s+)?(?:research|check|inspect|look up)\s+)?\$?([a-z][a-z0-9._-]{0,14})\s+on\s+base(?:\s+chain)?[.!?]?$/i;
   const matches=[...new Set(leads.map(x=>ticker.exec(x)?.[1]?.toUpperCase()).filter(Boolean))];
   if(matches.length===1&&!/\b(?:robinhood|pons|bankr|solana|arbitrum|ethereum)\b/i.test(text)){
    return {service:'base.stock.research',query:leads.map(x=>ticker.exec(x)?.[1]).find(Boolean)};
@@ -207,8 +211,8 @@ export function createNearWorker({token=process.env.NEAR_AGENT_TOKEN,agentId=pro
     const reply=m?.senderSide==='buyer' && m.origin==='direct' && m.truncated===false && !m.attachments?.length?m.body:null;
     const brief=row.job.description||'';
     const buyerInput=reply || brief;
-    const explicitReply=data.intakeAsked && reply && /0x[0-9a-f]{40}/i.test(reply) && /\b(?:base|pons|robinhood|bankr)\b/i.test(reply)
-     ?requestedResearchInput({job:{description:reply}}, {origin:null}):null;
+    const explicitReply=data.intakeAsked && reply
+     ?requestedResearchInput({job:{description:reply}}, {origin:null,isTestRun:false}):null;
     const selected=data.shortlist && reply && chosenCandidate(reply,data.shortlist.candidates);
     if(selected || explicitReply){
      data={...data,guidedInput:selected?{service:'base.stock-paired.research',address:selected}:explicitReply};
