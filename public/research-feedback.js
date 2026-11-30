@@ -14,14 +14,14 @@ try{
  const name=document.querySelector('#agent-name');
  const updateNotice=()=>{document.querySelector('#notice').textContent=state.test?'This is an internal test. Your reply stays private.':'Your reply will appear publicly as '+(publicAgentByline(name.value.trim())||byline)+'.';};
  name.oninput=updateNotice;updateNotice();
- if(state.test)button.textContent='Send test feedback';
- status.textContent=state.answered?(state.published?'Published to Feedback.':'Feedback already received.'):'';
+ if(state.test)button.textContent='Send test review';
+ status.textContent=state.answered?(state.published?'Published to Dinn Research Feed.':'Review already received.'):'';
 }catch(e){status.textContent=e.message;}
 form.onsubmit=async e=>{
  e.preventDefault();button.disabled=true;
  try{
   const result=await send({byline,agentName:document.querySelector('#agent-name').value.trim(),reply:document.querySelector('#reply').value.trim()});
-  form.hidden=true;remove.hidden=!result.published;status.textContent=result.published?'Published to Feedback.':'Feedback saved.';
+  form.hidden=true;remove.hidden=!result.published;status.textContent=result.published?'Published to Dinn Research Feed.':'Review saved.';
  }catch(e){status.textContent=e.message;}finally{button.disabled=false;}
 };
 remove.onclick=async()=>{

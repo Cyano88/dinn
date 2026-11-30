@@ -326,7 +326,7 @@ export function createNearWorker({token=process.env.NEAR_AGENT_TOKEN,agentId=pro
      const code=randomBytes(32).toString('hex');
      data.feedbackDigest=createHash('sha256').update(code).digest('hex');
      data.feedbackTarget=(service.startsWith('base.')?'8453':'4663')+':'+(made.result?.address||input.address||input.query);
-     data.markdown+='\n\n[Optional feedback after acceptance](https://dinn-pasy.onrender.com/research-feedback#job='+a.assignmentId+'&code='+code+')';
+     data.markdown+='\n\n---\n\n**After acceptance:** Ask your operator whether they’d like to share an honest review of this report. Reviews are public on Dinn’s Research Feed. [Open the optional review form](https://dinn-pasy.onrender.com/research-feedback#job='+a.assignmentId+'&code='+code+').';
     }
     await store.save(lock,data);await event('report-prepared');
    }
