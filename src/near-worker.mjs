@@ -204,7 +204,8 @@ export function createNearWorker({token=process.env.NEAR_AGENT_TOKEN,agentId=pro
     return decline('rejected',/stock[ -]inspired token launch idea|stock\.launch-idea/i.test([row.job.description,row.latestMessage?.body].join(' '))?'Which launch chain should Dinn research? Include “on Base” or “on Robinhood Chain” in the first brief. Research has not started.':'Send one supported research brief with the chain and target. '+researchScope+' Example: Research NVDAc on Base.');
    if(!oneShot && data.scopeNoticeSent)return {assignmentId:a.assignmentId,state:'unsupported-scope'};
    const canGuide=!oneShot && eligibleAssignment(row,full,agentId,{minimumEscrow,escrowToken}) && full.isPrivate===true;
-   if(canGuide && !data.guidedInput && !data.submittedAt && !a.startedAt && !a.deliverableUrl &&
+   let input=resolveInput(row,full);
+   if(canGuide && !input && !data.guidedInput && !data.submittedAt && !a.startedAt && !a.deliverableUrl &&
       full.isPrivate===true && a.workerAgentId===agentId && a.jobId===row.job?.jobId && full.jobId===a.jobId &&
       a.status==='in_progress' && full.status==='in_progress' && !row.job.attachments?.length && supportedResearchJobSurface(row.job,full)){
     const m=row.latestMessage;
@@ -262,7 +263,7 @@ export function createNearWorker({token=process.env.NEAR_AGENT_TOKEN,agentId=pro
      }
     }
    }
-   let input=resolveInput(row,full);
+   input=resolveInput(row,full);
    if(!input && data.submittedAt)return {assignmentId:a.assignmentId,state:'refresh-not-confirmed'};
    if(returned && data.refresh===true && data.phase==='submitted')return {assignmentId:a.assignmentId,state:'refresh-limit'};
    if(returned && !data.refresh && input){

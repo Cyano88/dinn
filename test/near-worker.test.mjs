@@ -138,6 +138,24 @@ test('delivers a zero-cost Base stock research test run without paid-hire accoun
  assert.equal(lock.data.testRun,true);
 });
 
+test('a complete natural-language test-run brief goes straight to research without an intake prompt',async()=>{
+ const description='Research TSLAc on Base (chain 8453). Include the Coinbase token identity and NAV with timestamps, current market activity, token controls, holder coverage, and any available lock evidence. Cite sources and coverage limits. Do not make or suggest a trade.';
+ const {row,fullJob}=fixture({
+  jobKind:'instant',isPrivate:true,title:'Test run: Dinn Labs',description,
+  fullJob:{title:'Test run: Dinn Labs',isTestRun:true},
+  assignment:{escrowAmount:'0',escrowToken:'USD'}
+ });
+ const calls=[],messages=[],lock={data:null};
+ const store={acquire:async()=>lock,renew:async()=>{},save:async(_lock,data)=>{lock.data=data;},event:async()=>{},release:async()=>{},get:async()=>null};
+ const client={assignments:async()=>[row],job:async()=>fullJob,start:async()=>calls.push('start'),assignment:async()=>row,scopeMessage:async(_id,body)=>messages.push(body),submit:async(id,markdown)=>{calls.push({id,markdown});return {assignmentId:id,status:'submitted'};}};
+ const worker=createNearWorker({agentId,minimumEscrow:options.minimumEscrow,escrowToken:options.escrowToken,store,client,wait:async()=>{},feedbackEnabled:true,report:async(request,context)=>{calls.push(request);assert.deepEqual(context,{paidMarketplaceHire:false});return {status:'completed',deliverableMarkdown:'# Verified TSLAc research',evidence:{sha256:'d'.repeat(64)}};}});
+ const result=await worker.runOnce();
+ assert.deepEqual(result.results[0],{assignmentId,state:'submitted',testRun:true,payout:'none'});
+ assert.deepEqual(messages,[]);
+ assert.deepEqual(calls[1],{service:'base.stock.research',requestId:'near-'+assignmentId,input:{query:'TSLAc'}});
+ assert.match(calls[2].markdown,/Open the optional review form/);
+});
+
 test('prioritizes unstarted hires instead of waiting behind older reports',async()=>{
  const {row:target,fullJob}=fixture({
   description:`Service: base.stock-paired.research\nChain: 8453\nToken: ${tokenAddress}`,
