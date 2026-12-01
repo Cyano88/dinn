@@ -86,43 +86,43 @@ async function indexedUnlocks(token,fetchImpl,key,signal){
 }
 
 export function baseLockRecordLine(r){
-   if('lockedRaw' in r)return 'Launch vault: '+r.lockedRaw+' token base units locked. Cliff: '+r.cliffUtc+'. Vesting ends: '+r.vestingEndUtc+'.';
-   if('remainingRaw' in r)return 'Lock '+r.id+': '+r.remainingRaw+' token base units remain. First release: '+(r.firstReleaseUtc??'unknown')+'; cycle: '+r.cycleSeconds+' seconds.';
-   return 'Lock '+r.id+': '+r.remainingShares+' vesting shares remain. Scheduled end: '+(r.scheduledEndUtc??'unknown')+'.'+(r.conditionContract?' Additional release condition: '+r.conditionContract+'.':'');
+   if('lockedRaw' in r)return 'A vesting allocation was found. The contract amount is '+r.lockedRaw+' smallest token units (not formatted as whole tokens). First release: '+r.cliffUtc+'. Schedule ends: '+r.vestingEndUtc+'.';
+   if('remainingRaw' in r)return 'A lock was found. The contract reports '+r.remainingRaw+' smallest token units remaining (not formatted as whole tokens). First release: '+(r.firstReleaseUtc??'unknown')+'.';
+   return 'A vesting schedule was found with '+r.remainingShares+' contract shares remaining. Scheduled end: '+(r.scheduledEndUtc??'unknown')+'.'+(r.conditionContract?' An additional release condition applies.':'');
 }
-export function baseLockSummary(scan){
+function baseSourceLine(source){
+ const url=source.url?' [View source]('+source.url+')':'';
+ const total=source.count==null?null:Number(source.count);
+ if(source.status==='unavailable'||total===null)return '- '+source.name+': could not complete this check.'+url;
+ if(source.status==='partial')return '- '+source.name+': partial check; '+total+' matching records reported and '+source.records.length+' reviewed.'+url;
+ if(total===0)return '- '+source.name+': no matching lock record found.'+url;
+ if(total>source.records.length)return '- '+source.name+': found '+total+' records; reviewed '+source.records.length+'. This check is partial.'+url;
+ return '- '+source.name+': found '+total+' lock or vesting record'+(total===1?'':'s')+'.'+url;
+}
+export function baseLockSummary(scan,label=scan?.token||'token'){
  if(!scan)return [];
- const lines=['Token lock checks for '+scan.token+' at Base block '+(scan.block??'unavailable')+'.'];
+ const recordsFound=scan.sources.some(s=>s.records?.length)||scan.additionalSchedules?.some(s=>s.records?.length)||scan.index?.activeSchedules>0||scan.projectSchedules?.magna?.escrows?.some(e=>e.allocations?.length)||scan.projectSchedules?.wallets?.records?.length;
+ const catalogBehind=scan.projectSchedules?.magna?.catalogThroughBlock!=null&&scan.block!=null&&BigInt(scan.projectSchedules.magna.catalogThroughBlock)<BigInt(scan.block);
+ const incomplete=scan.sources.some(s=>s.status!=='checked')||scan.index?.status!=='indexed'||scan.additionalSchedules?.some(s=>['partial','unavailable'].includes(s.status))||scan.projectSchedules?.wallets?.status==='unavailable'||(scan.projectSchedules?.wallets?.inconclusive||0)>0||scan.projectSchedules?.magna?.status==='partial'||catalogBehind;
+ const lines=['### Lock and vesting check for '+label,'Checked on Base at block '+(scan.block??'unavailable')+'.'];
+ if(recordsFound)lines.push('Result: one or more sources found a matching lock or vesting record. See the source results below; the same schedule can appear in more than one source.');
+ else if(incomplete)lines.push('Result: no matching record was found in the checks that returned results. Some checks were incomplete, so this does not establish whether the supply is locked.');
+ else lines.push('Result: no matching record was found in the supported sources checked. Other or custom lock contracts may not be listed.');
  for(const s of scan.sources){
-  lines.push(s.name+': '+(s.count===null?'unavailable':s.count+' records; '+s.records.length+' schedules read')+'. '+s.url);
+  lines.push(baseSourceLine(s));
   for(const r of s.records){
-   lines.push(baseLockRecordLine(r));
+   lines.push('  - '+baseLockRecordLine(r)+' [View contract]('+s.url+')');
   }
  }
- if(scan.index?.status==='indexed')lines.push('Vestream: '+scan.index.activeSchedules+' indexed active schedules. Next discrete release in the 365-day window: '+(scan.index.nextIndexedEvent?.utc??'none reported')+'. '+scan.index.url);
- else lines.push('Vestream multi-protocol index was not checked successfully.');
- return [...lines,...additionalScheduleLines(scan.additionalSchedules),...projectVestingLines(scan.projectSchedules),scan.scope];
+ if(scan.index?.status==='indexed')lines.push('- Vestream: '+(scan.index.activeSchedules?'reported '+scan.index.activeSchedules+' active schedules':'no active schedule or release found')+(scan.index.nextIndexedEvent?' · next reported release '+scan.index.nextIndexedEvent.utc:'')+'. [View source]('+scan.index.url+')');
+ else lines.push('- Vestream: could not complete this check; no result is available. [View source]('+scan.index.url+')');
+ lines.push(...additionalScheduleLines(scan.additionalSchedules).map(line=>'- '+line));
+ lines.push(...projectVestingLines(scan.projectSchedules).map(line=>'- '+line));
+ if(catalogBehind)lines.push('- Magna catalog coverage ends at Base block '+scan.projectSchedules.magna.catalogThroughBlock+', before this report’s block '+scan.block+'; newer entries may be missing.');
+ lines.push('Coverage: checks covered the listed Base sources and up to three sampled holder contracts. Historical records can include tokens that were later withdrawn; other or custom lock contracts may be missed.');
+ return lines;
 }
 export function chatLockEvidence(scan,symbol){
  if(!scan)return '';
- const checked=scan.sources.filter(source=>source.status==='checked');
- const records=scan.sources.flatMap(source=>source.records.map(record=>({source,record})));
- const lines=['**Token locks for '+symbol+'**'];
- for(const {source,record:r} of records){
-  const schedule=r.cliffUtc?'First release: '+r.cliffUtc+'. Vesting ends: '+r.vestingEndUtc:r.firstReleaseUtc?'First release: '+r.firstReleaseUtc:r.scheduledEndUtc?'Scheduled end: '+r.scheduledEndUtc:'Release date unavailable';
-  lines.push(schedule+(r.conditionContract?' (an additional release condition applies)':'')+'. [View locker contract]('+source.url+')');
- }
- for(const report of scan.additionalSchedules||[])for(const row of report.records||[]){
-  const url=row.contract?'https://basescan.org/address/'+row.contract+'#readContract':report.url;
-  lines.push('Scheduled end: '+row.endUtc+(row.cancelable?' (can be cancelled)':'')+'. [View locker contract]('+url+')');
- }
- for(const escrow of scan.projectSchedules?.magna?.escrows||[]){
-  for(const a of escrow.allocations)lines.push((a.terminated?'Cancelled allocation. Original end: ':'Scheduled end: ')+a.endUtc+'. [View transaction](https://basescan.org/tx/'+a.proofTransaction+')');
- }
- for(const wallet of scan.projectSchedules?.wallets?.records||[])lines.push('Vesting ends: '+wallet.endUtc+'. [View locker contract](https://basescan.org/address/'+wallet.address+'#readContract)');
- if(scan.index?.status==='indexed'&&scan.index.activeSchedules)lines.push(scan.index.activeSchedules+' active schedules reported'+(scan.index.nextIndexedEvent?' with a release on '+scan.index.nextIndexedEvent.utc:'')+'.');
- if(lines.length===1)lines.push('No lock was confirmed across the locker providers checked.');
- if(checked.length!==scan.sources.length||scan.index?.status!=='indexed'||scan.additionalSchedules?.some(x=>['partial','unavailable'].includes(x.status))||scan.projectSchedules?.wallets?.inconclusive||scan.projectSchedules?.magna?.status==='partial')lines.push('Some checks were incomplete.');
- lines.push('Other contracts may hold additional locks.');
- return lines.join('\n\n');
+ return baseLockSummary(scan,symbol||'token').join('\n');
 }

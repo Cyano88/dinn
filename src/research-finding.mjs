@@ -1,4 +1,4 @@
-import {baseLockRecordLine} from './base-lock-evidence.mjs';
+import {baseLockSummary} from './base-lock-evidence.mjs';
 import {hoodRecordLine} from './hoodlock-robinhood.mjs';
 import {titanRecordLine} from './titan-robinhood.mjs';
 import {uncxRecordLine} from './uncx-robinhood.mjs';
@@ -47,18 +47,7 @@ export function lockFinding(report,focus){
   return targets.map(t=>'## '+title(t.symbol)+' lock findings\n\n'+robinhoodFinding(t,focus).join('\n\n')).join('\n\n');
  }
  const scans=[report.tokenLocks,report.stockLocks].filter(Boolean);
- return scans.map(scan=>{
-  const sources=scan.sources||[];
-  const matched=sources.filter(s=>s.records?.length&&(focus==='locks'||s.name.toLowerCase().includes(focus)));
-  const lines=matched.slice(0,3).map(s=>s.name+' '+baseLockRecordLine(s.records[0])+' '+s.url);
-  if(!lines.length&&focus==='locks'&&scan.index?.nextIndexedEvent)lines.push('Next indexed release '+scan.index.nextIndexedEvent.utc+'. '+scan.index.url);
-  if(focus==='locks'&&scan===report.tokenLocks&&report.vesting?.status==='reported'){
-   const v=report.vesting;
-   lines.unshift('Bankr creator allocation: '+v.lockedAmount+' locked. Cliff '+v.cliffEndsAt+', schedule ends '+v.vestingEndsAt+'. '+v.url);
-  }
-  if(!lines.length)lines.push('See the detailed source checks below for schedule evidence and coverage.');
-  return '## Lock findings for '+scan.token+'\n\n'+lines.join('\n\n')+'\n\nBase block '+(scan.block??'unavailable')+'.';
- }).join('\n\n');
+ return scans.map(scan=>baseLockSummary(scan).slice(0,3).join('\n\n')).join('\n\n');
 }
 
 export function leadWithLockFinding(report,focus,body){

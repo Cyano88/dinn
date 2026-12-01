@@ -177,14 +177,16 @@ export async function projectVesting(token,block,rpcUrl,fetchImpl,env,holders,si
 export function projectVestingLines(findings){
  if(!findings?.magna)return [];
  const {magna:factory,wallets}=findings,lines=[];
- if(factory.matchingEscrows>factory.escrows.length)lines.push('Checked '+factory.escrows.length+' of '+factory.matchingEscrows+' matching Magna escrows.');
- if(!factory.matchingEscrows)lines.push('Magna: no matching escrow in the factory catalog through Base block '+factory.catalogThroughBlock+'.');
+ if(factory.matchingEscrows>factory.escrows.length)lines.push('Magna: found '+factory.matchingEscrows+' matching entries in its catalog; reviewed '+factory.escrows.length+'.');
+ if(!factory.matchingEscrows)lines.push('Magna catalog: no matching escrow entry was found through Base block '+factory.catalogThroughBlock+'. This is a catalog search, not a complete onchain search.'+(factory.source?' [View source]('+factory.source+')':''));
  for(const escrow of factory.escrows){
   if(!escrow.allocations.length)lines.push('Magna escrow '+escrow.address+': '+(escrow.balanceRaw!=null?'token balance checked; ':'')+'allocation dates unverified.');
   for(const a of escrow.allocations)lines.push('Magna '+a.kind+' allocation'+(a.allocationTokens?' of '+a.allocationTokens+' tokens':'')+': '+(a.terminated?'terminated; original scheduled end ':'scheduled end ')+a.endUtc+(a.nextScheduledUtc?' (next scheduled release '+a.nextScheduledUtc+')':'')+'. Public proof: https://basescan.org/tx/'+a.proofTransaction);
  }
- for(const h of wallets.records??[])lines.push('Holder contract '+h.address+' reports '+(h.unvestedTokens?h.unvestedTokens+' unvested tokens, with a scheduled end of ':'vesting through ')+h.endUtc+'. '+h.basis);
- if(!wallets.records?.length)lines.push(wallets.status==='sampled'?'No custom schedule verified among '+wallets.candidates+' sampled holders.':'Custom holder contracts were not checked.');
- if(wallets.inconclusive)lines.push(wallets.inconclusive+' sampled holder checks were inconclusive.');
+ for(const h of wallets.records??[])lines.push('A sampled holder contract reports '+(h.unvestedTokens?h.unvestedTokens+' tokens still scheduled to vest through ':'a vesting schedule through ')+h.endUtc+'. '+h.basis);
+ if(!wallets.records?.length&&wallets.status==='sampled'&&!wallets.inconclusive)lines.push('No custom schedule was found in '+wallets.candidates+' sampled holder contracts. This sample covers only a few of the largest indexed holders.');
+ else if(!wallets.records?.length&&wallets.status==='sampled'&&wallets.inconclusive)lines.push('Custom vesting could not be confirmed for '+wallets.inconclusive+' of '+wallets.candidates+' sampled holder contracts; those results are unknown.');
+ else if(!wallets.records?.length&&wallets.status!=='sampled')lines.push('Custom schedules in holder contracts could not be checked.');
+ else if(wallets.inconclusive)lines.push('Custom vesting could not be confirmed for '+wallets.inconclusive+' additional sampled holder contracts; those results are unknown.');
  return lines;
 }

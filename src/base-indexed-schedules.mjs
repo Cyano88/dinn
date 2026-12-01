@@ -103,10 +103,12 @@ export function additionalBaseSchedules(token,block,rpc,fetchImpl,signal){
 
 export function additionalScheduleLines(reports=[]){
  return reports.map(report=>{
-  if(report.custodyRaw==='0')return report.name+': the plan contract held none of this token at the checked block.';
-  if(report.status==='unavailable')return report.name+(report.custodyRaw?' held tokens, but its schedules could not be verified.':' could not be checked.');
-  const details=report.records.map(r=>'Plan '+r.id+(r.cliffUtc?' cliff '+r.cliffUtc+',':'')+' scheduled end '+r.endUtc+(r.cancelable?' (cancelable)':'')+'.');
-  const text=details.length?details.join(' '):'No matching schedules returned.';
-  return report.name+' ('+report.status+'): '+text;
+  const link=report.url?' [View source]('+report.url+')':'';
+  if(report.custodyRaw==='0')return report.name+': the contract held none of this token at the checked block.'+link;
+  if(report.status==='unavailable')return report.name+(report.custodyRaw?' held some tokens, but the release schedule could not be verified.':' could not be checked; no result is available.')+link;
+  const details=report.records.map(r=>'A schedule ends '+r.endUtc+(r.cliffUtc?' and has a first release on '+r.cliffUtc:'')+(r.cancelable?'; it can be cancelled':'')+'.');
+  if(details.length)return report.name+': '+details.join(' ')+(report.status==='partial'?' Only part of this source was checked.':'')+link;
+  if(report.status==='partial')return report.name+': no matching schedule was returned in the records reviewed, but the check was partial.'+link;
+  return report.name+': no matching active schedule was returned by this source.'+link;
  });
 }
