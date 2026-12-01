@@ -1,5 +1,5 @@
-import {projectVesting,projectVestingLines} from './base-project-vesting.mjs';
-import {additionalBaseSchedules,additionalScheduleLines} from './base-indexed-schedules.mjs';
+import {projectVesting} from './base-project-vesting.mjs';
+import {additionalBaseSchedules} from './base-indexed-schedules.mjs';
 import {decodeFunctionResult,encodeFunctionData,parseAbi,zeroAddress} from 'viem';
 
 const lockers=[
@@ -90,36 +90,62 @@ export function baseLockRecordLine(r){
    if('remainingRaw' in r)return 'A lock was found. The contract reports '+r.remainingRaw+' smallest token units remaining (not formatted as whole tokens). First release: '+(r.firstReleaseUtc??'unknown')+'.';
    return 'A vesting schedule was found with '+r.remainingShares+' contract shares remaining. Scheduled end: '+(r.scheduledEndUtc??'unknown')+'.'+(r.conditionContract?' An additional release condition applies.':'');
 }
-function baseSourceLine(source){
- const url=source.url?' [View source]('+source.url+')':'';
- const total=source.count==null?null:Number(source.count);
- if(source.status==='unavailable'||total===null)return '- '+source.name+': could not complete this check.'+url;
- if(source.status==='partial')return '- '+source.name+': partial check; '+total+' matching records reported and '+source.records.length+' reviewed.'+url;
- if(total===0)return '- '+source.name+': no matching lock record found.'+url;
- if(total>source.records.length)return '- '+source.name+': found '+total+' records; reviewed '+source.records.length+'. This check is partial.'+url;
- return '- '+source.name+': found '+total+' lock or vesting record'+(total===1?'':'s')+'.'+url;
-}
 export function baseLockSummary(scan,label=scan?.token||'token'){
  if(!scan)return [];
- const recordsFound=scan.sources.some(s=>s.records?.length)||scan.additionalSchedules?.some(s=>s.records?.length)||scan.index?.activeSchedules>0||scan.projectSchedules?.magna?.escrows?.some(e=>e.allocations?.length)||scan.projectSchedules?.wallets?.records?.length;
  const catalogBehind=scan.projectSchedules?.magna?.catalogThroughBlock!=null&&scan.block!=null&&BigInt(scan.projectSchedules.magna.catalogThroughBlock)<BigInt(scan.block);
- const incomplete=scan.sources.some(s=>s.status!=='checked')||scan.index?.status!=='indexed'||scan.additionalSchedules?.some(s=>['partial','unavailable'].includes(s.status))||scan.projectSchedules?.wallets?.status==='unavailable'||(scan.projectSchedules?.wallets?.inconclusive||0)>0||scan.projectSchedules?.magna?.status==='partial'||catalogBehind;
- const lines=['### Lock and vesting check for '+label,'Checked on Base at block '+(scan.block??'unavailable')+'.'];
- if(recordsFound)lines.push('Result: one or more sources found a matching lock or vesting record. See the source results below; the same schedule can appear in more than one source.');
- else if(incomplete)lines.push('Result: no matching record was found in the checks that returned results. Some checks were incomplete, so this does not establish whether the supply is locked.');
- else lines.push('Result: no matching record was found in the supported sources checked. Other or custom lock contracts may not be listed.');
+ const found=[],noMatch=[],incomplete=[];
+ const link=(name,url)=>url?'['+name+']('+url+')':name;
  for(const s of scan.sources){
-  lines.push(baseSourceLine(s));
-  for(const r of s.records){
-   lines.push('  - '+baseLockRecordLine(r)+' [View contract]('+s.url+')');
-  }
+  const total=s.count==null?null:Number(s.count),source=link(s.name,s.url);
+  if(s.records?.length)for(const r of s.records)found.push(source+': '+baseLockRecordLine(r));
+  else if(s.status==='checked'&&total===0)noMatch.push(source);
+  else incomplete.push(source+' could not be fully checked');
+  if(s.status==='partial'||(total!==null&&total>(s.records?.length||0)))incomplete.push(source+' had more records than were reviewed');
  }
- if(scan.index?.status==='indexed')lines.push('- Vestream: '+(scan.index.activeSchedules?'reported '+scan.index.activeSchedules+' active schedules':'no active schedule or release found')+(scan.index.nextIndexedEvent?' · next reported release '+scan.index.nextIndexedEvent.utc:'')+'. [View source]('+scan.index.url+')');
- else lines.push('- Vestream: could not complete this check; no result is available. [View source]('+scan.index.url+')');
- lines.push(...additionalScheduleLines(scan.additionalSchedules).map(line=>'- '+line));
- lines.push(...projectVestingLines(scan.projectSchedules).map(line=>'- '+line));
- if(catalogBehind)lines.push('- Magna catalog coverage ends at Base block '+scan.projectSchedules.magna.catalogThroughBlock+', before this report’s block '+scan.block+'; newer entries may be missing.');
- lines.push('Coverage: checks covered the listed Base sources and up to three sampled holder contracts. Historical records can include tokens that were later withdrawn; other or custom lock contracts may be missed.');
+ const index=scan.index,indexSource=index?link('Vestream',index.url):'Vestream';
+ if(index?.status==='indexed'){
+  if(index.activeSchedules)found.push(indexSource+': '+index.activeSchedules+' active schedule'+(index.activeSchedules===1?'':'s')+(index.nextIndexedEvent?' · next reported release '+index.nextIndexedEvent.utc:''));
+  else noMatch.push(indexSource);
+ }else incomplete.push(indexSource+' did not return a result');
+ for(const report of scan.additionalSchedules||[]){
+  const source=link(report.name,report.url);
+  if(report.custodyRaw==='0'){noMatch.push(source);continue;}
+  if(report.status==='unavailable'){incomplete.push(source+' could not be checked');continue;}
+  if(report.records?.length){
+   for(const row of report.records)found.push(source+': schedule ends '+row.endUtc+(row.cliffUtc?' · first release '+row.cliffUtc:'')+(row.cancelable?' · can be cancelled':''));
+   if(report.status==='partial')incomplete.push(source+' was only partly checked');
+  }else if(report.status==='partial')incomplete.push(source+' was only partly checked');
+  else noMatch.push(source);
+ }
+ const project=scan.projectSchedules;
+ if(project?.magna){
+  const magna=project.magna,source=link('Magna catalog',magna.source);
+  if(!magna.matchingEscrows){
+   if(catalogBehind)incomplete.push(source+' has no matching entry through block '+magna.catalogThroughBlock+'; newer entries may be missing');
+   else noMatch.push(source+' · no matching entry through block '+magna.catalogThroughBlock);
+  }
+  for(const escrow of magna.escrows||[]){
+   if(!escrow.allocations?.length)incomplete.push('Magna found a matching entry, but could not confirm its release schedule');
+   for(const allocation of escrow.allocations||[])found.push('Magna: '+allocation.kind+' schedule ends '+allocation.endUtc+(allocation.nextScheduledUtc?' · next release '+allocation.nextScheduledUtc:'')+' · [View proof](https://basescan.org/tx/'+allocation.proofTransaction+')');
+  }
+  if(magna.matchingEscrows>(magna.escrows?.length||0))incomplete.push('Magna found '+magna.matchingEscrows+' entries but only reviewed '+(magna.escrows?.length||0));
+  if(catalogBehind&&magna.matchingEscrows)incomplete.push(source+' coverage ends at Base block '+magna.catalogThroughBlock+', before this report’s block '+scan.block+'; newer entries may be missing');
+ }
+ if(project?.wallets){
+  const wallets=project.wallets;
+  for(const wallet of wallets.records||[])found.push('Sampled holder contract: vesting ends '+wallet.endUtc+' · [View contract](https://basescan.org/address/'+wallet.address+'#readContract)');
+  if(wallets.status==='sampled'&&wallets.inconclusive)incomplete.push(wallets.inconclusive+' of '+wallets.candidates+' sampled holder contracts could not be verified');
+  else if(wallets.status==='sampled'&&!wallets.records?.length)noMatch.push('up to '+wallets.candidates+' sampled large-holder contracts');
+  else if(wallets.status!=='sampled'&&!wallets.records?.length)incomplete.push('sampled holder contracts were not checked');
+ }
+ const lines=['### Lock and vesting check · '+label,'**Checked:** Base block '+(scan.block??'unavailable')+'.'];
+ if(found.length)lines.push('**Result:** matching lock or vesting evidence was found. The same schedule may appear in more than one source.');
+ else if(incomplete.length)lines.push('**Result:** no record was confirmed by completed checks. Some checks are incomplete, so we cannot say the supply is unlocked.');
+ else lines.push('**Result:** no matching record was found in the sources checked. Other or custom lockers may not be listed.');
+ if(found.length)lines.push('**Records found**\n'+found.map(item=>'- '+item).join('\n'));
+ if(noMatch.length)lines.push('**No match in** '+noMatch.join(' · ')+'.');
+ if(incomplete.length)lines.push('**Could not verify** '+incomplete.join(' · ')+'.');
+ lines.push('**Coverage:** listed Base sources and up to three sampled large holders. Historical entries may include tokens later withdrawn; other or custom lock contracts may be missed.');
  return lines;
 }
 export function chatLockEvidence(scan,symbol){

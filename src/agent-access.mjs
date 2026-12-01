@@ -106,17 +106,62 @@ function baseStockResearchDeliverable(result){
  return lines.join('\n');
 }
 function baseStockDeliverable(result){
- const lines=['# Dinn Coinbase stock research','Token: '+safeLine(result.identity?.name,100)+' ('+safeLine(result.identity?.symbol,24)+')','Network: Base (chain 8453)','Checked at: '+safeLine(result.checkedAt,80),'Registry/onchain identity: '+safeLine(result.identity?.status,24)+' at '+safeLine(result.address,64)+'.','Coinbase reference NAV: '+(result.stock?.referenceNav===null?'unavailable':'$'+reportNumber(result.stock?.referenceNav))+'; updated '+safeLine(result.stock?.referenceNavUpdatedAt||'unavailable',80)+'.','First mint: '+safeLine(result.stock?.firstMintAt||'unavailable',80)+'; age '+(Number.isInteger(result.stock?.ageDaysSinceFirstMint)?result.stock.ageDaysSinceFirstMint+' days':'unavailable')+'.','Base B20 snapshot: block '+safeLine(result.contract?.blockNumber,24)+'; hash '+safeLine(result.contract?.blockHash,66)+'; supply '+safeLine(result.contract?.totalSupply,80)+'; decimals '+reportNumber(result.contract?.decimals)+'; multiplier '+safeLine(result.contract?.multiplier,80)+'.','Paused features: '+((result.contract?.pausedFeatures||[]).join(', ')||'none reported')+'. Transfer policy IDs: '+(result.contract?.transferPolicies||[]).filter(row=>row.scope.startsWith('TRANSFER_')).map(row=>row.scope+' '+reportNumber(row.id)).join('; ')+' . Wallet-specific authorization and current role holders were not checked.'];
- for(const pair of result.market?.pairs||[])lines.push('DEX Screener pair '+safeLine(pair.baseToken?.symbol,24)+'/'+safeLine(pair.quoteToken?.symbol,24)+' at '+safeLine(pair.pairAddress,64)+': liquidity USD '+reportNumber(pair.liquidityUsd)+'; 24h volume USD '+reportNumber(pair.volume24hUsd)+'; buys/sells '+(pair.transactions24h?reportNumber(pair.transactions24h.buys)+'/'+reportNumber(pair.transactions24h.sells):'unavailable')+'; stock-token price USD '+reportNumber(pair.tokenPriceUsd)+(pair.tokenIsBase?'':' (not reported for quote side)')+'; checked '+safeLine(result.market.checkedAt,80)+'. '+safeLine(pair.url,200));
- if(!(result.market?.pairs||[]).length)lines.push('DEX Screener exact-address market pairs: '+safeLine(result.market?.status||'unavailable',40)+'.');
- if(result.holders){lines.push('Holder snapshot ('+safeLine(result.holders.source||'provider',60)+'): '+reportNumber(result.holders.holderCount)+' holders; '+reportNumber(result.holders.sampleSize)+' returned; checked '+safeLine(result.holders.checkedAt||'timestamp unavailable',80)+'; block '+reportNumber(result.holders.blockNumber)+'. Largest 10 share '+reportNumber(result.holders.sampleTop10SharePercent)+'% in '+(result.holders.hasMore?'the returned sample':'the returned list')+'. Coverage: '+safeLine(result.holders.coverage,300)+'.');for(const row of (result.holders.largestBalancesInSample||[]).slice(0,10))lines.push('Holder '+safeLine(row.address,64)+': '+safeLine(row.balance||'unavailable',80)+' tokens; '+reportNumber(row.percentOfSupply)+'% of total supply.');for(const row of (result.holders.holderActivity||[]).slice(0,3)){const pair=row.marketPairMatch?'Address exactly matches the DEX Screener '+safeLine(row.marketPairMatch.dex||'reported',40)+' pair contract. ':'';lines.push('Recent sampled holder flow '+safeLine(row.address,64)+': '+pair+(row.status==='available'?reportNumber(row.buys)+' classified buys, '+reportNumber(row.sells)+' sells in '+reportNumber(row.transactionsChecked)+' latest transactions.':safeLine(row.reason||row.status,240)));}}
- else lines.push('Holder data unavailable: '+safeLine(result.coverage?.holders||'not requested',220)+'.');
- if(result.holders?.url)lines.push('Holder source: '+safeLine(result.holders.url,200)+'.');
- if(result.tradeHandoff?.url)lines.push('Bankr handoff: '+safeLine(result.tradeHandoff.url,200)+'. Bankr must provide its live quote and check location eligibility; no side or amount was selected and no transaction was prepared.');else lines.push('Bankr trade handoff: '+safeLine(result.tradeHandoff?.execution||'not available',220));
- lines.push('Limits: '+safeLine(result.coverage?.contractControls,300)+'. Market and holder sources are point-in-time provider reports. This is not an audit, eligibility decision or safe-to-trade verdict.');
- for(const source of result.sources||[])if(typeof source?.url==='string'&&/^https:\/\//i.test(source.url))lines.push('Source: '+safeLine(source.label,100)+' '+source.url);
- lines.push(...baseLockSummary(result.tokenLocks),...baseLockSummary(result.stockLocks));
- return lines.join('\n');
+ const name=safeLine(result.identity?.name,100),symbol=safeLine(result.identity?.symbol,24),
+  policies=(result.contract?.transferPolicies||[]).filter(row=>row.scope.startsWith('TRANSFER_')).map(row=>row.scope+' '+reportNumber(row.id)),
+  header=['# Dinn Coinbase stock research','**'+name+' ('+symbol+') · Base**','Checked '+safeLine(result.checkedAt,80)+'.'];
+ const sections=[header.join('\n')];
+ const match=result.identity?.status==='matched'?'matches the Coinbase token list':result.identity?.status==='mismatch'?'does not match the Coinbase token list':'could not be matched to the Coinbase token list';
+ const identity=['## Token identity and reference price',
+  '- Coinbase token check: '+match+' · `'+safeLine(result.address,64)+'`.',
+  '- Coinbase reference price: '+(result.stock?.referenceNav===null?'unavailable':'$'+reportNumber(result.stock?.referenceNav))+' · updated '+safeLine(result.stock?.referenceNavUpdatedAt||'unavailable',80)+'.',
+  '- First mint: '+safeLine(result.stock?.firstMintAt||'unavailable',80)+' · token age: '+(Number.isInteger(result.stock?.ageDaysSinceFirstMint)?result.stock.ageDaysSinceFirstMint+' days':'unavailable')+'.',
+  '- Supply: '+safeLine(result.contract?.totalSupply,80)+' tokens · '+reportNumber(result.contract?.decimals)+' decimals · multiplier '+safeLine(result.contract?.multiplier,80)+'.',
+  '- Transfer status: '+((result.contract?.pausedFeatures||[]).join(', ')||'no paused features reported')+'. Policy IDs: '+(policies.join(', ')||'unavailable')+'.',
+  '- Wallet-specific transfer permission and current role holders were not checked.',
+  '- Onchain snapshot: Base block '+safeLine(result.contract?.blockNumber,24)+' · hash `'+safeLine(result.contract?.blockHash,66)+'`.'];
+ sections.push(identity.join('\n'));
+ if(result.contract?.checks?.length)sections.push(['## Contract checks',...result.contract.checks.map(check=>'- **'+safeLine(check.label,80)+':** '+safeLine(check.detail,600))].join('\n'));
+ const pairs=result.market?.pairs||[];
+ const market=['## Market activity'];
+ if(pairs.length){
+  market.push('Snapshot from '+safeLine(result.market.checkedAt,80)+'.');
+  for(const pair of pairs){
+   const url=typeof pair.url==='string'&&/^https:\/\//i.test(pair.url)?' · [View pair]('+safeLine(pair.url,200)+')':'';
+   market.push('- **'+safeLine(pair.baseToken?.symbol,24)+' / '+safeLine(pair.quoteToken?.symbol,24)+'** · liquidity $'+reportNumber(pair.liquidityUsd)+' · 24h volume $'+reportNumber(pair.volume24hUsd)+' · buys/sells '+(pair.transactions24h?reportNumber(pair.transactions24h.buys)+' / '+reportNumber(pair.transactions24h.sells):'unavailable')+' · token price '+(pair.tokenIsBase?'$'+reportNumber(pair.tokenPriceUsd):'not reported')+url);
+  }
+ }else market.push('No market pair was returned for this exact token address.');
+ sections.push(market.join('\n'));
+ if(result.holders){
+  const h=result.holders,holders=['## Holders',
+   'Snapshot: '+reportNumber(h.holderCount)+' total holders · '+reportNumber(h.sampleSize)+' returned by '+safeLine(h.source||'the provider',60)+' · checked '+safeLine(h.checkedAt||'time unavailable',80)+' at block '+reportNumber(h.blockNumber)+'.',
+   'Top 10 hold '+reportNumber(h.sampleTop10SharePercent)+'% of supply in '+(h.hasMore?'the returned sample':'the returned list')+'. '+safeLine(h.coverage,300)];
+  const largest=(h.largestBalancesInSample||[]).slice(0,10);
+  if(largest.length)holders.push('### Largest balances in this sample',...largest.map(row=>'- `'+safeLine(row.address,64)+'` · '+safeLine(row.balance||'unavailable',80)+' tokens · '+reportNumber(row.percentOfSupply)+'% of supply'));
+  const activity=(h.holderActivity||[]).slice(0,3);
+  if(activity.length){holders.push('### Recent activity sample');for(const row of activity){const pair=row.marketPairMatch?' This address exactly matches the DEX Screener '+safeLine(row.marketPairMatch.dex||'reported',40)+' pair contract; it is a pool, not a personal wallet. ':'';holders.push('- `'+safeLine(row.address,64)+'` · '+(row.status==='available'?reportNumber(row.buys)+' buys / '+reportNumber(row.sells)+' sells across '+reportNumber(row.transactionsChecked)+' recent transactions.':safeLine(row.reason||row.status,240))+pair);}}
+  holders.push(safeLine(h.activityCoverage||'Recent activity covers up to three sampled addresses only; it is not complete wallet history.',320));
+  sections.push(holders.join('\n'));
+ }else sections.push('## Holders\nHolder data was not included in this report. '+safeLine(result.coverage?.holders||'',220));
+ if(result.fees||result.vesting||result.deploymentTerms){
+  const fees=['## Bankr fees and creator vesting'];
+  if(result.fees){const fee=result.fees,amounts=value=>value&&typeof value==='object'?['token0','token1'].filter(key=>value[key]!==null&&value[key]!==undefined).map(key=>safeLine(value[key],80)+' '+safeLine(fee[key+'Label']||key,40)).join(', ')||'unavailable':'unavailable';fees.push('- Fee share: '+safeLine(fee.share??'unavailable',40)+' · claimable: '+amounts(fee.claimable)+' · already claimed: '+amounts(fee.claimed)+'.');}
+  if(result.fees?.lifetime?.status==='reported'){const f=result.fees.lifetime;fees.push('- Lifetime earnings reported by Bankr: '+safeLine(f.lifetimeEarnedWeth,80)+' WETH across '+reportNumber(f.earningDays)+' earning days'+(f.bestDay?' · best day '+safeLine(f.bestDay.date,10)+': '+safeLine(f.bestDay.weth,80)+' WETH':'')+'.');}else if(result.fees?.lifetime)fees.push('- Bankr lifetime earnings unavailable: '+safeLine(result.fees.lifetime.reason,220)+'.');
+  const terms=deploymentTermsText(result.deploymentTerms);if(terms.fees)fees.push('- '+terms.fees);if(terms.vesting)fees.push('- '+terms.vesting);
+  const v=result.vesting;if(v?.status==='reported')fees.push('- Creator allocation: '+safeLine(v.totalAmount,80)+' '+safeLine(v.tokenSymbol,40)+(v.allocationPercentOfSupply?', about '+safeLine(v.allocationPercentOfSupply,20)+'% of reported supply':'')+' · '+safeLine(v.lockedAmount,80)+' locked · '+safeLine(v.claimableAmount,80)+' claimable · '+safeLine(v.releasedAmount,80)+' released · '+reportNumber(v.unlockedPercent)+'% unlocked. Cliff '+safeLine(v.cliffEndsAt.slice(0,10),10)+' · schedule ends '+safeLine(v.vestingEndsAt.slice(0,10),10)+'. This covers only the reported creator allocation. [View Bankr record]('+safeLine(v.url,200)+')');else if(v?.status==='no-eligible-schedule')fees.push('- Bankr returned no eligible vesting schedule. This does not prove the supply is unlocked. [View Bankr record]('+safeLine(v.url,200)+')');else if(v&&!terms.vesting)fees.push('- Creator vesting check unavailable: '+safeLine(v.reason,220)+'.');
+  sections.push(fees.join('\n'));
+ }
+ if(result.tradeHandoff?.url)sections.push('## If you want to trade\n[Open this token in Bankr]('+safeLine(result.tradeHandoff.url,200)+') for Bankr to check a fresh quote and location eligibility. Dinn did not choose a side or amount, prepare a transaction, or send a trade.');
+ else sections.push('## Trade availability\n'+safeLine(result.tradeHandoff?.execution||'A current trade route was not confirmed.',220));
+ const coverage=['## What this report does not establish',
+  safeLine(result.coverage?.contractControls,300),
+  'Market and holder numbers are point-in-time provider data. This is not a security audit or a safe-to-trade verdict. The Coinbase NAV is a reference price, not an executable quote.'];
+ sections.push(coverage.join('\n'));
+ const sources=(result.sources||[]).filter(source=>typeof source?.url==='string'&&/^https:\/\//i.test(source.url));
+ if(result.holders?.url)sources.push({label:'Holder snapshot',url:result.holders.url});
+ if(sources.length)sections.push(['## Sources',...sources.map(source=>'- ['+safeLine(source.label,100)+']('+source.url+')')].join('\n'));
+ if(result.tokenLocks)sections.push(baseLockSummary(result.tokenLocks,'researched token').join('\n'));
+ if(result.stockLocks)sections.push(baseLockSummary(result.stockLocks,'paired stock token').join('\n'));
+ return sections.join('\n\n');
 }
 const eventWord=count=>Number(count)===1?'event':'events';
 function supplyPercent(rawAmount,rawSupply){try{if(!/^\d{1,78}$/.test(String(rawAmount))||!/^\d{1,78}$/.test(String(rawSupply))||BigInt(rawSupply)<=0n)return null;const scaled=BigInt(rawAmount)*1000000n/BigInt(rawSupply);return `${scaled/10000n}.${String(scaled%10000n).padStart(4,'0')}`;}catch{return null;}}
