@@ -1,1 +1,12 @@
-{"build":{"buildCommand":"npm ci --include=dev && npm run build"},"deploy":{"startCommand":"npm start","healthcheckPath":"/api/status"}}
+{
+  "build": {
+    "buildCommand": "npm ci --include=dev && npm run build"
+  },
+  "deploy": {
+    "startCommand": "npm start",
+    "healthcheckPath": "/api/status",
+    "preDeployCommand": [
+      "node scripts/railway-migrate.mjs"
+    ]
+  }
+}

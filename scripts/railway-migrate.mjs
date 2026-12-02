@@ -1,0 +1,16 @@
+import { readdir, readFile } from 'node:fs/promises';
+import pg from 'pg';
+
+const client = new pg.Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 15000 });
+const directory = new URL('../migrations/', import.meta.url);
+await client.connect();
+try {
+  for (const name of (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()) {
+    await client.query(await readFile(new URL(name, directory), 'utf8'));
+    console.log('Applied', name);
+  }
+  await client.query(await readFile(new URL('./logo-schema.sql', import.meta.url), 'utf8'));
+  console.log('Database schema ready');
+} finally {
+  await client.end();
+}
