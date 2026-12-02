@@ -55,3 +55,12 @@ test('wallet stays selected across the temporary Base switch and returns to its 
  assert.equal(await sendStockBuy(review,{storage,provider,current:()=>guard,onSwitch:value=>{guard=value;}},client),hash);
  assert.equal(chain,'0x1237');assert.equal(guard,false);
 });
+
+test('opening purchase funding reads stock, cash and gas for the selected wallet at one Base block',async()=>{
+ const {openingFundingBalances}=await import('../ui/base-stock-buy.js');
+ const wallet='0x'+'1'.repeat(40),token='0x'+'2'.repeat(40);
+ const client={getBlockNumber:async()=>91n,readContract:async({address,args,blockNumber})=>{
+  assert.deepEqual(args,[wallet]);assert.equal(blockNumber,91n);return address===token?1n:2n;
+ },getBalance:async params=>{assert.deepEqual(params,{address:wallet,blockNumber:91n});return 3n;}};
+ assert.deepEqual(await openingFundingBalances(wallet,token,client),{pair:1n,cash:2n,eth:3n});
+});

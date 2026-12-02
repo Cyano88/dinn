@@ -13,6 +13,13 @@ const ensure=ok=>{if(!ok)throw Error('Dinn could not verify this stock quote. Re
 const key=account=>'dinn.multi.stock-buy.v1:'+account.toLowerCase();
 const decode=(types,data)=>decodeAbiParameters(parseAbiParameters(types),'0x'+data.slice(10));
 
+export async function openingFundingBalances(account,token,client=rpc){
+ const blockNumber=await client.getBlockNumber();
+ const balance=address=>client.readContract({address,abi:erc20Abi,functionName:'balanceOf',args:[account],blockNumber});
+ const [pair,cash,eth]=await Promise.all([balance(token),balance(usdc),client.getBalance({address:account,blockNumber})]);
+ return {pair,cash,eth};
+}
+
 export function stockBudget(text){
  const m=text.trim().match(/^(?:spend|use|pay)?\s*(\d+(?:\.\d+)?|\.\d+)\s*(USDC|ETH)[.!]?$/i);
  return m?{amount:m[1],asset:m[2].toUpperCase()}:null;

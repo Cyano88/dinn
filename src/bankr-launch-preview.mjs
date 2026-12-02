@@ -185,7 +185,7 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
      swap=' You have '+assets.join(' and ')+' on Base. '+(budget?'Say "swap '+budget+' USDC" to review a quote.':'Tell me how much USDC or ETH to use for a swap quote.')+' Keep ETH for gas.';
     }
    }
-   return {status:'purchase',fundingRequired:true,message:openingPurchase+' '+stock.symbol+'. '+usdEstimate+'\n\nYour Base wallet holds '+formatUnits(balance,stock.decimals)+' '+stock.symbol+'. Add '+formatUnits(amount-balance,stock.decimals)+' '+stock.symbol+' to cover this buy.'+swap+' Say "deposit instead" for your address, enter a smaller amount, or say "skip purchase".'};
+   return {status:'purchase',fundingRequired:true,fundingPair:{address:stock.address,balance:String(balance)},message:openingPurchase+' '+stock.symbol+'. '+usdEstimate+'\n\nYour Base wallet holds '+formatUnits(balance,stock.decimals)+' '+stock.symbol+'. Add '+formatUnits(amount-balance,stock.decimals)+' '+stock.symbol+' to cover this buy.'+swap+' Say "deposit instead" for your address, enter a smaller amount, or say "skip purchase".'};
   }
   input.devBuy={amount,slippageBps:100};
   if(!providedClient){

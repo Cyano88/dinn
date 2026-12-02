@@ -102,5 +102,5 @@ export function stockFundingReply(text,asset){
 }
 
 export function fundingDeposit(wallet,asset,stock=true){
- return 'Deposit '+asset+' on Base to '+wallet+'.'+(stock?' You can also deposit Base USDC or ETH and ask for a swap quote.':'')+' Keep a little ETH for gas. After funding this address, say "check my balance" to resume your opening buy.';
+ return 'Deposit '+asset+' on Base to '+wallet+'.'+(stock?' You can also deposit Base USDC or ETH and ask for a swap quote.':'')+' Keep a little ETH for gas. After funding this address, keep this chat open. I will check for the deposit. You can also say "check my balance".';
 }
