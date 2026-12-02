@@ -415,6 +415,7 @@ $('chat').onsubmit=async e=>{
   try{const {getAccessToken}=await import('/auth/entry.js');const result=await feedbackChat({...feedback,reply},await getAccessToken());if(epoch!==feedbackEpoch||user!==feedbackOwner)return;await accountRecords.setItem(key('research-feedback'),JSON.stringify({...feedback,done:true}));$('prompt').value='';recordSetupReply(text,result.published?'Published to Feedback. To remove it, say "remove my latest feedback".':'Feedback saved for the Dinn team. Thank you.');}
   catch{if(epoch===feedbackEpoch)say('Your feedback could not be saved. Your reply is ready to retry.');}return;
  }
+ const ideaTarget=marketplaceIdeaTarget();
  const imported=text.toLowerCase()==='open my marketplace launch idea' && /^[a-f0-9-]{36}$/i.test(ideaTarget||'');
  if(imported){
   if(setupBusy||controller||launchBusy)return;
@@ -1380,10 +1381,23 @@ function researchLaunch(address,chainId){
 launchesView=mountDinnLaunches({host:$('launches-view'),getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch});
 let launchesOwner=user;window.addEventListener('launchflow:auth',event=>{const detail=event.detail||{},next=detail.authenticated?(detail.userId||detail.address):null;if(next!==launchesOwner){launchesView?.reset();launchesOwner=next;}});
 
-const ideaTarget=new URLSearchParams(location.hash.slice(1)).get('idea');
-if(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(ideaTarget||'')&&!$('prompt').value){
- $('prompt').value='Open my marketplace launch idea';$('prompt').dispatchEvent(new Event('input'));
+function marketplaceIdeaTarget(){
+ const id=new URLSearchParams(location.hash.slice(1)).get('idea');
+ return /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id||'')?id:null;
 }
+function offerMarketplaceBrief(){
+ const prompt=$('prompt');
+ if(!marketplaceIdeaTarget()){
+  if(prompt.value==='Open my marketplace launch idea')prompt.value='';
+  return;
+ }
+ if(prompt.value)return;
+ if(user)view('assistant');
+ prompt.value='Open my marketplace launch idea';
+ prompt.dispatchEvent(new Event('input'));
+}
+offerMarketplaceBrief();
+window.addEventListener('hashchange',offerMarketplaceBrief);
 const researchTarget=new URLSearchParams(location.search).get('research');
 if(/^0x[0-9a-f]{40}$/i.test(researchTarget||'')&&!$('prompt').value){
  $('prompt').value='Research '+researchTarget+' on Robinhood Chain';$('prompt').dispatchEvent(new Event('input'));
