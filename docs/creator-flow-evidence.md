@@ -33,3 +33,7 @@ The database test covered a chat and marketplace collision, case differences, mi
 The previous CLI deployment contained the ticker SQL file, but its effective deployment manifest had no pre-deploy command. The index required manual installation. Dinn now runs its migration runner from npm prestart on Railway, before serving HTTP. Commit df45672 shipped this change.
 
 Release 4d531c2e-13a6-4943-9a63-5dd49745d993 logged all four SQL migrations, including 20261202_creator_tickers.sql, followed by “Database schema ready”. The production status endpoint returned HTTP 200. Local preview startup and failure with a missing Railway database URL were checked separately. The reason Railway omitted the repository hook from the earlier manifest was not independently established.
+
+## 2 December 2026 · Base opening-buy funding
+
+An unsigned provider quote for 5 Base USDC returned 0.01704014 GOOGLc, minimum 0.01686974 GOOGLc, with an estimated network fee of $0.0043. Quote expiry was 19:03:03 UTC. This checks funding availability only. No allowance, swap, launch or subsequent token sale was submitted. The opening-buy, stock-purchase, launch-action and launch-preview suites passed 27 tests.

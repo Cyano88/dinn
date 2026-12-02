@@ -1,5 +1,5 @@
 import {createBaseAssets} from './base-creator-assets.js';
-import {stockFundingReply,readOpeningPurchase,submitBankrPermission,bankrRecordKey,submitBankrLaunch,refreshBankrLaunch} from './bankr-launch-action.js';
+import {fundingDeposit,stockFundingReply,readOpeningPurchase,submitBankrPermission,bankrRecordKey,submitBankrLaunch,refreshBankrLaunch} from './bankr-launch-action.js';
 import {accountRecords} from './account-records.js';
 import {loadAuthConfig} from './auth-boot.js';
 import {setupInvite,sharedFinding,launchStory,ideaDescription,ideaInvite,ideaChoice,ideaReply,bankrBrief,awaitingValuation,valuationQuestion,launchAngle,selectLaunchStory,asksForLaunchIdeas,watchIntent,snapshot,watchReply,launchCandidate,researchDescription} from './stock-watch.js';
@@ -342,7 +342,7 @@ function forgetWalletApproval(action){
 }
 function handlePendingChatApproval(text){
  if(!chatPendingApproval)return false;
- if(/^(?:cancel|decline|no|stop|never mind|nevermind|keep setup)[.!]?$/i.test(text.trim())){const pending=chatPendingApproval;chatPendingApproval=null;pending.cancel?.();if(pending.action)forgetWalletApproval(pending.action);recordSetupReply(text,'Canceled. No transaction was sent.');return true;}
+ if(/^(?:cancel|decline|no(?: thanks)?|stop|never mind|nevermind|keep setup)[.!]?$/i.test(text.trim())||chatPendingApproval.declineMessage&&/^(?:deposit instead|fund it myself)[.!]?$/i.test(text.trim())){const pending=chatPendingApproval;chatPendingApproval=null;pending.cancel?.();if(pending.action)forgetWalletApproval(pending.action);recordSetupReply(text,pending.declineMessage||'Canceled. No transaction was sent.');return true;}
  if(!/^(?:yes|yes do it|proceed|accept|go ahead|approve|approve this|approve action|approve transaction|confirm|confirm this|continue)[.!]?$/i.test(text.trim()))return false;
  const pending=chatPendingApproval;chatPendingApproval=null;if(pending.action)forgetWalletApproval(pending.action);const body=recordSetupReply(text,walletSource==='embedded'?'Dinn is submitting the reviewed '+pending.label+' from your Dinn wallet now.':'Your external wallet will open for your confirmation of the reviewed '+pending.label+'.');chatApprovalBusy=true;void Promise.resolve(pending.run(body)).catch(error=>appendChatActionNote(body,/Resolve your pending wallet action first/i.test(error.message)?'A previous wallet action is still unresolved. Open Wallet and check its status before starting or approving another transfer. No new transaction was sent.':'Could not continue the wallet action: '+error.message)).finally(()=>{chatApprovalBusy=false;});return true;
 }
@@ -477,35 +477,36 @@ $('chat').onsubmit=async e=>{
  const lastReply=history.at(-1)?.content||'';
  const answeringBuy=savedBuy&&(lastReply.includes('After funding this address')||lastReply.includes('"skip purchase"')||lastReply.includes('Would you like to buy some $'));
  const fundingPrompt=savedBuy&&(lastReply.includes('Your Base wallet holds')||lastReply.includes('After funding this address'));
- const fundingStep=fundingPrompt||(savedBuy?.funding&&/^(?:i |i['?]ve |i have )?(?:funded|topped up)\b/i.test(text.trim()));
+ const fundingStep=fundingPrompt||savedBuy?.funding&&/^(?:deposit instead|review my opening purchase|check my balance|swap [0-9.]+ (?:usdc|eth))$/i.test(text.trim())||(savedBuy?.funding&&/^(?:i |i['?]ve |i have )?(?:funded|topped up)\b/i.test(text.trim()));
  const fundingIntent=fundingStep?stockFundingReply(text,buyAsset||''):null;
+ if(fundingIntent==='deposit'){recordSetupReply(text,fundingDeposit(account,buyAsset,creator?.pairKind!=='weth'));$('prompt').value='';return;}
  const directStock=!/\b(?:usdc|usdt|wbtc)\b/i.test(text.split(/\s+(?:using|with|for)\s+/i)[0])&&text.match(/^buy\s+([A-Z][A-Z0-9.]{0,10}c)(?: on Base)?(?: (?:with|for|using) (.+))?[.!]?$/i);
  const priorStock=lastReply.match(/^Buying ([A-Z][A-Z0-9.]{0,10}c) on Base\b/i)?.[1];
  const stockStatus=/^check (?:my )?stock purchase[.!]?$/i.test(text);
  const budgetReply=priorStock&&/^(?:(?:use|pay|spend) )?(?:\d|\.)/i.test(text);
- if(fundingIntent==='buy'&&!creator||directStock||budgetReply||stockStatus){
+ if(fundingIntent==='buy'&&creator?.pairKind!=='weth'||directStock||budgetReply||stockStatus){
   $('prompt').value='';
   if(!account||!provider){recordSetupReply(text,'Select your Dinn wallet or an external wallet to buy a stock on Base.');return;}
   if(setupBusy||controller||launchBusy)return;
   const owner=user,wallet=account,session=epoch,source=walletSource;
   const current=()=>user===owner&&account===wallet&&walletSource===source&&epoch===session;
   const storage=accountRecords.scope();
-  const symbol=fundingIntent==='buy'?watch.ticker+'c':directStock?.[1]||priorStock;
+  const symbol=fundingIntent==='buy'?buyAsset:directStock?.[1]||priorStock;
   const prefix='Buying '+symbol+' on Base. ';
   setupBusy=true;
   try{
    const {stockBudget,stockQuote,sendStockBuy,stockReceipt}=await import('/pons/entry.js');
    if(stockStatus){
     const result=await stockReceipt(wallet,storage);
-    if(current())recordSetupReply(text,result+(savedBuy?.funding&&result.startsWith('?')?' Say "review my opening purchase" to refresh your launch.':''));
+    if(current())recordSetupReply(text,result+(savedBuy?.funding&&result.includes(' received in your Base wallet.')?' Say "review my opening purchase" to refresh your launch.':''));
     return;
    }
-   const budget=stockBudget(directStock?.[2]||(budgetReply?text:''));
-   if(!budget){if(current())recordSetupReply(text,prefix+'How much ETH or USDC would you like to spend? The minimum is $1. Enter an amount, for example ?1 USDC?.');return;}
-   const review=await stockQuote({account:wallet,symbol,budget,expectedPair:savedBuy&&symbol.toLowerCase()===(watch.ticker+'c').toLowerCase()&&watch.launchChainId===8453?watch.pairAddress:undefined});
+   const budget=stockBudget(directStock?.[2]||(fundingIntent==='buy'?text.replace(/^(?:swap|use|spend)\s+/i,''):budgetReply?text:''));
+   if(!budget){if(current())recordSetupReply(text,prefix+'How much ETH or USDC would you like to spend? The minimum is $1. Enter an amount, for example 5 USDC.');return;}
+   const review=await stockQuote({account:wallet,symbol,budget,expectedPair:savedBuy&&symbol.toLowerCase()===buyAsset.toLowerCase()?(creator?.quoteAddress||(watch.launchChainId===8453?watch.pairAddress:undefined)):undefined});
    if(!current())return;
    recordSetupReply(text,prefix+review.message);
-   if(review.tx)chatPendingApproval={label:review.permission?'USDC permission':'Base stock purchase',run:async body=>{
+   if(review.tx)chatPendingApproval={label:review.permission?'USDC permission':'Base stock purchase',declineMessage:savedBuy?.funding?fundingDeposit(wallet,buyAsset):undefined,run:async body=>{
     const hash=await sendStockBuy(review,{provider,embedded:source==='embedded'?walletSendTransaction:null,storage,current,onSwitch:walletNetworkSwitch});
     const sameViewer=()=>user===owner&&account===wallet&&body.isConnected;
     if(!sameViewer())return;
@@ -513,7 +514,7 @@ $('chat').onsubmit=async e=>{
     for(let i=0;i<10&&sameViewer();i++){
      const status=await stockReceipt(wallet,storage);
      if(!sameViewer())return;
-     if(!status.startsWith('Pending on Base')){appendChatActionNote(body,status.split(' [View Base transaction]')[0]+(status.startsWith('?')&&savedBuy?.funding?' Say "review my opening purchase" to continue your launch.':''));return;}
+     if(!status.startsWith('Pending on Base')){appendChatActionNote(body,status.split(' [View Base transaction]')[0]+(status.includes(' received in your Base wallet.')&&savedBuy?.funding?' Say "review my opening purchase" to continue your launch.':''));return;}
      await new Promise(resolve=>setTimeout(resolve,1500));
     }
     if(sameViewer())appendChatActionNote(body,'Say "check stock purchase" for the receipt.');
@@ -623,7 +624,7 @@ $('chat').onsubmit=async e=>{
     const preview=idea?.symbol?await accountRequest('bankr-preview',{...(pairTicker?{ticker:pairTicker}:{}),name:idea.name,symbol:idea.symbol,launcher:account,quoteKind,...(quoteAddress?{quoteAddress}:{}),assets:baseAssets.assets(),...(isResearchLaunch&&watch.launchChainId===8453?{expectedPair:watch.pairAddress}:{}),...(supply?{supply}:{}),...(fdv?{startFdv:fdv}:{}),...(openingPurchase?{openingPurchase}:{})},owner):{message:'Ask for a named token idea to check its Base launch terms.'};
     if(user!==owner||run!==epoch)return;answer=bankrBrief(watch,preview.message,idea,isResearchLaunch&&preview.status==='simulated'?watch.ideaSource:null);
     if(['purchase','approval','simulated'].includes(preview.status)){
-     watch={...watch,basePurchase:{wallet:account.toLowerCase(),source:watch.ideaSource?.url||'',symbol:idea.symbol,fdv,amount:openingPurchase,funding:preview.fundingRequired===true}};
+     watch={...watch,basePurchase:{wallet:account.toLowerCase(),source:isResearchLaunch?(watch.ideaSource?.url||''):'',symbol:idea.symbol,fdv,amount:openingPurchase,funding:preview.fundingRequired===true}};
      await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
      if(user!==owner||run!==epoch)return;
     }

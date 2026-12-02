@@ -54,6 +54,8 @@ export async function refreshBankrLaunch({record,storage,check}){
 export function readOpeningPurchase(text,asset){
  const value=text.trim().replace(/[!?]+$/,'');
  if(/^(?:skip(?: (?:the |opening )?(?:purchase|buy))?|no(?: thanks)?|without (?:a |an )?(?:buy|purchase))\.?$/i.test(value))return 'skip';
+ const usd=value.match(/^(?:(?:buy|spend|use)(?: about| like)?\s+)?(?:\$(\d{1,12}(?:\.\d{1,2})?)|(\d{1,12}(?:\.\d{1,2})?)\s*(?:usd|dollars?))(?:\s+worth)?(?:\s+(?:in|for) (?:my |the )?dev wallet)?$/i);
+ if(usd)return 'usd:'+(usd[1]||usd[2]);
  const match=value.match(/^(?:(?:buy(?: with)?|spend|use)\s+)?(\d{1,18}(?:\.\d+)?|\.\d+)(?:\s*([A-Z][A-Z0-9.]*))?$/i);
  if(!match||match[2]&&match[2].toLowerCase()!==asset.toLowerCase())return null;
  return match[1].startsWith('.')?'0'+match[1]:match[1];
@@ -90,9 +92,15 @@ async function sendBankrPermission({review,provider,sendEmbedded,current,storage
 export function stockFundingReply(text,asset){
  const t=text.trim().toLowerCase().replaceAll('’',"'").replace(/[.!?]+$/,'');
  if(/^(?:(?:i |i've |i have |just )?(?:funded|topped up)(?: it| my wallet)?|retry|check again|(?:recheck|check) (?:my |the )?(?:funding|balance))$/.test(t))return 'recheck';
+ if(/^(?:no(?: thanks)?|decline|deposit(?: instead)?|(?:i.ll |i will )?fund (?:it |my wallet )?myself|(?:show |what.s )?my (?:deposit |wallet )?address)$/.test(t))return 'deposit';
+ if(/^(?:swap|use|spend)\s+\d+(?:\.\d+)?\s+(?:usdc|eth)$/.test(t))return 'buy';
  const symbol=asset.toLowerCase();
  const words=t.split(/\s+/),index=words.indexOf(symbol);
  if(index>0&&(/\b(?:buy|get|acquire)\b/.test(words.slice(0,index).join(' '))||(/\bswap\b/.test(t)&&['for','into','to'].includes(words[index-1]))))return 'buy';
  if(/^(?:please )?(?:use (?:my|our|the) dinn wallet to buy(?: it)?|buy it(?: with (?:my|our) dinn wallet)?)$/.test(t))return 'buy';
  return null;
+}
+
+export function fundingDeposit(wallet,asset,stock=true){
+ return 'Deposit '+asset+' on Base to '+wallet+'.'+(stock?' You can also deposit Base USDC or ETH and ask for a swap quote.':'')+' Keep a little ETH for gas. After funding this address, say "check my balance" to resume your opening buy.';
 }

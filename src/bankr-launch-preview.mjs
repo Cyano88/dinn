@@ -1,6 +1,6 @@
 import {createLaunchClient} from '@bankr/launch-sdk';
 import {encodeFunctionData,erc20Abi,formatUnits,formatEther,isAddress,keccak256,parseUnits,zeroAddress} from 'viem';
-import {readContract,estimateGas,getGasPrice} from 'viem/actions';
+import {readContract,estimateGas,getGasPrice,getBalance} from 'viem/actions';
 import {valuationQuestion} from '../public/stock-watch.js';
 import {firstBuySimulation} from './bankr-first-buy-simulation.mjs';
 import {marketSnapshot} from './base-stock-research.mjs';
@@ -20,12 +20,12 @@ function matchesDinnFee(terms,treasury){
   &&matches(terms.steadySharesWad)&&(terms.decay?.on===false||terms.decay?.on===true&&matches(terms.decay.sharesWad));
 }
 
-function unitsForUsd(usd,price,decimals){
+function unitsForUsd(usd,price,decimals,roundUp=true){
  const parts=value=>{const text=String(value);if(!/^\d+(?:\.\d+)?$/.test(text))return null;const [whole,fraction='']=text.split('.');return {units:BigInt(whole+fraction),scale:10n**BigInt(fraction.length)};};
  const usdValue=parts(usd),priceValue=parts(price);
  if(!Number.isInteger(decimals)||decimals<0||decimals>36||!usdValue||!priceValue||usdValue.units<=0n||priceValue.units<=0n)return null;
  const numerator=usdValue.units*priceValue.scale*10n**BigInt(decimals),denominator=usdValue.scale*priceValue.units;
- return (numerator+denominator-1n)/denominator;
+ return (numerator+(roundUp?denominator-1n:0n))/denominator;
 }
 
 function tokenAmount(raw,decimals){
@@ -38,10 +38,15 @@ function stockReferenceFresh(stock,now=Date.now()){
  return Number.isFinite(price)&&price>0&&Number.isFinite(updated)&&updated<=now&&now-updated<=7*24*60*60*1000;
 }
 
-export function purchaseUsdEstimate(stock,amount,market,now=Date.now()){
+function freshPool(stock,market,now){
  const checked=Date.parse(market?.checkedAt);
  const pool=market?.pairs?.find(pair=>pair.tokenIsBase&&pair.baseToken.address.toLowerCase()===stock.address.toLowerCase()&&pair.tokenPriceUsd>0&&pair.volume1hUsd>0&&pair.liquidityUsd>0);
- if(!pool||!Number.isFinite(checked)||checked>now||now-checked>120000)return 'USD estimate unavailable.';
+ return Number.isFinite(checked)&&checked<=now&&now-checked<=120000?pool:null;
+}
+
+export function purchaseUsdEstimate(stock,amount,market,now=Date.now()){
+ const pool=freshPool(stock,market,now),checked=Date.parse(market?.checkedAt);
+ if(!pool)return 'USD estimate unavailable.';
  const dollars=Number(amount)*pool.tokenPriceUsd;
  if(!Number.isFinite(dollars)||dollars<=0)return 'USD estimate unavailable.';
  const value=dollars<0.01?'less than $0.01':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(dollars);
@@ -149,16 +154,39 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
   const guidance=await bankrStartingValueGuidance({client,quote:stock.address,quoteSymbol:stock.symbol,quoteDecimals:quoteTerms.decimals});
   return {status:'valuation',supply:supplyRaw.toString(),guidance,message:'Supply: '+new Intl.NumberFormat('en-US').format(Number(wholeSupply))+' tokens. '+formatBankrStartingValueGuidance(guidance,stock.symbol)+'\n\nThe starting value sets the opening value of the full supply in '+stock.symbol+'; it is not the amount you spend. Enter a custom value in '+stock.symbol+' to continue, or say cancel.\n\n'+valuationQuestion(stock.symbol)};
  }
- const askBuy='Would you like to buy some $'+symbol+' for your wallet at launch? Enter how much '+stock.symbol+' to spend, or say "skip purchase". Gas is paid separately in ETH.';
+ const askBuy='Would you like to buy some $'+symbol+' for your wallet at launch? Enter how much '+stock.symbol+' to spend, give a dollar budget like $5, or say "skip purchase". Gas is paid separately in ETH.';
  const buying=openingPurchase!==undefined&&openingPurchase!=='skip';
  let usdEstimate='';
  if(buying){
+  const marketRequest=()=>readMarket(stock.address.toLowerCase(),{fetchImpl:fetch,signal:AbortSignal.timeout(3000)}).catch(()=>null);
+  const dollars=typeof openingPurchase==='string'&&/^usd:(\d{1,12}(?:\.\d{1,2})?)$/.exec(openingPurchase)?.[1];
+  let market;
+  if(dollars){
+   market=await marketRequest();
+   const price=freshPool(stock,market,Date.now())?.tokenPriceUsd;
+   const units=unitsForUsd(dollars,price,stock.decimals,false);
+   if(!units)return {status:'purchase',message:'I could not price that budget using a recent Base trade. '+askBuy};
+   openingPurchase=formatUnits(units,stock.decimals);
+  }
   if(typeof openingPurchase!=='string'||!/^\d{1,18}(?:\.\d+)?$/.test(openingPurchase)||!Number.isInteger(stock.decimals)||(openingPurchase.split('.')[1]?.length||0)>stock.decimals)return {status:'purchase',message:'Enter a positive amount with up to '+stock.decimals+' decimal places. '+askBuy};
   const amount=parseUnits(openingPurchase,stock.decimals);
   if(amount<=0n)return {status:'purchase',message:askBuy};
-  const [balance,market]=await Promise.all([readBalance(client.publicClient,stock.address,launcher),readMarket(stock.address.toLowerCase(),{fetchImpl:fetch,signal:AbortSignal.timeout(3000)}).catch(()=>null)]);
-  usdEstimate=purchaseUsdEstimate(stock,openingPurchase,market);
-  if(balance<amount)return {status:'purchase',fundingRequired:true,message:openingPurchase+' '+stock.symbol+'. '+usdEstimate+'\n\nYour Base wallet holds '+formatUnits(balance,stock.decimals)+' '+stock.symbol+'. '+('Add '+formatUnits(amount-balance,stock.decimals)+' '+stock.symbol+' and say "I funded it", or ask me to buy '+stock.symbol+' here'+(balance>0n?', enter a smaller amount':''))+' or say "skip purchase".'};
+  const [balance,pricedMarket]=await Promise.all([readBalance(client.publicClient,stock.address,launcher),market===undefined?marketRequest():market]);
+  usdEstimate=purchaseUsdEstimate(stock,openingPurchase,pricedMarket);
+  if(balance<amount){
+   let swap='';
+   if(quoteKind==='stock'){
+    const [usdc,eth]=await Promise.allSettled([readBalance(client.publicClient,BASE_USDC,launcher),getBalance(client.publicClient,{address:launcher})]);
+    const assets=[];
+    if(usdc.status==='fulfilled'&&usdc.value>0n)assets.push(formatUnits(usdc.value,6)+' USDC');
+    if(eth.status==='fulfilled'&&eth.value>0n)assets.push(formatEther(eth.value)+' ETH');
+    if(assets.length){
+     const budget=dollars&&balance===0n&&usdc.status==='fulfilled'&&usdc.value>=parseUnits(dollars,6)?dollars:null;
+     swap=' You have '+assets.join(' and ')+' on Base. '+(budget?'Say "swap '+budget+' USDC" to review a quote.':'Tell me how much USDC or ETH to use for a swap quote.')+' Keep ETH for gas.';
+    }
+   }
+   return {status:'purchase',fundingRequired:true,message:openingPurchase+' '+stock.symbol+'. '+usdEstimate+'\n\nYour Base wallet holds '+formatUnits(balance,stock.decimals)+' '+stock.symbol+'. Add '+formatUnits(amount-balance,stock.decimals)+' '+stock.symbol+' to cover this buy.'+swap+' Say "deposit instead" for your address, enter a smaller amount, or say "skip purchase".'};
+  }
   input.devBuy={amount,slippageBps:100};
   if(!providedClient){
    const simulated=await firstBuySimulation(client,launcher,stock.address,amount);

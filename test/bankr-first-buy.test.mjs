@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {erc20Abi,encodeFunctionData} from 'viem';
 import {bankrLaunchPreview,purchaseUsdEstimate,BASE_USDC} from '../src/bankr-launch-preview.mjs';
-import {stockFundingReply,readOpeningPurchase} from '../public/bankr-launch-action.js';
+import {fundingDeposit,stockFundingReply,readOpeningPurchase} from '../public/bankr-launch-action.js';
 
 const address=n=>'0x'+n.repeat(40);
 const launcher=address('1'),quote=address('2'),factory=address('3'),treasury=address('4'),token=address('5');
@@ -84,4 +84,26 @@ test('funding requests distinguish purchases from sales',()=>{
 test('funding prompt reports the exact shortfall',async()=>{
  const r=await bankrLaunchPreview({...input,openingPurchase:'0.01'},options({balance:250000n}));
  assert.equal(r.fundingRequired,true);assert.match(r.message,/Add 0.0075 NFLXc/);assert.equal(r.execution,undefined);
+});
+
+test('dollar budget quotes round down, and declining funding keeps the launch unsigned',async()=>{
+ assert.equal(readOpeningPurchase('buy like $5 in my dev wallet','NFLXc'),'usd:5');
+ const preview=await bankrLaunchPreview({...input,openingPurchase:'usd:5'},options({allow:true}));
+ assert.match(preview.message,/spends 0.08333333 NFLXc/);
+ assert.match(preview.message,/500 TURKEY/);
+ assert.match(preview.message,/\$5.00 USD/);
+ const deps=options();
+ deps.readBalance=async(_,asset)=>asset===BASE_USDC?5000000n:0n;
+ const short=await bankrLaunchPreview({...input,openingPurchase:'usd:5'},deps);
+ assert.match(short.message,/swap 5 USDC/);
+ assert.equal(short.execution,undefined);
+ assert.equal(stockFundingReply('no thanks','NFLXc'),'deposit');
+ assert.equal(stockFundingReply('deposit instead','NFLXc'),'deposit');
+ assert.equal(stockFundingReply('swap 5 USDC','NFLXc'),'buy');
+ assert.equal(stockFundingReply('check my balance','NFLXc'),'recheck');
+ assert.ok(fundingDeposit(launcher,'NFLXc').includes('Base to '+launcher));
+ deps.readMarket=async()=>null;
+ const stale=await bankrLaunchPreview({...input,openingPurchase:'usd:5'},deps);
+ assert.equal(stale.execution,undefined);
+ assert.match(stale.message,/could not price/);
 });
