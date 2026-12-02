@@ -5,8 +5,10 @@ export function asksForLaunchIdeas(text){
  return !Object.keys(stocks).some(t=>mentionsStock(text,t))&&/\b(?:stock|stocks|equities)\b/i.test(text)&&/\b(?:launch|launching)\b/i.test(text)&&/\b(?:what|which|find|best|ideas?|discover|suggest|worth|shortlist)\b/i.test(text);
 }
 export function selectLaunchStory(text,ideas){
- const choice=text.trim().toLowerCase().replace(/[.!?]+$/,'').replace(/^(?:research|watch)\s+/,'').replace(/\s+deeper$/,'').replace(/^\$/,'');
- return ideas.find(({asset})=>[asset.symbol,asset.stockSymbol,asset.name].some(name=>name?.toLowerCase()===choice))||null;
+ const selection=text.trim().match(/^(?:(?:let['’]s\s+)?(?:go with|choose|pick|research|watch|use)\s+|i(?:['’]ll| will) (?:take|pick|go with)\s+)?\$?([^.!?]+?)(?:\s+deeper)?[.!?]*(?:\s+what (?:could|can|should) (?:our community|we) (?:do|actually do|build|launch)\b[^!?]*[?]?)?$/i);
+ if(!selection)return null;
+ const choice=selection[1].trim().toLowerCase();
+ return ideas.find(({asset})=>[asset.symbol,asset.stockSymbol,asset.name,...(stocks[asset.symbol]||[])].some(name=>name?.toLowerCase()===choice))||null;
 }
 export function watchIntent(text,watch){
  const names=Object.keys(stocks).filter(t=>mentionsStock(text,t));
