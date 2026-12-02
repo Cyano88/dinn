@@ -84,13 +84,22 @@ async function accountRequest(action,data,id){
  if(user!==id)throw Error('Account changed.');const {getAccessToken}=await import('/auth/entry.js');const token=await getAccessToken();if(user!==id)throw Error('Account changed.');if(!token)throw Error('Sign in again to sync your draft.');
  const response=await fetch('/api/drafts/'+action,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(['creator-idea','bankr-receipt'].includes(action)?75000:20000)});const result=await response.json();if(!response.ok){const error=Error(result.error||'Could not sync your draft.');error.status=response.status;throw error;}return result;
 }
+let restoringAccount=false;
 const draftSync=createDraftSync({storage:localStorage,request:async(action,data,id)=>{
  if(action==='get')await accountRecords.start(id,accountRequest,account,localStorage);
  return accountRequest(action,data,id);
 },onStatus:({state,message})=>{
- const restoring=!!user&&state==='loading';
- $('assistant-view').inert=restoring;$('new').disabled=restoring;
- syncHost.hidden=!restoring&&state!=='error';syncRetry.hidden=state!=='error';syncText.textContent=restoring?'Loading your conversation...':message;},onApply:id=>{
+ if(state==='checking')restoringAccount=!!user;
+ if(user&&restoringAccount){
+  if(state==='loading'){
+   $('workspace').hidden=true;$('workspace').inert=true;$('session-loading').hidden=false;$('auth-gate').hidden=true;
+  }else if(state==='error'){
+   showAuthRecovery('Your conversation could not load. Retry to open Dinn.');
+  }else if(state==='saved'){
+   restoringAccount=false;$('session-loading').hidden=true;$('auth-gate').hidden=true;$('workspace').hidden=false;$('workspace').inert=false;
+  }
+ }
+ syncHost.hidden=state!=='error';syncText.textContent=message;},onApply:id=>{
  if(id!==user)return;epoch++;controller?.abort();launchBusy=false;setupBusy=false;logoCreator.reset();invalidateLaunch();showLaunchStage(null,false);restore();restoreSettings();renderTokenSummary();renderSetupChoices();
 }});
 window.addEventListener('launchflow:auth',e=>{queueMicrotask(()=>{if(user&&account&&e.detail.authenticated){const id=user,address=account;void accountRecords.start(id,accountRequest,address,localStorage).then(()=>{if(user!==id||account!==address)return;restoreLaunch();if(read('last-deployer')!==JSON.stringify(address))save('last-deployer',address);}).catch(showRecordError);}});});
@@ -877,8 +886,8 @@ function startAuthBootTimer(){
  if(authBootResolved||authBootTimer||authBootTimedOut)return;
  authBootTimer=setTimeout(()=>{
   authBootTimer=null;if(authBootResolved)return;authBootTimedOut=true;
-  showAuthRecovery('Sign-in is taking longer than usual. You can retry while Dinn keeps checking.');
- },8000);
+  showAuthRecovery('The sign-in service is taking longer than expected.');
+ },90000);
 }
 window.addEventListener('launchflow:auth',e=>{const d=e.detail;if(d.state==='loading'){if(authBootResolved||authBootTimedOut)return;startAuthBootTimer();}else{clearAuthBootTimer();authBootResolved=true;}const nextUser=d.authenticated?(d.userId||d.address):null;
 // Wallet/provider refreshes are not account changes: preserve the current chat and stage.
