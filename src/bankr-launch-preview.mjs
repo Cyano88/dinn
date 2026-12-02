@@ -1,3 +1,4 @@
+import {freshPool,usdValue,usdNote} from './usd-display.mjs';
 import {createLaunchClient} from '@bankr/launch-sdk';
 import {encodeFunctionData,erc20Abi,formatUnits,formatEther,isAddress,keccak256,parseUnits,zeroAddress} from 'viem';
 import {readContract,estimateGas,getGasPrice,getBalance} from 'viem/actions';
@@ -38,20 +39,13 @@ function stockReferenceFresh(stock,now=Date.now()){
  return Number.isFinite(price)&&price>0&&Number.isFinite(updated)&&updated<=now&&now-updated<=7*24*60*60*1000;
 }
 
-function freshPool(stock,market,now){
- const checked=Date.parse(market?.checkedAt);
- const pool=market?.pairs?.find(pair=>pair.tokenIsBase&&pair.baseToken.address.toLowerCase()===stock.address.toLowerCase()&&pair.tokenPriceUsd>0&&pair.volume1hUsd>0&&pair.liquidityUsd>0);
- return Number.isFinite(checked)&&checked<=now&&now-checked<=120000?pool:null;
-}
-
-export function purchaseUsdEstimate(stock,amount,market,now=Date.now()){
+export function purchaseUsdEstimate(stock,amount,market,now=Date.now(),sourceOnly=false){
  const pool=freshPool(stock,market,now),checked=Date.parse(market?.checkedAt);
  if(!pool)return 'USD estimate unavailable.';
- const dollars=Number(amount)*pool.tokenPriceUsd;
- if(!Number.isFinite(dollars)||dollars<=0)return 'USD estimate unavailable.';
- const value=dollars<0.01?'less than $0.01':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(dollars);
+ const value=usdValue(amount,pool.tokenPriceUsd);
+ if(!value)return 'USD estimate unavailable.';
  const date=new Date(checked).toISOString().slice(0,19).replace('T',' ');
- return 'Estimated purchase value: '+value+' USD. [DEX Screener](https://dexscreener.com/base/'+pool.pairAddress+'), checked '+date+' UTC. Gas is separate.';
+ return (sourceOnly?'':'Estimated purchase value: '+value+' USD. ')+'[DEX Screener](https://dexscreener.com/base/'+pool.pairAddress+'), checked '+date+' UTC. Gas is separate.';
 }
 
 export async function bankrPairOptions({ticker,expectedPair},{env=process.env,lookup=baseStockLookup,client}={}){
@@ -154,6 +148,16 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
   const guidance=await bankrStartingValueGuidance({client,quote:stock.address,quoteSymbol:stock.symbol,quoteDecimals:quoteTerms.decimals});
   return {status:'valuation',supply:supplyRaw.toString(),guidance,message:'Supply: '+new Intl.NumberFormat('en-US').format(Number(wholeSupply))+' tokens. '+formatBankrStartingValueGuidance(guidance,stock.symbol)+'\n\nThe starting value sets the opening value of the full supply in '+stock.symbol+'; it is not the amount you spend. Enter a custom value in '+stock.symbol+' to continue, or say cancel.\n\n'+valuationQuestion(stock.symbol)};
  }
+ const markets=new Map();
+ function currentMarket(address){
+  const key=address.toLowerCase();
+  if(!markets.has(key))markets.set(key,readMarket(key,{fetchImpl:fetch,signal:AbortSignal.timeout(3000)}).catch(()=>null));
+  return markets.get(key);
+ }
+ async function amountUsd(amount,address){
+  const market=await currentMarket(address);
+  return usdNote(amount,freshPool({address},market,Date.now())?.tokenPriceUsd);
+ }
  const askBuy='Would you like to buy some $'+symbol+' for your wallet at launch? Tell me a budget like $5, a token amount like 100,000 tokens, or a share like 0.1% of supply. You can also enter an amount in '+stock.symbol+' or say "skip purchase". Gas is separate.';
  const target=typeof openingPurchase==='string'&&/^(share|tokens):(\d{1,12}(?:\.\d{1,8})?)$/.exec(openingPurchase);
  if(target){
@@ -163,13 +167,13 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
   if(typeof startFdv!=='string'||!/^\d{1,18}(?:\.\d{1,18})?$/.test(startFdv)||(startFdv.split('.')[1]?.length||0)>stock.decimals||parseUnits(startFdv,stock.decimals)<=0n)return {status:'valuation',message:valuationQuestion(stock.symbol)};
   const value=parseUnits(startFdv,stock.decimals)*targetRaw;
   const estimate=formatUnits((value+supplyRaw-1n)/supplyRaw,stock.decimals);
-  const market=await readMarket(stock.address.toLowerCase(),{fetchImpl:fetch,signal:AbortSignal.timeout(3000)}).catch(()=>null);
-  return {status:'purchase',message:'Your target is '+formatUnits(targetRaw,18)+' '+symbol+' ('+formatUnits(targetRaw*100n/wholeSupply,18)+'% of supply). At your chosen opening price that is about '+estimate+' '+stock.symbol+' before fees and price impact. '+purchaseUsdEstimate(stock,estimate,market)+'\\n\\nHow much would you like to spend? Enter a dollar budget or an amount in '+stock.symbol+', or say "skip purchase". I will show the estimated tokens before you approve.'};
+  const market=await currentMarket(stock.address);
+  return {status:'purchase',message:'Your target is '+formatUnits(targetRaw,18)+' '+symbol+' ('+formatUnits(targetRaw*100n/wholeSupply,18)+'% of supply). At your chosen opening price that is about '+estimate+' '+stock.symbol+' before fees and price impact. '+purchaseUsdEstimate(stock,estimate,market)+'\n\nHow much would you like to spend? Enter a dollar budget or an amount in '+stock.symbol+', or say "skip purchase". I will show the estimated tokens before you approve.'};
  }
  const buying=openingPurchase!==undefined&&openingPurchase!=='skip';
- let usdEstimate='';
+ let usdEstimate='',openingPriceUsd,priceSource;
  if(buying){
-  const marketRequest=()=>readMarket(stock.address.toLowerCase(),{fetchImpl:fetch,signal:AbortSignal.timeout(3000)}).catch(()=>null);
+  const marketRequest=()=>currentMarket(stock.address);
   const dollars=typeof openingPurchase==='string'&&/^usd:(\d{1,12}(?:\.\d{1,2})?)$/.exec(openingPurchase)?.[1];
   let market;
   if(dollars){
@@ -183,20 +187,22 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
   const amount=parseUnits(openingPurchase,stock.decimals);
   if(amount<=0n)return {status:'purchase',message:askBuy};
   const [balance,pricedMarket]=await Promise.all([readBalance(client.publicClient,stock.address,launcher),market===undefined?marketRequest():market]);
+  openingPriceUsd=freshPool(stock,pricedMarket,Date.now())?.tokenPriceUsd;
   usdEstimate=purchaseUsdEstimate(stock,openingPurchase,pricedMarket);
+  priceSource=openingPriceUsd?purchaseUsdEstimate(stock,openingPurchase,pricedMarket,Date.now(),true):'Gas is separate.';
   if(balance<amount){
    let swap='';
    if(quoteKind==='stock'){
     const [usdc,eth]=await Promise.allSettled([readBalance(client.publicClient,BASE_USDC,launcher),getBalance(client.publicClient,{address:launcher})]);
     const assets=[];
-    if(usdc.status==='fulfilled'&&usdc.value>0n)assets.push(formatUnits(usdc.value,6)+' USDC');
-    if(eth.status==='fulfilled'&&eth.value>0n)assets.push(formatEther(eth.value)+' ETH');
+    if(usdc.status==='fulfilled'&&usdc.value>0n)assets.push(formatUnits(usdc.value,6)+' USDC'+await amountUsd(formatUnits(usdc.value,6),BASE_USDC));
+    if(eth.status==='fulfilled'&&eth.value>0n)assets.push(formatEther(eth.value)+' ETH'+await amountUsd(formatEther(eth.value),BASE_WETH));
     if(assets.length){
      const budget=dollars&&balance===0n&&usdc.status==='fulfilled'&&usdc.value>=parseUnits(dollars,6)?dollars:null;
      swap=' You have '+assets.join(' and ')+' on Base. '+(budget?'Say "swap '+budget+' USDC" to review a quote.':'Tell me how much USDC or ETH to use for a swap quote.')+' Keep ETH for gas.';
     }
    }
-   return {status:'purchase',fundingRequired:true,fundingPair:{address:stock.address,balance:String(balance)},message:openingPurchase+' '+stock.symbol+'. '+usdEstimate+'\n\nYour Base wallet holds '+formatUnits(balance,stock.decimals)+' '+stock.symbol+'. Add '+formatUnits(amount-balance,stock.decimals)+' '+stock.symbol+' to cover this buy.'+swap+' Say "deposit instead" for your address, enter a smaller amount, or say "skip purchase".'};
+   return {status:'purchase',fundingRequired:true,fundingPair:{address:stock.address,balance:String(balance)},message:openingPurchase+' '+stock.symbol+'. '+usdEstimate+'\n\nYour Base wallet holds '+formatUnits(balance,stock.decimals)+' '+stock.symbol+usdNote(formatUnits(balance,stock.decimals),openingPriceUsd)+'. Add '+formatUnits(amount-balance,stock.decimals)+' '+stock.symbol+usdNote(formatUnits(amount-balance,stock.decimals),openingPriceUsd)+' to cover this buy.'+swap+' Say "deposit instead" for your address, enter a smaller amount, or say "skip purchase".'};
   }
   input.devBuy={amount,slippageBps:100};
   if(!providedClient){
@@ -233,13 +239,13 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
  if(buying){
   const minimum=plan.params.devBuyMinOut;
   if(plan.value!==0n||plan.params.devBuyAmountIn!==input.devBuy.amount||minimum<=0n||sim.devBuyOut<minimum)throw Error('Opening purchase simulation mismatch.');
-  buyText='Your wallet spends '+openingPurchase+' '+stock.symbol+' for an estimated '+formatUnits(sim.devBuyOut,18)+' '+symbol+' ('+formatUnits(sim.devBuyOut*100n/wholeSupply,18)+'% of supply). Minimum received: '+formatUnits(minimum,18)+' '+symbol+' (1% price protection). '+usdEstimate;
+  buyText='Your wallet spends '+openingPurchase+' '+stock.symbol+usdNote(openingPurchase,openingPriceUsd)+' for an estimated '+formatUnits(sim.devBuyOut,18)+' '+symbol+' ('+formatUnits(sim.devBuyOut*100n/wholeSupply,18)+'% of supply). Minimum received: '+formatUnits(minimum,18)+' '+symbol+' (1% price protection). '+priceSource;
   if(plan.approvals.length){
    const approval=plan.approvals[0],expected=encodeFunctionData({abi:erc20Abi,functionName:'approve',args:[plan.factory,input.devBuy.amount]});
    if(plan.approvals.length!==1||approval.chainId!==8453||approval.value!==0n||approval.from.toLowerCase()!==launcher.toLowerCase()||approval.to.toLowerCase()!==stock.address.toLowerCase()||approval.data.toLowerCase()!==expected.toLowerCase())throw Error('Unexpected purchase permission.');
    const gas=await estimateGas(client.publicClient,{account:launcher,to:stock.address,data:expected});
    const price=await getGasPrice(client.publicClient);
-   return {status:'approval',launcher,approval:{to:stock.address,data:expected,from:launcher,expiry:Date.now()+180000},message:buyText+'\n\nAllow Bankr to spend exactly '+openingPurchase+' '+stock.symbol+' for this purchase? This permission is a separate transaction. Estimated execution fee: '+formatEther(gas*price)+' ETH plus Base data fees. You will review the launch separately.'};
+   return {status:'approval',launcher,approval:{to:stock.address,data:expected,from:launcher,expiry:Date.now()+180000},message:buyText+'\n\nAllow Bankr to spend exactly '+openingPurchase+' '+stock.symbol+usdNote(openingPurchase,openingPriceUsd)+' for this purchase? This permission is a separate transaction. Estimated execution fee: '+formatEther(gas*price)+' ETH'+await amountUsd(formatEther(gas*price),BASE_WETH)+' plus Base data fees. You will review the launch separately.'};
   }
  }
 
@@ -262,7 +268,7 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
     if(Number.isSafeInteger(expiry)&&expiry>Date.now()&&tx.gas){
      const price=await getGasPrice(client.publicClient);
      execution={from:launcher,to:tx.to,data:tx.data,gas:'0x'+tx.gas.toString(16),callHash:keccak256(tx.data),expiry};
-     feeSummary+=' Estimated Base execution gas allowance: '+formatEther(tx.gas*price)+' ETH, plus the Base data fee.';
+     feeSummary+=' Estimated Base execution gas allowance: '+formatEther(tx.gas*price)+' ETH'+await amountUsd(formatEther(tx.gas*price),BASE_WETH)+', plus the Base data fee.';
     }
    }
   }

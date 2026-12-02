@@ -1,3 +1,4 @@
+import {usdNote} from '../src/usd-display.mjs';
 import {withBaseNetwork} from '../public/bankr-launch-action.js';
 import {createPublicClient,decodeAbiParameters,encodeFunctionData,toEventSelector,erc20Abi,formatUnits,http,parseAbiParameters,parseAbi,parseUnits,zeroAddress} from 'viem';
 import {base} from 'viem/chains';
@@ -42,7 +43,7 @@ export async function stockQuote({symbol,budget,account,expectedPair}, {read=fet
  const qty=n=>formatUnits(BigInt(n),stock.decimals);
  const dollars=eth?Number(qty(q.buyAmount))*q.priceUsd:Number(budget.amount);
  const approx=Number.isFinite(dollars)&&dollars>0?' (about $'+dollars.toFixed(2)+')':'';
- const summary='Spend '+budget.amount+' '+budget.asset+approx+' for about '+qty(q.buyAmount)+' '+stock.symbol+' on Base. Minimum received: '+qty(q.minBuyAmount)+' '+stock.symbol+'. Estimated network fee: '+(Number.isFinite(q.networkFeeUsd)?'$'+q.networkFeeUsd.toFixed(4):'unavailable')+'.';
+ const summary='Spend '+budget.amount+' '+budget.asset+approx+' for about '+qty(q.buyAmount)+' '+stock.symbol+usdNote(qty(q.buyAmount),q.priceUsd)+' on Base. Minimum received: '+qty(q.minBuyAmount)+' '+stock.symbol+usdNote(qty(q.minBuyAmount),q.priceUsd)+'. Estimated network fee: '+(Number.isFinite(q.networkFeeUsd)?'$'+q.networkFeeUsd.toFixed(4):'unavailable')+'.';
  if(q.balanceInsufficient===true)return {message:summary+' Your wallet needs more '+budget.asset+' for this trade.'};
  ensure(q.balanceInsufficient===false&&d.provider==='zeroX'&&Array.isArray(d.calls)&&d.calls.length===(d.approval?2:1));
  const call=d.calls.at(-1);

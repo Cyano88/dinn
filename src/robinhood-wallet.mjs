@@ -11,6 +11,15 @@ export async function walletSnapshot(c,chainId,now=Date.now){if(await c.getChain
 export async function walletAssetBalance(input,o={}){const {account}=input||{},chainId=Number(input?.chainId||4663),symbol=String(input?.asset||'ETH').toUpperCase();if(!address(account)||!networks[chainId])throw Error('Invalid wallet balance request.');const requested=assets[chainId].find(a=>a.symbol.toUpperCase()===symbol);if(!requested)throw Error('Unsupported asset on this network.');const c=walletClient(chainId,o),b=await walletSnapshot(c,chainId,o.now),asset=await walletAsset(c,chainId,requested.address,b),raw=same(asset.address,ZERO)?await c.getBalance({address:account,blockNumber:b.number}):await c.readContract({address:asset.address,abi:erc20,functionName:'balanceOf',args:[account],blockNumber:b.number}),verified=await c.getBlock({blockNumber:b.number});if(verified.hash!==b.hash)throw Error('Wallet snapshot changed.');return {account,chainId,network:networks[chainId].name,asset,balance:formatUnits(raw,asset.decimals),blockNumber:String(b.number),checkedAt:Date.now()};}
 export async function walletAsset(c,chainId,token,b){if(same(token,ZERO))return assets[chainId][0];if(!address(token))throw Error('Invalid token address.');const [symbol,decimals]=await Promise.all(['symbol','decimals'].map(functionName=>c.readContract({address:token,abi:erc20,functionName,blockNumber:b.number})));if(decimals>36)throw Error('Unsupported token precision.');const known=assets[chainId].find(a=>same(a.address,token));if(known&&known.decimals!==decimals)throw Error('Token decimals changed.');return {address:token,symbol:known?.symbol||String(symbol).replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,20),decimals};}
 export async function readJson(url,options={},fetcher=fetch){const r=await fetcher(url,{...options,signal:AbortSignal.timeout(12000),redirect:'error'});if(!r.ok)throw Object.assign(Error('Provider could not complete this request.'),{status:r.status});const text=await r.text();if(text.length>2000000)throw Error('Provider response too large.');return JSON.parse(text);}
+export async function walletUsdPrice(chainId,token,fetcher=fetch){
+ if(!networks[chainId]||!/^0x[0-9a-f]{40}$/i.test(token||''))return null;
+ try{
+  const r=await fetcher('https://api.relay.link/currencies/token/price/v2?chainId='+chainId+'&address='+token,{signal:AbortSignal.timeout(2500),redirect:'error'});
+  if(!r.ok)return null;
+  const {price}=await r.json();
+  return Number.isFinite(Number(price))&&Number(price)>0?Number(price):null;
+ }catch{return null;}
+}
 export async function robinhoodBalances(input,o={}){
  const {account,chainId=4663,tokens=[]}=input||{};if(!address(account)||!networks[chainId]||!Array.isArray(tokens)||tokens.length>20||tokens.some(a=>!address(a)))throw Error('Invalid wallet balance request.');
  const c=walletClient(chainId,o),b=await walletSnapshot(c,chainId,o.now);let discovered=[],discovery='catalog';

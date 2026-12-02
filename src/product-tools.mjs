@@ -1,3 +1,4 @@
+import {freshPool,usdNote} from './usd-display.mjs';
 import {deploymentTermsText} from './bankr-deployment-terms.mjs';
 import {routeFeeSummary} from '../public/route-fees.js';
 import {chatSwap,swapAmountPrompt} from './chat-swap.mjs';
@@ -10,7 +11,7 @@ import {leadWithLockFinding,requestedLockFocus} from './research-finding.mjs';
 import {chatLockEvidence} from './base-lock-evidence.mjs';
 import {discoveryStep,discoveryMessage,chosenCandidate,marketPrompt,metricPrompt} from './discovery-guide.mjs';
 import {researchTarget,researchQuestion,chatResearchGuide} from './research-guide.mjs';
-import {robinhoodBalances,prepareRobinhoodSend,walletAssetBalance} from './robinhood-wallet.mjs';
+import {walletUsdPrice,robinhoodBalances,prepareRobinhoodSend,walletAssetBalance} from './robinhood-wallet.mjs';
 import {prepareRobinhoodRoute,robinhoodRouteQuote} from './robinhood-routes.mjs';
 import {assets,networks,address as walletAddress,same,swapImpactMessage} from './robinhood-wallet-call.mjs';
 import {ponsTokenState,tokenStateMessage} from './pons-token-state.mjs';
@@ -26,7 +27,7 @@ import {inspectionSummary} from './token-inspection.mjs';
 import {productCapabilities,productTools,actionTitles} from './tool-catalog.mjs';
 import {agentAccessRequest} from './agent-access.mjs';
 import {discoverStockPairs,researchBaseStockPairedToken} from './base-stock-paired-research.mjs';
-import {researchBaseStock,baseStockResearchMessage as baseStockAssetMessage} from './base-stock-research.mjs';
+import {marketSnapshot,researchBaseStock,baseStockResearchMessage as baseStockAssetMessage} from './base-stock-research.mjs';
 const addr=v=>typeof v==='string'&&/^0x[0-9a-f]{40}$/i.test(v)&&!/^0x0{40}$/i.test(v);
 const statusLabel={'wallet-approval':'wallet approval','read-only':'read-only','unavailable':'unavailable','coming-soon':'coming soon','external-checkout':'external checkout'};
 function baseStockResearchMessage(data){
@@ -129,7 +130,11 @@ async function baseStockTradeAction(args,context,dependencies={}){
  const [whole,fraction]=String(quote.amount).split('.');
  const spend=whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction?'.'+fraction:'')+' '+quote.asset.symbol;
  const receive=quote.outputAsset.symbol,verb=kind==='sell'?'Selling':'Spending';
- return {message:`${verb} ${spend} would get you about **${quote.expectedAmount} ${receive}**.\n\nIf the price moves 1% against you, that drops to about ${quote.minimumAmount} ${receive}.\n\n[Review on Bankr](https://bankr.bot/trade/${found.address}) to see the final price, fees, and whether you can trade from your location.`,actions:[]};
+ const market=await (dependencies.readMarket||marketSnapshot)(report.stock.address.toLowerCase(),{fetchImpl:dependencies.fetchImpl||fetch,signal:AbortSignal.timeout(3000)}).catch(()=>null);
+ const price=freshPool(report.stock,market,Date.now())?.tokenPriceUsd;
+ const usd=usdNote(kind==='sell'?quote.expectedAmount:quote.amount,price);
+ const minimumUsd=kind==='sell'&&price?usdNote(quote.minimumAmount,price):'';
+ return {message:`${verb} ${spend}${kind==='buy'?usd:''} would get you about **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}.\n\nIf the price moves 1% against you, that drops to about ${quote.minimumAmount} ${receive}${minimumUsd}.\n\n[Review on Bankr](https://bankr.bot/trade/${found.address}) to see the final price, fees, and whether you can trade from your location.`,actions:[]};
 }
 async function walletActionReview(args,context,dependencies){
  const swap=args.kind==='swap'?chatSwap(context):null;
@@ -172,7 +177,15 @@ async function walletActionReview(args,context,dependencies){
  let review;
  try{review=await (kind==='send'?(dependencies.prepareSend||prepareRobinhoodSend)(input,{env:context.env||process.env}):(dependencies.prepareRoute||prepareRobinhoodRoute)({...input,kind},{env:context.env||process.env}));}
  catch(error){if(!swap)throw error;return missing('I could not get a usable quote for '+args.amount+' '+swap.asset+'. '+swapAmountPrompt(swap));}
- const summary=kind==='send'?`${prefix}review: send ${review.amount} ${review.asset.symbol} on ${networks[review.chainId].name} to ${review.recipient}. Estimated network fee: ${review.networkFee} ETH.`:kind==='bridge'?`${prefix}review: bridge ${review.amount} ${review.asset.symbol} from ${networks[review.chainId].name} to ${networks[review.destinationChainId].name} as ${review.outputAsset.symbol}. Expected: ${review.expectedAmount}; minimum: ${review.minimumAmount}. Estimated network fee: ${review.networkFee} ETH${routeFeeSummary(review)}.`:`${prefix}review: swap ${review.amount} ${review.asset.symbol} on ${networks[review.chainId].name} for ${review.outputAsset.symbol}. Expected: ${review.expectedAmount}; minimum: ${review.minimumAmount}. Estimated network fee: ${review.networkFee} ETH${routeFeeSummary(review)}.`;
+ const price=dependencies.walletUsdPrice||walletUsdPrice;
+ const prices=new Map();
+ function reference(chain,address){
+  const key=chain+':'+address;
+  if(!prices.has(key))prices.set(key,price(chain,address,dependencies.fetchImpl));
+  return prices.get(key);
+ }
+ const [inputUsd,outputUsd,gasUsd]=await Promise.all([reference(review.chainId,review.asset.address),review.outputAsset?reference(review.destinationChainId||review.chainId,review.outputAsset.address):null,reference(review.chainId,assets[review.chainId][0].address)]);
+ const summary=kind==='send'?`${prefix}review: send ${review.amount} ${review.asset.symbol}${usdNote(review.amount,inputUsd)} on ${networks[review.chainId].name} to ${review.recipient}. Estimated network fee: ${review.networkFee} ETH${usdNote(review.networkFee,gasUsd)}.`:kind==='bridge'?`${prefix}review: bridge ${review.amount} ${review.asset.symbol}${usdNote(review.amount,inputUsd)} from ${networks[review.chainId].name} to ${networks[review.destinationChainId].name} as ${review.outputAsset.symbol}. Expected: ${review.expectedAmount} ${review.outputAsset.symbol}${usdNote(review.expectedAmount,outputUsd)}; minimum: ${review.minimumAmount} ${review.outputAsset.symbol}${usdNote(review.minimumAmount,outputUsd)}. Estimated network fee: ${review.networkFee} ETH${usdNote(review.networkFee,gasUsd)}${routeFeeSummary(review)}.`:`${prefix}review: swap ${review.amount} ${review.asset.symbol}${usdNote(review.amount,inputUsd)} on ${networks[review.chainId].name} for ${review.outputAsset.symbol}. Expected: ${review.expectedAmount} ${review.outputAsset.symbol}${usdNote(review.expectedAmount,outputUsd)}; minimum: ${review.minimumAmount} ${review.outputAsset.symbol}${usdNote(review.minimumAmount,outputUsd)}. Estimated network fee: ${review.networkFee} ETH${usdNote(review.networkFee,gasUsd)}${routeFeeSummary(review)}.`;
  return {message:[summary,kind==='swap'?swapImpactMessage(review.impactPercent):'',kind==='swap'?'Approve this quote or decline?':'No transaction has been sent.'].filter(Boolean).join(' '),data:{walletReview:review},actions:[{id:'wallet_approve',review}]};
 }
 async function burnActionReview(args,context,dependencies={}){
@@ -301,8 +314,8 @@ async function executeTool(name,args={},context={},dependencies={}){
  }
  if(name==='pons_trade')return ponsTradeAction(args,context,dependencies);
  if(name==='burn_token')return burnActionReview(args,context,dependencies);
- if(name==='wallet_portfolio'){if(!addr(account))return {message:'Connect or choose a wallet in the Wallet tab first.',actions:[]};const data=await (dependencies.portfolio||robinhoodBalances)({account,chainId:Number(args.network||8453)},{env:context.env||process.env});return {message:data.network+' balances:\n'+data.assets.map(a=>a.symbol+': '+(a.balance===null?'unavailable':a.balance)).join('\n')+'\nChecked at block '+data.blockNumber+'.'+(data.discovery==='unavailable'?' Token discovery was unavailable.':''),data,actions:[]};}
- if(name==='wallet_balance'){if(!addr(account))return {message:'Connect a wallet in the Wallet tab first, or provide a wallet address.',actions:[]};const chainId=Number(args.network||8453),asset=args.asset||'ETH',data=await (dependencies.balance||walletAssetBalance)({account,chainId,asset},{env:context.env||process.env});return {message:`${data.network} ${data.asset.symbol} balance: ${data.balance} ${data.asset.symbol}. Checked at block ${data.blockNumber}.`,data,actions:[]};}
+ if(name==='wallet_portfolio'){if(!addr(account))return {message:'Connect or choose a wallet in the Wallet tab first.',actions:[]};const data=await (dependencies.portfolio||robinhoodBalances)({account,chainId:Number(args.network||8453)},{env:context.env||process.env});return {message:data.network+' balances:\n'+data.assets.map(a=>a.symbol+': '+(a.balance===null?'unavailable':a.balance+usdNote(a.balance,a.priceUsd))).join('\n')+'\nChecked at block '+data.blockNumber+'.'+(data.discovery==='unavailable'?' Token discovery was unavailable.':''),data,actions:[]};}
+ if(name==='wallet_balance'){if(!addr(account))return {message:'Connect a wallet in the Wallet tab first, or provide a wallet address.',actions:[]};const chainId=Number(args.network||8453),asset=args.asset||'ETH',data=await (dependencies.balance||walletAssetBalance)({account,chainId,asset},{env:context.env||process.env});return {message:`${data.network} ${data.asset.symbol} balance: ${data.balance} ${data.asset.symbol}${usdNote(data.balance,Number(data.balance)===0?null:await (dependencies.walletUsdPrice||walletUsdPrice)(chainId,data.asset.address,dependencies.fetchImpl))}. Checked at block ${data.blockNumber}.`,data,actions:[]};}
  if(name==='launch_options'){const data=await (dependencies.readiness||ponsReadiness)(addr(account)?{account}:{},{env:context.env||process.env});return {message:`Pons has ${data.configs.length} enabled launch configurations. Launch fee: ${data.launchFee} ETH, plus gas. Creator tax cap: ${Number(data.maxCreatorTaxBps)/100}%. ${data.accountCanLaunch===false?'This wallet cannot currently launch. ':''}Checked on Robinhood Chain at block ${data.blockNumber}.`,data,actions:[]};}
  if(name==='inspect_token'){if(!args.address)return {message:'Which Robinhood token or contract should I check? Send its address.',data:{state:'needs-token-address',chainId:4663,requiredField:'token or contract address',focus:args.focus||'overview'},actions:[]};if(!addr(args.address))throw Error('Use one nonzero contract address.');const data=await (dependencies.inspect||inspectCachedToken)(args.address,{rpc:serverRpcUrl(4663,context.env||process.env),chainId:4663,signal:context.signal,fresh:true});let ponsState=null,ponsStateUnavailable=false;if(data.protocol?.name==='Pons v2'){try{const state=await (dependencies.tokenState||ponsTokenState)({address:args.address,...(addr(context.walletAccount)?{account:context.walletAccount}:{})},{blockNumber:BigInt(data.blockNumber),env:context.env||process.env});if(state.address.toLowerCase()!==data.address.toLowerCase()||state.blockNumber!==data.blockNumber||state.chainId!==4663)throw Error('Snapshot mismatch.');ponsState={...state,blockHash:data.blockHash};}catch{ponsStateUnavailable=true;}}const focus={source:'sc',supply:'ts',locks:'lock',owner:'owner',sellability:'sell'}[args.focus]||'';let message=inspectionSummary({...data,ponsState,ponsStateUnavailable},context.message||focus);if(ponsState&&[0,2].includes(Number(ponsState.phase)))message+='\n\nThis token is currently in an active Pons trading stage. [Open the token on Pons](https://ponsfamily.com/launchpad/'+data.address+') to review its current options. Dinn does not prepare or place Pons trades.';return {message,data:{...data,focus:args.focus||'overview',...(ponsState?{ponsState}:{}),...(ponsStateUnavailable?{ponsStateUnavailable:true}:{})},inspection:{...data,focus:args.focus||'overview',...(ponsState?{ponsState}:{}),...(ponsStateUnavailable?{ponsStateUnavailable:true}:{})},actions:[]};}
  if(name==='transaction_status'){const data=await (dependencies.transaction||transactionStatus)(args,{env:context.env||process.env});return {message:`Robinhood Chain transaction ${data.hash}: ${data.state}. ${data.blockNumber?'Block '+data.blockNumber+'. ':''}${data.note}`,data,actions:[]};}

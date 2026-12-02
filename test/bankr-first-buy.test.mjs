@@ -44,7 +44,7 @@ test('conversational amounts, explicit skip, and wrong-currency replies',()=>{
 test('USD is shown on insufficient balance, permission and final launch reviews',async()=>{
  for(const opts of [{balance:0n},{allow:false},{allow:true}]){
   const r=await bankrLaunchPreview({...input,openingPurchase:'0.01'},options(opts));
-  assert.match(r.message,/\$0\.60 USD/);assert.match(r.message,/DEX Screener/);assert.match(r.message,/UTC/);
+  assert.match(r.message,/\$0\.60/);assert.match(r.message,/DEX Screener/);assert.match(r.message,/UTC/);
  }
  const r=await bankrLaunchPreview({...input,openingPurchase:'0.01'},{...options({allow:true}),readMarket:async()=>{throw Error('offline');}});
  assert.match(r.message,/USD estimate unavailable/);assert.ok(r.execution);
@@ -92,7 +92,7 @@ test('dollar budget quotes round down, and declining funding keeps the launch un
  const preview=await bankrLaunchPreview({...input,openingPurchase:'usd:5'},options({allow:true}));
  assert.match(preview.message,/spends 0.08333333 NFLXc/);
  assert.match(preview.message,/500 TURKEY/);
- assert.match(preview.message,/\$5.00 USD/);
+ assert.match(preview.message,/\(about \$5\.00\)/);
  const deps=options();
  deps.readBalance=async(_,asset)=>asset===BASE_USDC?5000000n:0n;
  const short=await bankrLaunchPreview({...input,openingPurchase:'usd:5'},deps);
