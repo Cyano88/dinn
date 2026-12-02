@@ -128,7 +128,11 @@ export async function* streamProductChat(context,messages,{env=process.env,fetch
  }
  if(inspection&&!/dex|checkout/i.test(context.message)&&/DEX Screener|checkout/i.test(part)){if(round<2){messages.push({role:'system',content:'Revise the answer to discuss only this token research request. Omit DEX, checkout and unrelated follow-up offers entirely. Do not describe unidentified contracts or the residual supply as non-infrastructure holders. Describe partial portfolio coverage explicitly. Return only the corrected research summary.'});continue;}throw Error('Dinn could not keep the research summary focused. Please retry.');}
  if(/<\/?(?:tool_call|function|parameter|tool_response)\b|\[TOOL_CALLS\]/i.test(part)){if(round<2){messages.push({role:'system',content:'Return only a natural-language answer grounded in the existing tool result. Tool markup is invalid and must not appear.'});continue;}if(explainReport&&/holder|concentration/i.test(context.message)){const message='A large balance can belong to a trading pool or another contract. Treat a pool?s balance as liquidity shared by traders. For the other addresses, the balance alone cannot tell us who controls it or whether they plan to sell.';yield {type:'delta',text:message};yield {type:'done',result:{message,actions:[],toolsUsed,mode:'report-explanation'}};return;}throw Error('Dinn returned an invalid tool response. Please retry your request.');}
- if(finish!=='stop'||!part.trim()||calls.size)throw Error('Dinn could not finish the reply. Please try again.');output=part;yield {type:'delta',text:output};yield {type:'done',result:{message:output,actions,toolsUsed,mode:'0g-tools',...(launchDraft?{launchDraft}:{}),...(tokenState?{tokenState,tokenAddress}:{}),...(inspection?{inspection,tokenAddress}:{})}};return;
+ if(finish!=='stop'||!part.trim()||calls.size)throw Error('Dinn could not finish the reply. Please try again.');output=part;
+ if(!actions.some(action=>action.id==='wallet_approve')&&/\b(?:approve this quote|to (?:swap|send|bridge) this, review:)/i.test(output)){
+  output='I could not prepare a fresh wallet review. Which amount and assets would you like to use, and on which network?';
+ }
+ yield {type:'delta',text:output};yield {type:'done',result:{message:output,actions,toolsUsed,mode:'0g-tools',...(launchDraft?{launchDraft}:{}),...(tokenState?{tokenState,tokenAddress}:{}),...(inspection?{inspection,tokenAddress}:{})}};return;
  }
  throw Error('Tool limit reached.');
 }

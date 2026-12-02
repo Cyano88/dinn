@@ -32,5 +32,6 @@ test('conversational swap requests retain their amount and ordered pair',()=>{
  for(const prefix of ["I'd like to","I want to","Could you please","Please"]){
   assert.deepEqual(chatSwap(ctx(prefix+' swap 3 USDC for ETH on Base.')),{chainId:8453,asset:'USDC',outputAsset:'ETH',amount:'3'});
  }
+ assert.deepEqual(chatSwap(ctx('Could you convert 1 USDC into ETH on Base for me?')),{chainId:8453,asset:'USDC',outputAsset:'ETH',amount:'1'});
  assert.equal(chatSwap(ctx("I don't want to swap 3 USDC for ETH on Base.")),null);
 });
