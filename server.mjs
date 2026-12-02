@@ -1,4 +1,4 @@
-import {randomUUID as chatUUID} from 'node:crypto';
+import {createHash,randomUUID as chatUUID} from 'node:crypto';
 import {createChatAllowanceStore,chatLimit} from './src/chat-allowance.mjs';
 import {createCreatorPages} from './src/creator-pages.mjs';
 import {discoverStockPairs} from './src/base-stock-paired-research.mjs';
@@ -64,6 +64,13 @@ const allowedOrigins=new Set([`http://127.0.0.1:${port}`,`http://localhost:${por
 if(allowedOrigins.has('https://dinnlabs.com'))allowedOrigins.add('https://www.dinnlabs.com');
 
 const publicDir=resolve('public');
+function sendBrowserAsset(req,res,content,headers){
+ const etag='"'+createHash('sha256').update(content).digest('base64url')+'"';
+ const unchanged=(req.headers['if-none-match']||'').split(',').some(value=>value.trim().replace(/^W\//,'')===etag);
+ res.writeHead(unchanged?304:200,{...headers,etag});res.end(unchanged?undefined:content);
+}
+const staticVersion=process.env.RAILWAY_DEPLOYMENT_ID;
+
 const authConfig=embeddedAuthConfig({...process.env,DINN_AUTH_CHAIN_ID:'4663'});
 function publicPolicyUrl(value){
  if(!value)return null;
@@ -254,8 +261,7 @@ const server=createServer(async(req,res)=>{
     let content,compressed=false;
     if(gzip){try{content=await readFile(file+'.gz');compressed=true;}catch(error){if(error.code!=='ENOENT')throw error;}}
     content??=await readFile(file);
-    res.writeHead(200,{'content-type':'text/javascript; charset=utf-8','cache-control':path.startsWith('/auth/chunk-')?'public, max-age=31536000, immutable':'no-cache','vary':'Accept-Encoding',...(compressed?{'content-encoding':'gzip'}:{})});
-    return res.end(content);
+    return sendBrowserAsset(req,res,content,{'content-type':'text/javascript; charset=utf-8','cache-control':path.startsWith('/auth/chunk-')?'public, max-age=31536000, immutable':'no-cache','vary':'Accept-Encoding',...(compressed?{'content-encoding':'gzip'}:{})});
    }catch{return json(res,404,{error:'Application assets are unavailable.'});}
   }
   if(path==='/execution/entry.js'){
@@ -265,6 +271,14 @@ const server=createServer(async(req,res)=>{
   if(!files[path])return json(res,404,{error:'Not found.'});
   const file=files[path],types={'.png':'image/png','.svg':'image/svg+xml','.jpg':'image/jpeg','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.md':'text/markdown; charset=utf-8','.txt':'text/plain; charset=utf-8'};
   const content=await readFile(resolve(publicDir,file));
+  if(file==='index.html'&&staticVersion){
+   const html=content.toString().replace(/((?:href|src)="\/(?:brand\/[^"]+|favicon\.svg|[a-z-]+\.css|workspace-loader\.js))"/g,'$1?v='+encodeURIComponent(staticVersion)+'"');
+   res.writeHead(200,{'content-type':types['.html'],'cache-control':'no-store'});return res.end(html);
+  }
+  if(/\.(?:css|svg|png|jpg)$/.test(file)||file==='workspace-loader.js'){
+   const versioned=staticVersion&&new URL(req.url,'http://localhost').searchParams.get('v')===staticVersion;
+   return sendBrowserAsset(req,res,content,{'content-type':types[extname(file)],'cache-control':versioned?'public, max-age=31536000, immutable':'no-cache'});
+  }
   res.writeHead(200,{'content-type':types[extname(file)],'cache-control':'no-store'});res.end(content);
  }catch(e){json(res,400,{error:e.shortMessage||e.message||'Request failed.'});}
 });
