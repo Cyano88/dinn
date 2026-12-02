@@ -110,7 +110,7 @@ async function baseStockTradeAction(args,context,dependencies={}){
  if(!found?.verified)return missing('research a verified Bankr stock-paired token first, then ask me to buy or sell it.');
  if(args.address&&!same(args.address,found.address))return missing('research the token you want to trade first.');
  const previousUsers=history.map((m,index)=>({m,index})).filter(({m,index})=>index>found.index&&m?.role==='user');
- const currentDirection=/\b(?:buy|sell)\b/i.test(context.message||'');
+ const currentDirection=/\b(?:buy(?:ing)?|sell(?:ing)?)\b/i.test(context.message||'');
  const latestDirection=previousUsers.findLast(({m})=>/\b(?:buy|sell)\b/i.test(m.content||''));
  const flow=[...(currentDirection?[]:latestDirection?previousUsers.filter(({index})=>index>=latestDirection.index).map(({m})=>m.content||''):[]),context.message||''];
  const report=await (dependencies.baseStockResearch||researchBaseStockPairedToken)({address:found.address},{fetchImpl:dependencies.fetchImpl,env:context.env||process.env,holderSnapshotEnabled:false});
@@ -310,7 +310,7 @@ const conversationalQuestion=text=>/^(?:what|why|how|who|which|where|when|whethe
 function asksForStockComparison(text){return /\b(?:same (?:amount|move|percentage|way)|as much as|move (?:too|as much)|(?:follow|mirror|match|track)(?:ed|s)? (?:it|suit|that|the (?:move|stock|shares))|keep up with|(?:up|down) too)\b/i.test(text);}
 export function directProductIntent(text,context={}){
  const lastAssistant=[...(context.history||[])].reverse().find(m=>m.role==='assistant')?.content||'';
- const t=text.trim(),addresses=t.match(/0x[0-9a-f]{40}(?![0-9a-f])/gi)||[],hash=t.match(/0x[0-9a-f]{64}(?![0-9a-f])/i)?.[0],tradeActionRequest=/\b(?:can|could)\s+(?:you|we|i)\s+(?:please\s+)?(?:buy|purchase|sell)\b|\b(?:i want to|i would like to|i'd like to|please)\s+(?:buy|purchase|sell)\b/i.test(t);
+ const t=text.trim().replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?selling\b/i,'sell').replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?buying\b/i,'buy'),addresses=t.match(/0x[0-9a-f]{40}(?![0-9a-f])/gi)||[],hash=t.match(/0x[0-9a-f]{64}(?![0-9a-f])/i)?.[0],tradeActionRequest=/\b(?:can|could)\s+(?:you|we|i)\s+(?:please\s+)?(?:buy|purchase|sell)\b|\b(?:i want to|i would like to|i'd like to|please)\s+(?:buy|purchase|sell)\b/i.test(t);
  if(/\b(?:robinhood\s+chain|pons|4663)\b/i.test(t)&&/\b(?:launch|create|start|research|check|inspect|buy|sell|trade|swap|bridge|send|transfer|balance|portfolio|claim|burn|fee|lock|vesting|token|contract)\b/i.test(t))return {message:'Robinhood Chain and Pons actions are paused while Dinn focuses on Base. Your saved Pons details are unchanged. You can research and launch on Base with Dinn.',actions:[]};
  if(/\b(?:arbitrum|42161)\b/i.test(t)&&(/\b(?:send|transfer|swap|bridge|balance|portfolio|wallet)\b/i.test(t)||/^To (?:send|swap|bridge) this,/i.test(lastAssistant)))return {message:'Arbitrum is paused in Dinn wallet. Choose Base.',actions:[]};
  if(/^is (?:that|it|this)(?: address| holder)? a (?:trading )?pool[?.!]*$/i.test(t)&&lastAssistant.startsWith('Largest holder in the returned sample:'))return {message:lastAssistant.split('\n')[0],actions:[]};

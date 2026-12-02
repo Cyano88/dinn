@@ -238,3 +238,8 @@ test('0G can identify a wallet request in prose while a launch question is pendi
  let result;for await(const event of streamProductChat(context,[],{env:{OG_API_KEY:'test',OG_MODEL:'test'},fetchImpl}))if(event.type==='done')result=event.result;
  assert.deepEqual(result.toolsUsed,['open_wallet_action']);assert.match(result.message,/ETH on Base/);assert.equal(result.launchDraft,undefined);
 });
+
+test('a sell estimate in natural language uses the researched Base pool',()=>{
+ const history=[{role:'assistant',content:'**Pairing**\nJeff Dean (STACK) is confirmed as paired with GOOGLc on Base. Token address: '+account+'.'}];
+ assert.deepEqual(directProductIntent('Estimate selling 1000 STACK on Base',{history}),{name:'base_stock_trade',args:{kind:'sell',address:account}});
+});
