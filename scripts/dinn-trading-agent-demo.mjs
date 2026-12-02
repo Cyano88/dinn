@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 
-const baseUrl=(process.env.DINN_AGENT_URL||'https://dinn-pasy.onrender.com').replace(/\/+$/,'');
+const baseUrl=(process.env.DINN_AGENT_URL||'https://dinnlabs.com').replace(/\/+$/,'');
 const tokenAddress=process.argv[2];
 const isAddress=value=>typeof value==='string'&&/^0x[0-9a-f]{40}$/i.test(value)&&!/^0x0{40}$/i.test(value);
 const same=(a,b)=>isAddress(a)&&isAddress(b)&&a.toLowerCase()===b.toLowerCase();

@@ -19,7 +19,7 @@ try{
   store,
   feedbackEnabled:true,
   async discover(metric){
-   const response=await fetch('https://dinn-pasy.onrender.com/api/agent/request',{
+   const response=await fetch('https://dinnlabs.com/api/agent/request',{
     method:'POST',headers:{'content-type':'application/json'},signal:AbortSignal.timeout(30000),
     body:JSON.stringify({service:'base.stock-paired.discover',input:{metric}})
    });

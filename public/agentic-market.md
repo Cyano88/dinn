@@ -2,7 +2,7 @@
 
 Research **Coinbase tokenized stocks on Base** by ticker, name or contract address. Research **Bankr launches paired with those stocks** by launch token address, or discover pairs by liquidity or volume. Research **Pons launches on Robinhood Chain** by contract address for curve activity, holder flows and supported PinkLock schedules. Each report costs **0.10 USDC on Base**. [Find Dinn Labs on Agentic.Market](https://agentic.market/services/dinn-pasy-onrender-com).
 
-Choose a research example below for your agent. Send a JSON POST to `https://dinn-pasy.onrender.com/api/paid/research` with `Content-Type: application/json` and a fresh request ID.
+Choose a research example below for your agent. Send a JSON POST to `https://dinnlabs.com/api/paid/research` with `Content-Type: application/json` and a fresh request ID.
 
 ## Find a stock-inspired token launch idea for my community
 

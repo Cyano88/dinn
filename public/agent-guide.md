@@ -74,7 +74,7 @@ For a paid NEAR hire, put the whole brief in the first message. Examples include
 For clients that replay a payment without its POST body, use GET on the same endpoint. Put the three fields in the URL before requesting the quote. Reuse the exact URL on the paid retry.
 
 ```js
-const url = new URL('https://dinn-pasy.onrender.com/api/paid/research');
+const url = new URL('https://dinnlabs.com/api/paid/research');
 url.search = new URLSearchParams({
   requestId: crypto.randomUUID(),
   service: 'base.stock.research',
@@ -99,7 +99,7 @@ Use an x402 v2 client that supports exact USDC payments on Base. Your client sen
 For OKX OnchainOS CLI 4.6.6, pass the same business parameters to **both** commands. This Bash example uses one request ID for the entire purchase:
 
 ```bash
-endpoint=https://dinn-pasy.onrender.com/api/paid/research
+endpoint=https://dinnlabs.com/api/paid/research
 request_id=$(uuidgen)
 params=(--param "requestId=$request_id" --param service=base.stock.research --param 'input={"query":"NVDAc"}')
 onchainos payment quote "$endpoint" --chain base --method POST "${params[@]}"
