@@ -90,7 +90,7 @@ const draftSync=createDraftSync({storage:localStorage,request:async(action,data,
 },onStatus:({state,message})=>{
  const restoring=!!user&&state==='loading';
  $('assistant-view').inert=restoring;$('new').disabled=restoring;
- syncHost.hidden=!restoring&&state!=='error';syncRetry.hidden=state!=='error';syncText.textContent=restoring?'Loading your conversation?':message;},onApply:id=>{
+ syncHost.hidden=!restoring&&state!=='error';syncRetry.hidden=state!=='error';syncText.textContent=restoring?'Loading your conversation...':message;},onApply:id=>{
  if(id!==user)return;epoch++;controller?.abort();launchBusy=false;setupBusy=false;logoCreator.reset();invalidateLaunch();showLaunchStage(null,false);restore();restoreSettings();renderTokenSummary();renderSetupChoices();
 }});
 window.addEventListener('launchflow:auth',e=>{queueMicrotask(()=>{if(user&&account&&e.detail.authenticated){const id=user,address=account;void accountRecords.start(id,accountRequest,address,localStorage).then(()=>{if(user!==id||account!==address)return;restoreLaunch();if(read('last-deployer')!==JSON.stringify(address))save('last-deployer',address);}).catch(showRecordError);}});});
@@ -401,7 +401,7 @@ $('chat').onsubmit=async e=>{
    if(epoch===run)recordSetupReply(text,result);
   }catch(error){if(epoch===run){
     const timedOut=error.name==='TimeoutError'||/signal timed out|timed? ?out|timeout/i.test(error.message);
-    recordSetupReply(text,timedOut?'The receipt check took too long. Ask ?check my Base launch status? to check the same launch again.':error.message);
+    recordSetupReply(text,timedOut?'The receipt check took too long. You can check the same launch again by asking for its status.':error.message);
    }}return;
  }
  if(isSwapStatusQuestion(text)){
