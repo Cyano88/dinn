@@ -208,7 +208,7 @@ async function researchBaseStockPairedTokenUncached(input,{fetchImpl=fetch,baseS
   if(!pairVerified&&(!stockData||stockData.sources?.coinbase?.status==='unavailable'||(!launch&&launchLookupStatus==='unavailable')||(launch&&chainCheck.status==='unavailable')))throw Error('Pair verification sources unavailable.');
   return {classification:pairVerified?'verified-bankr-stock-paired-token':'unverified'};
  }
- if(pairVerified && env.DATABASE_URL && env.RENDER){
+ if(pairVerified && env.DATABASE_URL && (env.RENDER||env.RAILWAY_SERVICE_ID)){
   try{const catalog=await pairCatalog(env);await catalog.remember([launch]);}
   catch{console.error('Base discovery could not save a verified launch.');}
  }

@@ -52,7 +52,7 @@ import {capabilities,validateLaunch,CHAIN_ID} from './src/domain.mjs';
 import {simulateLaunch} from './src/ascend.mjs';
 // Keep direct Node starts consistent with npm start without overriding environment values.
 try{process.loadEnvFile(new URL('./.env',import.meta.url));}catch(error){if(error.code!=='ENOENT')throw error;}
-const port=Number(process.env.PORT||4317), host=process.env.RENDER?'0.0.0.0':'127.0.0.1';
+const port=Number(process.env.PORT||4317), isHosted=!!(process.env.RENDER||process.env.RAILWAY_SERVICE_ID), host=isHosted?'0.0.0.0':'127.0.0.1';
 const logoService=createLogoService();
 const creatorPages=createCreatorPages();
 const ponsLaunchService=createPonsLaunchService();
@@ -274,7 +274,7 @@ async function startNearWorker(){
  }catch(error){console.error('NEAR worker remains disabled:',error.message);await nearWorkerStore?.close().catch(()=>{});nearWorkerStore=null;}
 }
 // Sample the upstream feed between buyer requests so observed launches survive feed rollover.
-if(process.env.RENDER && process.env.DATABASE_URL){
+if(isHosted && process.env.DATABASE_URL){
  const refresh=()=>discoverStockPairs('liquidity').catch(()=>console.error('Base discovery refresh unavailable.'));
  void refresh();
  setInterval(refresh,10*60_000).unref();
