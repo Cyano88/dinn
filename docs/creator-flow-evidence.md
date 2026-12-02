@@ -27,3 +27,9 @@ The initial OnchainOS POST replay returned HTTP 415 and produced no settlement r
 Chat and marketplace briefs now reserve a ticker against Dinn’s story key (underlying stock ticker plus normalized headline). A PostgreSQL unique index resolves simultaneous claims. Previously delivered briefs keep their original names and tickers. A different headline can have the same ticker, and Dinn makes no claim about availability across Base.
 
 The database test covered a chat and marketplace collision, case differences, migration over existing duplicates, a second migration run, and reuse on a different story. A live 0G generation test supplied both DEAN and STACK as taken for the Jeff Dean headline. The first candidate was MazeBillion ($MAZE). This was a naming check only. No marketplace purchase or token deployment took place.
+
+## 2 December 2026 · Production migration verification
+
+The previous CLI deployment contained the ticker SQL file, but its effective deployment manifest had no pre-deploy command. The index required manual installation. Dinn now runs its migration runner from npm prestart on Railway, before serving HTTP. Commit df45672 shipped this change.
+
+Release 4d531c2e-13a6-4943-9a63-5dd49745d993 logged all four SQL migrations, including 20261202_creator_tickers.sql, followed by “Database schema ready”. The production status endpoint returned HTTP 200. Local preview startup and failure with a missing Railway database URL were checked separately. The reason Railway omitted the repository hook from the earlier manifest was not independently established.
