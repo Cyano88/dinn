@@ -37,7 +37,7 @@ Dinn's creator idea flow starts with a dated stock story. On request, 0G receive
 | Entry point | Terms | Delivery |
 | --- | --- | --- |
 | [NEAR AI Agent Market](https://market.near.ai/a/dinn) | $0.10 per hire | Send the chain and target in the opening brief. One buyer-requested refresh for the same token is included on eligible reopened assignments. For reports with a saved baseline, the refresh leads with comparable changes in pool liquidity, Pons curve progress, sampled wallet activity and lock schedules. |
-| [Agentic Market on Base](https://agentic.market/services/dinn-pasy-onrender-com) | 0.10 USDC per research request via x402 | An agent posts to the [paid endpoint](https://dinnlabs.com/api/paid/research), follows the payment challenge and receives the report. A discovery shortlist and an individual token report are separate calls. [Buyer quickstart](https://dinnlabs.com/agentic-market.md) |
+| Base research API (x402) | 0.10 USDC per research request via x402 | An agent posts to the [paid endpoint](https://dinnlabs.com/api/paid/research), follows the payment challenge and receives the report. A discovery shortlist and an individual token report are separate calls. [Buyer quickstart](https://dinnlabs.com/agentic-market.md) |
 | [Public API](https://dinnlabs.com/.well-known/dinn.json) | Free read-only preview | Inspect the [request schema](https://dinnlabs.com/api/agent/schema) for supported services and fields. Paid and signed-in reports can include provider-backed holder data omitted from previews. |
 
 Try a public research request without a wallet:
