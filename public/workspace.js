@@ -88,10 +88,9 @@ const draftSync=createDraftSync({storage:localStorage,request:async(action,data,
  if(action==='get')await accountRecords.start(id,accountRequest,account,localStorage);
  return accountRequest(action,data,id);
 },onStatus:({state,message})=>{
- if(user&&['loading','saved','error'].includes(state)){
-  const loading=state==='loading';$('workspace').hidden=loading;$('workspace').inert=loading;$('session-loading').hidden=!loading;
- }
- syncHost.hidden=state!=='error';syncText.textContent=message;},onApply:id=>{
+ const restoring=!!user&&state==='loading';
+ $('assistant-view').inert=restoring;$('new').disabled=restoring;
+ syncHost.hidden=!restoring&&state!=='error';syncRetry.hidden=state!=='error';syncText.textContent=restoring?'Loading your conversation?':message;},onApply:id=>{
  if(id!==user)return;epoch++;controller?.abort();launchBusy=false;setupBusy=false;logoCreator.reset();invalidateLaunch();showLaunchStage(null,false);restore();restoreSettings();renderTokenSummary();renderSetupChoices();
 }});
 window.addEventListener('launchflow:auth',e=>{queueMicrotask(()=>{if(user&&account&&e.detail.authenticated){const id=user,address=account;void accountRecords.start(id,accountRequest,address,localStorage).then(()=>{if(user!==id||account!==address)return;restoreLaunch();if(read('last-deployer')!==JSON.stringify(address))save('last-deployer',address);}).catch(showRecordError);}});});
@@ -875,9 +874,8 @@ function startAuthBootTimer(){
  if(authBootResolved||authBootTimer||authBootTimedOut)return;
  authBootTimer=setTimeout(()=>{
   authBootTimer=null;if(authBootResolved)return;authBootTimedOut=true;
-  $('session-loading').querySelector('.loading-caption').textContent='Still loading your account...';
-  authBootTimer=setTimeout(()=>{if(!authBootResolved)showAuthRecovery('The sign-in service is taking longer than expected.');},65000);
- },25000);
+  showAuthRecovery('Sign-in is taking longer than usual. You can retry while Dinn keeps checking.');
+ },8000);
 }
 window.addEventListener('launchflow:auth',e=>{const d=e.detail;if(d.state==='loading'){if(authBootResolved||authBootTimedOut)return;startAuthBootTimer();}else{clearAuthBootTimer();authBootResolved=true;}const nextUser=d.authenticated?(d.userId||d.address):null;
 // Wallet/provider refreshes are not account changes: preserve the current chat and stage.
