@@ -6,7 +6,8 @@ const directory = new URL('../migrations/', import.meta.url);
 await client.connect();
 try {
   for (const name of (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()) {
-    await client.query(await readFile(new URL(name, directory), 'utf8'));
+    const sql = await readFile(new URL(name, directory), 'utf8');
+    await client.query(sql.replace(/^\uFEFF/, ''));
     console.log('Applied', name);
   }
   await client.query(await readFile(new URL('./logo-schema.sql', import.meta.url), 'utf8'));
