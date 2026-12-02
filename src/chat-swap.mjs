@@ -5,7 +5,8 @@ const network='(Base|Robinhood(?: Chain)?)';
 const swap=new RegExp('^(?:swap|exchange|convert)\\s+(?:(all(?: of)?(?: my)?|my entire|[0-9]+(?:\\.[0-9]+)?)\\s+)?'+unit+'(?:\\s+on\\s+'+network+')?\\s+(?:to|for|into)\\s+'+unit+'(?:\\s+on\\s+'+network+')?[.!?]?$', 'i');
 const chain=name=>/^base$/i.test(name)?8453:4663;
 function parse(text){
- const m=String(text||'').trim().match(swap);
+ const instruction=String(text||'').trim().replace(/^(?:(?:can|could|would) you\s+|i(?:['\u2019]d like| would like| want) to\s+)?(?:please\s+)?/i,'');
+ const m=instruction.match(swap);
  if(!m||(!m[3]&&!m[5])||(m[3]&&m[5]&&chain(m[3])!==chain(m[5])))return null;
  const chainId=chain(m[3]||m[5]),asset=m[2].toUpperCase(),outputAsset=m[4].toUpperCase();
  if(asset===outputAsset||![asset,outputAsset].every(s=>assets[chainId].some(a=>a.symbol===s)))return null;
