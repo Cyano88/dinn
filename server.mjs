@@ -61,11 +61,7 @@ const checkInferenceAccess=inferenceAccess();
 let chatAllowanceStore;
 const publicOrigin=process.env.DINN_PUBLIC_URL||process.env.RENDER_EXTERNAL_URL;
 const allowedOrigins=new Set([`http://127.0.0.1:${port}`,`http://localhost:${port}`,...(publicOrigin?[new URL(publicOrigin).origin]:[])]);
-// Both public hostnames route to the same production Dinn workspace.
-if(allowedOrigins.has('https://dinn-pasy.onrender.com')||allowedOrigins.has('https://dinnlabs.com')){
- allowedOrigins.add('https://dinnlabs.com');
- allowedOrigins.add('https://dinn-pasy.onrender.com');
-}
+if(allowedOrigins.has('https://dinnlabs.com'))allowedOrigins.add('https://www.dinnlabs.com');
 
 const publicDir=resolve('public');
 const authConfig=embeddedAuthConfig({...process.env,DINN_AUTH_CHAIN_ID:'4663'});

@@ -1,4 +1,5 @@
 ﻿import {createHash} from 'node:crypto';
+import {currentLogoUrl} from '../public/launch-metadata.js';
 import {logoOrigin} from './logo-service.mjs';
 
 export function projectMetadata({name,symbol,description='',image='',website=''}){
@@ -15,7 +16,7 @@ export function projectMetadata({name,symbol,description='',image='',website=''}
 }
 
 export async function publishProjectMetadata(store,env,fields){
- const doc=projectMetadata(fields),origin=logoOrigin(env);
+ const doc=projectMetadata({...fields,image:currentLogoUrl(fields.image)}),origin=logoOrigin(env);
  if(!origin)throw Error('Public metadata hosting is unavailable.');
  const id=createHash('sha256').update(JSON.stringify(doc)).digest('hex');
  await store.putMetadata(id,doc);

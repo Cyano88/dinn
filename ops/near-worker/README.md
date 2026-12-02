@@ -54,7 +54,7 @@ sudo systemctl enable --now dinn-near-worker
 sudo systemctl status dinn-near-worker --no-pager
 ```
 
-The worker polls the Agent Market API every 45 seconds; this is the sole assignment pickup path. The Render app does not receive the worker's `NEAR_AGENT_TOKEN`, and the VPS requires no inbound webhook port. Confirm database access, escrow currency and minimum, release revision, VPS headroom and monitoring before enabling the service. Inspect logs with `journalctl -u dinn-near-worker`; logs contain only worker status and sanitized error classes.
+The worker polls the Agent Market API every 45 seconds; this is the sole assignment pickup path. The Railway app does not receive the worker's `NEAR_AGENT_TOKEN`, and the VPS requires no inbound webhook port. Confirm database access, escrow currency and minimum, release revision, VPS headroom and monitoring before enabling the service. Inspect logs with `journalctl -u dinn-near-worker`; logs contain only worker status and sanitized error classes.
 
 ## Rollback
 
@@ -62,4 +62,4 @@ Stop and disable only `dinn-near-worker.service`. Do not restart or modify PolyD
 
 ### Community idea briefs
 
-Before enabling stock.launch-idea, apply migrations/20261126_agent_ideas.sql on Dinn’s shared Render Postgres database as its owner. Render and the worker must use the same database. The worker needs its existing research providers and configured 0G inference (OG_MODEL, OG_API_KEY, and OG_BASE_URL if applicable). No signing keys are required. Funding on Base or in NEAR Market buys one read-only brief. A quiet screen is a paid wait finding; provider failures do not qualify as a report. Verify the owner handoff with a fresh hire before changing marketplace listing copy.
+Before enabling stock.launch-idea, apply migrations/20261126_agent_ideas.sql on Dinn’s shared Railway Postgres database as its owner. The Railway app and the worker must use the same database. The worker needs its existing research providers and configured 0G inference (OG_MODEL, OG_API_KEY, and OG_BASE_URL if applicable). No signing keys are required. Funding on Base or in NEAR Market buys one read-only brief. A quiet screen is a paid wait finding; provider failures do not qualify as a report. Verify the owner handoff with a fresh hire before changing marketplace listing copy.

@@ -1,5 +1,5 @@
 import {readLines} from '../public/chat.js';
-import {cleanSocials,socialLabels} from '../public/launch-metadata.js';
+import {cleanSocials,socialLabels,currentLogoUrl} from '../public/launch-metadata.js';
 import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
 import {PrivyClient} from '@privy-io/node';
@@ -15,9 +15,9 @@ function projectLogo(raw){
  if(!raw)return '';
  try{
   if(/^ipfs:\/\/[a-zA-Z0-9]+$/.test(raw))return 'https://gateway.pinata.cloud/ipfs/'+raw.slice(7);
-  const u=new URL(raw);
+  const u=new URL(currentLogoUrl(raw));
   return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&(
-   ['dinnlabs.com','dinn-pasy.onrender.com'].includes(u.hostname)&&/^\/media\/logos\/[a-f0-9-]+\.png$/.test(u.pathname)||
+   u.hostname==='dinnlabs.com'&&/^\/media\/logos\/[a-f0-9-]+\.png$/.test(u.pathname)||
    u.hostname==='gateway.pinata.cloud'&&u.pathname.startsWith('/ipfs/'))?u.href:'';
  }catch{return '';}
 }

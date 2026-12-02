@@ -1,4 +1,8 @@
-﻿export const socialFields=['website','twitter','telegram','discord','farcaster'];
+﻿export function currentLogoUrl(value){
+ if(typeof value!=='string')return value;
+ return value.replace(/^https:\/\/dinn-pasy\.onrender\.com(\/media\/logos\/[a-f0-9-]{36}\.png)$/i,'https://dinnlabs.com$1');
+}
+export const socialFields=['website','twitter','telegram','discord','farcaster'];
 export const socialLabels={website:'Website',twitter:'X',telegram:'Telegram',discord:'Discord',farcaster:'Farcaster'};
 export function cleanSocials(value={}){
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!socialFields.includes(k)))throw Error('Invalid social links.');

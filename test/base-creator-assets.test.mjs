@@ -33,6 +33,9 @@ test('metadata links are immutable by content and omitted fields remain absent',
  const first=await publishProjectMetadata(store,env,fields);
  assert.equal(first.doc.external_url,fields.website);
  assert.equal(first.metadataUri,(await publishProjectMetadata(store,env,fields)).metadataUri);
+ const path='/media/logos/35cfa075-c239-434c-9e74-1c02784a4c03.png';
+ const migrated=await publishProjectMetadata(store,env,{...fields,image:'https://dinn-pasy.onrender.com'+path});
+ assert.equal(migrated.doc.image,'https://dinnlabs.com'+path);
  const skipped=await publishProjectMetadata(store,env,{...fields,image:'',website:''});
  assert.notEqual(first.metadataUri,skipped.metadataUri);assert.deepEqual(skipped.doc,{name:'Test',symbol:'TEST'});
  await assert.rejects(()=>publishProjectMetadata(store,env,{...fields,image:'javascript:alert(1)'}));

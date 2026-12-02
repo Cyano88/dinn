@@ -60,7 +60,7 @@ npm test
 npm start
 ```
 
-Open http://127.0.0.1:4317. See [.env.example](.env.example) for provider settings for authentication, inference and chain reads. Production uses Render and PostgreSQL. The [NEAR worker](ops/near-worker/README.md) runs separately on a VPS and uses PostgreSQL to recover marketplace jobs. 0G powers conversational inference. Research evidence comes from registry, chain, market and news sources.
+Open http://127.0.0.1:4317. See [.env.example](.env.example) for provider settings for authentication, inference and chain reads. Production runs on Railway with PostgreSQL. The [NEAR worker](ops/near-worker/README.md) runs separately on a VPS and uses PostgreSQL to recover marketplace jobs. 0G powers conversational inference. Research evidence comes from registry, chain, market and news sources.
 
 ## Integration and verification
 
