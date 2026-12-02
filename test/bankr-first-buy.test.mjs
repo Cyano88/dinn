@@ -87,6 +87,7 @@ test('funding prompt reports the exact shortfall',async()=>{
 });
 
 test('dollar budget quotes round down, and declining funding keeps the launch unsigned',async()=>{
+ assert.equal(readOpeningPurchase('I want to buy about $5 worth for my wallet at launch.','GOOGLc','STACK'),'usd:5');
  assert.equal(readOpeningPurchase('buy like $5 in my dev wallet','NFLXc'),'usd:5');
  const preview=await bankrLaunchPreview({...input,openingPurchase:'usd:5'},options({allow:true}));
  assert.match(preview.message,/spends 0.08333333 NFLXc/);
