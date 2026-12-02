@@ -6,7 +6,7 @@ import {cleanBrief} from '../public/pons-flow.js';
 
 const article={title:'FCC approves SpaceX plan for AI data centers in orbit',publishedAt:'2026-11-25T12:00:00Z',source:'Publisher',url:'https://example.org/report'};
 const format={key:'design and vote / collectible poster series'};
-const reply=(symbol,name='Orbit Cadets')=>({env:{OG_API_KEY:'test',OG_MODEL:'test'},fetchImpl:async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({format:format.key,name,symbol,activity:'Draw a mission patch for the first orbital server rack.'})}}]})})});
+const reply=(symbol,name='Orbit Cadets',activity='Draw a mission patch for the first orbital server rack.')=>({env:{OG_API_KEY:'test',OG_MODEL:'test'},fetchImpl:async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({format:format.key,name,symbol,activity})}}]})})});
 test('the suggested ticker follows the creator concept into chat, briefs and public preview',async()=>{
  const {concept}=await composeLore('SPCX',article,[format],reply('orbit'));
  const watch={ticker:'SPCX',ideaSource:article,concept};
@@ -32,7 +32,7 @@ test('a reopened marketplace brief watches the reported event and keeps the laun
 
 test('Apple legal research requires a story-linked name and a recognizable ticker',async()=>{
  const story={...article,title:'Apple Wins Crucial Round in Long-Running Legal Battle'};
- const generate=(symbol,name)=>composeLore('AAPL',story,[format],reply(symbol,name));
+ const generate=(symbol,name)=>composeLore('AAPL',story,[format],reply(symbol,name,'Draw the legal dispute as a comic panel.'));
  await assert.rejects(generate('GAVEL','Verdict Canvas Token'),/reported event/);
  await assert.rejects(generate('MOON','Legal Briefs'),/Ticker/);
  await assert.rejects(generate('APPLE','Apple Token'),/reported event/);
@@ -52,4 +52,9 @@ test('a naming repair keeps the original activity',async()=>{
  assert.equal(concept.name,'OrbitPatch');
  assert.equal(concept.symbol,'PATCH');
  assert.equal(concept.activity,'Draw a mission patch for the first orbital server rack.');
+});
+
+test('a grounded name cannot rescue a detached community activity',async()=>{
+ const funding={...article,title:'Former Google chief scientist Jeff Dean raises $1.2 billion for AI startup'};
+ await assert.rejects(composeLore('GOOGL',funding,[format],reply('DEAN','Dean Billion','Record a one-minute video explaining a complex AI concept.')),/Community activity/);
 });

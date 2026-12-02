@@ -12,6 +12,19 @@ Powered by Dinn Research. Use `chainId: 8453` to screen recent news for eligible
 {"service":"stock.launch-idea","requestId":"community-idea-001","input":{"chainId":8453}}
 ```
 
+### Buying with the OKX CLI
+
+Use a request-specific GET URL with OnchainOS 4.6.6. In the production test, its signed POST replay received HTTP 415 before settlement. The GET route delivered the brief and its payment receipt.
+
+```powershell
+$requestId = [guid]::NewGuid().ToString()
+$inputJson = [uri]::EscapeDataString('{"chainId":8453}')
+$url = "https://dinnlabs.com/api/paid/research?service=stock.launch-idea&requestId=$requestId&input=$inputJson"
+onchainos payment quote $url --chain base
+```
+
+Check the quoted amount and recipient with the buyer before paying. Use the payment ID returned by the quote. Keep the same request ID when retrying the same purchase.
+
 ## Research a Coinbase tokenized stock on Base
 
 > Research NVDAc on Base with Dinn Labs. Verify its token address, show the Coinbase reference value and its timestamp if available, and compare that with trading activity in its most liquid reported pool. Show me the quote before paying. My maximum is 0.10 USDC for this report.
