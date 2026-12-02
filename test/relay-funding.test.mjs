@@ -8,3 +8,22 @@ test('incompatible wallets stop quote creation',async()=>{await assert.rejects(r
 test('status does not treat failure or missing fill transaction as settlement',async()=>{const run=d=>relayStatus({requestId:fixture.requestId},{fetchImpl:async()=>({ok:true,json:async()=>d})});assert.equal((await run({status:'failure'})).state,'failure');assert.equal((await run({status:'success',txHashes:[]})).state,'submitted');assert.equal((await run({status:'refund'})).state,'refund');assert.equal((await run({status:'failure',refundFailReason:'reason'})).needsRecovery,true);await assert.rejects(run({status:'success',destinationChainId:1}),/mismatch/);});
 
 test('quote cannot silently widen the requested one-percent slippage',()=>{const q=structuredClone(fixture);q.details.currencyOut.minimumAmount='1';q.protocol.v2.orderData.output.payments[0].minimumAmount='1';assert.throws(()=>validateRelayQuote(q,input,now),/match/);const inconsistent=structuredClone(fixture);inconsistent.protocol.v2.orderData.output.payments[0].expectedAmount='1';assert.throws(()=>validateRelayQuote(inconsistent,input,now),/destination/);});
+
+test('v3 authenticates server-side and validates the flattened deposit and fee currency',async()=>{
+ const raw=structuredClone(fixture),step=raw.steps[0],currency=raw.details.currencyIn.currency;
+ raw.details.sender=input.account;
+ const deposit={address:step.depositAddress,type:'strict',depositor:null,recoveryAddress:input.account,depositTxHash:null};
+ raw.steps=[{id:'deposit',kind:'transaction',status:'incomplete',depositAddress:deposit}];
+ raw.fees={currency,execution:{amount:'200'},platform:{amount:'40'},app:{amount:'0'},sponsored:{amount:'0'}};
+ const env={RELAY_QUOTE_VERSION:'v3',RELAY_API_KEY:'test-key'};
+ const run=()=>relayQuote(input,{env,now:()=>now,checkRoute:async()=>({compatible:true,paused:false}),fetchImpl:async(url,options)=>{
+  assert.equal(url,'https://api.relay.link/quote/v3');assert.equal(options.headers['x-api-key'],'test-key');
+  assert.equal(options.redirect,'error');assert.equal(JSON.parse(options.body).includeProtocolData,true);
+  return {ok:true,json:async()=>raw};
+ }});
+ const quote=await run();assert.equal(quote.depositAddress,deposit.address);assert.equal(quote.fee,'0.00000000000000024');
+ deposit.type='open';await assert.rejects(run,/single-use/);deposit.type='strict';
+ raw.fees.currency={...currency,chainId:999};await assert.rejects(run,/fees/i);raw.fees.currency=currency;
+ raw.protocol.v2.orderData.output.payments[0].recipient='0x'+'2'.repeat(40);await assert.rejects(run,/destination/);
+ delete env.RELAY_API_KEY;await assert.rejects(run,/server API key/);
+});

@@ -1,3 +1,4 @@
+import {relayQuoteRequest,normalizedRelayQuote} from './relay-quote-api.mjs';
 import {blockscoutRead} from './blockscout.mjs';
 ﻿import {formatUnits,decodeEventLog,parseAbi} from 'viem';
 import {networks,assets,ZERO,address,same,hash,units,erc20,walletTransaction} from './robinhood-wallet-call.mjs';
@@ -41,7 +42,8 @@ export async function robinhoodRouteQuote(input,o={}){
  const i={kind,destinationChainId,chainId,account,amount,asset,outputAsset:out,...(baseStockPair?{baseStockPair,baseStockPoolKey}:{})};
  if(baseStockPair)return quoteBaseStockPool(i,c,b,o);
  if(!address(account))throw Error('A connected wallet is needed for this route quote.');
- const raw=await readJson('https://api.relay.link/quote/v2',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({user:account,recipient:account,originChainId:chainId,destinationChainId,originCurrency:asset.address,destinationCurrency:out.address,amount:String(units(amount,asset.decimals)),tradeType:'EXACT_INPUT',useDepositAddress:true,strict:true,refundTo:account,recoveryAddress:account,slippageTolerance:'100'})},o.fetcher).catch(error=>{if([400,404,422].includes(error.status))throw Error('No executable route is available for this pair and amount. Try another pair or amount.');throw error;});return validateRobinhoodRoute(raw,i,(o.now||Date.now)());
+ const request=relayQuoteRequest({user:account,recipient:account,originChainId:chainId,destinationChainId,originCurrency:asset.address,destinationCurrency:out.address,amount:String(units(amount,asset.decimals)),tradeType:'EXACT_INPUT',useDepositAddress:true,strict:true,refundTo:account,recoveryAddress:account,slippageTolerance:'100'},o.env||process.env);
+ const raw=await readJson(request.url,request.options,o.fetcher).catch(error=>{if([400,404,422].includes(error.status))throw Error('No executable route is available for this pair and amount. Try another pair or amount.');throw error;});return validateRobinhoodRoute(normalizedRelayQuote(raw,request.version,account),i,(o.now||Date.now)());
 }
 async function quoteBaseStockPool(i,c,b,o={}){
  const now=(o.now||Date.now)(),key=i.baseStockPoolKey,proof=i.baseStockPair;
