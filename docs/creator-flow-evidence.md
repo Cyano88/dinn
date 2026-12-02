@@ -37,3 +37,9 @@ Release 4d531c2e-13a6-4943-9a63-5dd49745d993 logged all four SQL migrations, inc
 ## 2 December 2026 · Base opening-buy funding
 
 An unsigned provider quote for 5 Base USDC returned 0.01704014 GOOGLc, minimum 0.01686974 GOOGLc, with an estimated network fee of $0.0043. Quote expiry was 19:03:03 UTC. This checks funding availability only. No allowance, swap, launch or subsequent token sale was submitted. The opening-buy, stock-purchase, launch-action and launch-preview suites passed 27 tests.
+
+## 2 December 2026 · STACK funded launch and sell estimate
+
+The production directory database contains STACK paired with GOOGLc at 0x71662ff274749699ff26113ccb8d32584fd767ad. The public research endpoint independently matched the Bankr launch receipt at Base block 65302441 and pool ID 0x2c145b163f388fdf06b53a45d40f84e87fff60dda2cd9924d87ab045e92c4b71. The receipt shows 0.01704734 GOOGLc spent for 17,324.011580542986407192 STACK. Launch transaction: https://basescan.org/tx/0xdef44f7bc251c53dc055f677f7601c7b2de7167fc0de88465c980eab74440886
+
+At block 65304882 the production pool quote returned 0.00099669 GOOGLc for selling 1,000 STACK and a 1% minimum of 0.00098672 GOOGLc. This was a read-only quote. The Bankr execution handoff, completed sell and fee payout remain unverified.
