@@ -768,6 +768,10 @@ $('chat').onsubmit=async e=>{
    const article=launchStory(equity.ticker,[selectedStory?.article,equity.event,...current.articles].filter(a=>a&&current.articles.some(found=>found.url===a.url)),equity.checkedAt);
    if(article){
     const next={ticker:equity.ticker,original:current,latest:current,question:watch?.ticker===equity.ticker?watch.question:'',ideaSource:article};
+    if(selectedStory?.asset?.chainId===8453){
+     next.launchChainId=8453;
+     next.pairAddress=selectedStory.asset.address;
+    }
     if(watch?.ticker===equity.ticker&&next.question)next.original=watch.original;
     await accountRecords.setItem(key('stock-watch'),JSON.stringify(next));
     if(!result.message.includes(article.url))result.message+='\n\n'+article.title+' ['+(article.source||'Source')+']('+article.url+') '+article.publishedAt.slice(0,10);
