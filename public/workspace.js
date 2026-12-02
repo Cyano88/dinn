@@ -82,7 +82,7 @@ const syncRetry=document.createElement('button');syncRetry.type='button';syncRet
 syncHost.append(syncText,syncRetry);$('draft-sync-controls').append(syncHost);
 async function accountRequest(action,data,id){
  if(user!==id)throw Error('Account changed.');const {getAccessToken}=await import('/auth/entry.js');const token=await getAccessToken();if(user!==id)throw Error('Account changed.');if(!token)throw Error('Sign in again to sync your draft.');
- const response=await fetch('/api/drafts/'+action,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(action==='creator-idea'?75000:20000)});const result=await response.json();if(!response.ok){const error=Error(result.error||'Could not sync your draft.');error.status=response.status;throw error;}return result;
+ const response=await fetch('/api/drafts/'+action,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(['creator-idea','bankr-receipt'].includes(action)?75000:20000)});const result=await response.json();if(!response.ok){const error=Error(result.error||'Could not sync your draft.');error.status=response.status;throw error;}return result;
 }
 const draftSync=createDraftSync({storage:localStorage,request:async(action,data,id)=>{
  if(action==='get')await accountRecords.start(id,accountRequest,account,localStorage);
@@ -399,7 +399,10 @@ $('chat').onsubmit=async e=>{
    if(bankrStatus[1]&&!record.hash)record.hash=bankrStatus[1];
    const result=await refreshBankrLaunch({record,storage,check:args=>accountRequest('bankr-receipt',args,owner)});
    if(epoch===run)recordSetupReply(text,result);
-  }catch(error){if(epoch===run)recordSetupReply(text,error.message);}return;
+  }catch(error){if(epoch===run){
+    const timedOut=error.name==='TimeoutError'||/signal timed out|timed? ?out|timeout/i.test(error.message);
+    recordSetupReply(text,timedOut?'The receipt check took too long. Ask ?check my Base launch status? to check the same launch again.':error.message);
+   }}return;
  }
  if(isSwapStatusQuestion(text)){
   $('prompt').value='';const record=savedSwap(accountRecords,account);
