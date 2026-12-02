@@ -17,3 +17,5 @@ output/logo-live/
 # Local diagnostics, deployment state and generated browser bundles
 output/
 public/pons/
+
+public/workspace-build/

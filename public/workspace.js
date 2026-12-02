@@ -5,7 +5,7 @@ import {loadAuthConfig} from './auth-boot.js';
 import {setupInvite,sharedFinding,launchStory,ideaDescription,ideaInvite,ideaChoice,ideaReply,bankrBrief,awaitingValuation,valuationQuestion,launchAngle,selectLaunchStory,asksForLaunchIdeas,watchIntent,snapshot,watchReply,launchCandidate,researchDescription} from './stock-watch.js';
 import {newChatTask} from './flow.js';
 import {firstLockPreview,lockCoverageText} from './token-report.js';
-import {showFeedbackFeed} from '/feedback-feed.js';
+import {showFeedbackFeed} from './feedback-feed.js';
 import {hasLaunchProgress,launchReturnChoice} from './launch-resume.js';
 import {draftKinds} from './draft-data.js';
 import {createDraftSync} from './draft-sync.js';
@@ -818,7 +818,7 @@ $('chat').onsubmit=async e=>{
    }else if(watchAction?.kind==='research'&&current.articles.length){result.message+='\n\nI would wait. I found coverage, but no recent company event I could use for a launch idea. What specific announcement should I watch for?';}
   }
   const state=appendChatState(history,chatResults,text,result.message,result);history=state.messages;chatResults=state.results;save('chat',state);renderToolResult(reply,result);advanceLaunchProfile=!launchConversationStep&&($('chat-review').disabled===false&&(result.actions||[]).some(action=>action.id==='review')||!!(result.launchDraft?.active&&result.launchDraft.nextField===null));
- }catch(err){if(epoch===generation){const failure=err.name==='AbortError'?'Response stopped. Your message is ready to retry.':err.message;reply.classList.remove('thinking');reply.removeAttribute('aria-label');reply.textContent=err.code==='daily_chat_limit'?failure:(received&&reply.textContent.trim()?reply.textContent+'\n\n':'')+'Could not finish: '+failure;reply.setAttribute('role','status');$('prompt').value=text;$('feedback').textContent=err.code==='daily_chat_limit'?'':'Your message is ready to retry.';}}
+ }catch(err){if(epoch===generation){const failure=err.name==='TimeoutError'||/signal timed out|operation was aborted due to timeout/i.test(err.message)?'The request took too long. Please try again.':err.name==='AbortError'?'Response stopped. Your message is ready to retry.':err.message;reply.classList.remove('thinking');reply.removeAttribute('aria-label');reply.textContent=err.code==='daily_chat_limit'?failure:(received&&reply.textContent.trim()?reply.textContent+'\n\n':'')+'Could not finish: '+failure;reply.setAttribute('role','status');$('prompt').value=text;$('feedback').textContent=err.code==='daily_chat_limit'?'':'Your message is ready to retry.';}}
  finally{if(user===requestUser&&epoch!==generation&&request.signal.aborted&&(!$('prompt').value)&&(!controller||controller===request)){
    $('prompt').value=text;$('feedback').textContent='Your account refreshed during the reply. Press Enter to retry.';
    if(reply.isConnected){reply.classList.remove('thinking');reply.removeAttribute('aria-label');reply.textContent='Your message is ready to retry.';}
@@ -1189,9 +1189,10 @@ function resumeRestoredWalletActions(){
  for(const chainId of [4663,8453,42161]){
   let record;try{record=JSON.parse(accountRecords.getItem(walletActionKey(account,chainId))||'null');}catch{continue;}
   const review=record?.review;if(!review||review.account?.toLowerCase()!==account.toLowerCase()||review.chainId!==chainId||!['send','bridge','swap'].includes(review.kind))continue;
-  const stale=bodies.filter(node=>node.textContent.includes('Dinn is submitting')||node.textContent.includes('Transfer submitted on')||node.textContent.includes('Bridge started from')||node.textContent.includes('Checking '+chainNames[chainId]+' for your transaction')||node.textContent.includes('Checking '+chainNames[chainId]+' for your transfer'));const body=stale.find(node=>{const index=Number(node.dataset.historyIndex),needle=[review.recipient,review.amount,review.asset?.symbol,chainNames[chainId]].filter(Boolean).map(value=>String(value).toLowerCase());return Number.isInteger(index)&&history.slice(0,index).some(message=>message.role==='assistant'&&needle.every(value=>message.content.toLowerCase().includes(value)));})||(stale.length===1?stale[0]:null);
+  if(!/^0x[0-9a-f]{64}$/i.test(record.hash||''))continue;
+  const transactionUrl=explorers[chainId]+'/tx/'+record.hash.toLowerCase();
+  const body=bodies.find(node=>/Dinn is submitting|Transfer submitted on|Bridge started from|Waiting for confirmation|Checking .+ for your (?:transaction|transfer)/.test(node.textContent)&&Array.from(node.querySelectorAll('a')).some(link=>link.href.toLowerCase()===transactionUrl));
   if(!body)continue;
-  if(!record.hash){update(body,'I could not confirm whether this wallet request was sent. Check wallet activity before trying again; Dinn will not resend it.');continue;}
   const sourceLink='['+(review.kind==='bridge'?'View bridge transaction':'View transaction')+']('+explorers[chainId]+'/tx/'+record.hash+')';
   if(review.kind==='swap')update(body,swapReceipt(record).text);
   else update(body,review.kind==='bridge'?'Bridge started from '+chainNames[chainId]+'. Waiting for funds to arrive on Robinhood Chain. '+sourceLink:'Checking '+chainNames[chainId]+' for your transfer. '+sourceLink);

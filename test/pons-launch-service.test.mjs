@@ -80,3 +80,13 @@ test('Special lists only selected launches on their selected chain and skips ext
  assert.deepEqual((await list({query:'Other'})).items,[]);
  assert.equal(lookups,0);
 });
+
+test('Base directory keeps the verified token row when market snapshots fail',async()=>{
+ const f=fixture({fetchImpl:async()=>{throw Error('provider offline')}});
+ f.store.list=async()=>({items:[{chainId:8453,origin:'dinn-bankr',token,curve,name:'Sample',symbol:'SAMPLE',pairSymbol:'GOOGLc'}],total:1});
+ f.store.getValuationSnapshots=async()=>{throw Error('timeout')};
+ const result=await f.service.handle(f.req,'/api/dinn/launches/list',{chainId:8453,filter:'all'});
+ assert.equal(result.body.total,1);
+ assert.equal(result.body.items[0].token,token);
+ assert.equal(result.body.items[0].metrics,null);
+});

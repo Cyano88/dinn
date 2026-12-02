@@ -100,7 +100,7 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
      else if(snapshots[field]){metrics.market[field]=Number(snapshots[field].value);metrics.market[field+'AsOf']=snapshots[field].checkedAt;metrics.market[field+'Source']=snapshots[field].source;}
     }
     metricsCache.set(key,{at:now(),value:metrics,logo});if(metricsCache.size>500)metricsCache.delete(metricsCache.keys().next().value);}return {...publicLaunch(item),logo:item.logo||logo||null,metrics};}catch{return {...publicLaunch(item),metrics:null};}});
-   const items=enriched.filter(Boolean);
+   const items=enriched.map((row,i)=>row||{...publicLaunch(selected[i]),chainId:selected[i].chainId,origin:selected[i].origin,metrics:null});
    const ranked=rankLaunches(items,filter);
    if(filter==='special')for(const row of ranked)row.special=pickFor(row);
    const withCandles=async row=>{
@@ -150,7 +150,8 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
    }
    const found=rankLaunches(external,filter);
    const combined=data.filter===undefined?ranked:rankLaunches([...ranked,...found],filter);
-   const page=await mapLimit(combined.slice(offset,offset+limit),3,withCandles);
+   const windowRows=combined.slice(offset,offset+limit);
+   const page=(await mapLimit(windowRows,3,withCandles)).map((row,i)=>row||windowRows[i]);
    return {status:200,body:{items:page,external:data.filter===undefined?found:[],searchNotice,total:combined.length,limit,offset,source:'Dinn verified launch receipts'}};
 
   }

@@ -96,8 +96,9 @@ if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCa
   if(!active)return;controller?.abort();const request=new AbortController();controller=request;const epoch=ownerEpoch;
   previous.disabled=true;next.disabled=true;
   if(!quiet){status.textContent='';if(!items.length)skeletons();}
+  const deadline=setTimeout(()=>request.abort(new DOMException('Launch list timed out','TimeoutError')),45000);
   try{
-   const token=await getAccessToken();if(request!==controller||epoch!==ownerEpoch||!active)return;
+   const token=await Promise.race([getAccessToken(),new Promise((_,reject)=>request.signal.addEventListener('abort',()=>reject(request.signal.reason),{once:true}))]);if(request!==controller||epoch!==ownerEpoch||!active)return;
    if(!token)throw Error('Sign in again to view Dinn launches.');
    const response=await fetch(apiBase+'/list',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({query,filter,limit:10,offset:start,chainId:8453}),signal:request.signal});
    const data=await response.json();if(!response.ok)throw Error(data.error||'Launches could not be loaded.');
@@ -105,8 +106,8 @@ if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCa
    if(start>0&&start>=data.total)return void load({start:Math.max(0,Math.floor((data.total-1)/10)*10)});
    items=[...new Map([...data.items,...(data.external||[])].filter(row=>Number(row.chainId)===8453||row.origin==='bankr'||row.origin==='dinn-bankr').map(row=>[(row.chainId||8453)+':'+row.token.toLowerCase(),row])).values()];
    offset=start;total=data.total;render();status.textContent=data.searchNotice||'';
-  }catch(error){if(error.name!=='AbortError'&&request===controller&&epoch===ownerEpoch){if(!items.length)list.replaceChildren();status.textContent=error.message;}}
-  finally{if(request===controller&&epoch===ownerEpoch){previous.disabled=offset===0;next.disabled=offset+10>=total;schedule();}}
+  }catch(error){if((error.name!=='AbortError'||request.signal.reason?.name==='TimeoutError')&&request===controller&&epoch===ownerEpoch){if(!items.length)list.replaceChildren();status.textContent=request.signal.reason?.name==='TimeoutError'?'Loading launches took too long. ':error.message+' ';const retry=node('button','subtle','Try again');retry.type='button';retry.onclick=()=>void load();status.append(retry);}}
+  finally{clearTimeout(deadline);if(request===controller&&epoch===ownerEpoch){previous.disabled=offset===0;next.disabled=offset+10>=total;schedule();}}
  }
  function activate(){if(active)return;active=true;ownerEpoch++;void load();}
  function deactivate(){active=false;ownerEpoch++;controller?.abort();controller=null;clearTimeout(timer);}
