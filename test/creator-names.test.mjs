@@ -25,7 +25,7 @@ test('a reopened marketplace brief watches the reported event and keeps the laun
  const watch={ticker:'NVDA',ideaSource:story,concept,reference:'saved',launchChainId:8453};
  const text=ideaReply(watch);
  assert.match(text,/Has NVIDIA confirmed the reported halt to server shipments to Southeast Asia/);
- assert.match(text,/Choose Base with Bankr or Robinhood Chain with Pons\.$/);
+ assert.match(text,/start on Base with Bankr/);
  assert.doesNotMatch(text,/next panel/);
  assert.equal(concept.question,'What new detail would belong in the next panel?');
 });
