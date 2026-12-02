@@ -14,5 +14,6 @@ export function usdValue(amount,price){
 }
 export function usdNote(amount,price){
  const value=usdValue(amount,price);
- return value?' (about '+value+')':' (USD estimate unavailable)';
+ if(!value)return ' (USD estimate unavailable)';
+ return value.startsWith('less than')?' ('+value+')':' (about '+value+')';
 }
