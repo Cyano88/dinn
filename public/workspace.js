@@ -357,7 +357,10 @@ function savedSetupWasLaunched(){try{const record=JSON.parse(accountRecords.getI
 $('chat').onsubmit=async e=>{
  e.preventDefault();if(!user)return;const text=$('prompt').value.trim();if(!text)return;if(chatApprovalBusy||claimBusy){say('Dinn is still checking or processing the current wallet action. Please wait before starting another one.');$('prompt').value='';return;}
  if(handlePendingChatApproval(text)){$('prompt').value='';return;}
- if(!chatPendingApproval&&/^(?:yes|yes do it|proceed|accept|go ahead|approve|approve this|approve action|approve transaction|confirm|confirm this|continue)[.!]?$/i.test(text.trim())){say('There is no current approval waiting in this chat. Ask Dinn to review the action again. If a wallet request is already pending, check its status in Wallet first.');$('prompt').value='';return;}
+ let watch=null;
+ try{watch=JSON.parse(read('stock-watch')||'null');}catch{}
+ const answeringIdeaInvite=/^(?:yes|go ahead)[.!]?$/i.test(text)&&['idea','research-bankr'].includes(ideaChoice(text,watch,history.at(-1)?.content));
+ if(!answeringIdeaInvite&&!chatPendingApproval&&/^(?:yes|yes do it|proceed|accept|go ahead|approve|approve this|approve action|approve transaction|confirm|confirm this|continue)[.!]?$/i.test(text.trim())){say('There is no current approval waiting in this chat. Ask Dinn to review the action again. If a wallet request is already pending, check its status in Wallet first.');$('prompt').value='';return;}
  if(chatPendingApproval){const pending=chatPendingApproval;chatPendingApproval=null;if(pending.action)forgetWalletApproval(pending.action);say('I cleared the earlier approval review before handling this request. Ask me to check the current terms again before proceeding.');}
  const bankrStatus=text.trim().match(/^check (?:my |the )?base launch(?: status)?(?: (0x[a-f0-9]{64}))?[.!?]?$/i);
  if(bankrStatus){
@@ -428,8 +431,6 @@ $('chat').onsubmit=async e=>{
   finally{if(user===owner)setupBusy=false;}
   return;
  }
- let watch=null;
- try{watch=JSON.parse(read('stock-watch')||'null');}catch{}
  if(/^I found no fresh story with a verified (?:Pons|Bankr) pair/.test(history.at(-1)?.content||'')&&/^(?:launch this pair|research deeper|watch this story)[.!?]?$/i.test(text)){
   recordSetupReply(text,'Which stock do you want to research? No pair was selected.');$('prompt').value='';return;
  }
