@@ -2,7 +2,7 @@ import {pairCandidates} from './pons-assets.js';
 
 import {equityNames as stocks,mentionsStock} from './pons-equities.js';
 export function asksForLaunchIdeas(text){
- return !Object.keys(stocks).some(t=>mentionsStock(text,t))&&/\b(?:stock|stocks|equities)\b/i.test(text)&&/\b(?:launch|launching)\b/i.test(text)&&/\b(?:what|which|find|best|ideas?|discover|suggest|worth|shortlist)\b/i.test(text);
+ return !Object.keys(stocks).some(t=>mentionsStock(text,t))&&/\b(?:stock|stocks|equities)\b/i.test(text)&&(/\b(?:launch|launching)\b/i.test(text)||/\b(?:stock story|stock stories)\b.*\b(?:community|token)\b.*\bbuild\b/i.test(text))&&/\b(?:what|which|find|best|ideas?|discover|suggest|worth|shortlist)\b/i.test(text);
 }
 export function selectLaunchStory(text,ideas){
  const selection=text.trim().match(/^(?:(?:let['’]s\s+)?(?:go with|choose|pick|research|watch|use)\s+|i(?:['’]ll| will) (?:take|pick|go with)\s+)?\$?([^.!?]+?)(?:\s+deeper)?[.!?]*(?:\s+what (?:could|can|should) (?:our community|we) (?:do|actually do|build|launch)\b[^!?]*[?]?)?$/i);
@@ -97,7 +97,7 @@ export function ideaChoice(text,watch,last){
  last=last?.replace(specialNote+'\n\n','');
  const t=text.trim().replace(/[.!?]+$/,'').toLowerCase();
  if(last?.endsWith(ideaInvite(watch.ticker))){
-  if(/^(?:yes|yes please|sure|go ahead|show me|give me (?:an?|the) (?:launch )?idea)$/.test(t))return 'idea';
+  if(/^(?:yes|yes please|sure|go ahead|show me|what (?:would|could|can) (?:people|our community|members) (?:actually )?do|give me (?:an?|the) (?:launch )?idea)$/.test(t))return 'idea';
   if(/^(?:no|no thanks|skip|just research)$/.test(t))return 'decline';
  }
  if((last?.endsWith(ideaInvite(watch.ticker))||last===review||last?.endsWith('Or choose Pons, Bankr, or watch the story.'))&&/^what (?:could|can|should) (?:i|we) launch around (?:this|that)(?: story| finding| research)?$/.test(t))return 'idea';
@@ -111,7 +111,7 @@ export function ideaChoice(text,watch,last){
   if(/^(?:launch my own idea with (?:a )?(?:tokenized )?stock pair|launch my idea with (?:a )?(?:tokenized )?stock pair|my own idea with (?:a )?(?:tokenized )?stock pair)$/.test(t))return 'own-stock';
   if(/^(?:launch my own idea with weth|launch my idea with weth|my own idea with weth)$/.test(t))return 'own-weth';
   if(/^(?:pons|robinhood(?: chain)?|launch on pons|launch on robinhood(?: chain)?|set up my token on robinhood(?: chain)?)$/.test(t))return 'unsupported-chain';
-  const networkChoice=t.match(/^(?:(?:can (?:i|we|you) |i want to |i.d like to |let.s )?(?:check (?:whether |if )?(?:i|we) can )?(?:launch|set up|start|preview)(?: (?:it|this|my token|this token|a token|the launch|this idea))? on |(?:use |on |go with |what about |how about |try |check )?)(base)(?: please)?$/);
+  const networkChoice=t.match(/^(?:(?:can (?:i|we|you) |i want to |i.d like to |let.s )?(?:check (?:whether |if )?(?:i|we) can )?(?:launch|set up|start|preview)(?: (?:it|this|that|my token|this token|a token|the launch|this idea))? on |(?:use |on |go with |what about |how about |try |check )?)(base)(?: please)?$/);
   if(networkChoice)return 'research-bankr';
   if(/^(?:bankr|launch on bankr|on bankr|use bankr|(?:prepare |create )?(?:a |the )?brief for bankr)$/.test(t))return 'research-bankr';
   if(/^(?:watch|just watch|watch (?:it|the story|this story))$/.test(t))return 'watch-idea';

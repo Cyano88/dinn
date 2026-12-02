@@ -695,7 +695,7 @@ $('chat').onsubmit=async e=>{
   }catch(err){if(user===owner&&epoch===session)recordSetupReply(text,'I could not start this Pons setup. '+err.message);}
   finally{if(user===owner)setupBusy=false;}return;
  }
- let requestText=asksForLaunchIdeas(text)?(/\b(?:base|bankr)\b/i.test(text)?'Find stock launch ideas on Base':'Find stock launch ideas on Pons'): ['research','update'].includes(watchAction?.kind)?'Check stock news for '+watchAction.ticker:text;
+ let requestText=asksForLaunchIdeas(text)?text: ['research','update'].includes(watchAction?.kind)?'Check stock news for '+watchAction.ticker:text;
  const offer=tradeQuoteOffer;tradeQuoteOffer=null;
  if(offer&&offer.user===user&&offer.epoch===epoch&&offer.turn===history.at(-1)?.content&&offer.account?.toLowerCase()===account?.toLowerCase()){
   if(/^(?:no|decline|cancel|stop)[.!]?$/i.test(text)){recordSetupReply(text,'Swap declined. Nothing was sent.');$('prompt').value='';return;}

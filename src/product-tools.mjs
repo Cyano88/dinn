@@ -315,8 +315,10 @@ export function directProductIntent(text,context={}){
  if(/\b(?:arbitrum|42161)\b/i.test(t)&&(/\b(?:send|transfer|swap|bridge|balance|portfolio|wallet)\b/i.test(t)||/^To (?:send|swap|bridge) this,/i.test(lastAssistant)))return {message:'Arbitrum is paused in Dinn wallet. Choose Base.',actions:[]};
  if(/^is (?:that|it|this)(?: address| holder)? a (?:trading )?pool[?.!]*$/i.test(t)&&lastAssistant.startsWith('Largest holder in the returned sample:'))return {message:lastAssistant.split('\n')[0],actions:[]};
  const lastEquity=lastAssistant.match(/\b([A-Z]{1,5}) was (?:up|down) [\d.]+% from its previous close/)?.[1];
- if(asksForLaunchIdeas(t)&&/\b(?:base|bankr)\b/i.test(t))return {name:'discover_launch_stories',args:{chainId:8453}};
- if(asksForLaunchIdeas(t))return {name:'discover_launch_stories',args:{}};
+ if(asksForLaunchIdeas(t)){
+  if(/\b(?:robinhood|pons|4663|arbitrum|x\s?layer|ethereum|solana)\b/i.test(t))return {message:'Community token launches in Dinn Chat are available on Base. Would you like stock stories for a Base launch?',actions:[]};
+  return {name:'discover_launch_stories',args:{chainId:8453}};
+ }
  if(/\b(?:launch|create|start|deploy)\b.{0,36}\b(?:token|coin|pair)\b/i.test(t)&&/\b(?:base|bankr|8453)\b/i.test(t))return {message:'Dinn launches on Base start with a stock story or tokenized stock pair. Which stock would you like me to research, or should I find a fresh story for your community?',actions:[]};
  const company=mentionedEquity(t);
  const comparison=asksForStockComparison(t);
