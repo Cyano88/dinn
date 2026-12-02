@@ -8,8 +8,8 @@ export function relayQuoteRequest(body,env=process.env,kind){
  const headers={'content-type':'application/json'};
  let appFeeBps=0;
  const recipient=env.DINN_RELAY_SWAP_FEE_RECIPIENT;
- if(recipient&&kind==='swap'&&body.originChainId===body.destinationChainId){
-  if(version!=='v3'||!/^0x[0-9a-f]{40}$/i.test(recipient)||/^0x0{40}$/i.test(recipient))throw Error('Swap fee configuration is unavailable.');
+ if((recipient||version==='v3')&&(kind==='swap'||kind==='bridge')){
+  if(version!=='v3'||!/^0x[0-9a-f]{40}$/i.test(recipient)||/^0x0{40}$/i.test(recipient))throw Error('Dinn route fee configuration is unavailable.');
   appFeeBps=25;
   body={...body,appFees:[{recipient,fee:String(appFeeBps)}]};
  }
@@ -37,6 +37,7 @@ export function normalizedRelayQuote(raw,version,account,appFeeBps=0){
     fees?.sponsored?.amount!=='0'||fees?.currency?.decimals!==raw.details?.currencyIn?.currency?.decimals){
   throw Error('Route fees could not be verified.');
  }
+ if(appFeeBps&&BigInt(fees.app.amount)===0n)throw Error('Relay could not include the Dinn fee for this amount. Try a different amount or route.');
  // Swap impact is already reflected in the output. Origin gas is reviewed separately.
  const amount=(BigInt(fees.execution.amount)+BigInt(fees.platform.amount)).toString();
  return {...raw,steps:[{...step,requestId:raw.requestId,depositAddress:deposit.address}],
