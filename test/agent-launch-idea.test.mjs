@@ -53,3 +53,30 @@ test('chat and marketplace compete for the same story format and preserve the wi
   assert.ok(similarActivity('Draw a new mascot for your community and share the sketch', [{concept:{activity:'Draw a new mascot for the community and share your sketch'}}]));
  }finally{await db.close();}
 });
+
+test('same-story tickers are reserved across chat and marketplace while legacy briefs survive migration',async()=>{
+ const db=new PGlite();
+ try{
+  for(const file of ['20261126_agent_ideas.sql','20261126_shared_lore.sql']){
+   await db.exec(await readFile(new URL('../migrations/'+file,import.meta.url),'utf8'));
+  }
+  const {createDraftStore}=await import('../src/draft-store.mjs');
+  const {storyKey}=await import('../src/creator-lore.mjs');
+  const store=await createDraftStore({db}),story=storyKey(asset.symbol,article.title);
+  for(const owner of ['old-a','old-b']){
+   await store.reserveLore(owner,story,owner,owner,owner,{...concept,symbol:'OLD'});
+  }
+  const migration=await readFile(new URL('../migrations/20261202_creator_tickers.sql',import.meta.url),'utf8');
+  await db.exec(migration);
+  await db.exec(migration);
+  assert.equal((await store.creatorLore('old-b',story)).symbol,'OLD');
+  assert.equal(await store.reserveLore('reuse',story,'reuse','reuse','reuse',{...concept,symbol:'old'}),undefined);
+  const brief={asset,article,concept,format:'broadcast'};
+  const results=await Promise.allSettled([saveBrief(brief,{},db),store.reserveLore('creator',story,'comic','paper','art',{...concept,symbol:'exm'})]);
+  assert.equal(results.filter(r=>r.status==='fulfilled'&&r.value).length,1);
+  assert.equal(await store.reserveLore('creator2',story,'map','map','map',{...concept,symbol:'EXM'}),undefined);
+  await assert.rejects(saveBrief({...brief,format:'poster',concept:{...concept,name:'Another',activity:'A distinct poster'}},{},db),{code:'23505'});
+  assert.ok(await store.reserveLore('creator2',story,'map','map','map',{...concept,symbol:'ART'}));
+  assert.ok(await store.reserveLore('creator','another-story','map','another','another',{...concept,symbol:'EXM'}));
+ }finally{await db.close();}
+});

@@ -58,3 +58,15 @@ test('a grounded name cannot rescue a detached community activity',async()=>{
  const funding={...article,title:'Former Google chief scientist Jeff Dean raises $1.2 billion for AI startup'};
  await assert.rejects(composeLore('GOOGL',funding,[format],reply('DEAN','Dean Billion','Record a one-minute video explaining a complex AI concept.')),/Community activity/);
 });
+
+test('a taken story ticker triggers repair and cannot pass a second time',async()=>{
+ const first=reply('ORBIT','Orbit Cadets'),repair=reply('CADET','Orbit Cadets');
+ const used=[{concept:{symbol:'ORBIT',name:'Orbit Crew',activity:'Draw an orbital patch.'}}];
+ let calls=0;
+ const {concept}=await composeLore('SPCX',article,[format],{env:first.env,used,fetchImpl:(url,options)=>{
+  assert.deepEqual(JSON.parse(JSON.parse(options.body).messages.at(-1).content).takenSymbols,['ORBIT']);
+  return (calls++?repair:first).fetchImpl(url,options);
+ }});
+ assert.equal(concept.symbol,'CADET');
+ await assert.rejects(composeLore('SPCX',article,[format],{...first,used}),/Ticker already used/);
+});

@@ -71,8 +71,17 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
    if(path.endsWith('/creator-idea')){
     if(!launchStory(context.ticker,[article],context.checkedAt))return {status:409,body:{error:'This story needs a fresh research check.'}};
     if(concept&&!concept.symbol){
-     const named=await nameConcept(context.ticker,concept,{env,fetchImpl});
-     concept=await store.nameExisting(owner,story,named,loreKey(named.name));
+     for(let attempt=0;!concept.symbol&&attempt<3;attempt++){
+      const used=await store.usedIdeas(story);
+      try{
+       const named=await nameConcept(context.ticker,concept,{env,fetchImpl,used});
+       concept=await store.nameExisting(owner,story,named,loreKey(named.name));
+      }catch(error){
+       if(!(error instanceof TypeError)&&error.code!=='23505')throw error;
+       concept=await store.creatorLore(owner,story);
+      }
+     }
+     if(!concept.symbol)return {status:409,body:{error:'I could not find a distinct ticker for this idea. Try again.'}};
     }
     if(concept)return {status:200,body:{concept}};
     usage||=allowanceFactory({env}).catch(e=>{usage=null;throw e;});

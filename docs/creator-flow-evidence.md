@@ -21,3 +21,9 @@ The initial OnchainOS POST replay returned HTTP 415 and produced no settlement r
 - The fresh activity passed the event-word check. Human editorial review still matters for factual implications, personal affiliation and whether the activity is actually worth joining.
 - Capture the dated article link, name, ticker and final review in one continuous human flow. Show the separate paid receipt and matching owner brief for the agent flow. A simulated launch is evidence for review only. Use a verified deployment receipt for any claim of a live launch.
 - No footage or voice-over was changed during these checks. Browser snapshots supported the live verification. Reusable video footage has not been verified for these scenes.
+
+## 2 December 2026 · Same-story ticker collisions
+
+Chat and marketplace briefs now reserve a ticker against Dinn’s story key (underlying stock ticker plus normalized headline). A PostgreSQL unique index resolves simultaneous claims. Previously delivered briefs keep their original names and tickers. A different headline can have the same ticker, and Dinn makes no claim about availability across Base.
+
+The database test covered a chat and marketplace collision, case differences, migration over existing duplicates, a second migration run, and reuse on a different story. A live 0G generation test supplied both DEAN and STACK as taken for the Jeff Dean headline. The first candidate was MazeBillion ($MAZE). This was a naming check only. No marketplace purchase or token deployment took place.
