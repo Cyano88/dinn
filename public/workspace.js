@@ -557,10 +557,13 @@ $('chat').onsubmit=async e=>{
  }
  const resumeBuy=openingReviewAccepted||fundingIntent==='recheck'||savedBuy&&/^review (?:my |the )?(?:base launch|opening purchase)[.!?]?$/i.test(text.trim());
  const editBuy=savedBuy&&/^(?:(?:change|edit|add|set)(?: my| the| an?)? (?:first buy|opening purchase|dev buy)|(?:i (?:want|would like) to )?buy (?:some |my )?dev supply)[.!?]?$/i.test(text.trim());
- if(editBuy){recordSetupReply(text,'How much '+buyAsset+' would you like to spend on $'+buySymbol+' at launch? Enter an amount or say "skip purchase".');$('prompt').value='';return;}
- const amount=answeringBuy?readOpeningPurchase(text,buyAsset):null;
+ if(editBuy){recordSetupReply(text,'How much '+buyAsset+' would you like to spend on $'+buySymbol+' at launch? Give a dollar budget, a token amount, a percentage of supply, or say "skip purchase".');$('prompt').value='';return;}
+ if(answeringBuy&&!resumeBuy&&/^\d[\d,.]*$/.test(text.trim())){
+  recordSetupReply(text,'Do you mean '+text.trim()+' '+buySymbol+' tokens, $'+text.trim()+', or '+text.trim()+' '+buyAsset+' to spend? Include the unit, or say "skip purchase".');$('prompt').value='';return;
+ }
+ const amount=answeringBuy?readOpeningPurchase(text,buyAsset,buySymbol):null;
  if(answeringBuy&&!resumeBuy&&amount===null&&/^(?:yes$|nope$|\d|\.|skip purchase$)/i.test(text.trim())){
-  recordSetupReply(text,'Enter how much '+buyAsset+' to spend, or say "skip purchase".');$('prompt').value='';return;
+  recordSetupReply(text,'Try $5, 100,000 tokens, 0.1% of supply, or an amount in '+buyAsset+'. You can also say "skip purchase".');$('prompt').value='';return;
  }
  const resumeBaseAssets=/^(?:check base launch terms|review my base launch)[.!?]?$/i.test(text.trim());
  const ownLaunchChoice=/^(?:launch my own idea with (?:a )?(?:tokenized )?stock pair|launch my idea with (?:a )?(?:tokenized )?stock pair|my own idea with (?:a )?(?:tokenized )?stock pair)$/i.test(text.trim())?'own-stock':/^(?:launch my own idea with weth|launch my idea with weth|my own idea with weth)$/i.test(text.trim())?'own-weth':null;

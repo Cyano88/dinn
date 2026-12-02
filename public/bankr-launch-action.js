@@ -51,9 +51,14 @@ export async function refreshBankrLaunch({record,storage,check}){
  const link='[View Base transaction](https://basescan.org/tx/'+hash+')';
  return result.state==='verified'?'✓ Token launched on Base with Dinn, powered by Bankr. Token address: '+token+'. '+link:result.state==='reverted'?'The Base launch reverted. '+link:'Base launch submitted. Say “check Base launch” for confirmation. '+link;
 }
-export function readOpeningPurchase(text,asset){
+export function readOpeningPurchase(text,asset,symbol){
  const value=text.trim().replace(/[!?]+$/,'');
  if(/^(?:skip(?: (?:the |opening )?(?:purchase|buy))?|no(?: thanks)?|without (?:a |an )?(?:buy|purchase))\.?$/i.test(value))return 'skip';
+ const request=value.replace(/^(?:i(?: want to| would like to|'d like to)\s+)?(?:buy|get|take)\s+(?:about\s+)?/i,'').replace(/\s+at launch\.?$/i,'');
+ const percent=request.match(/^(\d{1,3}(?:\.\d{1,8})?)\s*(?:%|percent)(?:\s+of (?:the |my |total )*supply)?$/i);
+ if(percent)return 'share:'+percent[1];
+ const tokens=request.match(/^((?:\d{1,3}(?:,\d{3})+|\d{1,12})(?:\.\d{1,8})?)\s*(tokens?|\$?[a-z][a-z0-9]{0,11})$/i);
+ if(tokens&&(/^tokens?$/i.test(tokens[2])||(symbol&&tokens[2].replace(/^\$/,'').toUpperCase()===symbol.toUpperCase()&&symbol.toUpperCase()!==asset.toUpperCase())))return 'tokens:'+tokens[1].replaceAll(',','');
  const usd=value.match(/^(?:(?:buy|spend|use)(?: about| like)?\s+)?(?:\$(\d{1,12}(?:\.\d{1,2})?)|(\d{1,12}(?:\.\d{1,2})?)\s*(?:usd|dollars?))(?:\s+worth)?(?:\s+(?:in|for) (?:my |the )?dev wallet)?$/i);
  if(usd)return 'usd:'+(usd[1]||usd[2]);
  const match=value.match(/^(?:(?:buy(?: with)?|spend|use)\s+)?(\d{1,18}(?:\.\d+)?|\.\d+)(?:\s*([A-Z][A-Z0-9.]*))?$/i);

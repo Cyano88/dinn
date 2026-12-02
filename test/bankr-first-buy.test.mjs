@@ -107,3 +107,16 @@ test('dollar budget quotes round down, and declining funding keeps the launch un
  assert.equal(stale.execution,undefined);
  assert.match(stale.message,/could not price/);
 });
+
+test('creator can choose a token or supply target before quoting a spend',async()=>{
+ for(const [brief,target] of [['buy 100,000 tokens','tokens:100000'],['I want to buy 0.1% of the supply at launch','share:0.1'],['100 TURKEY','tokens:100']]){
+  assert.equal(readOpeningPurchase(brief,'NFLXc','TURKEY'),target);
+  const r=await bankrLaunchPreview({...input,openingPurchase:target},options());
+  assert.equal(r.status,'purchase');assert.equal(r.execution,undefined);assert.equal(r.approval,undefined);
+  assert.match(r.message,/before fees and price impact/);
+  if(target==='share:0.1')assert.match(r.message,/100000000 TURKEY \(0\.1% of supply\).*0\.1 NFLXc/);
+ }
+ const invalid=await bankrLaunchPreview({...input,openingPurchase:'share:100'},options());
+ assert.match(invalid.message,/less than the full supply/);
+ assert.equal(readOpeningPurchase('100 NFLXc','NFLXc','TURKEY'),'100');
+});

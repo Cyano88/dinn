@@ -154,7 +154,18 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
   const guidance=await bankrStartingValueGuidance({client,quote:stock.address,quoteSymbol:stock.symbol,quoteDecimals:quoteTerms.decimals});
   return {status:'valuation',supply:supplyRaw.toString(),guidance,message:'Supply: '+new Intl.NumberFormat('en-US').format(Number(wholeSupply))+' tokens. '+formatBankrStartingValueGuidance(guidance,stock.symbol)+'\n\nThe starting value sets the opening value of the full supply in '+stock.symbol+'; it is not the amount you spend. Enter a custom value in '+stock.symbol+' to continue, or say cancel.\n\n'+valuationQuestion(stock.symbol)};
  }
- const askBuy='Would you like to buy some $'+symbol+' for your wallet at launch? Enter how much '+stock.symbol+' to spend, give a dollar budget like $5, or say "skip purchase". Gas is paid separately in ETH.';
+ const askBuy='Would you like to buy some $'+symbol+' for your wallet at launch? Tell me a budget like $5, a token amount like 100,000 tokens, or a share like 0.1% of supply. You can also enter an amount in '+stock.symbol+' or say "skip purchase". Gas is separate.';
+ const target=typeof openingPurchase==='string'&&/^(share|tokens):(\d{1,12}(?:\.\d{1,8})?)$/.exec(openingPurchase);
+ if(target){
+  const quantity=parseUnits(target[2],18);
+  const targetRaw=target[1]==='share'?supplyRaw*quantity/(100n*10n**18n):quantity;
+  if(targetRaw<=0n||targetRaw>=supplyRaw)return {status:'purchase',message:'Choose more than zero and less than the full supply, or say "skip purchase".'};
+  if(typeof startFdv!=='string'||!/^\d{1,18}(?:\.\d{1,18})?$/.test(startFdv)||(startFdv.split('.')[1]?.length||0)>stock.decimals||parseUnits(startFdv,stock.decimals)<=0n)return {status:'valuation',message:valuationQuestion(stock.symbol)};
+  const value=parseUnits(startFdv,stock.decimals)*targetRaw;
+  const estimate=formatUnits((value+supplyRaw-1n)/supplyRaw,stock.decimals);
+  const market=await readMarket(stock.address.toLowerCase(),{fetchImpl:fetch,signal:AbortSignal.timeout(3000)}).catch(()=>null);
+  return {status:'purchase',message:'Your target is '+formatUnits(targetRaw,18)+' '+symbol+' ('+formatUnits(targetRaw*100n/wholeSupply,18)+'% of supply). At your chosen opening price that is about '+estimate+' '+stock.symbol+' before fees and price impact. '+purchaseUsdEstimate(stock,estimate,market)+'\\n\\nHow much would you like to spend? Enter a dollar budget or an amount in '+stock.symbol+', or say "skip purchase". I will show the estimated tokens before you approve.'};
+ }
  const buying=openingPurchase!==undefined&&openingPurchase!=='skip';
  let usdEstimate='';
  if(buying){
@@ -222,7 +233,7 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
  if(buying){
   const minimum=plan.params.devBuyMinOut;
   if(plan.value!==0n||plan.params.devBuyAmountIn!==input.devBuy.amount||minimum<=0n||sim.devBuyOut<minimum)throw Error('Opening purchase simulation mismatch.');
-  buyText='Your wallet spends '+openingPurchase+' '+stock.symbol+' for an estimated '+formatUnits(sim.devBuyOut,18)+' '+symbol+'. Minimum received: '+formatUnits(minimum,18)+' '+symbol+' (1% price protection). '+usdEstimate;
+  buyText='Your wallet spends '+openingPurchase+' '+stock.symbol+' for an estimated '+formatUnits(sim.devBuyOut,18)+' '+symbol+' ('+formatUnits(sim.devBuyOut*100n/wholeSupply,18)+'% of supply). Minimum received: '+formatUnits(minimum,18)+' '+symbol+' (1% price protection). '+usdEstimate;
   if(plan.approvals.length){
    const approval=plan.approvals[0],expected=encodeFunctionData({abi:erc20Abi,functionName:'approve',args:[plan.factory,input.devBuy.amount]});
    if(plan.approvals.length!==1||approval.chainId!==8453||approval.value!==0n||approval.from.toLowerCase()!==launcher.toLowerCase()||approval.to.toLowerCase()!==stock.address.toLowerCase()||approval.data.toLowerCase()!==expected.toLowerCase())throw Error('Unexpected purchase permission.');
