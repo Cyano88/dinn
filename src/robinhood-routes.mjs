@@ -19,7 +19,7 @@ export function validateRobinhoodRoute(raw,i,now=Date.now()){
   throw error;
  }
  const fee=raw.fees?.relayer;if(!uint(fee?.amount)||fee.currency?.chainId!==i.chainId||!same(fee.currency.address,i.asset.address))throw Error('Route fee could not be verified.');
- return {...i,recipient:i.account,destinationChainId,requestId:raw.requestId,depositAddress:step.depositAddress,expectedAmount:formatUnits(BigInt(out.amount),i.outputAsset.decimals),minimumAmount:formatUnits(BigInt(out.minimumAmount),i.outputAsset.decimals),minimumRaw:out.minimumAmount,fee:formatUnits(BigInt(fee.amount),i.asset.decimals),impactPercent:Math.abs(impact),expiresAt:Math.min(now+120000,order.output.deadline*1000),createdAt:now,provider:'Relay'};
+ return {...i,recipient:i.account,destinationChainId,requestId:raw.requestId,depositAddress:step.depositAddress,expectedAmount:formatUnits(BigInt(out.amount),i.outputAsset.decimals),minimumAmount:formatUnits(BigInt(out.minimumAmount),i.outputAsset.decimals),minimumRaw:out.minimumAmount,fee:formatUnits(BigInt(fee.amount),i.asset.decimals),...(raw.fees.dinn?{dinnFee:formatUnits(BigInt(raw.fees.dinn.amount),i.asset.decimals),dinnFeeBps:raw.fees.dinn.bps}:{}),impactPercent:Math.abs(impact),expiresAt:Math.min(now+120000,order.output.deadline*1000),createdAt:now,provider:'Relay'};
 }
 export async function robinhoodRouteQuote(input,o={}){
  const {account,chainId,amount,asset:token,outputAsset=ZERO}=input||{},accountOptionalForBaseQuote=input?.kind==='swap'&&chainId===8453;if((!address(account)&&!accountOptionalForBaseQuote)||!networks[chainId]||!/^0x[0-9a-f]{40}$/i.test(token||'')||!/^0x[0-9a-f]{40}$/i.test(outputAsset))throw Error('Choose a source network, asset and destination asset.');
@@ -42,8 +42,8 @@ export async function robinhoodRouteQuote(input,o={}){
  const i={kind,destinationChainId,chainId,account,amount,asset,outputAsset:out,...(baseStockPair?{baseStockPair,baseStockPoolKey}:{})};
  if(baseStockPair)return quoteBaseStockPool(i,c,b,o);
  if(!address(account))throw Error('A connected wallet is needed for this route quote.');
- const request=relayQuoteRequest({user:account,recipient:account,originChainId:chainId,destinationChainId,originCurrency:asset.address,destinationCurrency:out.address,amount:String(units(amount,asset.decimals)),tradeType:'EXACT_INPUT',useDepositAddress:true,strict:true,refundTo:account,recoveryAddress:account,slippageTolerance:'100'},o.env||process.env);
- const raw=await readJson(request.url,request.options,o.fetcher).catch(error=>{if([400,404,422].includes(error.status))throw Error('No executable route is available for this pair and amount. Try another pair or amount.');throw error;});return validateRobinhoodRoute(normalizedRelayQuote(raw,request.version,account),i,(o.now||Date.now)());
+ const request=relayQuoteRequest({user:account,recipient:account,originChainId:chainId,destinationChainId,originCurrency:asset.address,destinationCurrency:out.address,amount:String(units(amount,asset.decimals)),tradeType:'EXACT_INPUT',useDepositAddress:true,strict:true,refundTo:account,recoveryAddress:account,slippageTolerance:'100'},o.env||process.env,kind);
+ const raw=await readJson(request.url,request.options,o.fetcher).catch(error=>{if([400,404,422].includes(error.status))throw Error('No executable route is available for this pair and amount. Try another pair or amount.');throw error;});return validateRobinhoodRoute(normalizedRelayQuote(raw,request.version,account,request.appFeeBps),i,(o.now||Date.now)());
 }
 async function quoteBaseStockPool(i,c,b,o={}){
  const now=(o.now||Date.now)(),key=i.baseStockPoolKey,proof=i.baseStockPair;

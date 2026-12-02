@@ -27,3 +27,19 @@ test('v3 authenticates server-side and validates the flattened deposit and fee c
  raw.protocol.v2.orderData.output.payments[0].recipient='0x'+'2'.repeat(40);await assert.rejects(run,/destination/);
  delete env.RELAY_API_KEY;await assert.rejects(run,/server API key/);
 });
+
+test('only same-chain Relay swaps request the Dinn fee, and reviews disclose the quoted amounts',async()=>{
+ const {relayQuoteRequest,normalizedRelayQuote}=await import('../src/relay-quote-api.mjs');
+ const {routeFeeSummary}=await import('../public/route-fees.js');
+ const env={RELAY_QUOTE_VERSION:'v3',RELAY_API_KEY:'testing',DINN_RELAY_SWAP_FEE_RECIPIENT:input.account};
+ const req=(destination,kind)=>JSON.parse(relayQuoteRequest({originChainId:8453,destinationChainId:destination},env,kind).options.body);
+ assert.deepEqual(req(8453,'swap').appFees,[{recipient:input.account,fee:'25'}]);
+ assert.equal(req(4663,'bridge').appFees,undefined);assert.equal(req(8453,'send').appFees,undefined);
+ const quote={steps:[{id:'deposit',kind:'transaction',status:'incomplete',depositAddress:{type:'strict',address:input.account,recoveryAddress:input.account}}],
+ details:{sender:input.account,currencyIn:{currency:{decimals:6}}},fees:{execution:{amount:'21907'},platform:{amount:'1799'},currency:{decimals:6},app:{amount:'7500'},sponsored:{amount:'0'}}};
+ const result=normalizedRelayQuote(quote,'v3',input.account,25);
+ assert.equal(result.fees.relayer.amount,'23706');assert.deepEqual(result.fees.dinn,{bps:25,amount:'7500'});
+ assert.throws(()=>normalizedRelayQuote(quote,'v3',input.account),/fees/);
+ assert.match(routeFeeSummary({asset:{symbol:'USDC'},fee:'0.023706',dinnFee:'0.0075',dinnFeeBps:25}),/Dinn swap fee \(0\.25%\): 0\.0075 USDC/);
+ assert.match(routeFeeSummary({asset:{symbol:'USDC'},dinnFee:'0',dinnFeeBps:25}),/waived/);
+});
