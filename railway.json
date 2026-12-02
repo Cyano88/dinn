@@ -4,9 +4,6 @@
   },
   "deploy": {
     "startCommand": "npm start",
-    "healthcheckPath": "/api/status",
-    "preDeployCommand": [
-      "node scripts/railway-migrate.mjs"
-    ]
+    "healthcheckPath": "/api/status"
   }
 }

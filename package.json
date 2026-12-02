@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prestart": "node scripts/railway-prestart.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",
     "start:near-worker": "node --env-file-if-exists=.env scripts/near-worker.mjs",
     "demo:base-agent": "node scripts/dinn-base-stock-agent-demo.mjs",

@@ -5,6 +5,8 @@ const client = new pg.Client({ connectionString: process.env.DATABASE_URL, conne
 const directory = new URL('../migrations/', import.meta.url);
 await client.connect();
 try {
+  // Serialize schema changes if two Railway instances start together.
+  await client.query("SELECT pg_advisory_lock(hashtextextended('dinn:railway:migrations', 0))");
   for (const name of (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()) {
     const sql = await readFile(new URL(name, directory), 'utf8');
     await client.query(sql.replace(/^\uFEFF/, ''));
