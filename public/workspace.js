@@ -620,7 +620,7 @@ $('chat').onsubmit=async e=>{
     const quoteAddress=!isResearchLaunch&&watch.baseCreator?.complete?watch.baseCreator.quoteAddress:watch.launchChainId===8453?watch.pairAddress:undefined;
     const supply=launchSupplyChoice||(savedLaunchSupply&&launchSupplySymbol===idea?.symbol?savedLaunchSupply:undefined);
     const preview=idea?.symbol?await accountRequest('bankr-preview',{...(pairTicker?{ticker:pairTicker}:{}),name:idea.name,symbol:idea.symbol,launcher:account,quoteKind,...(quoteAddress?{quoteAddress}:{}),assets:baseAssets.assets(),...(isResearchLaunch&&watch.launchChainId===8453?{expectedPair:watch.pairAddress}:{}),...(supply?{supply}:{}),...(fdv?{startFdv:fdv}:{}),...(openingPurchase?{openingPurchase}:{})},owner):{message:'Ask for a named token idea to check its Base launch terms.'};
-    if(user!==owner||run!==epoch)return;answer=bankrBrief(watch,preview.message,idea);
+    if(user!==owner||run!==epoch)return;answer=bankrBrief(watch,preview.message,idea,isResearchLaunch&&preview.status==='simulated'?watch.ideaSource:null);
     if(['purchase','approval','simulated'].includes(preview.status)){
      watch={...watch,basePurchase:{wallet:account.toLowerCase(),source:watch.ideaSource?.url||'',symbol:idea.symbol,fdv,amount:openingPurchase,funding:preview.fundingRequired===true}};
      await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));

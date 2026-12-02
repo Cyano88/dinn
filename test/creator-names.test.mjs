@@ -6,12 +6,12 @@ import {cleanBrief} from '../public/pons-flow.js';
 
 const article={title:'FCC approves SpaceX plan for AI data centers in orbit',publishedAt:'2026-11-25T12:00:00Z',source:'Publisher',url:'https://example.org/report'};
 const format={key:'design and vote / collectible poster series'};
-const reply=(symbol)=>({env:{OG_API_KEY:'test',OG_MODEL:'test'},fetchImpl:async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({format:format.key,name:'Rack Cadets',symbol,activity:'Draw a mission patch for the first orbital server rack.'})}}]})})});
+const reply=(symbol,name='Orbit Cadets')=>({env:{OG_API_KEY:'test',OG_MODEL:'test'},fetchImpl:async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({format:format.key,name,symbol,activity:'Draw a mission patch for the first orbital server rack.'})}}]})})});
 test('the suggested ticker follows the creator concept into chat, briefs and public preview',async()=>{
- const {concept}=await composeLore('SPCX',article,[format],reply('rack'));
+ const {concept}=await composeLore('SPCX',article,[format],reply('orbit'));
  const watch={ticker:'SPCX',ideaSource:article,concept};
- assert.deepEqual(cleanBrief({name:concept.name,symbol:concept.symbol}),{name:'Rack Cadets',symbol:'RACK'});
- for(const text of [ideaReply(watch),bankrBrief(watch),sharedFinding('SPCX',article,concept).idea])assert.match(text,/Rack Cadets \(\$RACK\)/);
+ assert.deepEqual(cleanBrief({name:concept.name,symbol:concept.symbol}),{name:'Orbit Cadets',symbol:'ORBIT'});
+ for(const text of [ideaReply(watch),bankrBrief(watch),sharedFinding('SPCX',article,concept).idea])assert.match(text,/Orbit Cadets \(\$ORBIT\)/);
  for(const invalid of ['SPCX','SPCXC','BTC','bad ticker','123'])await assert.rejects(composeLore('SPCX',article,[format],reply(invalid)));
 });
 test('adding a ticker to a saved idea preserves its established name and activity',async()=>{
@@ -28,4 +28,28 @@ test('a reopened marketplace brief watches the reported event and keeps the laun
  assert.match(text,/start on Base with Bankr/);
  assert.doesNotMatch(text,/next panel/);
  assert.equal(concept.question,'What new detail would belong in the next panel?');
+});
+
+test('Apple legal research requires a story-linked name and a recognizable ticker',async()=>{
+ const story={...article,title:'Apple Wins Crucial Round in Long-Running Legal Battle'};
+ const generate=(symbol,name)=>composeLore('AAPL',story,[format],reply(symbol,name));
+ await assert.rejects(generate('GAVEL','Verdict Canvas Token'),/reported event/);
+ await assert.rejects(generate('MOON','Legal Briefs'),/Ticker/);
+ await assert.rejects(generate('APPLE','Apple Token'),/reported event/);
+ assert.equal((await generate('BRIEF','LegalBriefs')).concept.symbol,'BRIEF');
+ const {concept}=await generate('BRIEF','Legal Briefs');
+ const watch={ticker:'AAPL',ideaSource:story,concept};
+ assert.ok(bankrBrief(watch,'Review terms',concept,story).includes(story.url));
+ assert.ok(!bankrBrief(watch,'Review terms',concept).includes(story.url));
+});
+
+test('a naming repair keeps the original activity',async()=>{
+ const original=reply('MOON','Canvas Club');
+ const repaired=reply('PATCH','OrbitPatch');
+ let calls=0;
+ const {concept}=await composeLore('SPCX',article,[format],{env:original.env,fetchImpl:(...args)=>(calls++?repaired:original).fetchImpl(...args)});
+ assert.equal(calls,2);
+ assert.equal(concept.name,'OrbitPatch');
+ assert.equal(concept.symbol,'PATCH');
+ assert.equal(concept.activity,'Draw a mission patch for the first orbital server rack.');
 });

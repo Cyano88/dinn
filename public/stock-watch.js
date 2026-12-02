@@ -124,9 +124,9 @@ export function valuationQuestion(pair){
 export function awaitingValuation(last,pair){
  return Boolean(last&&(last.endsWith(valuationQuestion(pair))||last.endsWith('enter a starting value in '+pair+', or say cancel.')));
 }
-export function bankrBrief(watch,availability,project){
+export function bankrBrief(watch,availability,project,researchArticle){
  const i=project|| (watch?.baseCreator?.complete?watch.baseCreator:launchAngle(watch));
- return (i?'**'+conceptLabel(i)+' on Base**\n\n':'')+(availability||'Check current pair support with Bankr.');
+ return (i?'**'+conceptLabel(i)+' on Base**\n\n':'')+(researchArticle?'Inspired by '+label(researchArticle)+'\n\n':'')+(availability||'Check current pair support with Bankr.');
 }
 function findings(original,current,question){
  const known=new Set(original.articles.map(a=>a.url));
