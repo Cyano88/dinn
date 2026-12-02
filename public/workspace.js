@@ -86,7 +86,10 @@ async function accountRequest(action,data,id){
 }
 let restoringAccount=false;
 const draftSync=createDraftSync({storage:localStorage,request:async(action,data,id)=>{
- if(action==='get')await accountRecords.start(id,accountRequest,account,localStorage);
+ if(action==='get'){
+  const [,draft]=await Promise.all([accountRecords.start(id,accountRequest,account,localStorage),accountRequest(action,data,id)]);
+  return draft;
+ }
  return accountRequest(action,data,id);
 },onStatus:({state,message})=>{
  if(state==='checking')restoringAccount=!!user;
@@ -96,7 +99,7 @@ const draftSync=createDraftSync({storage:localStorage,request:async(action,data,
   }else if(state==='error'){
    showAuthRecovery('Your conversation could not load. Retry to open Dinn.');
   }else if(state==='saved'){
-   restoringAccount=false;$('session-loading').hidden=true;$('auth-gate').hidden=true;$('workspace').hidden=false;$('workspace').inert=false;
+   restoringAccount=false;startWorkspaceServices();$('session-loading').hidden=true;$('auth-gate').hidden=true;$('workspace').hidden=false;$('workspace').inert=false;
   }
  }
  syncHost.hidden=state!=='error';syncText.textContent=message;},onApply:id=>{
@@ -400,12 +403,13 @@ $('chat').onsubmit=async e=>{
  if(!openingReviewAccepted&&!answeringIdeaInvite&&!chatPendingApproval&&/^(?:yes|yes do it|proceed|accept|go ahead|approve|approve this|approve action|approve transaction|confirm|confirm this|continue)[.!]?$/i.test(text.trim())){say('There is no current approval waiting in this chat. Ask Dinn to review the action again. If a wallet request is already pending, check its status in Wallet first.');$('prompt').value='';return;}
  if(chatPendingApproval){const pending=chatPendingApproval;chatPendingApproval=null;if(pending.action)forgetWalletApproval(pending.action);say('I cleared the earlier approval review before handling this request. Ask me to check the current terms again before proceeding.');}
  const bankrStatus=text.trim().match(/^check (?:my |the )?base launch(?: status)?(?: (0x[a-f0-9]{64}))?[.!?]?$/i);
- if(bankrStatus){
+ const asksAboutBaseLaunch=/^(?:did my (?:base )?launch go through|was my (?:base )?launch (?:successful|confirmed)|has my (?:base )?launch (?:gone through|confirmed))[.!?]*$/i.test(text.trim());
+ if(bankrStatus||asksAboutBaseLaunch){
   $('prompt').value='';const owner=user,run=epoch,storage=accountRecords.scope();
   try{
    const record=account&&JSON.parse(storage.getItem(bankrRecordKey(account))||'null');
    if(!record)throw Error('No recorded Base launch for this wallet.');
-   if(bankrStatus[1]&&!record.hash)record.hash=bankrStatus[1];
+   if(bankrStatus?.[1]&&!record.hash)record.hash=bankrStatus[1];
    const result=await refreshBankrLaunch({record,storage,check:args=>accountRequest('bankr-receipt',args,owner)});
    if(epoch===run)recordSetupReply(text,result);
   }catch(error){if(epoch===run){
@@ -1416,8 +1420,12 @@ async function startSignIn(){
 
 }
 void startSignIn();
+let servicesStarted=false;
+function startWorkspaceServices(){
+ if(servicesStarted)return;servicesStarted=true;
 void fetch('/api/status').then(r=>{if(!r.ok)throw Error();return r.json();}).then(status=>{renderToolDirectory(status.capabilities);renderAgentAccess(null,true);fetch('/.well-known/dinn.json').then(r=>r.ok?r.json():null).then(data=>renderAgentAccess(data,false)).catch(()=>renderAgentAccess(null,false));if(status.legalLinks){$('terms-link').href=status.legalLinks.terms;$('privacy-link').href=status.legalLinks.privacy;}}).catch(()=>renderAgentAccess(null,false));
 void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');walletUI=mountRobinhoodWallet({api,getAccount:()=>account,getProvider:()=>provider,getSendTransaction:()=>walletSource==='embedded'?walletSendTransaction:null,getWalletSource:()=>walletSource,getEpoch:()=>epoch,onSwitch:walletNetworkSwitch});if(account)walletUI.changed('',false);})().catch(()=>{$('wallet-status').textContent='Wallet tools could not load. Reload to try again.';});
+}
 
 
 
