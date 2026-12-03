@@ -248,3 +248,29 @@ test('a sell estimate in natural language uses the researched Base pool',()=>{
  const history=[{role:'assistant',content:'**Pairing**\nJeff Dean (STACK) is confirmed as paired with GOOGLc on Base. Token address: '+account+'.'}];
  assert.deepEqual(directProductIntent('Estimate selling 1000 STACK on Base',{history}),{name:'base_stock_trade',args:{kind:'sell',address:account}});
 });
+
+test('a complete Base send after a stock estimate and a legacy asset follow-up both go directly to transfer review',async()=>{
+ const recipient='0xceb57b0c27c47657c7b2f847196c953fc7f155ce';
+ const request='send 3.5 usdc to this address on base 0xCEB57B0C27C47657C7B2f847196C953Fc7f155Ce';
+ const stockChat=[{role:'user',content:'Estimate selling 1000 STACK on Base'},{role:'assistant',content:'Selling 1,000 STACK would get you about 0.00098393 GOOGLc (about $0.29).'}];
+ const pending=[...stockChat,{role:'user',content:request},{role:'assistant',content:'To send this, which asset should I use? On Base, choose ETH, USDC, or USDT. On Robinhood Chain, choose ETH, USDG, WETH, or provide the token contract address.'}];
+ const asset='0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+ for(const [message,history] of [[request,stockChat],['USDC on base',pending]]){
+  let result,preparations=0;
+  const execute=(name,args,context)=>executeProductTool(name,args,context,{
+   walletUsdPrice:async()=>1,
+   prepareSend:async input=>{
+    assert.deepEqual(input,{chainId:8453,account,amount:'3.5',recipient,asset});
+    preparations++;
+    return {...input,kind:'send',asset:{address:asset,symbol:'USDC'},networkFee:'0.000001'};
+   }
+  });
+  for await(const event of streamProductChat({message,history,walletAccount:account},history,{env:{OG_API_KEY:'test',OG_MODEL:'test'},execute,fetchImpl:()=>assert.fail('send was routed to inference')})){
+   if(event.type==='done')result=event.result;
+  }
+  assert.equal(preparations,1);
+  assert.deepEqual(result.toolsUsed,['open_wallet_action']);
+  assert.equal(result.actions[0].id,'wallet_approve');
+  assert.match(result.message,/review: send 3\.5 USDC/);
+ }
+});

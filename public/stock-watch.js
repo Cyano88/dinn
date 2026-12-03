@@ -119,10 +119,10 @@ export function ideaChoice(text,watch,last){
  return null;
 }
 export function valuationQuestion(pair){
- return 'What starting value would you like to preview for the whole supply? Reply with an amount in '+pair+', or say cancel.';
+ return 'What starting value would you like to preview for the whole supply? Reply with a dollar amount or an amount in '+pair+', or say cancel.';
 }
 export function awaitingValuation(last,pair){
- return Boolean(last&&(last.endsWith(valuationQuestion(pair))||last.endsWith('enter a starting value in '+pair+', or say cancel.')));
+ return Boolean(last&&(last.endsWith('Reply "use this value" or "change it".')||last.endsWith(valuationQuestion(pair))||last.endsWith('Reply with an amount in '+pair+', or say cancel.')||last.endsWith('enter a starting value in '+pair+', or say cancel.')));
 }
 export function bankrBrief(watch,availability,project,researchArticle){
  const i=project|| (watch?.baseCreator?.complete?watch.baseCreator:launchAngle(watch));

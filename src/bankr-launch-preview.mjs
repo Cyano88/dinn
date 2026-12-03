@@ -144,10 +144,6 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
   const choices=allowedSupplies.map(option=>option.label+(option.maximum?' · current maximum':''));
   return {status:'supply',supplyOptions:allowedSupplies,message:'Choose the token supply for '+name+' ($'+symbol+'): '+choices.join(', ')+'. The current maximum is '+new Intl.NumberFormat('en-US').format(Number(maxSupply))+' tokens. Reply '+allowedSupplies.map(option=>option.label).join(', ')+'. Nothing has been launched.'};
  }
- if(startFdv===undefined){
-  const guidance=await bankrStartingValueGuidance({client,quote:stock.address,quoteSymbol:stock.symbol,quoteDecimals:quoteTerms.decimals});
-  return {status:'valuation',supply:supplyRaw.toString(),guidance,message:'Supply: '+new Intl.NumberFormat('en-US').format(Number(wholeSupply))+' tokens. '+formatBankrStartingValueGuidance(guidance,stock.symbol)+'\n\nThe starting value sets the opening value of the full supply in '+stock.symbol+'; it is not the amount you spend. Enter a custom value in '+stock.symbol+' to continue, or say cancel.\n\n'+valuationQuestion(stock.symbol)};
- }
  const markets=new Map();
  function currentMarket(address){
   const key=address.toLowerCase();
@@ -157,6 +153,31 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
  async function amountUsd(amount,address){
   const market=await currentMarket(address);
   return usdNote(amount,freshPool({address},market,Date.now())?.tokenPriceUsd);
+ }
+ async function dollarPrice(address){
+  return freshPool({address},await currentMarket(address),Date.now())?.tokenPriceUsd;
+ }
+ if(startFdv===undefined){
+  // Native Pons config 0 at RH block 129324521: opening full-supply value = 1.68 ETH.
+  // This is a Dinn benchmark; Bankr validates each quote and supply independently.
+  const [ethPrice,pairPrice]=await Promise.all([dollarPrice(BASE_WETH),dollarPrice(stock.address)]);
+  const dollars=Number((1.68*ethPrice).toFixed(2));
+  const units=unitsForUsd(dollars,pairPrice,stock.decimals,false);
+  if(units>0n){
+   const suggested=formatUnits(units,stock.decimals);
+   try{
+    await client.plan({...input,startFdv:units});
+    return {status:'valuation',supply:supplyRaw.toString(),message:'Suggested starting valuation: about '+usdValue(suggested,pairPrice)+' for the full supply ('+suggested+' '+stock.symbol+'). This sets the opening price. Your opening purchase is separate. Reply "use this value" or "change it".'};
+   }catch{/* Keep custom entry available when Bankr cannot validate the benchmark. */}
+  }
+  const guidance=await bankrStartingValueGuidance({client,quote:stock.address,quoteSymbol:stock.symbol,quoteDecimals:stock.decimals});
+  return {status:'valuation',supply:supplyRaw.toString(),guidance,message:formatBankrStartingValueGuidance(guidance,stock.symbol)+'\n\n'+valuationQuestion(stock.symbol)};
+ }
+ if(typeof startFdv==='string'&&startFdv.startsWith('$')){
+  const dollarAmount=startFdv.slice(1);
+  const units=/^\d{1,18}(?:\.\d{1,2})?$/.test(dollarAmount)&&unitsForUsd(dollarAmount,await dollarPrice(stock.address),stock.decimals,false);
+  if(!units||units<=0n)return {status:'valuation',message:'I could not convert that dollar amount at a fresh price. '+valuationQuestion(stock.symbol)};
+  startFdv=formatUnits(units,stock.decimals);
  }
  const askBuy='Would you like to buy some $'+symbol+' for your wallet at launch? Tell me a budget like $5, a token amount like 100,000 tokens, or a share like 0.1% of supply. You can also enter an amount in '+stock.symbol+' or say "skip purchase". Gas is separate.';
  const target=typeof openingPurchase==='string'&&/^(share|tokens):(\d{1,12}(?:\.\d{1,8})?)$/.exec(openingPurchase);
@@ -221,11 +242,12 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
    if(typeof startFdv!=='string'||!/^\d{1,18}(?:\.\d{1,18})?$/.test(startFdv)||!Number.isInteger(stock.decimals)||(startFdv.split('.')[1]?.length||0)>stock.decimals)return {status:'valuation',message:'Enter a positive starting value in '+stock.symbol+' with up to '+stock.decimals+' decimal places. No launch was simulated.'};
    input.startFdv=parseUnits(startFdv,stock.decimals);if(input.startFdv<=0n)return {status:'valuation',message:'Enter a positive starting value in '+stock.symbol+'. No launch was simulated.'};
   }
-  if(startFdv!==undefined&&openingPurchase===undefined)return {status:'purchase',liquidity,message:liquiditySummary+'\n\n'+askBuy};
+
   plan=await client.plan(input);
+  if(openingPurchase===undefined)return {status:'purchase',startFdv,liquidity,message:'Target starting valuation: '+startFdv+' '+stock.symbol+await amountUsd(startFdv,stock.address)+' for the full supply.\n\n'+askBuy};
  }catch(e){
   if(startFdv===undefined&&e?.code==='INVALID_PARAMS'&&e.detail?.includes('set startFdv'))return {status:'valuation',message:'Your token would trade against '+stock.symbol+' on Base through Bankr. The starting value sets the opening price for your token. You can try a value here without spending funds.\n\n'+valuationQuestion(stock.symbol)};
-  if(startFdv!==undefined&&['INVALID_PARAMS','OUTSIDE_LAUNCHPAD_RANGE'].includes(e?.code)&&/startFdv|start market cap/i.test(e?.detail||''))return {status:'valuation',message:'That starting value is outside Bankr’s current allowed range for '+stock.symbol+'. Choose another starting value in '+stock.symbol+'. No launch was simulated.'};
+  if(startFdv!==undefined&&['INVALID_PARAMS','OUTSIDE_LAUNCHPAD_RANGE'].includes(e?.code)&&/startFdv|start market cap/i.test(e?.detail||''))return {status:'valuation',message:'That starting value is outside Bankr’s current allowed range for '+stock.symbol+'. No launch was simulated. '+valuationQuestion(stock.symbol)};
   if(buying&&simulatedPermission)return {status:'purchase',message:'Bankr could not verify a first-buy quote for this amount. Try another amount or say "skip purchase". No spending permission has been requested.'};
   if(buying&&['CREATOR_CAP_EXCEEDED','DEV_BUY_UNAVAILABLE'].includes(e?.code))return {status:'purchase',message:e.code==='CREATOR_CAP_EXCEEDED'?'That purchase exceeds the permitted size. Try a smaller amount or say "skip purchase".':'Bankr could not include this purchase in the launch. Say "skip purchase" to review a launch without it.'};
   throw e;
@@ -273,5 +295,5 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
    }
   }
  }
- return {status:'simulated',execution,liquidity,chainId:8453,launchpadId:pad,quote:stock.address,quoteSymbol:stock.symbol,quoteKind,launcher,supply:supplyRaw.toString(),startFdv:startFdv||null,predictedToken:sim.token,poolId:sim.poolId,creatorFeeRecipient:launcher,dinnFeeRecipient:treasury,dinnShareBps,creatorSideShareBps:10000-dinnShareBps,message:'Launch on Base with Dinn, powered by Bankr.\n\nBankr simulated '+name+' ($'+symbol+') paired with '+stock.symbol+' on Base. Supply: '+new Intl.NumberFormat('en-US').format(Number(wholeSupply))+' tokens. '+(startFdv?'Starting value for the full supply: '+startFdv+' '+stock.symbol+await amountUsd(startFdv,stock.address)+'. ':'')+liquiditySummary+' After Bankr and any referral fee, Dinn receives 10% of the remaining trading fees. The other 90% goes to creator-side allocations. Creator fee wallet: '+launcher+'.'+(metadata?'\n\nLogo: '+(metadata.doc.image||'Skipped')+'\n\nWebsite: '+(metadata.doc.external_url||'Skipped')+'\n\n':'')+'\n\n'+buyText+feeSummary+(execution?' Approve this launch in your wallet?':' This is a preview; nothing was signed or sent.')};
+ return {status:'simulated',execution,liquidity,chainId:8453,launchpadId:pad,quote:stock.address,quoteSymbol:stock.symbol,quoteKind,launcher,supply:supplyRaw.toString(),startFdv:startFdv||null,predictedToken:sim.token,poolId:sim.poolId,creatorFeeRecipient:launcher,dinnFeeRecipient:treasury,dinnShareBps,creatorSideShareBps:10000-dinnShareBps,message:'Launch on Base with Dinn, powered by Bankr.\n\nBankr simulated '+name+' ($'+symbol+') paired with '+stock.symbol+' on Base. Supply: '+new Intl.NumberFormat('en-US').format(Number(wholeSupply))+' tokens. '+(startFdv?'Your target opening valuation for all '+symbol+' tokens together is '+startFdv+' '+stock.symbol+await amountUsd(startFdv,stock.address)+'. This sets the opening price. Choosing this value adds no funds to the pool. ':'')+liquiditySummary+' After Bankr and any referral fee, Dinn receives 10% of the remaining trading fees. The other 90% goes to creator-side allocations. Creator fee wallet: '+launcher+'.'+(metadata?'\n\nLogo: '+(metadata.doc.image||'Skipped')+'\n\nWebsite: '+(metadata.doc.external_url||'Skipped')+'\n\n':'')+'\n\n'+buyText+feeSummary+(execution?' Approve this launch in your wallet?':' This is a preview; nothing was signed or sent.')};
 }

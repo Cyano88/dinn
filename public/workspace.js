@@ -508,7 +508,12 @@ $('chat').onsubmit=async e=>{
  if(launchSupplyChoice){watch={...watch,baseLaunchSupply:{quote:previewQuote,symbol:launchSupplySymbol,value:launchSupplyChoice}};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));}
  const savedLaunchSupply=watch?.baseLaunchSupply?.quote===previewQuote&&watch?.baseLaunchSupply?.symbol===launchSupplySymbol?watch.baseLaunchSupply.value:undefined;
  const bankrValuation=(watch?.concept||watch?.baseCreator?.complete)&&awaitingValuation(history.at(-1)?.content,previewQuote);
- const valuationAmount=bankrValuation&&text.trim().match(/^(\d{1,18}(?:\.\d{1,18})?)(?:\s+([a-z0-9.]+))?$/i);
+ const valuationReply=text.trim();
+ const suggestedValue=bankrValuation&&history.at(-1)?.content.match(/Suggested starting valuation: about [^\n]+? for the full supply \((\d+(?:\.\d+)?) ([A-Za-z0-9.]+)\)/);
+ const acceptValue=suggestedValue&&suggestedValue[2]===previewQuote&&/^(?:yes|use (?:this|that|the suggested) value|use it|accept)[.!]?$/i.test(valuationReply);
+ const customUsd=bankrValuation&&/^\$(?:\d{1,18}|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(valuationReply);
+ const valuationAmount=acceptValue?[null,suggestedValue[1]]:customUsd?[null,valuationReply.replaceAll(',','')]:bankrValuation&&valuationReply.match(/^(\d{1,18}(?:\.\d{1,18})?)(?:\s+([a-z0-9.]+))?$/i);
+ if(bankrValuation&&/^(?:change(?: it)?|custom|use a different value)[.!]?$/i.test(valuationReply)){recordSetupReply(text,'Enter your own starting valuation, for example $5,000, or an amount in '+previewQuote+'. '+valuationQuestion(previewQuote));$('prompt').value='';return;}
  if(bankrValuation&&/^cancel[.!]?$/i.test(text)){recordSetupReply(text,'Base launch preview canceled.');$('prompt').value='';return;}
  if(bankrValuation&&/^(?:what (?:does (?:that|this) mean|is (?:the |a )?starting value)|how (?:does (?:that|this) work|much do i (?:pay|spend)))[?.!]*$/i.test(text.trim())){recordSetupReply(text,'For example, a starting value of 100 '+watch.ticker+'c would price the entire supply at 100 '+watch.ticker+'c at launch. Trying that number here costs nothing. '+valuationQuestion(watch.ticker+'c'));$('prompt').value='';return;}
  if(valuationAmount?.[2]&&valuationAmount[2].toLowerCase()!==(previewQuote||'').toLowerCase()){recordSetupReply(text,'This pair uses '+previewQuote+'. '+valuationQuestion(previewQuote));$('prompt').value='';return;}
@@ -674,7 +679,7 @@ $('chat').onsubmit=async e=>{
     const preview=idea?.symbol?await accountRequest('bankr-preview',{...(pairTicker?{ticker:pairTicker}:{}),name:idea.name,symbol:idea.symbol,launcher:account,quoteKind,...(quoteAddress?{quoteAddress}:{}),assets:baseAssets.assets(),...(isResearchLaunch&&watch.launchChainId===8453?{expectedPair:watch.pairAddress}:{}),...(supply?{supply}:{}),...(fdv?{startFdv:fdv}:{}),...(openingPurchase?{openingPurchase}:{})},owner):{message:'Ask for a named token idea to check its Base launch terms.'};
     if(user!==owner||run!==epoch)return;answer=bankrBrief(watch,preview.message,idea,isResearchLaunch&&preview.status==='simulated'?watch.ideaSource:null);
     if(['purchase','approval','simulated'].includes(preview.status)){
-     watch={...watch,basePurchase:{wallet:account.toLowerCase(),source:isResearchLaunch?(watch.ideaSource?.url||''):'',symbol:idea.symbol,fdv,amount:openingPurchase,funding:preview.fundingRequired===true,pair:preview.fundingPair}};
+     watch={...watch,basePurchase:{wallet:account.toLowerCase(),source:isResearchLaunch?(watch.ideaSource?.url||''):'',symbol:idea.symbol,fdv:preview.startFdv||fdv,amount:openingPurchase,funding:preview.fundingRequired===true,pair:preview.fundingPair}};
      waitingForOpeningDeposit=preview.fundingRequired===true;
      await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
      if(user!==owner||run!==epoch)return;

@@ -166,7 +166,7 @@ async function walletActionReview(args,context,dependencies){
  const amountSource=source.replace(/0x[0-9a-f]{40}/gi,' ').replace(/\b(?:on\s+|chain\s+(?:id\s+)?)(?:4663|8453|42161)\b/gi,' '),explicitAmounts=[...new Set(amountSource.match(/(?<![\d.])\d+(?:\.\d+)?(?![\d.])/g)||[])],amount=explicitAmounts.length===1?explicitAmounts[0]:null;if(!amount||args.amount&&args.amount!==amount)return missing(kind==='swap'&&args.asset&&args.outputAsset&&knownAssets.some(a=>a.symbol===args.asset)&&knownAssets.some(a=>a.symbol===args.outputAsset)?'how much '+args.asset+' would you like to swap for '+args.outputAsset+' on '+networks[chainId].name+'?':kind==='send'&&assetSymbol?'how much '+assetSymbol+' would you like to send on '+networks[chainId].name+'?':'what amount and asset should I use? For example, 0.1 ETH or 25 USDC.');
  const assetIsAddress=walletAddress(args.asset),assetContext=assetIsAddress&&(sourceAddresses.length>1||/\b(?:token|contract|asset)\b/i.test(source))&&!(kind==='send'&&recipient?.toLowerCase()===args.asset.toLowerCase());
  const selectedAsset=args.asset||assetSymbol;
- if(!selectedAsset||!(walletAddress(selectedAsset)?assetContext:new RegExp('\\b'+selectedAsset+'\\b','i').test(source)))return missing('which asset should I use? On Base, choose ETH, USDC, or USDT. On Robinhood Chain, choose ETH, USDG, WETH, or provide the token contract address.');
+ if(!selectedAsset||!(walletAddress(selectedAsset)?assetContext:new RegExp('\\b'+selectedAsset+'\\b','i').test(source)))return missing('which asset should I use on Base? Choose ETH, USDC, or USDT.');
  if(kind!=='send'&&(!args.outputAsset||!context.message?.toLowerCase().includes(args.outputAsset.toLowerCase())&&!(walletAddress(args.outputAsset)&&new RegExp('\\b(?:to|receive|as|get)\\s+'+args.outputAsset.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i').test(source))))return missing(kind==='bridge'?'which asset should arrive on Robinhood Chain?':'which asset should I receive from the swap?');
  const selectedOutputAsset=args.outputAsset||(kind==='bridge'?selectedAsset:knownAssets.map(a=>a.symbol).find(symbol=>symbol.toLowerCase()!==selectedAsset.toLowerCase()));
  if(kind!=='send'&&(!selectedOutputAsset||!source.toLowerCase().includes(String(selectedOutputAsset).toLowerCase())))return missing(kind==='bridge'?'which asset should arrive on Robinhood Chain?':'which asset should I receive from the swap?');
@@ -176,7 +176,10 @@ async function walletActionReview(args,context,dependencies){
  else input.outputAsset=resolveAsset(selectedOutputAsset);
  let review;
  try{review=await (kind==='send'?(dependencies.prepareSend||prepareRobinhoodSend)(input,{env:context.env||process.env}):(dependencies.prepareRoute||prepareRobinhoodRoute)({...input,kind},{env:context.env||process.env}));}
- catch(error){if(!swap)throw error;return missing('I could not get a usable quote for '+args.amount+' '+swap.asset+'. '+swapAmountPrompt(swap));}
+ catch(error){
+  if(kind==='send'&&error.name!=='Error')return {message:'I could not verify the transfer on Base. Please retry the send. No transaction has been sent.',actions:[]};
+  if(!swap)throw error;
+  return missing('I could not get a usable quote for '+args.amount+' '+swap.asset+'. '+swapAmountPrompt(swap));}
  const price=dependencies.walletUsdPrice||walletUsdPrice;
  const prices=new Map();
  function reference(chain,address){
