@@ -21,7 +21,7 @@ test('Pons and wallet clients use the matching configured server endpoint withou
  const env={NODE_ENV:'production',ROBINHOOD_RPC_URL:'https://rh.example/rpc',BASE_RPC_URL:'https://base.example/rpc',ARBITRUM_RPC_URL:'https://arb.example/rpc'};
  assert.equal(getClient({env}).transport.url,env.ROBINHOOD_RPC_URL);
  assert.equal(walletClient(4663,{env}).transport.url,env.ROBINHOOD_RPC_URL);
- assert.equal(walletClient(8453,{env}).transport.url,env.BASE_RPC_URL);
+ assert.deepEqual(walletClient(8453,{env}).transport.transports.map(t=>t.value.url),[env.BASE_RPC_URL,serverRpcUrl(8453,{})]);
  assert.equal(walletClient(42161,{env}).transport.url,env.ARBITRUM_RPC_URL);
 });
 
