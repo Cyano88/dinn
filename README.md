@@ -1,6 +1,6 @@
 # Dinn
 
-Dinn is a conversational workspace for researching tokens and tokenized stocks on Base and Robinhood Chain. Creators can launch a token on Pons through chat. Trading agents can hire Dinn Labs for a sourced research report through two marketplaces.
+Dinn turns sourced stock research into community token ideas. Creators can follow a story, develop an idea in chat and launch a stock-paired token on Base through Bankr. People can research the resulting token, and agents can request research or ideas for their owners.
 
 [Open Dinn Chat](https://dinnlabs.com/) · [Using Dinn](https://dinnlabs.com/docs) · [Developer quickstart](https://dinnlabs.com/docs/integrate)
 
@@ -19,18 +19,10 @@ Reports identify sources, check times and coverage gaps. A lock schedule can rea
 
 ## Dinn Chat
 
-Ask ?What stock has a story worth launching around today?? to screen the verified company stocks in Dinn?s known Pons pair list for recent event headlines. Choose a ticker from the shortlist to investigate the evidence. Shortlisted pairs are checked against Pons on Robinhood Chain.
-
-A recent sourced story can lead to an optional creator idea. The idea connects a community activity to a question people can follow. Pons checks its pair before setup; the Bankr path produces a Base creator brief for now.
-
-For a research-backed launch, ask "Is there a story worth launching around Tesla?" Save a watch question and ask "Any update?" to compare new coverage with the original brief. After reviewing a launch idea, say "Share research" to preview its public Research feed entry. Confirm to get a link to that entry. The creator chooses the project website separately. Watches and shared findings use the account database.
-
-Dinn's creator idea flow starts with a dated stock story. On request, 0G receives the sourced headline and a randomized shortlist of unused community actions and formats. It chooses a fit, suggests one token name and matching ticker alongside the activity, and Dinn attaches a research question grounded in the event. Postgres reserves the format per story and the normalized name and activity across creators before chat delivers the idea. Returning to the same story retrieves the creator's saved concept. Starting its Pons setup prefills the editable token name and ticker. Feed publication uses that same concept and requires confirmation.
-
-- **Launch on Pons.** Choose a token name, ticker, enabled supply preset, pairing asset and fees. Add an optional logo and social links, or generate a logo and preview and publish a project website. Supported page features include a matching-pairs game and an art gallery using supplied image links. Choose an optional opening purchase, review the terms and approve the launch. Find supported Pons launches in **Launches** and open their research from the list.
-- **Use a wallet.** Check balances, send supported assets, swap on available routes, or bridge supported Base assets to Robinhood Chain. Dinn guides the review and approval and shows transaction status. Bridge tracking distinguishes source confirmation from destination delivery.
-- **Manage a Pons token.** Review supported buys and sells, check and claim eligible creator fees, or prepare a supported token burn. Dinn can check existing lock records and direct users to an external locker to create one.
-- **Research on Base.** Ask about a stock or paste a Bankr launch address. Eligible stock reports can hand off to Bankr for its live quote and location checks. Bankr token creation through Dinn is planned.
+1. Ask **Find stock launch ideas on Base**. Pick a story and open its dated source.
+2. Ask for a community idea. Review its proposed name, ticker, activity and the next milestone to watch. You can preview a shared Research feed entry or keep the idea private.
+3. Say **Tokenize your research** to start a Base launch through Bankr. Review the pair, supply, opening valuation, fees, optional creative assets and opening purchase before approving.
+4. Find the token in **Launches** and research its pair, holders and available lock evidence. Ask for a fresh buy or sell quote in chat. Supported Base stock trades use Coinbase. A pool estimate alone cannot be executed.
 
 ## Agent access
 

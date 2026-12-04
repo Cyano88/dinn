@@ -83,23 +83,23 @@ async function showReviews(visible){
 let tab='stock',feedRun=0,visibleNow=false;
 async function renderStockEntries(){
  const host=element('stock-entries'),run=++feedRun;
- host.textContent='Loading stock questions...';
+ host.textContent='Loading launch ideas...';
  const id=location.hash.match(/^#stock-([a-f0-9-]{36})$/i)?.[1];
  try{
   const res=await fetch('/api/feedback/findings'+(id?'?id='+id:''),{signal:AbortSignal.timeout(10000)});
   if(!res.ok)throw Error();const {entries}=await res.json();if(run!==feedRun)return;
   host.replaceChildren();
-  if(!entries.length)host.textContent=id?'This entry is unavailable.':'Shared stock questions will appear here.';
+  if(!entries.length)host.textContent=id?'This entry is unavailable.':'Shared launch ideas will appear here.';
   for(const {entry,id} of entries){
    const article=document.createElement('article');
    const row=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;article.append(el);return el;};
-   row('h3',entry.question);row('p',entry.finding);
+   row('h3',entry.idea);row('p',entry.activity);row('h4','The stock story');row('p',entry.finding);
    const link=row('a',entry.source+' \u00b7 '+entry.publishedAt.slice(0,10));link.href=entry.url;link.target='_blank';link.rel='noopener noreferrer';
-   row('h4',entry.idea);row('p',entry.activity);row('p',entry.followUp);
-   row('a','Link to this entry').href='/feedback#stock-'+id;host.append(article);
+   row('h4','What to watch');row('p',entry.followUp);
+   row('a','Permalink').href='/feedback#stock-'+id;host.append(article);
   }
-  if(id){const all=document.createElement('a');all.href='/feedback';all.textContent='All stock questions';host.append(all);}
- }catch{if(run===feedRun)host.textContent='Stock questions could not load. Please try again.';}
+  if(id){const all=document.createElement('a');all.href='/feedback';all.textContent='All launch ideas';host.append(all);}
+ }catch{if(run===feedRun)host.textContent='Launch ideas could not load. Please try again.';}
 }
 export function showFeedbackFeed(visible){
  visibleNow=visible;feedRun++;
