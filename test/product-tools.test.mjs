@@ -279,3 +279,19 @@ test('send never changes negative or fractional shorthand into a different amoun
   assert.deepEqual(result.actions,[]);assert.match(result.message,/how much/i);
  }
 });
+
+test('a fresh quote typo resumes the Base sale across approval replies and never invents a launch',async()=>{
+ const {approvesReview,requestsFreshQuote}=await import('../public/trade-replies.js');
+ assert.equal(approvesReview('yes approve'),true);
+ for(const phrase of ['yes approve 2000','yes, but wait','do not approve'])assert.equal(approvesReview(phrase),false);
+ const address='0x71662Ff274749699FF26113CCB8D32584fd767AD';
+ const exchange=(content,reply)=>[{role:'user',content},{role:'assistant',content:reply}];
+ const history=[...exchange('Sell 1000 STACK on Base '+address,'Allow spending exactly 1,000 STACK?'),...exchange('yes approve','This approval expired. Ask for a fresh quote.')];
+ for(const phrase of ['fresh qoute','fresh quote','refresh my quote']){
+  assert.equal(requestsFreshQuote(phrase),true);
+  assert.deepEqual(directProductIntent(phrase,{history}),{name:'base_stock_trade',args:{kind:'sell',address}});
+ }
+ const unclear=directProductIntent('fresh qoute',{history:[...history,...exchange('cancel','Canceled.')]});
+ assert.match(unclear.message,/Which trade/);
+ assert.deepEqual(unclear.actions,[]);
+});

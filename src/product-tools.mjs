@@ -1,3 +1,4 @@
+import {approvesReview,requestsFreshQuote} from '../public/trade-replies.js';
 import {canReviewPilotSale} from './coinbase-stock-review.mjs';
 import {stockTransferPolicy} from './base-stock-transfer-policy.mjs';
 import {coinbaseStockPrice} from './coinbase-stock-price.mjs';
@@ -110,6 +111,14 @@ function latestBaseResearch(history=[]){for(let i=history.length-1;i>=0;i--){con
 function latestBaseCoinbaseStock(history=[]){for(let i=history.length-1;i>=0;i--){const m=history[i];if(m?.role!=='assistant')continue;const text=m.content||'',lower=text.toLowerCase(),confirmed=lower.includes('the ticker, name, and token-unit settings in coinbase’s stock list match what base reports for this token.')||lower.includes('the onchain name, ticker, and decimal places match.')||lower.includes('coinbase registry and onchain token identity match.');if(!confirmed && !text.includes('**Identity**'))continue;const address=text.match(/Token address:\s*(0x[0-9a-f]{40})/i)?.[1]||text.match(/^Contract:\s*(0x[0-9a-f]{40})\s*$/im)?.[1],symbol=text.match(/^\*\*.*?\(([A-Z][A-Za-z0-9.-]{0,11})\) on Base\*\*$/m)?.[1]||text.match(/^## .*?\(([A-Z][A-Za-z0-9.-]{0,11})\) on Base$/m)?.[1]||text.match(/^.*?\(([A-Z][A-Za-z0-9.-]{0,11})\).*Base\s*$/m)?.[1];if(address&&symbol)return {address,symbol,url:confirmed && text.toLowerCase().includes('(https://bankr.bot/trade/'+address.toLowerCase()+')') && !lower.includes('transfers are paused') ? `https://bankr.bot/trade/${address}` : null};}return null;}
 const saleAddressPrompt='What is the Base contract address? I’ll verify the pair and price your sale.';
 function explicitBaseSale(message, history=[]){
+ if(requestsFreshQuote(message)){
+  for(let i=history.length-1;i>=0;i--){
+   const turn=history[i];
+   if(turn.role!=='user'||approvesReview(turn.content)||requestsFreshQuote(turn.content))continue;
+   return explicitBaseSale(turn.content,history.slice(0,i));
+  }
+  return null;
+ }
  const addressPattern='0x[0-9a-f]{40}';
  const reply=message.trim().match(new RegExp('^(?:contract\\s+)?('+addressPattern+')$','i'));
  const last=history.at(-1),previous=history.at(-2);
@@ -166,13 +175,13 @@ async function baseStockTradeAction(args,context,dependencies={}){
  const minimumUsd=kind==='sell'&&price?usdNote(quote.minimumAmount,price):'';
  if(providerPrice){
   const walletNote=providerPrice.insufficientBalance?' Your wallet needs more '+quote.asset.symbol+' for this amount.':providerPrice.needsAllowance?' Your wallet would need to approve spending '+quote.asset.symbol+' first.':'';
-  const fees=[providerPrice.protocolFee&&'Coinbase protocol fee: '+providerPrice.protocolFee,providerPrice.estimatedGasEth&&'Estimated network fee: '+providerPrice.estimatedGasEth+' ETH'].filter(Boolean).join('. ');
+  const fees=[providerPrice.protocolFee&&'Swap fee: '+providerPrice.protocolFee,providerPrice.estimatedGasEth&&'Estimated network fee: '+providerPrice.estimatedGasEth+' ETH'].filter(Boolean).join('. ');
   if(pilot && providerPrice.executionQuote && !providerPrice.insufficientBalance){
    const step=providerPrice.needsAllowance?'allowance':'sale';
-   const question=step==='allowance'?'Allow Permit2 to spend exactly '+spend+'? Estimated permission fee: '+providerPrice.allowanceFeeEth+' ETH. Dinn will show you a fresh price before you sell.':'Sell '+spend+' for at least '+quote.minimumAmount+' '+receive+'?';
-   return {message:`Selling ${spend} would return about ${quote.expectedAmount} ${receive}${usd}. Minimum: ${quote.minimumAmount} ${receive}${minimumUsd}.
+   const question=step==='allowance'?'Allow exactly '+spend+' for this sale? This permission costs about '+providerPrice.allowanceFeeEth+' ETH in network fees. You will confirm the sale price next.':'Sell '+spend+' for at least '+quote.minimumAmount+' '+receive+'?';
+   return {message:`Sell ${spend} for about ${quote.expectedAmount} ${receive}${usd}. Minimum you receive: ${quote.minimumAmount} ${receive}.
 
-${fees?'Estimated sale costs. '+fees+'. ':''}
+${fees?fees+'.':''}
 
 ${question} Reply approve or cancel.`,actions:[{id:'coinbase_stock_review',step,order:'Sell '+input.amount+' STACK on Base '+input.asset,pool:{account:input.account,amountRaw:quote.amountRaw,asset:quote.asset,outputAsset:quote.outputAsset},quote:providerPrice.executionQuote,expiresAt:Date.now()+60000}]};
   }
@@ -382,6 +391,7 @@ export function directProductIntent(text,context={}){
  const lastAssistant=[...(context.history||[])].reverse().find(m=>m.role==='assistant')?.content||'';
  const sale=explicitBaseSale(text,context.history);
  if(sale?.address)return {name:'base_stock_trade',args:{kind:'sell',address:sale.address}};
+ if(requestsFreshQuote(text))return {message:'Which trade should I price? Tell me what you want to buy or sell and how much.',actions:[]};
 
  const t=text.trim().replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?selling\b/i,'sell').replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?buying\b/i,'buy'),addresses=t.match(/0x[0-9a-f]{40}(?![0-9a-f])/gi)||[],hash=t.match(/0x[0-9a-f]{64}(?![0-9a-f])/i)?.[0],tradeActionRequest=/\b(?:can|could)\s+(?:you|we|i)\s+(?:please\s+)?(?:buy|purchase|sell)\b|\b(?:i want to|i would like to|i'd like to|please)\s+(?:buy|purchase|sell)\b/i.test(t);
  if(/\b(?:robinhood\s+chain|on\s+robinhood(?!\s+markets)|robinhood\s+token|pons|4663)\b/i.test(t)&&/\b(?:launch|create|start|research|check|inspect|buy|sell|trade|swap|bridge|send|transfer|balance|portfolio|claim|burn|fee|lock|vesting|token|contract)\b/i.test(t))return {message:'Robinhood Chain and Pons actions are paused while Dinn focuses on Base. Your saved Pons details are unchanged. You can research and launch on Base with Dinn.',actions:[]};

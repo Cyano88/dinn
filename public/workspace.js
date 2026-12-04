@@ -1,3 +1,4 @@
+import {approvesReview,requestsFreshQuote} from './trade-replies.js';
 import {createBaseAssets} from './base-creator-assets.js';
 import {fundingDeposit,stockFundingReply,readOpeningPurchase,submitBankrPermission,bankrRecordKey,submitBankrLaunch,refreshBankrLaunch} from './bankr-launch-action.js';
 import {accountRecords} from './account-records.js';
@@ -121,7 +122,7 @@ function syncBrief(){invalidateLaunch();for(const f of ['name','symbol','descrip
 
 function message(role,text){const el=document.createElement('div');el.className='message '+role;const label=document.createElement('small');label.textContent=role==='user'?'You':'Dinn';const body=document.createElement('div');body.className='message-body';if(role==='assistant')renderAssistantText(body,text);else body.textContent=text;el.append(label,body);$('messages').append(el);$('welcome').hidden=true;scrollChat();return body;}
 
-function restore(){const restored=restoreChatState(read('chat'));chatPendingApproval=null;chatResults=restored.results;history=restored.messages.map((m,i)=>m.role==='assistant'&&m.content.endsWith('Reply approve or cancel.')&&m.content.startsWith('Selling ')?{...m,content:'This sale review expired. Ask for a fresh quote.'}:m.role==='assistant'&&/reply\s+[“"]approve[”"]/i.test(m.content)&&!chatResults[i]?.actions?.some(action=>action.id==='wallet_approve')?{...m,content:m.content.replace(/If these details are correct, reply\s+[“"]approve[”"].*$/im,'This approval review expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.').replace(/If these terms are right, reply\s+[“"]approve[”"].*$/im,'This launch check expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.')}:m);$('messages').replaceChildren();history.forEach((m,i)=>{const body=message(m.role,m.content);body.dataset.historyIndex=String(i);if(chatResults[i])renderToolResult(body,{message:m.content,...chatResults[i],restored:true});});try{const saved=JSON.parse(read('pons-brief'));brief=saved?.launchpad==='pons'&&saved.chainId===4663?cleanBrief(Object.fromEntries(['name','symbol','description'].filter(f=>saved[f]!==undefined).map(f=>[f,saved[f]]))):{};}catch{brief={};}try{const setup=JSON.parse(read('setup'));awaiting=setup?.awaiting||null;setupActive=setup?.active===true;requestedSupply=typeof setup?.requestedSupply==='string'&&/^[1-9]\d{0,23}$/.test(setup.requestedSupply)?setup.requestedSupply:null;}catch{awaiting=null;setupActive=false;requestedSupply=null;}syncBrief();queueMicrotask(()=>{resumeChatSwap();resumeRestoredWalletActions();});}
+function restore(){const restored=restoreChatState(read('chat'));chatPendingApproval=null;chatResults=restored.results;history=restored.messages.map((m,i)=>m.role==='assistant'&&m.content.endsWith('Reply approve or cancel.')&&/^(?:Selling|Sell) /.test(m.content)?{...m,content:'This sale review expired. Ask for a fresh quote.'}:m.role==='assistant'&&/reply\s+[“"]approve[”"]/i.test(m.content)&&!chatResults[i]?.actions?.some(action=>action.id==='wallet_approve')?{...m,content:m.content.replace(/If these details are correct, reply\s+[“"]approve[”"].*$/im,'This approval review expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.').replace(/If these terms are right, reply\s+[“"]approve[”"].*$/im,'This launch check expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.')}:m);$('messages').replaceChildren();history.forEach((m,i)=>{const body=message(m.role,m.content);body.dataset.historyIndex=String(i);if(chatResults[i])renderToolResult(body,{message:m.content,...chatResults[i],restored:true});});try{const saved=JSON.parse(read('pons-brief'));brief=saved?.launchpad==='pons'&&saved.chainId===4663?cleanBrief(Object.fromEntries(['name','symbol','description'].filter(f=>saved[f]!==undefined).map(f=>[f,saved[f]]))):{};}catch{brief={};}try{const setup=JSON.parse(read('setup'));awaiting=setup?.awaiting||null;setupActive=setup?.active===true;requestedSupply=typeof setup?.requestedSupply==='string'&&/^[1-9]\d{0,23}$/.test(setup.requestedSupply)?setup.requestedSupply:null;}catch{awaiting=null;setupActive=false;requestedSupply=null;}syncBrief();queueMicrotask(()=>{resumeChatSwap();resumeRestoredWalletActions();});}
 
 function keepBrief(){save('pons-brief',{...brief,launchpad:'pons',chainId:4663});save('setup',{awaiting,active:setupActive,requestedSupply});syncBrief();}
 
@@ -382,7 +383,13 @@ function forgetWalletApproval(action){
 function handlePendingChatApproval(text){
  if(!chatPendingApproval)return false;
  if(/^(?:cancel|decline|no(?: thanks)?|stop|never mind|nevermind|keep setup)[.!]?$/i.test(text.trim())||chatPendingApproval.declineMessage&&/^(?:deposit instead|fund it myself)[.!]?$/i.test(text.trim())){const pending=chatPendingApproval;chatPendingApproval=null;pending.cancel?.();if(pending.action)forgetWalletApproval(pending.action);const body=recordSetupReply(text,pending.declineMessage||'Canceled. No transaction was sent.');pending.onDecline?.(body);return true;}
- if(!/^(?:yes|yes do it|proceed|accept|go ahead|approve|approve this|approve action|approve transaction|confirm|confirm this|continue)[.!]?$/i.test(text.trim()))return false;
+ if(requestsFreshQuote(text)&&chatPendingApproval.refresh){
+  const pending=chatPendingApproval;chatPendingApproval=null;chatApprovalBusy=true;
+  const body=recordSetupReply(text,'Getting the latest price...');
+  void pending.refresh(body).catch(()=>appendChatActionNote(body,'The price check could not finish. Ask for a fresh quote to retry.')).finally(()=>{chatApprovalBusy=false;});
+  return true;
+ }
+ if(!approvesReview(text))return false;
  const pending=chatPendingApproval;chatPendingApproval=null;if(pending.action)forgetWalletApproval(pending.action);const body=recordSetupReply(text,pending.prompt||(walletSource==='embedded'?'Dinn is submitting the reviewed '+pending.label+' from your Dinn wallet now.':'Your external wallet will open for your confirmation of the reviewed '+pending.label+'.'));chatApprovalBusy=true;void Promise.resolve(pending.run(body)).catch(error=>appendChatActionNote(body,/Resolve your pending wallet action first/i.test(error.message)?'A previous wallet action is still unresolved. Open Wallet and check its status before starting or approving another transfer. No new transaction was sent.':'Could not continue the wallet action: '+error.message)).finally(()=>{chatApprovalBusy=false;});return true;
 }
 
@@ -416,8 +423,8 @@ $('chat').onsubmit=async e=>{
  try{watch=JSON.parse(read('stock-watch')||'null');}catch{}
  const answeringIdeaInvite=/^(?:yes|go ahead)[.!]?$/i.test(text)&&['idea','research-bankr'].includes(ideaChoice(text,watch,history.at(-1)?.content));
  const openingReviewAccepted=watch?.basePurchase?.funding&&watch.basePurchase.wallet===account?.toLowerCase()&&history.at(-1)?.content.endsWith(openingReviewQuestion)&&/^(?:yes|please do|go ahead|review it)[.!]?$/i.test(text.trim());
- if(!openingReviewAccepted&&!answeringIdeaInvite&&!chatPendingApproval&&/^(?:yes|yes do it|proceed|accept|go ahead|approve|approve this|approve action|approve transaction|confirm|confirm this|continue)[.!]?$/i.test(text.trim())){say('There is no current approval waiting in this chat. Ask Dinn to review the action again. If a wallet request is already pending, check its status in Wallet first.');$('prompt').value='';return;}
- if(chatPendingApproval){const pending=chatPendingApproval;chatPendingApproval=null;if(pending.action)forgetWalletApproval(pending.action);say('I cleared the earlier approval review before handling this request. Ask me to check the current terms again before proceeding.');}
+ if(!openingReviewAccepted&&!answeringIdeaInvite&&!chatPendingApproval&&approvesReview(text)){say('There is no current approval waiting in this chat. Ask Dinn to review the action again. If a wallet request is already pending, check its status in Wallet first.');$('prompt').value='';return;}
+ if(chatPendingApproval){const pending=chatPendingApproval;chatPendingApproval=null;if(pending.action)forgetWalletApproval(pending.action);if(pending.label!=='stock sale')say('I cleared the earlier approval review before handling this request. Ask me to check the current terms again before proceeding.');}
  const bankrStatus=text.trim().match(/^check (?:my |the )?base launch(?: status)?(?: (0x[a-f0-9]{64}))?[.!?]?$/i);
  const asksAboutBaseLaunch=/^(?:did my (?:base )?launch go through|was my (?:base )?launch (?:successful|confirmed)|has my (?:base )?launch (?:gone through|confirmed))[.!?]*$/i.test(text.trim());
  if(bankrStatus||asksAboutBaseLaunch){
@@ -1306,7 +1313,7 @@ function armStockSaleReview(review){
   appendChatActionNote(reply,result.message);
   if(next)armStockSaleReview(next);
  }
- chatPendingApproval={label:'stock sale',prompt:'Checking the current terms...',run:async reply=>{
+ chatPendingApproval={label:'stock sale',refresh,prompt:'Checking the current terms...',run:async reply=>{
   const {executeStockSale}=await import('/pons/entry.js');
   let note;
   try{
