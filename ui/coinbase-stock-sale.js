@@ -1,6 +1,6 @@
 ﻿import {concat, createPublicClient, custom, decodeEventLog, encodeFunctionData, erc20Abi, formatUnits, numberToHex, recoverTypedDataAddress, size} from 'viem';
 import {base} from 'viem/chains';
-import {isPilotSale, matchesReview} from '../src/coinbase-stock-review.mjs';
+import {isSupportedSale, matchesReview} from '../src/coinbase-stock-review.mjs';
 import {isBaseSwapSettler} from '../src/base-swap-settler.mjs';
 import {same} from '../src/robinhood-wallet-call.mjs';
 
@@ -22,7 +22,7 @@ function netTransfer(receipt, token, account) {
 export async function executeStockSale({pool, quote, step, expiresAt}, {provider, current, onSubmitted, sendTransaction, signTypedData}) {
   if (!['allowance','sale'].includes(step) || !Number.isFinite(expiresAt) ||
       !quote || pool?.asset?.decimals!==18 || pool?.outputAsset?.decimals!==8 ||
-      !isPilotSale({chainId:8453,asset:pool.asset.address,outputAsset:pool.outputAsset.address},pool.amountRaw)) throw Error('Request a fresh STACK sale review.');
+      !isSupportedSale({chainId:8453,asset:pool.asset.address,outputAsset:pool.outputAsset.address},pool.amountRaw)) throw Error('Request a fresh STACK sale review.');
   const rpc = (method, params=[]) => provider.request({method, params});
   const client = createPublicClient({chain:base, transport:custom(provider)});
   const assertWallet = async () => {

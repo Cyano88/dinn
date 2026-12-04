@@ -7,8 +7,8 @@ import {isBaseSwapSettler} from './base-swap-settler.mjs';
 import {walletClient} from './robinhood-wallet.mjs';
 import {same} from './robinhood-wallet-call.mjs';
 
-// Only a validated pilot review can return the unsigned execution payload.
-export async function coinbaseStockPrice(pool, {env = process.env, fetchImpl = fetch, review = false, pilot = false} = {}) {
+// Only a validated sale review can return the unsigned execution payload.
+export async function coinbaseStockPrice(pool, {env = process.env, fetchImpl = fetch, review = false, executionEnabled = false} = {}) {
   if (!pool.account || !env.CDP_API_KEY_ID || !env.CDP_API_KEY_SECRET) return null;
   const host = 'api.cdp.coinbase.com';
   const path = review ? '/platform/v2/evm/swaps' : '/platform/v2/evm/swaps/quote';
@@ -39,7 +39,7 @@ export async function coinbaseStockPrice(pool, {env = process.env, fetchImpl = f
     if (await client.getChainId() !== 8453) return null;
     // Check the current registry even if the quote came from an earlier block.
     if (!await isBaseSwapSettler(client, price.transaction.to, await client.getBlockNumber())) return null;
-    if (pilot && price.issues?.allowance && !price.issues?.balance) {
+    if (executionEnabled && price.issues?.allowance && !price.issues?.balance) {
       const data=encodeFunctionData({abi:erc20Abi,functionName:'approve',args:['0x000000000022d473030f116ddee9f6b43ac78ba3',BigInt(pool.amountRaw)]});
       allowanceFeeEth=formatUnits(await estimateTotalFee(client,{account:pool.account,to:pool.asset.address,data,value:0n}),18);
     }
@@ -47,7 +47,7 @@ export async function coinbaseStockPrice(pool, {env = process.env, fetchImpl = f
   const fee = price.fees?.protocolFee;
   const feeAsset = [pool.asset, pool.outputAsset].find(asset => same(asset.address, fee?.token));
   return {
-    ...(pilot && review && price.issues?.balance == null && /^\d+$/.test(price.transaction.gas) && /^[1-9]\d*$/.test(price.transaction.gasPrice) ? {executionQuote:price} : {}),
+    ...(executionEnabled && review && price.issues?.balance == null && /^\d+$/.test(price.transaction.gas) && /^[1-9]\d*$/.test(price.transaction.gasPrice) ? {executionQuote:price} : {}),
     allowanceFeeEth,
     protocolFee: feeAsset && /^\d+$/.test(fee.amount) ? formatUnits(BigInt(fee.amount), feeAsset.decimals) + ' ' + feeAsset.symbol : null,
     estimatedGasEth: /^\d+$/.test(price.transaction?.gas) && /^\d+$/.test(price.transaction?.gasPrice)

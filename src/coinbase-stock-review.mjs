@@ -22,7 +22,7 @@ export function matchesReview(price, pool, now = Date.now()) {
   } catch { return false; }
 }
 
-export function isPilotSale(input, amountRaw) {
+export function isSupportedSale(input, amountRaw) {
   return input.chainId === 8453 &&
     same(input.asset, '0x71662ff274749699ff26113ccb8d32584fd767ad') &&
     same(input.outputAsset, '0xb2000000000000000000002d0ba3164cc74f58b7') &&
@@ -30,8 +30,8 @@ export function isPilotSale(input, amountRaw) {
     typeof amountRaw === 'string' && /^[1-9]\d{0,77}$/.test(amountRaw) && BigInt(amountRaw) < maxUint256;
 }
 
-export function canReviewPilotSale({input, amountRaw, kind, reviewRequested, owner, env}) {
+export function canReviewStockSale({input, amountRaw, kind, reviewRequested, owner}) {
   return reviewRequested === true && kind === 'sell' && Boolean(owner) &&
-    owner === env.DINN_STOCK_PILOT_OWNER && same(input.account, env.DINN_STOCK_PILOT_WALLET) &&
-    isPilotSale(input, amountRaw);
+    typeof input.account === 'string' && /^0x[0-9a-f]{40}$/i.test(input.account) && !/^0x0{40}$/i.test(input.account) &&
+    isSupportedSale(input, amountRaw);
 }

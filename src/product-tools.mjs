@@ -1,5 +1,5 @@
 import {approvesReview,requestsFreshQuote} from '../public/trade-replies.js';
-import {canReviewPilotSale} from './coinbase-stock-review.mjs';
+import {canReviewStockSale} from './coinbase-stock-review.mjs';
 import {stockTransferPolicy} from './base-stock-transfer-policy.mjs';
 import {coinbaseStockPrice} from './coinbase-stock-price.mjs';
 import {estimatedEthFee,freshPool,usdNote} from './usd-display.mjs';
@@ -162,9 +162,8 @@ async function baseStockTradeAction(args,context,dependencies={}){
   }
  }
  let quote;try{quote=await (dependencies.quoteRoute||robinhoodRouteQuote)(input,{env:context.env||process.env,baseResearchResult:report,fetcher:dependencies.fetchImpl});}catch(error){if(/No usable Base pool quote|No executable route is available/i.test(error?.message||''))return {message:`I could not estimate a trade from the public pool. [Open ${tokenSymbol} on Bankr](https://bankr.bot/trade/${found.address}) to check its live quote and whether trading is available to you. Dinn did not prepare a wallet action or transaction.`,actions:[]};throw error;}
- const env=context.env||process.env;
- const pilot=canReviewPilotSale({input,amountRaw:quote.amountRaw,kind,reviewRequested,owner:context.pilotOwner,env});
- const providerPrice=await (dependencies.coinbasePrice||coinbaseStockPrice)(quote,{env:context.env||process.env,fetchImpl:dependencies.fetchImpl,review:reviewRequested,pilot}).catch(()=>null);
+ const executionEnabled=canReviewStockSale({input,amountRaw:quote.amountRaw,kind,reviewRequested,owner:context.tradeOwner});
+ const providerPrice=await (dependencies.coinbasePrice||coinbaseStockPrice)(quote,{env:context.env||process.env,fetchImpl:dependencies.fetchImpl,review:reviewRequested,executionEnabled}).catch(()=>null);
  if(providerPrice)quote={...quote,expectedAmount:providerPrice.expectedAmount,minimumAmount:providerPrice.minimumAmount};
  const [whole,fraction]=String(quote.amount).split('.');
  const spend=whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction?'.'+fraction:'')+' '+quote.asset.symbol;
@@ -176,7 +175,7 @@ async function baseStockTradeAction(args,context,dependencies={}){
  if(providerPrice){
   const walletNote=providerPrice.insufficientBalance?' Your wallet needs more '+quote.asset.symbol+' for this amount.':providerPrice.needsAllowance?' Your wallet would need to approve spending '+quote.asset.symbol+' first.':'';
   const fees=[providerPrice.protocolFee&&'Swap fee: '+providerPrice.protocolFee,providerPrice.estimatedGasEth&&'Estimated network fee: '+providerPrice.estimatedGasEth+' ETH'].filter(Boolean).join('. ');
-  if(pilot && providerPrice.executionQuote && !providerPrice.insufficientBalance){
+  if(executionEnabled && providerPrice.executionQuote && !providerPrice.insufficientBalance){
    const step=providerPrice.needsAllowance?'allowance':'sale';
    const ethUsd=await (dependencies.walletUsdPrice||walletUsdPrice)(8453,assets[8453][0].address,dependencies.fetchImpl).catch(()=>null);
    const saleFees=[providerPrice.protocolFee&&'Swap fee: '+providerPrice.protocolFee,providerPrice.estimatedGasEth&&'Estimated network fee: '+estimatedEthFee(providerPrice.estimatedGasEth,ethUsd)].filter(Boolean).join('. ');

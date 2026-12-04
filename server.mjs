@@ -230,7 +230,7 @@ const server=createServer(async(req,res)=>{
       return json(res,200,result);
      }
      res.writeHead(200,{'content-type':'application/x-ndjson; charset=utf-8','cache-control':'no-store','x-accel-buffering':'no'});res.flushHeaders();
-     const events=replay?[{type:'delta',text:replay.message},{type:'done',result:replay}]:streamChat(data,{pilotOwner:chatOwner && chatOwner===process.env.DINN_STOCK_PILOT_OWNER && !await draftService.needsAcceptance(chatOwner)?chatOwner:null,productMode:true,signal:controller.signal,onboardingOnly,launchEnabled,transfersEnabled:nativeTransfersEnabled(),swapsEnabled:montraSwapsEnabled()});
+     const events=replay?[{type:'delta',text:replay.message},{type:'done',result:replay}]:streamChat(data,{tradeOwner:chatOwner && !await draftService.needsAcceptance(chatOwner)?chatOwner:null,productMode:true,signal:controller.signal,onboardingOnly,launchEnabled,transfersEnabled:nativeTransfersEnabled(),swapsEnabled:montraSwapsEnabled()});
      for await(const event of events){
       if(res.destroyed)break;
       if(ticket&&event.type==='done'&&event.result?.mode!=='offline'){const saved=event.result.actions?.some(action=>action.id==='coinbase_stock_review')?{...event.result,actions:[],message:'Request a fresh STACK sale review to continue.'}:event.result;await allowance.finish(ticket,saved);ticket=null;}
