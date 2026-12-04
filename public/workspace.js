@@ -1,4 +1,4 @@
-import {approvesReview,requestsFreshQuote} from './trade-replies.js';
+import {approvesReview,requestsFreshQuote,changedStockTerms} from './trade-replies.js';
 import {createBaseAssets} from './base-creator-assets.js';
 import {fundingDeposit,stockFundingReply,readOpeningPurchase,submitBankrPermission,bankrRecordKey,submitBankrLaunch,refreshBankrLaunch} from './bankr-launch-action.js';
 import {accountRecords} from './account-records.js';
@@ -1301,7 +1301,7 @@ function armStockSaleReview(review){
  const wallet=account,connected=provider,generation=epoch,viewer=user;
  if(walletSource!=='embedded'||!connected||!wallet||review.pool?.account?.toLowerCase()!==wallet.toLowerCase())return;
  const current=()=>user===viewer&&account===wallet&&epoch===generation&&provider===connected;
- async function refresh(reply){
+ async function refresh(reply,approved=null){
   const {getAccessToken}=await import('/auth/entry.js');
   const token=await getAccessToken();
   if(!token||!current())return;
@@ -1310,25 +1310,29 @@ function armStockSaleReview(review){
   if(!current())return;
   const next=result.actions?.find(action=>action.id==='coinbase_stock_review');
   if(next && (next.order!==review.order||next.pool?.account?.toLowerCase()!==wallet.toLowerCase()||next.pool.amountRaw!==review.pool.amountRaw))throw Error('The sale details changed. Start a new review.');
-  appendChatActionNote(reply,result.message);
+  const change=approved&&next?changedStockTerms(approved,next):'';
+  if(approved&&next&&!change&&next.expiresAt>Date.now())return execute(reply,next,false);
+  appendChatActionNote(reply,(change?change+' ':'')+result.message);
   if(next)armStockSaleReview(next);
  }
- chatPendingApproval={label:'stock sale',refresh,prompt:'Checking the current terms...',run:async reply=>{
+ async function execute(reply,approved,canRefresh){
   const {executeStockSale}=await import('/pons/entry.js');
-  let note;
+  let note,submitted;
   try{
-   note=await executeStockSale(review,{provider:connected,sendTransaction:walletSendTransaction,signTypedData:walletSignTypedData,current,onSubmitted:hash=>{
-    if(current())appendChatActionNote(reply,'Submitted on Base: '+hash,{pending:true,hash,chainId:8453});
+   note=await executeStockSale(approved,{provider:connected,sendTransaction:walletSendTransaction,signTypedData:walletSignTypedData,current,onSubmitted:hash=>{
+    if(current())submitted=appendChatActionNote(reply,'Submitted on Base.',{pending:true,hash,chainId:8453});
    }});
   }catch(error){
    if(error.code!=='DINN_STOCK_REVIEW_EXPIRED')throw error;
-   if(current()){appendChatActionNote(reply,'That quote expired. Getting a fresh one now.');await refresh(reply);}
+   if(current())await refresh(reply,canRefresh?approved:null);
    return;
   }
   if(!current())return;
+  submitted?.classList.remove('chat-action-pending');
   appendChatActionNote(reply,note);
-  if(review.step==='allowance'&&note==='Spending permission confirmed.')await refresh(reply);
- }};
+  if(approved.step==='allowance'&&note==='Spending permission confirmed.')await refresh(reply);
+ }
+ chatPendingApproval={label:'stock sale',refresh,prompt:'Checking the price...',run:reply=>execute(reply,review,true)};
 }
 function renderToolResult(body,result){
 

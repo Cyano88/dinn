@@ -295,3 +295,13 @@ test('a fresh quote typo resumes the Base sale across approval replies and never
  assert.match(unclear.message,/Which trade/);
  assert.deepEqual(unclear.actions,[]);
 });
+
+test('refresh continues only for the same approval at equal or better terms',async()=>{
+ const {changedStockTerms}=await import('../public/trade-replies.js');
+ const review={step:'allowance',order:'sell',pool:{account:'wallet'},allowanceFeeEth:'0.00001',quote:{fromToken:'stack',toToken:'stock',fromAmount:'1000',toAmount:'100',minToAmount:'99',transaction:{to:'settler',gas:'5',gasPrice:'10'},fees:{protocolFee:{amount:'1',token:'stock'}}}};
+ const fresh=()=>structuredClone(review);
+ const better=fresh();better.quote.minToAmount='100';better.allowanceFeeEth='0.000009';assert.equal(changedStockTerms(review,better),'');
+ for(const alter of [r=>r.step='sale',r=>r.pool.account='other',r=>r.quote.toToken='other',r=>r.quote.fromAmount='1001',r=>r.quote.transaction.to='other',r=>r.quote.minToAmount='98',r=>r.quote.toAmount='99',r=>r.quote.transaction.gasPrice='11',r=>r.quote.fees.protocolFee.amount='2',r=>r.allowanceFeeEth='0.000011',r=>delete r.allowanceFeeEth]){
+  const r=fresh();alter(r);assert.ok(changedStockTerms(review,r));
+ }
+});

@@ -178,12 +178,12 @@ async function baseStockTradeAction(args,context,dependencies={}){
   const fees=[providerPrice.protocolFee&&'Swap fee: '+providerPrice.protocolFee,providerPrice.estimatedGasEth&&'Estimated network fee: '+providerPrice.estimatedGasEth+' ETH'].filter(Boolean).join('. ');
   if(pilot && providerPrice.executionQuote && !providerPrice.insufficientBalance){
    const step=providerPrice.needsAllowance?'allowance':'sale';
-   const question=step==='allowance'?'Allow exactly '+spend+' for this sale? This permission costs about '+providerPrice.allowanceFeeEth+' ETH in network fees. You will confirm the sale price next.':'Sell '+spend+' for at least '+quote.minimumAmount+' '+receive+'?';
+   const question=step==='allowance'?'Allow exactly '+spend+' for this sale? This permission costs about '+providerPrice.allowanceFeeEth+' ETH in network fees. You will confirm the sale price next.':'Sell at these terms?';
    return {message:`Sell ${spend} for about ${quote.expectedAmount} ${receive}${usd}. Minimum you receive: ${quote.minimumAmount} ${receive}.
 
 ${fees?fees+'.':''}
 
-${question} Reply approve or cancel.`,actions:[{id:'coinbase_stock_review',step,order:'Sell '+input.amount+' STACK on Base '+input.asset,pool:{account:input.account,amountRaw:quote.amountRaw,asset:quote.asset,outputAsset:quote.outputAsset},quote:providerPrice.executionQuote,expiresAt:Date.now()+60000}]};
+${question} Reply approve or cancel.`,actions:[{id:'coinbase_stock_review',step,allowanceFeeEth:providerPrice.allowanceFeeEth,order:'Sell '+input.amount+' STACK on Base '+input.asset,pool:{account:input.account,amountRaw:quote.amountRaw,asset:quote.asset,outputAsset:quote.outputAsset},quote:providerPrice.executionQuote,expiresAt:Date.now()+60000}]};
   }
   return {message:`Coinbase estimates that ${verb.toLowerCase()} ${spend}${kind==='buy'?usd:''} would get you **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}. At 1% slippage, the minimum is ${quote.minimumAmount} ${receive}${minimumUsd}.\n\n${fees?fees+'.\n\n':''}${reviewRequested?'Dinn can show a price for this pair. Trading it in chat is currently unavailable.':'This is a price estimate.'}${walletNote}`,actions:[]};
  }
