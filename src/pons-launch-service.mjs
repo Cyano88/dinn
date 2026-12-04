@@ -33,6 +33,8 @@ function publicMetrics(state){
  const outsideValueUsd=outsideValueQuote!==null&&pairUsd?usdProduct(outsideValueQuote,pairUsd.unitPriceUsd):null;
  return {launchCap:state.launchCap||null,outsideValueUsd,outsideValueQuote,status:state.status,phase:state.phase,pair:{symbol:state.pair?.symbol||null,address:state.pair?.address||null},curve,market:{...poolStats(state.market?.liquidityUsd,state.market?.change24h,state.market?.volume24hUsd,state.market?.chartPool),priceUsd:state.market?.priceUsd||null,marketCapUsd:state.market?.marketCapUsd||null,fdvUsd:state.market?.fdvUsd||null,source:state.market?.source||'Unavailable',checkedAt:state.market?.checkedAt||null},curvePriceUsd,curveFdvUsd,curveUsdSource:pairUsd?.source||pairUsd?.basis||null,blockNumber:state.blockNumber,checkedAt:state.checkedAt};
 }
+import {fetchAllStocks} from './base-stock-data.mjs';
+
 async function mapLimit(items,limit,fn){const out=new Array(items.length);let next=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(next<items.length){const index=next++;try{out[index]=await fn(items[index]);}catch{out[index]=null;}}}));return out;}
 
 async function registeredCandidates(addresses,env){
@@ -46,6 +48,17 @@ async function registeredCandidates(addresses,env){
 
 export function createPonsLaunchService({env=process.env,verify,storeFactory=createPonsLaunchStore,verifyReceipt=ponsReceipt,readMetrics=ponsTokenState,searchExplorer=blockscoutRead,findRegistered=registeredCandidates,fetchImpl=fetch,now=Date.now}={}){
  let client,storePromise;const metricsCache=new Map();
+ let pairIcons=new Map(),refreshIcons=null,nextIconCheck=0;
+ async function stockPairIcons(){
+  if(now()>=nextIconCheck){
+   refreshIcons??=fetchAllStocks(fetchImpl,AbortSignal.timeout(3500)).then(rows=>{
+    pairIcons=new Map(rows.filter(r=>validAddress(r.contract_address)&&/^https:\/\/metadata\.coinbase\.com\/equity_icons\/[a-z0-9_-]+\.png$/i.test(r.icon_url)).map(r=>[r.contract_address.toLowerCase(),{pairLogo:r.icon_url,pairSymbol:r.symbol}]));
+    nextIconCheck=now()+3600000;
+   }).catch(()=>{nextIconCheck=now()+60000;}).finally(()=>{refreshIcons=null;});
+   await refreshIcons;
+  }
+  return pairIcons;
+ }
  const enabled=()=>!!env.DATABASE_URL||!!env.DINN_DRAFT_SYNC_URL;
  async function ownerFrom(req){const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token||token.length>12000)throw Object.assign(Error('Sign in to view Dinn launches.'),{status:401});try{let owner;if(verify)owner=await verify(token);else{client||=new PrivyClient({appId:env.PRIVY_APP_ID,appSecret:env.PRIVY_APP_SECRET});owner=(await client.utils().auth().verifyAccessToken(token)).user_id;}if(typeof owner!=='string'||!owner||owner.length>256)throw Error();return owner;}catch{throw Object.assign(Error('Your sign-in expired. Sign in again.'),{status:401});}}
  async function getStore(){storePromise||=storeFactory({env}).catch(error=>{storePromise=null;throw error;});return storePromise;}
@@ -144,7 +157,7 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
      const response=await fetchImpl('https://api.bankr.bot/token-launches/'+term.toLowerCase(),{signal:AbortSignal.timeout(5000),redirect:'error'});
      if(response.ok){
       const {launch}=await response.json();
-      if(launch?.chain==='base'&&launch.status==='deployed'&&launch.tokenAddress?.toLowerCase()===term.toLowerCase())external.push({chainId:8453,origin:'bankr',token:term.toLowerCase(),name:launch.tokenName,symbol:launch.tokenSymbol,stockPair:validAddress(launch.pairedStock?.address)?launch.pairedStock.symbol:null});
+      if(launch?.chain==='base'&&launch.status==='deployed'&&launch.tokenAddress?.toLowerCase()===term.toLowerCase())external.push({chainId:8453,origin:'bankr',token:term.toLowerCase(),name:launch.tokenName,symbol:launch.tokenSymbol,pairToken:validAddress(launch.pairedStock?.address)?launch.pairedStock.address:null,stockPair:validAddress(launch.pairedStock?.address)?launch.pairedStock.symbol:null});
      }else if(response.status!==404)throw Error();
     }catch{searchNotice=[searchNotice,'Bankr lookup is temporarily unavailable.'].filter(Boolean).join(' ');}
    }
@@ -153,6 +166,11 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
    const windowRows=combined.slice(offset,offset+limit);
    const page=(await mapLimit(windowRows,3,withCandles)).map((row,i)=>row||windowRows[i]);
    const trending=!query&&['all','trending'].includes(filter)?rankLaunches(items.filter(row=>Number(row.chainId)===8453),'trending').slice(0,10).map(row=>({token:row.token,symbol:row.symbol,name:row.name,logo:row.logo,change24h:row.metrics.market.change24h})):[];
+   const stockRows=[...page,...found].filter(row=>Number(row.chainId)===8453&&validAddress(row.pairToken)&&!['0x0000000000000000000000000000000000000000','0x4200000000000000000000000000000000000006'].includes(row.pairToken.toLowerCase()));
+   if(stockRows.length){
+    const icons=await stockPairIcons();
+    for(const row of stockRows){const match=icons.get(row.pairToken.toLowerCase());if(match){row.pairLogo=match.pairLogo;row.stockPair=match.pairSymbol;}}
+   }
    return {status:200,body:{items:page,trending,external:data.filter===undefined?found:[],searchNotice,total:combined.length,limit,offset,source:'Dinn verified launch receipts'}};
 
   }

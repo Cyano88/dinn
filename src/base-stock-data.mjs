@@ -15,7 +15,7 @@ async function fetchJson(url,fetchImpl,signal){
  if(!response.ok)throw new Error('A Base stock data source is temporarily unavailable.');
  return response.json();
 }
-async function fetchAllStocks(fetchImpl,signal){
+export async function fetchAllStocks(fetchImpl,signal){
  const tokens=[],seen=new Set();let pageToken=null;
  for(let page=0;page<20;page++){
   const url=new URL(COINBASE_STOCKS);url.searchParams.set('page_size','500');if(pageToken)url.searchParams.set('page_token',pageToken);

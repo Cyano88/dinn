@@ -70,8 +70,20 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
   const row=node('article','dinn-launch-row'),identity=node('div','dinn-launch-identity'),title=node('div','dinn-launch-title'),logo=node('span','dinn-launch-logo',(item.symbol||'D')[0]);
   const url=imageSource(item.logo);
   if(url){const img=node('img');img.src=url;img.alt='';img.loading='lazy';img.onerror=()=>logo.textContent=(item.symbol||'D')[0];logo.replaceChildren(img);}
-  const pair=item.stockPair||m.pair?.symbol||item.pairSymbol||(item.pairToken==='0x'+'0'.repeat(40)?'ETH':null);
-  title.append(node('strong','',item.name||item.symbol||'Unnamed token'),node('span','',[ [item.symbol,pair].filter(Boolean).join(' / '),platform,item.launchedAt&&ago(item.launchedAt)].filter(Boolean).join(' · ')));
+  const pairAddress=item.pairToken?.toLowerCase();
+  const native=pairAddress==='0x'+'0'.repeat(40);
+  const wrapped=base&&pairAddress==='0x4200000000000000000000000000000000000006';
+  const pair=native?'ETH':wrapped?'WETH':item.stockPair||m.pair?.symbol||item.pairSymbol;
+  const subtitle=node('span','launch-pair-line');
+  subtitle.append(doc.createTextNode(item.symbol||''));
+  if(pair){
+   if(item.symbol)subtitle.append(doc.createTextNode(' / '));
+   const src=native?'/brand/wallet/eth.svg':wrapped?'/brand/wallet/weth.svg':imageSource(item.pairLogo);
+   if(src){const icon=node('img','launch-pair-icon');icon.alt='';icon.src=src;icon.onerror=()=>icon.remove();subtitle.append(icon);}
+   subtitle.append(doc.createTextNode(pair));
+  }
+  if(item.launchedAt)subtitle.append(doc.createTextNode(' \u00b7 '+ago(item.launchedAt)));
+  title.append(node('strong','',item.name||item.symbol||'Unnamed token'),subtitle);
   identity.append(logo,title);
   const details=node('details','dinn-launch-details'),summary=node('summary','','Details'),body=node('div','launch-details-body');details.append(summary,body);
   const detail=(label,value)=>{if(value)body.append(node('p','',label+' '+value));};
