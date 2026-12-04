@@ -279,3 +279,17 @@ test('a complete Base send after a stock estimate and a legacy asset follow-up b
   assert.match(result.message,/review: send 3\.5 USDC/);
  }
 });
+
+test('Base sale resumes its amount after asking for the contract',async()=>{
+ const order='Sell 1000 STACK on Base', token='0x71662ff274749699ff26113ccb8d32584fd767ad';
+ const prompt=directProductIntent(order).message;
+ const history=[{role:'user',content:order},{role:'assistant',content:prompt}];
+ for(const context of [{message:token,history},{message:order+', contract '+token,history:[]}]){
+  const intent=directProductIntent(context.message,context);
+  assert.deepEqual(intent,{name:'base_stock_trade',args:{kind:'sell',address:token}});
+  const report={address:token,classification:'verified-bankr-stock-paired-token',verification:{status:'verified'},stock:{address:account,symbol:'GOOGLc'},launch:{symbol:'STACK',pairedStock:{address:account}}};
+  let input;
+  const result=await executeProductTool(intent.name,intent.args,context,{baseStockResearch:async()=>report,quoteRoute:async request=>{input=request;throw Error('No executable route is available');}});
+  assert.equal(input?.amount,'1000');assert.equal(input?.asset,token);assert.deepEqual(result.actions,[]);
+ }
+});

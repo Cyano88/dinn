@@ -107,10 +107,23 @@ function latestBaseReportHistory(history=[]){
 }
 function latestBaseResearch(history=[]){for(let i=history.length-1;i>=0;i--){const m=history[i];if(m?.role!=='assistant'||!m.content?.includes('**Pairing**'))continue;const address=m.content.match(/Token address:\s*(0x[0-9a-f]{40})/i)?.[1]||m.content.match(/Token contract:\s*`(0x[0-9a-f]{40})`/i)?.[1];if(address)return {index:i,address,verified:/is (?:confirmed|verified) as paired with/i.test(m.content)};}return null;}
 function latestBaseCoinbaseStock(history=[]){for(let i=history.length-1;i>=0;i--){const m=history[i];if(m?.role!=='assistant')continue;const text=m.content||'',lower=text.toLowerCase(),confirmed=lower.includes('the ticker, name, and token-unit settings in coinbase’s stock list match what base reports for this token.')||lower.includes('the onchain name, ticker, and decimal places match.')||lower.includes('coinbase registry and onchain token identity match.');if(!confirmed && !text.includes('**Identity**'))continue;const address=text.match(/Token address:\s*(0x[0-9a-f]{40})/i)?.[1]||text.match(/^Contract:\s*(0x[0-9a-f]{40})\s*$/im)?.[1],symbol=text.match(/^\*\*.*?\(([A-Z][A-Za-z0-9.-]{0,11})\) on Base\*\*$/m)?.[1]||text.match(/^## .*?\(([A-Z][A-Za-z0-9.-]{0,11})\) on Base$/m)?.[1]||text.match(/^.*?\(([A-Z][A-Za-z0-9.-]{0,11})\).*Base\s*$/m)?.[1];if(address&&symbol)return {address,symbol,url:confirmed && text.toLowerCase().includes('(https://bankr.bot/trade/'+address.toLowerCase()+')') && !lower.includes('transfers are paused') ? `https://bankr.bot/trade/${address}` : null};}return null;}
+const saleAddressPrompt='What is the Base contract address? I’ll verify the pair and price your sale.';
+function explicitBaseSale(message, history=[]){
+ const addressPattern='0x[0-9a-f]{40}';
+ const reply=message.trim().match(new RegExp('^(?:contract\\s+)?('+addressPattern+')$','i'));
+ const last=history.at(-1),previous=history.at(-2);
+ const resumed=reply&&last?.role==='assistant'&&last.content===saleAddressPrompt&&previous?.role==='user';
+ const order=(resumed?previous.content:message).trim();
+ const match=order.match(new RegExp('^(?:please\\s+)?sell\\s+(\\d+(?:\\.\\d+)?)\\s+\\$?([a-z][a-z0-9]{0,23})\\s+on\\s+base(?:[,\\s]+(?:contract\\s+)?('+addressPattern+'))?[.!]?$','i'));
+ return match?{order,address:resumed?reply[1]:match[3],symbol:match[2]}:null;
+}
 async function baseStockTradeAction(args,context,dependencies={}){
- const kind=args.kind,history=latestBaseReportHistory(context.history||[]),found=latestBaseResearch(history),prefix=`To ${kind} this on Base, `,missing=text=>({message:prefix+text,actions:[]});
+ const sale=args.kind==='sell'&&explicitBaseSale(context.message||'',context.history);
+ const explicitAddress=sale?.address&&same(sale.address,args.address)?sale.address:null;
+ if(explicitAddress)context={...context,message:sale.order};
+ const kind=args.kind,history=latestBaseReportHistory(context.history||[]),found=explicitAddress?{address:explicitAddress,index:-1}:latestBaseResearch(history),prefix=`To ${kind} this on Base, `,missing=text=>({message:prefix+text,actions:[]});
  if(!['buy','sell','availability'].includes(kind))throw Error('Choose buy or sell.');
- if(!found?.verified)return missing('research a verified Bankr stock-paired token first, then ask me to buy or sell it.');
+ if(!explicitAddress&&!found?.verified)return missing('research a verified Bankr stock-paired token first, then ask me to buy or sell it.');
  if(args.address&&!same(args.address,found.address))return missing('research the token you want to trade first.');
  const previousUsers=history.map((m,index)=>({m,index})).filter(({m,index})=>index>found.index&&m?.role==='user');
  const currentDirection=/\b(?:buy(?:ing)?|sell(?:ing)?)\b/i.test(context.message||'');
@@ -118,6 +131,7 @@ async function baseStockTradeAction(args,context,dependencies={}){
  const flow=[...(currentDirection?[]:latestDirection?previousUsers.filter(({index})=>index>=latestDirection.index).map(({m})=>m.content||''):[]),context.message||''];
  const report=await (dependencies.baseStockResearch||researchBaseStockPairedToken)({address:found.address},{fetchImpl:dependencies.fetchImpl,env:context.env||process.env,holderSnapshotEnabled:false});
  if(!same(report?.address,found.address)||report.classification!=='verified-bankr-stock-paired-token'||report.verification?.status!=='verified'||!same(report.stock?.address,report.launch?.pairedStock?.address))return {message:'I could not re-verify this Bankr stock pair, so I did not prepare a trade. Run the research check again.',actions:[]};
+ if(sale && report.launch.symbol?.toUpperCase()!==sale.symbol.toUpperCase())return missing('the contract ticker differs from the token you asked to sell. Check the address.');
  if(kind==='availability'){
   const liquidity=Number(report.market?.liquidityUsd),volume=Number(report.market?.volumeUsd?.h24),checked=report.market?.checkedAt?new Date(report.market.checkedAt).toISOString().replace('T',' ').replace(/\.\d{3}Z$/,' UTC'):null;
   const stats=[Number.isFinite(liquidity)&&liquidity>0?`reported pool liquidity: $${liquidity.toLocaleString('en-US',{maximumFractionDigits:2})}`:null,Number.isFinite(volume)&&volume>=0?`24-hour volume: $${volume.toLocaleString('en-US',{maximumFractionDigits:2})}`:null].filter(Boolean).join('; ');
@@ -347,6 +361,9 @@ const conversationalQuestion=text=>/^(?:what|why|how|who|which|where|when|whethe
 function asksForStockComparison(text){return /\b(?:same (?:amount|move|percentage|way)|as much as|move (?:too|as much)|(?:follow|mirror|match|track)(?:ed|s)? (?:it|suit|that|the (?:move|stock|shares))|keep up with|(?:up|down) too)\b/i.test(text);}
 export function directProductIntent(text,context={}){
  const lastAssistant=[...(context.history||[])].reverse().find(m=>m.role==='assistant')?.content||'';
+ const sale=explicitBaseSale(text,context.history);
+ if(sale?.address)return {name:'base_stock_trade',args:{kind:'sell',address:sale.address}};
+
  const t=text.trim().replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?selling\b/i,'sell').replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?buying\b/i,'buy'),addresses=t.match(/0x[0-9a-f]{40}(?![0-9a-f])/gi)||[],hash=t.match(/0x[0-9a-f]{64}(?![0-9a-f])/i)?.[0],tradeActionRequest=/\b(?:can|could)\s+(?:you|we|i)\s+(?:please\s+)?(?:buy|purchase|sell)\b|\b(?:i want to|i would like to|i'd like to|please)\s+(?:buy|purchase|sell)\b/i.test(t);
  if(/\b(?:robinhood\s+chain|pons|4663)\b/i.test(t)&&/\b(?:launch|create|start|research|check|inspect|buy|sell|trade|swap|bridge|send|transfer|balance|portfolio|claim|burn|fee|lock|vesting|token|contract)\b/i.test(t))return {message:'Robinhood Chain and Pons actions are paused while Dinn focuses on Base. Your saved Pons details are unchanged. You can research and launch on Base with Dinn.',actions:[]};
  if(/\b(?:arbitrum|42161)\b/i.test(t)&&(/\b(?:send|transfer|swap|bridge|balance|portfolio|wallet)\b/i.test(t)||/^To (?:send|swap|bridge) this,/i.test(lastAssistant)))return {message:'Arbitrum is paused in Dinn wallet. Choose Base.',actions:[]};
@@ -449,7 +466,7 @@ export function directProductIntent(text,context={}){
  if((/\b(?:bridge|swap)\b/i.test(text)||/^(?:send|transfer)[.!]?$/i.test(text.trim())||/\b(?:send|transfer)\b.*\b(?:token|crypto|coin|eth|usdc|usdt|wallet|address|money|funds)\b/i.test(text))&&!conversationalQuestion(text))return {name:'open_wallet_action',args:{kind:/\bbridge\b/i.test(text)?'bridge':/\bswap\b/i.test(text)?'swap':'send'}};
  if(/\b(?:create|make|set up|start)\b.{0,40}\b(?:pink\s*lock|pin\s*lock|token lock|vesting|vest(?:ing)? schedule)\b/i.test(t)){return {message:'Create a token lock or vesting schedule on PinkSale PinkLock. Dinn cannot create a lock for you. Afterward, send the token address and I can check matching PinkLock records; checks cover supported records only.',actions:[{id:'pinklock',title:'Create a lock or vesting schedule',url:'https://www.pinksale.finance/pinklock/create'}]};}
  if(/\b(?:buy|sell|trade)\b/i.test(t) && /\b(?:base|8453)\b/i.test(t) && addresses.length && (addresses.length!==1 || !same(addresses[0],baseContext?.address)))return addresses.length===1?{name:'research_base_stock_paired_token',args:{address:addresses[0]}}:{message:'Which Base token should I check? Send one contract address.',actions:[]};
- if(/\b(?:buy|sell|trade|tradable|tradeable)\b/i.test(t)&&/\b(?:base|8453)\b/i.test(t)&&!baseContext?.verified)return addresses.length===1?{name:'research_base_stock_paired_token',args:{address:addresses[0]}}:{message:'Send the Base token contract address. I will research it first, then you can ask for a buy or sell quote if its Bankr stock pair is verified.',actions:[]};
+ if(/\b(?:buy|sell|trade|tradable|tradeable)\b/i.test(t)&&/\b(?:base|8453)\b/i.test(t)&&!baseContext?.verified)return addresses.length===1?{name:'research_base_stock_paired_token',args:{address:addresses[0]}}:{message:sale?saleAddressPrompt:'Send the Base token contract address. I will research it first, then you can ask for a buy or sell quote if its Bankr stock pair is verified.',actions:[]};
  if(/\b(?:research|check|inspect|analy[sz]e|look up)\b/i.test(t)&&/\b(?:bankr|stock[\s-]*paired|paired stock|paired with (?:a )?(?:tokeni[sz]ed )?stocks?)\b/i.test(t))return addresses.length===1?{name:'research_base_stock_paired_token',args:{address:addresses[0]}}:{message:'Send the Base token contract address and I will check its stock-pair evidence.',actions:[]};
  if(baseContext && !negatedTrade && !addresses.length && /\b(?:trade|tradable|tradeable)\b/i.test(t) && /\b(?:it|this|that)\b/i.test(t))return baseContext.verified?{name:'base_stock_trade',args:{kind:'availability',address:baseContext.address}}:{message:'I could not verify the stock pair for this token. I cannot confirm a trade route.',actions:[]};
   if(baseContext?.verified&&/^(?:yes|yeah|yep|sure|okay|ok)[.!]?$/i.test(t))return {message:'Would you like to buy or sell it? Include the amount in the stock pair for a buy, or the token amount for a sell.',actions:[]};
