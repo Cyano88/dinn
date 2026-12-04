@@ -1,3 +1,4 @@
+import {baseStockMovers} from './base-stock-movers.mjs';
 import {approvesReview,requestsFreshQuote} from '../public/trade-replies.js';
 import {formatUnits,parseUnits} from 'viem';
 import {baseStockLookup} from './base-stock-data.mjs';
@@ -428,6 +429,7 @@ async function executeTool(name,args={},context={},dependencies={}){
  if(name==='open_wallet_action'&&args.kind==='bridge')return {message:'Bridging is outside Dinn Chat’s current wallet support. Feedback on which bridge route to add next is welcome.',actions:[]};
  if(name==='open_wallet_action'&&(String(args.network||'')==='4663'||/\b(?:robinhood\s+chain|pons|4663)\b/i.test(context.message||'')))return {message:paused,actions:[]};
  if(['wallet_balance','wallet_portfolio'].includes(name)&&args.network!=null&&String(args.network)!=='8453')return {message:paused,actions:[]};
+ if(name==='base_stock_movers')return baseStockMovers({fetchImpl:dependencies.fetchImpl});
  if(name==='discover_launch_stories'){
   if(args.chainId===8453)return discoverBaseLaunchStories();
   if(args.chainId==null)return discoverBaseLaunchStories();
@@ -540,6 +542,12 @@ export function directProductIntent(text,context={}){
  if(/\b(?:arbitrum|42161)\b/i.test(t)&&(/\b(?:send|transfer|swap|bridge|balance|portfolio|wallet)\b/i.test(t)||/^To (?:send|swap|bridge) this,/i.test(lastAssistant)))return {message:'Arbitrum is paused in Dinn wallet. Choose Base.',actions:[]};
  if(/^is (?:that|it|this)(?: address| holder)? a (?:trading )?pool[?.!]*$/i.test(t)&&lastAssistant.startsWith('Largest holder in the returned sample:'))return {message:lastAssistant.split('\n')[0],actions:[]};
  const lastEquity=lastAssistant.match(/\b([A-Z]{1,5}) was (?:up|down) [\d.]+% from its previous close/)?.[1];
+ if(/\b(?:stocks|stock movers)\b/i.test(t)&&/\b(?:moving|movers|trending|biggest moves)\b/i.test(t)&&!/\b(?:launch|idea|solana|ethereum|arbitrum|xlayer|robinhood)\b/i.test(t))return {name:'base_stock_movers',args:{}};
+ if(lastAssistant.includes('**Stock movers on Base**')){
+  const pick=t.match(/^(?:research\s+)?\$?([a-z0-9.-]{1,24})[.!?]?$/i)?.[1];
+  const symbol=[...lastAssistant.matchAll(/\[([a-z0-9.-]+)\]\(https:\/\/dexscreener\.com\/base\//gi)].map(m=>m[1]).find(s=>s.toLowerCase()===pick?.toLowerCase());
+  if(symbol)return {name:'research_base_stock',args:{query:symbol}};
+ }
  if(asksForLaunchIdeas(t)){
   if(/\b(?:robinhood|pons|4663|arbitrum|x\s?layer|ethereum|solana)\b/i.test(t))return {message:'Community token launches in Dinn Chat are available on Base. Would you like stock stories for a Base launch?',actions:[]};
   return {name:'discover_launch_stories',args:{chainId:8453}};
