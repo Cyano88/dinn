@@ -1,4 +1,4 @@
-import {approvesReview,requestsFreshQuote,changedStockTerms} from './trade-replies.js';
+import {approvesReview,requestsFreshQuote,changedStockTerms,cancelsReview,cancelStockReviewMessage} from './trade-replies.js';
 import {createBaseAssets} from './base-creator-assets.js';
 import {fundingDeposit,stockFundingReply,readOpeningPurchase,submitBankrPermission,bankrRecordKey,submitBankrLaunch,refreshBankrLaunch} from './bankr-launch-action.js';
 import {accountRecords} from './account-records.js';
@@ -382,7 +382,7 @@ function forgetWalletApproval(action){
 }
 function handlePendingChatApproval(text){
  if(!chatPendingApproval)return false;
- if(/^(?:cancel|decline|no(?: thanks)?|stop|never mind|nevermind|keep setup)[.!]?$/i.test(text.trim())||chatPendingApproval.declineMessage&&/^(?:deposit instead|fund it myself)[.!]?$/i.test(text.trim())){const pending=chatPendingApproval;chatPendingApproval=null;pending.cancel?.();if(pending.action)forgetWalletApproval(pending.action);const body=recordSetupReply(text,pending.declineMessage||'Canceled. No transaction was sent.');pending.onDecline?.(body);return true;}
+ if(cancelsReview(text)||chatPendingApproval.declineMessage&&/^(?:deposit instead|fund it myself)[.!]?$/i.test(text.trim())){const pending=chatPendingApproval;chatPendingApproval=null;pending.cancel?.();if(pending.action)forgetWalletApproval(pending.action);const body=recordSetupReply(text,pending.cancelMessage||pending.declineMessage||'Canceled. No transaction was sent.');pending.onDecline?.(body);return true;}
  if(requestsFreshQuote(text)&&chatPendingApproval.refresh){
   const pending=chatPendingApproval;chatPendingApproval=null;chatApprovalBusy=true;
   const body=recordSetupReply(text,'Getting the latest price...');
@@ -418,13 +418,14 @@ $('chat').onsubmit=async e=>{
   }};
   return;
  }
- if(!chatPendingApproval&&(approvesReview(text)||requestsFreshQuote(text))){
+ if(!chatPendingApproval&&(approvesReview(text)||requestsFreshQuote(text)||cancelsReview(text))){
   const last=history.at(-1),stored=chatResults.at(-1)?.actions?.find(a=>a.id==='stock_sale_order');
   const previous=history.at(-2);
   const legacy=previous?.role==='user'&&/^Sell (?:0|[1-9]\d*)(?:\.\d{1,18})? STACK on Base 0x71662ff274749699ff26113ccb8d32584fd767ad$/i.test(previous.content)&&
    (last?.content==='This sale review expired. Ask for a fresh quote.'||last?.content?.endsWith('Reply approve or cancel.'));
   if(last?.role==='assistant'&&(stored||legacy)){
    $('prompt').value='';
+   if(cancelsReview(text)){recordSetupReply(text,cancelStockReviewMessage());return;}
    if(!account||!provider||walletSource!=='embedded'||(stored&&stored.wallet.toLowerCase()!==account.toLowerCase())){
     say('Select the Dinn wallet you used for this sale, then ask for a fresh quote.');return;
    }
@@ -1374,7 +1375,7 @@ function armStockSaleReview(review){
   appendChatActionNote(reply,note);
   if(approved.step==='allowance'&&note==='Spending permission confirmed.')await refresh(reply);
  }
- chatPendingApproval={label:'stock sale',refresh,prompt:'Checking the price...',run:reply=>execute(reply,review,true)};
+ chatPendingApproval={label:'stock sale',refresh,cancelMessage:cancelStockReviewMessage(review.step),prompt:'Checking the price...',run:reply=>execute(reply,review,true)};
 }
 function renderToolResult(body,result){
 

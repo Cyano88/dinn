@@ -24,3 +24,10 @@ export function changedStockTerms(previous,next) {
   }catch{return 'The fee or price needs a new review.';}
   return '';
 }
+
+export function cancelsReview(text) {
+  return /^(?:cancel|decline|no(?: thanks)?|stop|never mind|nevermind|keep setup)[.!]?$/i.test(text.trim());
+}
+export function cancelStockReviewMessage(step) {
+  return step==='allowance'?'Spending permission request canceled.':'Sale review canceled. Any existing spending permission stays in place.';
+}
