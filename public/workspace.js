@@ -1312,7 +1312,8 @@ function armStockSaleReview(review){
   if(next && (next.order!==review.order||next.pool?.account?.toLowerCase()!==wallet.toLowerCase()||next.pool.amountRaw!==review.pool.amountRaw))throw Error('The sale details changed. Start a new review.');
   const change=approved&&next?changedStockTerms(approved,next):'';
   if(approved&&next&&!change&&next.expiresAt>Date.now())return execute(reply,next,false);
-  appendChatActionNote(reply,(change?change+' ':'')+result.message);
+  if(change)appendChatActionNote(reply,change);
+  for(const paragraph of result.message.split(/\n\s*\n/).filter(Boolean))appendChatActionNote(reply,paragraph);
   if(next)armStockSaleReview(next);
  }
  async function execute(reply,approved,canRefresh){

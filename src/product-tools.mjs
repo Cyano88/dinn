@@ -2,7 +2,7 @@ import {approvesReview,requestsFreshQuote} from '../public/trade-replies.js';
 import {canReviewPilotSale} from './coinbase-stock-review.mjs';
 import {stockTransferPolicy} from './base-stock-transfer-policy.mjs';
 import {coinbaseStockPrice} from './coinbase-stock-price.mjs';
-import {freshPool,usdNote} from './usd-display.mjs';
+import {estimatedEthFee,freshPool,usdNote} from './usd-display.mjs';
 import {deploymentTermsText} from './bankr-deployment-terms.mjs';
 import {routeFeeSummary} from '../public/route-fees.js';
 import {chatSwap,swapAmountPrompt} from './chat-swap.mjs';
@@ -178,10 +178,13 @@ async function baseStockTradeAction(args,context,dependencies={}){
   const fees=[providerPrice.protocolFee&&'Swap fee: '+providerPrice.protocolFee,providerPrice.estimatedGasEth&&'Estimated network fee: '+providerPrice.estimatedGasEth+' ETH'].filter(Boolean).join('. ');
   if(pilot && providerPrice.executionQuote && !providerPrice.insufficientBalance){
    const step=providerPrice.needsAllowance?'allowance':'sale';
-   const question=step==='allowance'?'Allow exactly '+spend+' for this sale? This permission costs about '+providerPrice.allowanceFeeEth+' ETH in network fees. You will confirm the sale price next.':'Sell at these terms?';
+   const ethUsd=await (dependencies.walletUsdPrice||walletUsdPrice)(8453,assets[8453][0].address,dependencies.fetchImpl).catch(()=>null);
+   const saleFees=[providerPrice.protocolFee&&'Swap fee: '+providerPrice.protocolFee,providerPrice.estimatedGasEth&&'Estimated network fee: '+estimatedEthFee(providerPrice.estimatedGasEth,ethUsd)].filter(Boolean).join('. ');
+
+   const question=step==='allowance'?'Allow exactly '+spend+' for this sale? Estimated permission fee: '+estimatedEthFee(providerPrice.allowanceFeeEth,ethUsd)+'. You will confirm the sale price next.':'Sell at these terms?';
    return {message:`Sell ${spend} for about ${quote.expectedAmount} ${receive}${usd}. Minimum you receive: ${quote.minimumAmount} ${receive}.
 
-${fees?fees+'.':''}
+${saleFees?saleFees+'.':''}
 
 ${question} Reply approve or cancel.`,actions:[{id:'coinbase_stock_review',step,allowanceFeeEth:providerPrice.allowanceFeeEth,order:'Sell '+input.amount+' STACK on Base '+input.asset,pool:{account:input.account,amountRaw:quote.amountRaw,asset:quote.asset,outputAsset:quote.outputAsset},quote:providerPrice.executionQuote,expiresAt:Date.now()+60000}]};
   }

@@ -305,3 +305,11 @@ test('refresh continues only for the same approval at equal or better terms',asy
   const r=fresh();alter(r);assert.ok(changedStockTerms(review,r));
  }
 });
+
+test('small estimated Base fees stay readable without turning into zero dollars',async()=>{
+ const {estimatedEthFee}=await import('../src/usd-display.mjs');
+ assert.equal(estimatedEthFee('0.000000374623160388',2000),'0.000000375 ETH (less than $0.01)');
+ assert.equal(estimatedEthFee('0.000012527730466374',2000),'0.0000125 ETH (about $0.03)');
+ assert.equal(estimatedEthFee('0.000000001',null),'0.000000001 ETH');
+ assert.equal(estimatedEthFee(null,2000),'unavailable');
+});

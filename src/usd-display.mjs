@@ -17,3 +17,10 @@ export function usdNote(amount,price){
  if(!value)return ' (USD estimate unavailable)';
  return value.startsWith('less than')?' ('+value+')':' (about '+value+')';
 }
+
+export function estimatedEthFee(amount,price){
+ const eth=Number(amount);
+ if(amount==null||amount===''||!Number.isFinite(eth)||eth<0)return 'unavailable';
+ const display=new Intl.NumberFormat('en-US',{maximumSignificantDigits:3,useGrouping:false}).format(eth);
+ return display+' ETH'+(price>0?usdNote(amount,price):'');
+}
