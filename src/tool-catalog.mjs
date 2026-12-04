@@ -50,4 +50,12 @@ export const productTools=[
  tool('open_wallet','Offer a button to the wallet view.'),
  tool('open_launchpads','Offer a button to the launchpad list.')
 ];
+export const pausedChatTools=new Set(['research_pons_stock','research_pons_stock_pair','review_pons_claim','launch_options','pons_trade_quote','pons_trade','burn_token','transaction_status','open_launch_setup','open_launch_review','dex_service_status','open_dex_profile']);
+export const baseInferenceTools=productTools.filter(({function:{name}})=>!pausedChatTools.has(name)&&!['inspect_token','manage_launch_draft','pons_token_state'].includes(name)).map(tool=>{
+ const spec=tool.function;
+ if(!['open_wallet_action','wallet_balance','wallet_portfolio'].includes(spec.name))return tool;
+ const properties={...spec.parameters.properties,network:{type:'string',enum:['8453']}};
+ if(spec.name==='open_wallet_action')properties.kind={type:'string',enum:['send','swap']};
+ return {...tool,function:{...spec,description:spec.name==='open_wallet_action'?'Prepare a Base send or swap for review.': 'Read balances on Base.',parameters:{...spec.parameters,properties}}};
+});
 export const actionTitles={dex:'Pay for a DEX Screener profile',launch:'Start or resume launch',review:'Review launch',wallet:'Open wallet',launchpads:'View launchpads'};

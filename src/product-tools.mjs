@@ -1,5 +1,5 @@
 import {approvesReview,requestsFreshQuote} from '../public/trade-replies.js';
-import {parseUnits} from 'viem';
+import {formatUnits,parseUnits} from 'viem';
 import {baseStockLookup} from './base-stock-data.mjs';
 import {canReviewStockSale,baseUsdc} from './coinbase-stock-review.mjs';
 import {stockTransferPolicy} from './base-stock-transfer-policy.mjs';
@@ -30,7 +30,7 @@ import {ponsReadiness,getClient,snapshot} from './pons.mjs';
 import {serverRpcUrl} from './rpc-config.mjs';
 import {inspectCachedToken} from './inspection-cache.mjs';
 import {inspectionSummary} from './token-inspection.mjs';
-import {productCapabilities,productTools,actionTitles} from './tool-catalog.mjs';
+import {productCapabilities,productTools,actionTitles,pausedChatTools} from './tool-catalog.mjs';
 import {agentAccessRequest} from './agent-access.mjs';
 import {discoverStockPairs,researchBaseStockPairedToken} from './base-stock-paired-research.mjs';
 import {b20Snapshot,marketSnapshot,researchBaseStock,baseStockResearchMessage as baseStockAssetMessage} from './base-stock-research.mjs';
@@ -132,15 +132,26 @@ function explicitBaseSale(message, history=[]){
 function stockSwap(text,history=[]){
  const request=/^(?:(?:can|could|would) you |i want to |i'd like to )?(?:please )?(?:swap|exchange|convert)\s+(?:(\d+(?:\.\d+)?)\s+)?\$?([a-z][a-z0-9]{0,23})\s+(?:for|to|into)\s+\$?([a-z][a-z0-9]{0,23})(?: on base)?(?: (0x[0-9a-f]{40}))?[.!?]?$/i;
  const last=history.at(-1),previous=history.at(-2);
- let m=request.exec(text.trim()),amount,contract;
+ const inlineBudget=text.trim().match(/^(swap|exchange|convert)\s+\$\s*(\d+(?:\.\d+)?)\s+(?:worth\s+of\s+)?(.+)$/i);
+ let m=request.exec(inlineBudget?inlineBudget[1]+' '+inlineBudget[3]:text.trim()),amount,contract,dollars=inlineBudget?.[2];
+ const dollarReply=/^(?:(?:about|around|roughly|just|approximately)\s+)?(?:\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:usd|dollars?|bucks?))(?:\s+(?:usd|dollars?))?(?:\s+(?:worth|please))?[.!]?$/i;
  if(!m&&last?.role==='assistant'&&previous?.role==='user'){
+  if(last.content.startsWith('I could not verify a current dollar price for ')&&history.length>=4&&
+     (dollarReply.test(text.trim())||/^\d+(?:\.\d+)?(?:\s+[a-z][a-z0-9]{0,23})?$/i.test(text.trim()))){
+   return stockSwap(text,history.slice(0,-2));
+  }
   const number=text.trim().match(/^(\d+(?:\.\d+)?)(?:\s+([a-z][a-z0-9]{0,23}))?$/i);
   const address=text.trim().match(/^0x[0-9a-f]{40}$/i);
+  const budget=dollarReply.exec(text.trim());
+  const prior=request.exec(previous.content.trim());
+  if(budget&&prior&&last.content==='How much '+prior[2]+' would you like to swap for '+prior[3]+' on Base?'){
+   m=prior;dollars=budget[1]||budget[2];
+  }
   if((number&&last.content.startsWith('How much '))||(address&&last.content.startsWith('What is the Base contract address for '))){
    m=request.exec(previous.content.trim());
    if(!m&&address){
     const pending=stockSwap(previous.content,history.slice(0,-2));
-    if(pending?.request)m=request.exec(pending.request);
+    if(pending?.request){m=request.exec(pending.request);dollars=pending.dollars;}
    }
    if(number&&m&&(!number[2]||number[2].toLowerCase()===m[2].toLowerCase()))amount=number[1];
    if(address)contract=address[0];
@@ -153,13 +164,14 @@ function stockSwap(text,history=[]){
  const stock=s=>/c$/i.test(s)&&!core(s);
  const buy=stock(target)&&/^USDC$/i.test(source)||stock(source)&&!core(target)&&!stock(target);
  const sell=stock(source)&&/^USDC$/i.test(target)||stock(target)&&!core(source)&&!stock(source);
- if(!buy&&!sell)return {message:'For a Base stock swap, use USDC and a Coinbase stock token, or a launch token and its paired stock.'};
+ if(!buy&&!sell)return {message:'Dinn cannot swap this pair today. Supported stock swaps use USDC and a Coinbase stock token, or a launch token and its paired stock. Feedback on which pair to support next is welcome.'};
  amount=amount||initial;
- if(!amount)return {message:'How much '+source+' would you like to swap for '+target+' on Base?'};
+ if(!amount&&!dollars)return {message:'How much '+source+' would you like to swap for '+target+' on Base?'};
  const standalone=core(source)||core(target),symbol=buy?target:source;
  const address=contract||provided||(!standalone&&latestBaseResearch(latestBaseReportHistory(history))?.address)||null;
- const retry='Swap '+amount+' '+source+' for '+target+' on Base';
- if(!standalone&&!address)return {message:'What is the Base contract address for '+symbol+'? I?ll check its stock pair.',request:retry};
+ const retry='Swap '+(amount?amount+' ':'')+source+' for '+target+' on Base';
+ if(!standalone&&!address)return {message:'What is the Base contract address for '+symbol+'? I will check its stock pair.',request:retry,dollars};
+ if(dollars)return {dollars,source,target,kind:buy?'buy':'sell',address,standalone,output:target};
  const order=buy?'Buy '+target+' with '+amount+' '+source:'Sell '+amount+' '+source+(standalone?' for USDC':'');
  return {order:order+' on Base'+(address?' '+address:''),kind:buy?'buy':'sell',address,output:target,standalone};
 }
@@ -202,6 +214,34 @@ async function standaloneTrade(order,context,dependencies){
 async function baseStockTradeAction(args,context,dependencies={}){
  const swap=stockSwap(context.message||'',context.history);
  if(swap?.message)return {message:swap.message,actions:[]};
+ if(swap?.dollars){
+  const {source,target,kind,address,standalone,dollars}=swap;
+  const env=context.env||process.env,fetchImpl=dependencies.fetchImpl||fetch;
+  const unavailable={message:'I could not verify a current dollar price for '+source+' on Base. You can enter an amount in '+source+' for this swap.',actions:[]};
+  let amount=dollars;
+  if(source.toUpperCase()!=='USDC'){
+   let asset;
+   if(kind==='sell'&&!standalone){
+    const report=await (dependencies.baseStockResearch||researchBaseStockPairedToken)({address},{env,fetchImpl,holderSnapshotEnabled:false}).catch(()=>null);
+    if(report?.verification?.status==='verified'&&same(report.address,address)&&report.launch?.symbol?.toLowerCase()===source.toLowerCase())asset={address,decimals:report.contract?.decimals};
+   }else{
+    const lookup=await (dependencies.baseStockLookup||baseStockLookup)({query:source},{fetchImpl}).catch(()=>null);
+    const matches=lookup?.stocks?.filter(s=>s.symbol.toLowerCase()===source.toLowerCase())||[];
+    if(matches.length===1)asset=matches[0];
+   }
+   if(!asset||!Number.isInteger(asset.decimals)||asset.decimals<0||asset.decimals>36)return unavailable;
+   const market=await (dependencies.readMarket||marketSnapshot)(asset.address.toLowerCase(),{fetchImpl,signal:AbortSignal.timeout(5000)}).catch(()=>null);
+   const price=freshPool(asset,market,Date.now())?.tokenPriceUsd;
+   if(!Number.isFinite(price)||price<=0)return unavailable;
+   if(price>=1e21)return unavailable;
+   const scaledPrice=parseUnits(price.toFixed(18),18);
+   if(!scaledPrice||dollars.length>30||(dollars.split('.')[1]?.length||0)>6)return unavailable;
+   const raw=parseUnits(dollars,18)*10n**BigInt(asset.decimals)/scaledPrice;
+   if(raw===0n)return {message:'That dollar amount is too small for one unit of '+source+' at its supported precision.',actions:[]};
+   amount=formatUnits(raw,asset.decimals);
+  }
+  swap.order=(kind==='buy'?'Buy '+target+' with '+amount+' '+source:'Sell '+amount+' '+source+(standalone?' for USDC':''))+' on Base'+(address?' '+address:'');
+ }
  if(swap?.order)context={...context,message:swap.order};
  const order=stockOrder(context.message||'',context.history);
  if(order?.standalone&&order.kind===args.kind)return standaloneTrade(order,context,dependencies);
@@ -221,6 +261,7 @@ async function baseStockTradeAction(args,context,dependencies={}){
  const flow=[...(currentDirection?[]:latestDirection?previousUsers.filter(({index})=>index>=latestDirection.index).map(({m})=>m.content||''):[]),context.message||''];
  const report=await (dependencies.baseStockResearch||researchBaseStockPairedToken)({address:found.address},{fetchImpl:dependencies.fetchImpl,env:context.env||process.env,holderSnapshotEnabled:false});
  if(!same(report?.address,found.address)||report.classification!=='verified-bankr-stock-paired-token'||report.verification?.status!=='verified'||!same(report.stock?.address,report.launch?.pairedStock?.address))return {message:'I could not re-verify this Bankr stock pair, so I did not prepare a trade. Run the research check again.',actions:[]};
+ if(swap?.kind==='buy'&&swap.dollars&&swap.source.toLowerCase()!==report.stock.symbol?.toLowerCase())return missing('the requested input differs from the verified stock pair.');
  if(buyOrder&&report.launch.symbol?.toLowerCase()!==buyOrder.symbol.toLowerCase())return missing('the ticker does not match this launch. Check the token address.');
  if(swap?.kind==='sell'&&report.stock.symbol?.toLowerCase()!==swap.output.toLowerCase())return missing('the requested output differs from the verified stock pair.');
  if(sale && report.launch.symbol?.toUpperCase()!==sale.symbol.toUpperCase())return missing('the contract ticker differs from the token you asked to sell. Check the address.');
@@ -285,7 +326,7 @@ function unsupportedWalletNetwork(text) {
   [...text.matchAll(/\bchain(?:\s+id)?\s*[:#]?\s*(\d+)\b/gi)].some(match=>match[1]!=='8453');
 }
 async function walletActionReview(args,context,dependencies){
- const baseOnly={message:'Dinn supports wallet transfers and swaps on Base. Choose Base to continue.',actions:[]};
+ const baseOnly={message:'Dinn supports wallet transfers and swaps on Base. This network is outside the networks Dinn supports today. Feedback on which network to add next is welcome.',actions:[]};
  if((args.network!=null && Number(args.network)!==8453)||unsupportedWalletNetwork(context.message||''))return baseOnly;
  const swap=args.kind==='swap'?chatSwap(context):null;
  if(swap){
@@ -315,7 +356,10 @@ async function walletActionReview(args,context,dependencies){
  const knownAssets=allowed.filter(a=>new RegExp('\\b'+a.symbol+'\\b','i').test(source)||a.symbol==='ETH'&&/\bether\b/i.test(source)),assetSymbol=typeof args.asset==='string'&&knownAssets.some(a=>a.symbol.toLowerCase()===args.asset.toLowerCase())?args.asset:knownAssets.length===1?knownAssets[0].symbol:null;
  const sourceAddresses=[...new Set((source.match(/0x[0-9a-f]{40}(?![0-9a-f])/gi)||[]).map(a=>a.toLowerCase()))],recipient=addr(args.recipient)&&sourceAddresses.includes(args.recipient.toLowerCase())?args.recipient:kind==='send'&&sourceAddresses.length===1?sourceAddresses[0]:null;
  if(kind==='send'&&!recipient)return missing('which address should receive '+(assetSymbol?'your '+assetSymbol:'the tokens')+' on '+networks[chainId].name+'?');
- const amountSource=source.replace(/0x[0-9a-f]{40}/gi,' ').replace(/\b(?:on\s+|chain\s+(?:id\s+)?)(?:4663|8453|42161)\b/gi,' '),invalidAmount=/(?:^|\s)[-?]\s*\d|(?:^|\s)\.\d|\d[eE][+-]?\d|\d,\d/.test(amountSource),explicitAmounts=[...new Set(amountSource.match(/(?<![\d.])\d+(?:\.\d+)?(?![\d.])/g)||[])],amount=!invalidAmount&&explicitAmounts.length===1?explicitAmounts[0]:null;if(!amount||args.amount&&args.amount!==amount)return missing(kind==='swap'&&args.asset&&args.outputAsset&&knownAssets.some(a=>a.symbol===args.asset)&&knownAssets.some(a=>a.symbol===args.outputAsset)?'how much '+args.asset+' would you like to swap for '+args.outputAsset+' on '+networks[chainId].name+'?':kind==='send'&&assetSymbol?'how much '+assetSymbol+' would you like to send on '+networks[chainId].name+'?':'what amount and asset should I use? For example, 0.1 ETH or 25 USDC.');
+ const dollarUnits=/\$\s*\d|\d\s*(?:usd\b|dollars?\b|bucks?\b)/i;
+ const tokenReply=/^\s*\d+(?:\.\d+)?\s+(?:ETH|USDC|USDT|WETH)\s*$/i.test(context.message||'');
+ if(dollarUnits.test(source)&&!tokenReply)return missing('please give the amount in '+(assetSymbol||'the token you want to spend')+', so I can review the exact quantity.');
+ const amountSource=(tokenReply?context.message:source).replace(/0x[0-9a-f]{40}/gi,' ').replace(/\b(?:on\s+|chain\s+(?:id\s+)?)(?:4663|8453|42161)\b/gi,' '),invalidAmount=/(?:^|\s)[-?]\s*\d|(?:^|\s)\.\d|\d[eE][+-]?\d|\d,\d/.test(amountSource),explicitAmounts=[...new Set(amountSource.match(/(?<![\d.])\d+(?:\.\d+)?(?![\d.])/g)||[])],amount=!invalidAmount&&explicitAmounts.length===1?explicitAmounts[0]:null;if(!amount||args.amount&&args.amount!==amount)return missing(kind==='swap'&&args.asset&&args.outputAsset&&knownAssets.some(a=>a.symbol===args.asset)&&knownAssets.some(a=>a.symbol===args.outputAsset)?'how much '+args.asset+' would you like to swap for '+args.outputAsset+' on '+networks[chainId].name+'?':kind==='send'&&assetSymbol?'how much '+assetSymbol+' would you like to send on '+networks[chainId].name+'?':'what amount and asset should I use? For example, 0.1 ETH or 25 USDC.');
  const assetIsAddress=walletAddress(args.asset),assetContext=assetIsAddress&&(sourceAddresses.length>1||/\b(?:token|contract|asset)\b/i.test(source))&&!(kind==='send'&&recipient?.toLowerCase()===args.asset.toLowerCase());
  const selectedAsset=args.asset||assetSymbol;
  if(!selectedAsset||!(walletAddress(selectedAsset)?assetContext:new RegExp('\\b'+selectedAsset+'\\b','i').test(source)))return missing('which asset should I use on Base? Choose ETH, USDC, or USDT.');
@@ -379,9 +423,10 @@ export async function transactionStatus({hash},o={}){
 async function executeTool(name,args={},context={},dependencies={}){
  const def=productTools.find(t=>t.function.name===name)?.function;if(!def)throw Error('Unknown product tool.');if(!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).some(k=>!Object.hasOwn(def.parameters.properties,k)))throw Error('Unexpected tool arguments.');for(const key of def.parameters.required)if(args[key]===undefined)throw Error('Missing '+key+'.');
  const paused='Robinhood Chain and Pons actions are paused while Dinn focuses on Base. Your saved Pons launch details and transaction history are unchanged. You can launch through Dinn on Base with Bankr.';
- if(['research_pons_stock','research_pons_stock_pair','review_pons_claim','launch_options','pons_trade_quote','pons_trade','burn_token','transaction_status','open_launch_setup','open_launch_review','dex_service_status','open_dex_profile'].includes(name)||name==='inspect_token'&&context.robinhoodToolsResearch!==true)return {message:paused,actions:[]};
+ if(pausedChatTools.has(name)||name==='inspect_token'&&context.robinhoodToolsResearch!==true)return {message:paused,actions:[]};
  if(name==='manage_launch_draft'&&!['inspect','pause'].includes(args.operation))return {message:paused,actions:[]};
- if(name==='open_wallet_action'&&(args.kind==='bridge'||String(args.network||'')==='4663'||/\b(?:robinhood\s+chain|pons|4663)\b/i.test(context.message||'')))return {message:paused,actions:[]};
+ if(name==='open_wallet_action'&&args.kind==='bridge')return {message:'Bridging is outside Dinn Chat’s current wallet support. Feedback on which bridge route to add next is welcome.',actions:[]};
+ if(name==='open_wallet_action'&&(String(args.network||'')==='4663'||/\b(?:robinhood\s+chain|pons|4663)\b/i.test(context.message||'')))return {message:paused,actions:[]};
  if(['wallet_balance','wallet_portfolio'].includes(name)&&args.network!=null&&String(args.network)!=='8453')return {message:paused,actions:[]};
  if(name==='discover_launch_stories'){
   if(args.chainId===8453)return discoverBaseLaunchStories();
@@ -482,7 +527,7 @@ export function directProductIntent(text,context={}){
  const lastAssistant=[...(context.history||[])].reverse().find(m=>m.role==='assistant')?.content||'';
  const swap=stockSwap(text,context.history);
  if(swap?.message)return {message:swap.message,actions:[]};
- if(swap?.order)return {name:'base_stock_trade',args:{kind:swap.kind,...(swap.address?{address:swap.address}:{})}};
+ if(swap?.order||swap?.dollars)return {name:'base_stock_trade',args:{kind:swap.kind,...(swap.address?{address:swap.address}:{})}};
  if(chatSwap({message:text,history:context.history})?.chainId===8453)return {name:'open_wallet_action',args:{kind:'swap'}};
  const order=stockOrder(text,context.history);
  if(order?.standalone||order?.address)return {name:'base_stock_trade',args:{kind:order.kind,...(order.address?{address:order.address}:{})}};
