@@ -73,6 +73,11 @@ test('Base stock-pair trade requests return a read-only estimate and hand execut
  const sell=async readMarket=>executeProductTool('base_stock_trade',{kind:'sell',address:token},sellContext,{...dependencies,readMarket,quoteRoute:sellQuote});
  assert.match((await sell(dependencies.readMarket)).message,/0\.005 NVDA\*\* \(about \$0\.30\)/);
  assert.match((await sell(async()=>null)).message,/0\.005 NVDA\*\* \(USD estimate unavailable\)/);
+ const coinbase=await executeProductTool('base_stock_trade',{kind:'sell',address:token},sellContext,{...dependencies,quoteRoute:sellQuote,coinbasePrice:async()=>({expectedAmount:'0.0048',minimumAmount:'0.004752',needsAllowance:true})});
+ assert.match(coinbase.message,/Coinbase estimates.*0\.0048 NVDA/);
+ assert.match(coinbase.message,/minimum is 0\.004752 NVDA/);
+ assert.match(coinbase.message,/approve spending EX/);
+ assert.deepEqual(coinbase.actions,[]);
  const noQuote=await executeProductTool('base_stock_trade',{kind:'buy',address:token},context,{...dependencies,quoteRoute:async()=>{throw Error('No usable Base pool quote is available for this amount.');}});assert.match(noQuote.message,/could not estimate a trade from the public pool/);assert.match(noQuote.message,new RegExp('https://bankr\.bot/trade/'+token));assert.match(noQuote.message,/check its live quote and whether trading is available to you/i);assert.deepEqual(noQuote.actions,[]);
  assert.equal(directProductIntent('verified',{walletAccount:account,history:[...context.history,{role:'user',content:'Buy 10 NVDA'},{role:'assistant',content:quote.message}]}).name,'base_stock_trade');
  assert.equal(directProductIntent(`Buy 10 NVDA on Base ${token}`,{history:[{role:'assistant',content:reportMessage}]}).name,'base_stock_trade');

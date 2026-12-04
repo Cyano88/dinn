@@ -1,3 +1,4 @@
+import {coinbaseStockPrice} from './coinbase-stock-price.mjs';
 import {freshPool,usdNote} from './usd-display.mjs';
 import {deploymentTermsText} from './bankr-deployment-terms.mjs';
 import {routeFeeSummary} from '../public/route-fees.js';
@@ -127,6 +128,8 @@ async function baseStockTradeAction(args,context,dependencies={}){
  if(unit&&unit!==expectedUnit)return missing(kind==='buy'?`use ${pairSymbol}, the token's paired asset, for the buy amount.`:`use ${tokenSymbol}, the token itself, for the sell amount.`);
  const input={kind:'swap',chainId:8453,...(addr(context.walletAccount)?{account:context.walletAccount}:{}),amount,asset:kind==='buy'?report.stock.address:found.address,outputAsset:kind==='buy'?found.address:report.stock.address};
  let quote;try{quote=await (dependencies.quoteRoute||robinhoodRouteQuote)(input,{env:context.env||process.env,baseResearchResult:report,fetcher:dependencies.fetchImpl});}catch(error){if(/No usable Base pool quote|No executable route is available/i.test(error?.message||''))return {message:`I could not estimate a trade from the public pool. [Open ${tokenSymbol} on Bankr](https://bankr.bot/trade/${found.address}) to check its live quote and whether trading is available to you. Dinn did not prepare a wallet action or transaction.`,actions:[]};throw error;}
+ const providerPrice=await (dependencies.coinbasePrice||coinbaseStockPrice)(quote,{env:context.env||process.env,fetchImpl:dependencies.fetchImpl}).catch(()=>null);
+ if(providerPrice)quote={...quote,expectedAmount:providerPrice.expectedAmount,minimumAmount:providerPrice.minimumAmount};
  const [whole,fraction]=String(quote.amount).split('.');
  const spend=whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction?'.'+fraction:'')+' '+quote.asset.symbol;
  const receive=quote.outputAsset.symbol,verb=kind==='sell'?'Selling':'Spending';
@@ -134,6 +137,10 @@ async function baseStockTradeAction(args,context,dependencies={}){
  const price=freshPool(report.stock,market,Date.now())?.tokenPriceUsd;
  const usd=usdNote(kind==='sell'?quote.expectedAmount:quote.amount,price);
  const minimumUsd=kind==='sell'&&price?usdNote(quote.minimumAmount,price):'';
+ if(providerPrice){
+  const walletNote=providerPrice.insufficientBalance?' Your wallet needs more '+quote.asset.symbol+' for this amount.':providerPrice.needsAllowance?' Your wallet would need to approve spending '+quote.asset.symbol+' first.':'';
+  return {message:`Coinbase estimates that ${verb.toLowerCase()} ${spend}${kind==='buy'?usd:''} would get you **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}. At 1% slippage, the minimum is ${quote.minimumAmount} ${receive}${minimumUsd}.\n\nThis is a price check.${walletNote} [Review on Bankr](https://bankr.bot/trade/${found.address}) for its current terms.`,actions:[]};
+ }
  return {message:`${verb} ${spend}${kind==='buy'?usd:''} would get you about **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}.\n\nIf the price moves 1% against you, that drops to about ${quote.minimumAmount} ${receive}${minimumUsd}.\n\n[Review on Bankr](https://bankr.bot/trade/${found.address}) to see the final price, fees, and whether you can trade from your location.`,actions:[]};
 }
 async function walletActionReview(args,context,dependencies){
