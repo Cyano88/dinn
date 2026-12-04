@@ -1554,7 +1554,18 @@ function researchLaunch(address,chainId){
  view('assistant');
  submitChoice(chainId===8453?'Research the Bankr stock-paired token '+address+' on Base':'Research '+address+' on Robinhood Chain');
 }
-launchesView=mountDinnLaunches({host:$('launches-view'),getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch});
+launchesView=mountDinnLaunches({host:$('launches-view'),getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch,onTrade:item=>{
+ selectedToken=item.token;
+ view('assistant');
+ const body=message('assistant','Would you like to buy or sell '+(item.symbol||'this token')+' on Base?');
+ for(const side of ['Buy','Sell']){
+  const choice=document.createElement('button');
+  choice.type='button';choice.className='subtle';choice.textContent=side;
+  choice.onclick=()=>submitChoice(side+' '+item.token+' on Base');
+  body.append(choice);
+ }
+ scrollChat();
+}});
 let launchesOwner=user;window.addEventListener('launchflow:auth',event=>{const detail=event.detail||{},next=detail.authenticated?(detail.userId||detail.address):null;if(next!==launchesOwner){launchesView?.reset();launchesOwner=next;}});
 
 function marketplaceIdeaTarget(){

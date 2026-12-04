@@ -16,7 +16,7 @@ function formatUsd(value){const number=typeof value==='string'?Number(value):NaN
 function ago(value){if(!value)return 'Launch date unavailable';const date=new Date(value);if(!Number.isFinite(date.getTime()))return 'Launch date unavailable';const seconds=Math.max(0,Math.floor((Date.now()-date.getTime())/1000));if(seconds<60)return 'just launched';if(seconds<3600)return `${Math.floor(seconds/60)}m ago`;if(seconds<86400)return `${Math.floor(seconds/3600)}h ago`;const days=Math.floor(seconds/86400);return days<30?`${days}d ago`:`${Math.floor(days/30)}mo ago`;}
 function inPool(item){return Number(item.chainId)===8453?Boolean(item.curve):item.metrics?.phase===2;}
 
-export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessToken,onStart=()=>{},onResearch=()=>{},interval=120000,doc=document}){
+export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessToken,onStart=()=>{},onResearch=()=>{},onTrade=()=>{},interval=120000,doc=document}){
  const $=id=>doc.getElementById(id),list=$('dinn-launch-list'),search=$('dinn-launch-search'),status=$('dinn-launch-status'),pager=$('launch-pager'),previous=$('launch-previous'),next=$('launch-next'),pageNumber=$('launch-page-number'),filters=[...doc.querySelectorAll('[data-launch-filter]')];
  let active=false,ownerEpoch=0,controller=null,timer=null,debounce=null,query='',offset=0,total=0,items=[],filter='all';
  const node=(tag,cls,text)=>{const element=doc.createElement(tag);if(cls)element.className=cls;if(text!==undefined)element.textContent=text;return element;};
@@ -63,34 +63,34 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
    }
   }
 if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCapUsd&&m.launchCap?.usd==null&&m.launchCap?.quote==null)body.append(node('p','','No current valuation is available from the market sources.'));detail('Contract',item.token);detail('Network',base?'Base':'Robinhood Chain');
-  const dateLabel=value=>value?new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(new Date(value))+' UTC':null;
-  const metric=(label,value,source,checkedAt)=>{const cell=node('div','dinn-launch-market');cell.append(node('span','metric-label',label),node('strong','',value||'—'));if(source)detail(label,'Reported by '+source+(checkedAt?' · checked '+dateLabel(checkedAt):''));return cell;};
-  const fdv=market.fdvUsd||m.curveFdvUsd,fdvSource=market.fdvUsd?(market.fdvSource||(base?'DEX Screener':'GeckoTerminal')):m.curveFdvUsd?'Estimated from the curve and pair price':null;
-  const fdvCell=metric('FDV',fdv?(market.fdvUsd?'':'≈ ')+formatUsd(fdv):null,fdvSource,market.fdvUsdAsOf||market.checkedAt||m.market.checkedAt);
+  const metric=(label,value)=>{const cell=node('div','dinn-launch-market');cell.append(node('span','metric-label',label),node('strong','',value??'—'));return cell;};
+  const usd=value=>value==null||value===''?null:formatUsd(String(value));
+  const liquidityCell=metric('Liquidity',usd(market.liquidityUsd));
+  const volumeCell=metric('24h volume',usd(market.volume24hUsd));
+  volumeCell.classList.add('launch-volume');
   if(market.poolPrice&&pair){
    const spot=market.poolPrice,number=value=>Number(value).toLocaleString('en-US',{maximumSignificantDigits:5});
    const priceLine=number(spot.priceQuote)+' '+pair+' per '+(item.symbol||'token');
-   detail('Pool price',priceLine+' ? Base block '+spot.blockNumber);
+   detail('Pool price',priceLine+ ' · Base block '+spot.blockNumber);
    if(spot.fdvQuote){
-    if(!fdvCell.querySelector('strong').textContent||fdvCell.querySelector('strong').textContent==='—')fdvCell.querySelector('strong').textContent=spot.fdvUsd?'≈ '+formatUsd(spot.fdvUsd):'—';
     detail('FDV estimate',number(spot.fdvQuote)+' '+pair+' from total supply at the pool price.'+(spot.referenceAt?' USD uses the Coinbase reference from '+spot.referenceAt+'.':''));
    }
   }
   const cap=m.launchCap,capValue=cap?.usd!=null?formatUsd(cap.usd):cap?.quote!=null?Number(cap.quote).toLocaleString(undefined,{maximumSignificantDigits:5})+' '+(pair||''):market.marketCapUsd?formatUsd(market.marketCapUsd):null;
-  const capSource=cap?.usd!=null||cap?.quote!=null?'Pons':market.marketCapUsd?(market.marketCapSource||(base?'DEX Screener':'GeckoTerminal')):null;
-  const capCell=metric('Market cap',capValue,capSource,market.marketCapUsdAsOf||market.checkedAt||m.market.checkedAt);
-  if(market.volume24hUsd!=null)detail('24-hour volume','Reported by '+(market.volume24hUsdSource||market.source||'market provider')+' · '+formatUsd(String(market.volume24hUsd))+(market.volume24hUsdAsOf?' · checked '+dateLabel(market.volume24hUsdAsOf):''));
+  const capCell=metric('Market cap',capValue);
   const phase=node('div','dinn-launch-phase'),onCurve=!base&&m.phase===0,pool=inPool(item);
-  phase.append(node('span','launch-state '+(onCurve?'on-curve':pool?'graduated':'unknown'),onCurve?'On bonding curve'+(m.curve?.progressPercent!=null?' ? '+m.curve.progressPercent+'%':''):pool?'In pool':base?'In pool':m.status||'Stage unavailable'));
+  phase.append(node('span','launch-state '+(onCurve?'on-curve':pool?'graduated':'unknown'),onCurve?'On bonding curve'+(m.curve?.progressPercent!=null?' · '+m.curve.progressPercent+'%':''):pool?'In pool':base?'In pool':m.status||'Stage unavailable'));
 
 
   const actions=node('div','dinn-launch-actions');
   if(!base||pair){const research=node('button','subtle','Research');research.type='button';research.setAttribute('aria-label','Research '+(item.name||item.symbol));research.onclick=()=>onResearch(item.token,base?8453:4663);actions.append(research);}
-  const open=node('a','','Open on '+platform);open.href=(base?'https://bankr.bot/trade/':'https://ponsfamily.com/launchpad/')+item.token;open.target='_blank';open.rel='noopener noreferrer';body.append(open);
+  const open=node('a','','Open on '+platform);open.href=(base?'https://bankr.bot/trade/':'https://ponsfamily.com/launchpad/')+item.token;open.target='_blank';open.rel='noopener noreferrer';const links=node('div','launch-trade-links');
+  if(base){const trade=node('button','primary','Trade in Dinn Chat');trade.type='button';trade.onclick=()=>onTrade(item);links.append(trade);}
+  links.append(open);body.append(links);
   details.dataset.token=(item.chainId||4663)+':'+item.token;
-  row.append(identity,fdvCell,capCell,phase,trendCell(market),actions,details);return row;
+  row.append(identity,liquidityCell,capCell,phase,volumeCell,trendCell(market),actions,details);return row;
  }
- function render(){const expanded=new Set([...list.querySelectorAll('details[open]')].map(el=>el.dataset.token));list.replaceChildren();if(!items.length){const empty=node('div','dinn-launch-empty');empty.append(node('h3','',filter==='special'?'No matching Dinn Special picks':filter==='trending'?'No trending launches right now':query||filter!=='all'?'No matching launches found':'No Dinn launches yet'),node('p','',filter==='special'?'Dinn Special shows launches selected by the Dinn team.':filter==='trending'?'A launch appears here when its price rises over 24 hours with reported trading volume.':query||filter!=='all'?'Try another filter or search.':'Paste a Bankr token address to find a launch.'));list.append(empty);}else for(const item of items){const row=card(item),details=row.querySelector('details');details.open=expanded.has(details.dataset.token);list.append(row);}pager.hidden=total<=10;previous.disabled=offset===0;next.disabled=offset+10>=total;pageNumber.textContent='Page '+(Math.floor(offset/10)+1)+' of '+Math.max(1,Math.ceil(total/10));}
+ function render(animate){const expanded=new Set([...list.querySelectorAll('details[open]')].map(el=>el.dataset.token));list.replaceChildren();if(!items.length){const empty=node('div','dinn-launch-empty');empty.append(node('h3','',filter==='special'?'No matching Dinn Special picks':filter==='trending'?'No trending launches right now':query||filter!=='all'?'No matching launches found':'No Dinn launches yet'),node('p','',filter==='special'?'Dinn Special shows launches selected by the Dinn team.':filter==='trending'?'A launch appears here when its price rises over 24 hours with reported trading volume.':query||filter!=='all'?'Try another filter or search.':'Paste a Bankr token address to find a launch.'));list.append(empty);}else for(const item of items){const row=card(item),details=row.querySelector('details');if(animate)row.classList.add('launch-enter');details.open=expanded.has(details.dataset.token);list.append(row);}pager.hidden=total<=10;previous.disabled=offset===0;next.disabled=offset+10>=total;pageNumber.textContent='Page '+(Math.floor(offset/10)+1)+' of '+Math.max(1,Math.ceil(total/10));}
  function schedule(){clearTimeout(timer);if(active&&!doc.hidden)timer=setTimeout(()=>void load({quiet:true}),interval);}
  async function load({start=offset,quiet=false}={}){
   if(!active)return;controller?.abort();const request=new AbortController();controller=request;const epoch=ownerEpoch;
@@ -105,7 +105,7 @@ if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCa
    if(request!==controller||epoch!==ownerEpoch||!active)return;
    if(start>0&&start>=data.total)return void load({start:Math.max(0,Math.floor((data.total-1)/10)*10)});
    items=[...new Map([...data.items,...(data.external||[])].filter(row=>Number(row.chainId)===8453||row.origin==='bankr'||row.origin==='dinn-bankr').map(row=>[(row.chainId||8453)+':'+row.token.toLowerCase(),row])).values()];
-   offset=start;total=data.total;render();status.textContent=data.searchNotice||'';
+   offset=start;total=data.total;render(!quiet);status.textContent=data.searchNotice||'';
   }catch(error){if((error.name!=='AbortError'||request.signal.reason?.name==='TimeoutError')&&request===controller&&epoch===ownerEpoch){if(!items.length)list.replaceChildren();status.textContent=request.signal.reason?.name==='TimeoutError'?'Loading launches took too long. ':error.message+' ';const retry=node('button','subtle','Try again');retry.type='button';retry.onclick=()=>void load();status.append(retry);}}
   finally{clearTimeout(deadline);if(request===controller&&epoch===ownerEpoch){previous.disabled=offset===0;next.disabled=offset+10>=total;schedule();}}
  }
