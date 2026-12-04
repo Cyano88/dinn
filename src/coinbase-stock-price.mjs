@@ -63,6 +63,9 @@ export function matchesReview(price, pool, now = Date.now()) {
       permission.permitted.amount !== pool.amountRaw || !/^\d+$/.test(permission.deadline) ||
       BigInt(permission.deadline) <= BigInt(Math.floor(now / 1000))) return false;
   try {
+    const fields = name => typed.types[name]?.map(field => field.name + ':' + field.type).join(',');
+    if (fields('PermitTransferFrom') !== 'permitted:TokenPermissions,spender:address,nonce:uint256,deadline:uint256' ||
+        fields('TokenPermissions') !== 'token:address,amount:uint256') return false;
     const [recipient, asset, minimum] = decodeAbiParameters(parseAbiParameters('address,address,uint256'), '0x' + tx.data.slice(10, 202));
     return same(recipient, pool.account) && same(asset, pool.outputAsset.address) &&
       minimum === BigInt(price.minToAmount) && same(hashTypedData(typed), price.permit2.hash);

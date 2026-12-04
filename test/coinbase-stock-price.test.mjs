@@ -21,6 +21,12 @@ test('unsigned Coinbase review binds the displayed trade to the wallet and permi
   const data='0x1fff991f'+encodeAbiParameters(parseAbiParameters('address,address,uint256'),[account,output,90n]).slice(2);
   const quote={transaction:{to:spender,value:'0',data},permit2:{eip712:typed,hash:hashTypedData(typed)},issues:{simulationIncomplete:false},minToAmount:'90'};
   assert.equal(matchesReview(quote,pool,100000),true);
+  for (const [type, field] of [['PermitTransferFrom','deadline'], ['TokenPermissions','amount']]) {
+    const incomplete = structuredClone(typed);
+    incomplete.types[type] = incomplete.types[type].filter(entry => entry.name !== field);
+    const permit2 = {eip712:incomplete, hash:hashTypedData(incomplete)};
+    assert.equal(matchesReview({...quote,permit2},pool,100000),false);
+  }
   for(const change of [{account:spender},{asset:{address:output}},{outputAsset:{address:input}},{amountRaw:'1001'}]){
     assert.equal(matchesReview(quote,{...pool,...change},100000),false);
   }
