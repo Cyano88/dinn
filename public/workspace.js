@@ -1518,18 +1518,17 @@ function renderAgentAccess(manifest,checking=false){
  cards.replaceChildren();
  function marketCard(title,badge,description,meta,kind){
   const planned=kind==='okx';
-  const card=el(planned?'button':'a','agent-market-card'),icon=el('img','agent-market-icon');
+  const card=el(planned?'article':'a','agent-market-card'),icon=el('img','agent-market-icon');
   card.dataset.market=kind;
-  if(planned){card.type='button';card.onclick=()=>{showDetail(kind);detail.querySelector('button')?.focus();};}
-  else{card.href=kind==='near'?listing:'https://agentic.market/';card.target='_blank';card.rel='noopener noreferrer';}
+  if(!planned){card.href=kind==='near'?listing:'https://agentic.market/';card.target='_blank';card.rel='noopener noreferrer';}
   icon.src=kind==='base'?'/brand/wallet/base.svg':'/brand/'+kind+'.png';icon.alt='';icon.width=30;icon.height=30;
   card.append(icon,el('span','agent-market-card-status '+((kind==='near'&&live||kind==='base'&&baseLive)?'live':''),badge),el('strong',null,title),el('span','agent-market-card-description',description),el('span','agent-market-card-meta',meta));
-  card.append(el('span','agent-market-card-action',planned?'View planned services':kind==='near'?'View Dinn on NEAR \u2197':'Open Agentic Market \u2197'));
+  if(!planned)card.append(el('span','agent-market-card-action',kind==='near'?'View Dinn on NEAR \u2197':'Open Agentic Market \u2197'));
   cards.append(card);
  }
   marketCard('NEAR AI Agent Market',live?'Listed':checking?'Loading':'Listing details unavailable','Hire Dinn for a token report or a stock-inspired launch idea.',live?'$'+market.pricePerCallUsd+' per hire':'Research hires','near');
   marketCard('Agentic Market on Base',baseLive?'API available':checking?'Loading':'Availability unconfirmed','Get token research or a launch idea with USDC on Base.',baseLive?baseEntry.pricePerCallUsdc+' USDC per request':'Pay per request','base');
-  marketCard('OKX AI Marketplace','Coming soon','Planned marketplace access for Dinn services.','Not available yet','okx');if(selectedAgentMarketplace)showDetail(selectedAgentMarketplace);
+  marketCard('OKX AI Marketplace','Coming soon','Dinn research is coming to OKX AI.','','okx');if(selectedAgentMarketplace)showDetail(selectedAgentMarketplace);
 }
 
 startAuthBootTimer();
