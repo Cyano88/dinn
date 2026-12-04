@@ -1,5 +1,6 @@
 import {createAuthHeader} from '@coinbase/x402';
-import {formatUnits} from 'viem';
+import {formatUnits, encodeFunctionData, erc20Abi} from 'viem';
+import {estimateTotalFee} from 'viem/op-stack';
 import {matchesReview} from './coinbase-stock-review.mjs';
 export {matchesReview};
 import {isBaseSwapSettler} from './base-swap-settler.mjs';
@@ -31,17 +32,23 @@ export async function coinbaseStockPrice(pool, {env = process.env, fetchImpl = f
   const expected = BigInt(price.toAmount);
   const minimum = BigInt(price.minToAmount);
   if (minimum > expected || minimum < expected * 99n / 100n) return null;
+  let allowanceFeeEth;
   if (review) {
     if (!matchesReview(price, pool) || !/^[1-9]\d*$/.test(price.blockNumber)) return null;
     const client = walletClient(8453, {env});
     if (await client.getChainId() !== 8453) return null;
     // Check the current registry even if the quote came from an earlier block.
     if (!await isBaseSwapSettler(client, price.transaction.to, await client.getBlockNumber())) return null;
+    if (pilot && price.issues?.allowance && !price.issues?.balance) {
+      const data=encodeFunctionData({abi:erc20Abi,functionName:'approve',args:['0x000000000022d473030f116ddee9f6b43ac78ba3',BigInt(pool.amountRaw)]});
+      allowanceFeeEth=formatUnits(await estimateTotalFee(client,{account:pool.account,to:pool.asset.address,data,value:0n}),18);
+    }
   }
   const fee = price.fees?.protocolFee;
   const feeAsset = [pool.asset, pool.outputAsset].find(asset => same(asset.address, fee?.token));
   return {
     ...(pilot && review && price.issues?.balance == null && /^\d+$/.test(price.transaction.gas) && /^[1-9]\d*$/.test(price.transaction.gasPrice) ? {executionQuote:price} : {}),
+    allowanceFeeEth,
     protocolFee: feeAsset && /^\d+$/.test(fee.amount) ? formatUnits(BigInt(fee.amount), feeAsset.decimals) + ' ' + feeAsset.symbol : null,
     estimatedGasEth: /^\d+$/.test(price.transaction?.gas) && /^\d+$/.test(price.transaction?.gasPrice)
       ? formatUnits(BigInt(price.transaction.gas) * BigInt(price.transaction.gasPrice), 18) : null,

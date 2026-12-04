@@ -19,7 +19,7 @@ function netTransfer(receipt, token, account) {
   return net;
 }
 
-export async function executeStockSale({pool, quote, step, expiresAt}, {provider, current, onSubmitted}) {
+export async function executeStockSale({pool, quote, step, expiresAt}, {provider, current, onSubmitted, sendTransaction, signTypedData}) {
   if (!['allowance','sale'].includes(step) || !Number.isFinite(expiresAt) ||
       !quote || pool?.asset?.decimals!==18 || pool?.outputAsset?.decimals!==8 ||
       !isPilotSale({chainId:8453,asset:pool.asset.address,outputAsset:pool.outputAsset.address},pool.amountRaw)) throw Error('Request a fresh STACK sale review.');
@@ -40,6 +40,10 @@ export async function executeStockSale({pool, quote, step, expiresAt}, {provider
         !await isBaseSwapSettler(client,quote.transaction.to)) throw Error('Request a fresh swap review.');
   };
   await assertWallet();
+  if (typeof sendTransaction !== 'function' || (step === 'sale' && typeof signTypedData !== 'function')) {
+    throw Error('Reconnect your Dinn wallet before approving this review.');
+  }
+  const options = {address:pool.account, uiOptions:{showWalletUIs:false}};
   const amount = BigInt(pool.amountRaw);
   const allowance = () => client.readContract({address:pool.asset.address,abi:erc20Abi,functionName:'allowance',args:[pool.account,permit2]});
   let to, data;
@@ -50,14 +54,14 @@ export async function executeStockSale({pool, quote, step, expiresAt}, {provider
   } else {
     if (await allowance() < amount) throw Error('Spending permission is required.');
     const typed = quote.permit2.eip712;
-    const signature = await rpc('eth_signTypedData_v4',[pool.account,JSON.stringify(typed)]);
+    const {signature} = await signTypedData(typed,options);
     if (!same(await recoverTypedDataAddress({...typed, signature}),pool.account)) throw Error('Wallet signature does not match this review.');
     to = quote.transaction.to;
     data = concat([quote.transaction.data,numberToHex(size(signature),{size:32}),signature]);
   }
   await client.call({account:pool.account,to,data,value:0n});
   await assertWallet();
-  const hash = await rpc('eth_sendTransaction',[{from:pool.account,to,data,value:'0x0',chainId:'0x2105'}]);
+  const {hash} = await sendTransaction({from:pool.account,to,data,value:0n,chainId:8453},options);
   if (!/^0x[0-9a-f]{64}$/i.test(hash)) throw Error('The wallet returned no transaction hash. Check its activity before retrying.');
   onSubmitted(hash);
   const receipt = await client.waitForTransactionReceipt({hash,timeout:45000}).catch(()=>null);

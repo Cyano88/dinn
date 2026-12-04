@@ -8,7 +8,7 @@ import {checkWalletSigning} from '../src/signing-probe.mjs';
 ﻿import React,{useEffect,useState,useRef,Component} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createPortal} from 'react-dom';
-import {PrivyProvider,usePrivy,useWallets,useUser,useCreateWallet,useSignTransaction,useSendTransaction,useConnectWallet,useLoginWithOAuth} from '@privy-io/react-auth';
+import {PrivyProvider,usePrivy,useWallets,useUser,useCreateWallet,useSignTransaction,useSignTypedData,useSendTransaction,useConnectWallet,useLoginWithOAuth} from '@privy-io/react-auth';
 const oauthReturn=new URLSearchParams(window.location.search).has('privy_oauth_code');
 const emit=detail=>window.dispatchEvent(new CustomEvent('launchflow:auth',{detail}));
 function AuthRecovery({message='Sign-in could not connect. Your saved drafts are still here.'}){return <div className="signin-actions"><p className="auth-error" role="alert">{message}</p><button className="social-login" onClick={()=>window.location.reload()}>Retry sign-in</button></div>;}
@@ -21,6 +21,7 @@ class Boundary extends Component{
 function Account({accountHost,networkName,networkId,walletConnectProjectId}){
  const {ready,authenticated,user,logout,linkGoogle,linkTwitter,exportWallet,error:privyError}=usePrivy();
  const {wallets,ready:walletsReady}=useWallets();
+ const {signTypedData}=useSignTypedData();const signTypedDataRef=useRef(signTypedData);signTypedDataRef.current=signTypedData;
  const {sendTransaction}=useSendTransaction();const sendTransactionRef=useRef(sendTransaction);sendTransactionRef.current=sendTransaction;
  const {refreshUser}=useUser();const {createWallet}=useCreateWallet();
  const [walletBootstrap,setWalletBootstrap]=useState({error:''}),[bootstrapAttempt,setBootstrapAttempt]=useState(0),[walletReadyTimeout,setWalletReadyTimeout]=useState(false);
@@ -116,7 +117,7 @@ function Account({accountHost,networkName,networkId,walletConnectProjectId}){
   connectDeployer(selected,networkId,invalidated).then(connection=>{
    if(!current()||!connection.isValid()){connection.dispose();return;}
    dispose=connection.dispose;setWalletStatus('');setWalletError('');
-   connectionRetries.current={key:selectedKey,count:0};emit({state:'connected',authenticated:true,userId:user?.id,provider:connection.provider,address:selected.address,source:selected.walletClientType==='privy'?'embedded':'external',sendTransaction:selected.walletClientType==='privy'?sendTransactionRef.current:null});
+   connectionRetries.current={key:selectedKey,count:0};emit({state:'connected',authenticated:true,userId:user?.id,provider:connection.provider,address:selected.address,source:selected.walletClientType==='privy'?'embedded':'external',signTypedData:selected.walletClientType==='privy'?signTypedDataRef.current:null,sendTransaction:selected.walletClientType==='privy'?sendTransactionRef.current:null});
    if(launchChoice.current?.user===user?.id&&launchChoice.current?.key===selectedKey){launchChoice.current=null;window.dispatchEvent(new CustomEvent('dinn:launch-wallet-selected',{detail:{userId:user.id,address:selected.address,label:selected.walletClientType==='privy'?'Dinn wallet':selected.meta?.name||'External wallet'}}));}
   }).catch(()=>{if(current()){if(selected.walletClientType==='privy'){if(connectionRetries.current.key!==selectedKey)connectionRetries.current={key:selectedKey,count:0};if(connectionRetries.current.count<2){const attempt=++connectionRetries.current.count;retryTimer=setTimeout(()=>{if(current())setRetry(value=>value+1);},attempt*1000);return;}}const source=selected.walletClientType==='privy'?'embedded':'external',message=walletConnectionFailureText(source,networkName);setWalletStatus(message);emit({state:'wallet-needed',authenticated:true,userId:user?.id,address:selected.address,source,walletStatus:message,canUseEmbedded:!!embedded});}});
   return()=>{cancelled=true;clearTimeout(retryTimer);dispose?.();};
