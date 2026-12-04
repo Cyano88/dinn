@@ -63,7 +63,7 @@ test('stock research reports dated provider evidence and only offers Bankr when 
  assert.equal(report.identity.status,'matched');assert.equal(report.tradeHandoff.status,'open-bankr-for-current-quote');assert.equal(report.tradeHandoff.url,'https://bankr.bot/trade/'+address);assert.equal(report.tradeHandoff.assetSymbol,'NVDAc');assert.equal(report.market.pairs[0].liquidityUsd,100000);assert.deepEqual(calls,['holders']);
  const message=baseStockResearchMessage(report);
  assert.match(message,/Buy NVDAc with USDC or sell it for USDC/);
- for(const heading of ['Identity','Token details','Market activity','Who holds it','If you want to trade'])assert.ok(message.includes('**'+heading+'**'),heading);
+ for(const heading of ['Identity','Token details','Market activity','Who holds it','Trade in Dinn'])assert.ok(message.includes('**'+heading+'**'),heading);
  assert.ok(message.includes('Reported market cap: $9,000,000.00'));
  assert.ok(message.includes('Estimated value of all tokens at this price: $9,500,000.00'));
  assert.match(message,/Checked: 2026-11-20 23:55 UTC · block 123/);
