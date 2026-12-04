@@ -404,7 +404,9 @@ $('chat').onsubmit=async e=>{
   recordSetupReply(text,'Sign a one-time test message with your Dinn wallet? This uses no gas and grants no spending permission. Reply yes or cancel.');
   chatPendingApproval={label:'wallet signing check',prompt:'Checking your Dinn wallet signature?',run:async body=>{
    const {checkBaseMessageSigning}=await import('/pons/entry.js');
-   const result=await checkBaseMessageSigning({provider:connected,address:wallet,current});
+   const {withBaseNetwork}=await import('./bankr-launch-action.js');
+   const result=await withBaseNetwork({provider:connected,onSwitch:walletNetworkSwitch},
+    ()=>checkBaseMessageSigning({provider:connected,address:wallet,current}));
    if(current())appendChatActionNote(body,result);
   }};
   return;
