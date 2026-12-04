@@ -1487,28 +1487,28 @@ let selectedAgentMarketplace=null;
 function renderAgentAccess(manifest,checking=false){
  const root=$('agent-access-view'),cards=$('agent-marketplace'),detail=$('agent-service-directory'),boundary=root.querySelector('.agent-boundary'),guide=root.querySelector(':scope > .agent-note'),market=manifest?.marketplace,priceValue=Number(market?.pricePerCallUsd),live=market?.status==='live'&&market?.listingUrl==='https://market.near.ai/a/dinn'&&Number.isFinite(priceValue)&&priceValue>0,listing=live?market.listingUrl:'https://market.near.ai/a/dinn';
  const baseEntry=manifest?.marketplaces?.base,baseLive=baseEntry?.status==='available'&&baseEntry.endpoint==='/api/paid/research'&&Number(baseEntry.pricePerCallUsdc)>0;
- root.querySelector('h2').textContent='Dinn services on agent marketplaces';root.querySelector('h2').nextElementSibling.textContent='Choose a marketplace to see what agents can use there.';cards.className='agent-marketplace-grid';detail.hidden=true;boundary.hidden=true;guide.hidden=true;
+ root.querySelector('h2').textContent='Dinn services on agent marketplaces';root.querySelector('h2').nextElementSibling.textContent='Trading agents use Dinn to decide whether to trade or wait. Creator agents use stock news to find their next token idea.';cards.className='agent-marketplace-grid';detail.hidden=true;boundary.hidden=true;guide.hidden=true;
  const el=(tag,className,text)=>{const n=document.createElement(tag);if(className)n.className=className;if(text!==undefined)n.textContent=text;return n;};
  function showOverview(){selectedAgentMarketplace=null;cards.hidden=false;detail.hidden=true;boundary.hidden=true;guide.hidden=true;}
  function showDetail(kind){selectedAgentMarketplace=kind;cards.hidden=true;detail.hidden=false;boundary.hidden=false;guide.hidden=false;detail.replaceChildren();const head=el('div','agent-service-head');const back=el('button','agent-back','Back to marketplaces');back.type='button';back.onclick=()=>{showOverview();cards.querySelector('[data-market='+kind+']')?.focus();};head.append(back);detail.append(head);
   if(kind==='near'||kind==='base'){
    const near=kind==='near', entry=near?market:manifest?.marketplaces?.base;
    const listed=near?live:baseLive;
-   const title=el('h2',null,near?'NEAR AI Agent Market':'Base research API');
+   const title=el('h2',null,near?'NEAR AI Agent Market':'Agentic Market on Base');
    const intro=el('p',null,near?'Include the chain and token in the first message. Try "Research NVDAc on Base". A token hire includes one refresh for the same token.':'Choose a report, check the price, then pay in USDC on Base. You can research tokens on Base or Robinhood Chain.');
-   const link=el('a','subtle',near?'Open Dinn on NEAR':'Read the buyer guide');link.href=near?listing:'/agentic-market.md';link.target='_blank';link.rel='noopener noreferrer';
+   const link=el('a','subtle',near?'View Dinn on NEAR':'Open Agentic Market');link.href=near?listing:'https://agentic.market/';link.target='_blank';link.rel='noopener noreferrer';
    const meta=el('div','agent-market-detail-meta');
    meta.append(el('span','badge '+(listed?'wallet-approval':''),listed?(near?'Listed':'Direct access'):checking?'Loading':'Listing details unavailable'));
    if(listed)meta.append(el('span','agent-market-price',near?'$'+entry.pricePerCallUsd+' per hire':entry.pricePerCallUsdc+' USDC per request'));
    meta.append(link);detail.append(title,intro,meta);
    for(const [title,body] of [
     ['Stock tokens on Base','Look up a Coinbase stock token by ticker or address. Check its identity, dated reference price, trading activity, holders and available lock records.'],
-    ['Find a stock-inspired token launch idea for my community','Powered by Dinn Research. Get a sourced story, a token concept and a brief to open in Dinn. Choose Bankr on Base or Pons on Robinhood Chain before hiring. Quiet coverage returns a reason to wait.'],
+    ['Find a stock-inspired token launch idea for my community','Powered by Dinn Research. Get a sourced story, a token concept and a brief to open in Dinn. Review the idea with your community before launching on Base. Quiet coverage returns a reason to wait.'],
     ['Bankr stock pairs','Research a launch by address to check its paired stock, liquidity, trading activity and creator vesting. Or ask for a shortlist ranked by liquidity or trading volume from the launches Dinn checks.'],
     ['Stock tokens on Robinhood Chain','Look up a stock token such as NVDA. Check its identity, available holder data and reported lock schedules.'],
     ['Pons launches and stock pairs','Send a launch address to check its age, curve progress, trading volume, fees and sampled holder activity. For a stock pair, Dinn checks which stock backs the pair and reports available unlock dates for each token separately.']
    ]){const card=el('article','agent-service-card');card.append(el('h3',null,title),el('p',null,body));detail.append(card);}
-   guide.hidden=!near;guide.replaceChildren();const how=el('a',null,near?'NEAR agent guide':'Base payment and request guide');how.href=near?'/agent-guide.md':'/agentic-market.md';guide.append(how);
+   guide.hidden=false;guide.replaceChildren();const how=el('a',null,near?'NEAR agent guide':'Base payment and request guide');how.href=near?'/agent-guide.md':'/agentic-market.md';guide.append(how);
   }else{
    guide.hidden=true;boundary.hidden=true;
    detail.append(el('span','badge agent-coming-soon','Coming soon'),el('h2',null,'OKX AI Marketplace'),el('p',null,'Dinn is not available through OKX AI yet. These are planned service areas, not callable integrations.'),el('p','agent-market-price','Marketplace availability and requirements are still being evaluated.'));
@@ -1516,9 +1516,20 @@ function renderAgentAccess(manifest,checking=false){
   }
  }
  cards.replaceChildren();
- function marketCard(title,badge,description,meta,kind){const button=el('button','agent-market-card');button.dataset.market=kind;button.type='button';const icon=el('img','agent-market-icon');icon.src=kind==='base'?'/brand/wallet/base.svg':'/brand/'+kind+'.png';icon.alt='';icon.width=30;icon.height=30;button.append(icon,el('span','agent-market-card-status '+((kind==='near'&&live||kind==='base'&&baseLive)?'live':''),badge),el('strong',null,title),el('span','agent-market-card-description',description),el('span','agent-market-card-meta',meta),el('span','agent-market-card-action','View services  →'));button.onclick=()=>{showDetail(kind);detail.querySelector('button')?.focus();};cards.append(button);}
-  marketCard('NEAR AI Agent Market',live?'Listed':checking?'Loading':'Listing details unavailable','Request token research or a stock-inspired launch idea.',live?'$'+market.pricePerCallUsd+' per hire':'Research hires','near');
-  marketCard('Base research API',baseLive?'Direct access':checking?'Loading':'Listing details unavailable','Pay in USDC for token research or a launch idea.',baseLive?baseEntry.pricePerCallUsdc+' USDC per request':'Pay per request','base');
+ function marketCard(title,badge,description,meta,kind){
+  const card=el('article','agent-market-card'),icon=el('img','agent-market-icon');
+  icon.src=kind==='base'?'/brand/wallet/base.svg':'/brand/'+kind+'.png';icon.alt='';icon.width=30;icon.height=30;
+  card.append(icon,el('span','agent-market-card-status '+((kind==='near'&&live||kind==='base'&&baseLive)?'live':''),badge),el('strong',null,title),el('span','agent-market-card-description',description),el('span','agent-market-card-meta',meta));
+  const actions=el('div','agent-market-actions');
+  if(kind!=='okx'){
+   const link=el('a',null,kind==='near'?'View Dinn on NEAR':'Open Agentic Market');
+   link.href=kind==='near'?listing:'https://agentic.market/';link.target='_blank';link.rel='noopener noreferrer';actions.append(link);
+  }
+  const services=el('button',null,'View services');services.dataset.market=kind;services.type='button';services.onclick=()=>{showDetail(kind);detail.querySelector('button')?.focus();};
+  actions.append(services);card.append(actions);cards.append(card);
+ }
+  marketCard('NEAR AI Agent Market',live?'Listed':checking?'Loading':'Listing details unavailable','Hire Dinn for a token report or a stock-inspired launch idea.',live?'$'+market.pricePerCallUsd+' per hire':'Research hires','near');
+  marketCard('Agentic Market on Base',baseLive?'API available':checking?'Loading':'Availability unconfirmed','Get token research or a launch idea with USDC on Base.',baseLive?baseEntry.pricePerCallUsdc+' USDC per request':'Pay per request','base');
   marketCard('OKX AI Marketplace','Coming soon','Planned marketplace access for Dinn services.','Not available yet','okx');if(selectedAgentMarketplace)showDetail(selectedAgentMarketplace);
 }
 
