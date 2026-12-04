@@ -1,4 +1,4 @@
-import {decodeAbiParameters, hashTypedData, parseAbiParameters} from 'viem';
+import {decodeAbiParameters, hashTypedData, maxUint256, parseAbiParameters} from 'viem';
 import {same} from './robinhood-wallet-call.mjs';
 
 export function matchesReview(price, pool, now = Date.now()) {
@@ -26,7 +26,8 @@ export function isPilotSale(input, amountRaw) {
   return input.chainId === 8453 &&
     same(input.asset, '0x71662ff274749699ff26113ccb8d32584fd767ad') &&
     same(input.outputAsset, '0xb2000000000000000000002d0ba3164cc74f58b7') &&
-    /^[1-9]\d{0,21}$/.test(amountRaw) && BigInt(amountRaw) <= 1000n * 10n ** 18n;
+    // ERC-20 implementations can treat maxUint256 as an unlimited allowance.
+    typeof amountRaw === 'string' && /^[1-9]\d{0,77}$/.test(amountRaw) && BigInt(amountRaw) < maxUint256;
 }
 
 export function canReviewPilotSale({input, amountRaw, kind, reviewRequested, owner, env}) {

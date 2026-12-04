@@ -40,9 +40,9 @@ test('unsigned Coinbase review binds the displayed trade to the wallet and permi
 test('pilot scope binds amount, chain and both token addresses',async()=>{
  const {isPilotSale}=await import('../src/coinbase-stock-review.mjs');
  const input={chainId:8453,asset:'0x71662ff274749699ff26113ccb8d32584fd767ad',outputAsset:'0xb2000000000000000000002d0ba3164cc74f58b7'};
- const cap=1000n*10n**18n;
- assert.equal(isPilotSale(input,String(cap)),true);
- for(const amount of [String(cap+1n),'0','-1','1.5',undefined])assert.equal(isPilotSale(input,amount),false);
+ const oldCap=1000n*10n**18n, unlimited=(1n<<256n)-1n;
+ for(const amount of [1n,oldCap,oldCap+1n,5000n*10n**18n,unlimited-1n])assert.equal(isPilotSale(input,String(amount)),true);
+ for(const amount of [String(unlimited),String(unlimited+1n),'0','-1','1.5','01',1,undefined])assert.equal(isPilotSale(input,amount),false);
  for(const change of [{chainId:1},{asset:input.outputAsset},{outputAsset:input.asset}])assert.equal(isPilotSale({...input,...change},'1'),false);
 });
 
