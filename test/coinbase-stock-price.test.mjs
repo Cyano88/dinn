@@ -61,7 +61,9 @@ test('expired sale reviews and wallet changes stop before any signing request',a
  const calls=[];
  const provider={request:async({method})=>{calls.push(method);if(method==='eth_accounts')return [account];if(method==='eth_chainId')return '0x2105';throw Error('unexpected method');}};
  const review={pool,quote:{},step:'sale',expiresAt:Date.now()-1};
- await assert.rejects(executeStockSale(review,{provider,current:()=>true}),/expired/);
+ await assert.rejects(executeStockSale(review,{provider,current:()=>true}),{code:'DINN_STOCK_REVIEW_EXPIRED'});
+ const permitExpired={...review,expiresAt:Date.now()+30000,quote:{permit2:{eip712:{message:{deadline:'1'}}}}};
+ await assert.rejects(executeStockSale(permitExpired,{provider,current:()=>true}),{code:'DINN_STOCK_REVIEW_EXPIRED'});
  await assert.rejects(executeStockSale({...review,expiresAt:Date.now()+30000},{provider,current:()=>false}),/wallet or network changed/i);
- assert.deepEqual(calls,['eth_accounts','eth_chainId']);
+ assert.deepEqual(calls,['eth_accounts','eth_chainId','eth_accounts','eth_chainId']);
 });

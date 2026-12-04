@@ -28,7 +28,11 @@ export async function executeStockSale({pool, quote, step, expiresAt}, {provider
   const assertWallet = async () => {
     if (!current() || !same((await rpc('eth_accounts'))[0], pool.account) ||
         BigInt(await rpc('eth_chainId')) !== 8453n) throw Error('The wallet or network changed. Request a new review.');
-    if (Date.now()>=expiresAt || expiresAt>Date.now()+60000) throw Error('The quote expired. Request a fresh sale review.');
+    const now = Date.now();
+    const deadline = Number(quote.permit2?.eip712?.message?.deadline);
+    if (now >= expiresAt || expiresAt > now + 60000 || (Number.isFinite(deadline) && deadline * 1000 <= now)) {
+      throw Object.assign(Error('The quote expired.'), {code:'DINN_STOCK_REVIEW_EXPIRED'});
+    }
     if (!matchesReview(quote,pool) || !same(quote.fromToken,pool.asset.address) ||
         !same(quote.toToken,pool.outputAsset.address) || quote.fromAmount !== pool.amountRaw ||
         BigInt(quote.minToAmount)<=0n || BigInt(quote.minToAmount)>BigInt(quote.toAmount) ||
@@ -63,7 +67,7 @@ export async function executeStockSale({pool, quote, step, expiresAt}, {provider
       (await client.getBlock({blockNumber:receipt.blockNumber})).hash!==receipt.blockHash) throw Error('Could not verify the transaction on Base.');
   if (step==='allowance') {
     if (await allowance() !== amount) throw Error('The approved amount could not be verified.');
-    return 'Spending permission confirmed. Ask for a fresh sale review.';
+    return 'Spending permission confirmed.';
   }
   const received = netTransfer(receipt,pool.outputAsset.address,pool.account);
   if (netTransfer(receipt,pool.asset.address,pool.account)!==-amount || received<BigInt(quote.minToAmount)) throw Error('Could not verify the token amounts.');

@@ -169,12 +169,12 @@ async function baseStockTradeAction(args,context,dependencies={}){
   const fees=[providerPrice.protocolFee&&'Coinbase protocol fee: '+providerPrice.protocolFee,providerPrice.estimatedGasEth&&'Estimated network fee: '+providerPrice.estimatedGasEth+' ETH'].filter(Boolean).join('. ');
   if(pilot && providerPrice.executionQuote && !providerPrice.insufficientBalance){
    const step=providerPrice.needsAllowance?'allowance':'sale';
-   const question=step==='allowance'?'Allow spending exactly '+spend+'? This only sets the allowance. Ask for a fresh sale quote afterward.':'Sell '+spend+' for at least '+quote.minimumAmount+' '+receive+'?';
+   const question=step==='allowance'?'Allow spending exactly '+spend+'? This sets the spending limit. Dinn will show you a fresh price before you sell.':'Sell '+spend+' for at least '+quote.minimumAmount+' '+receive+'?';
    return {message:`Selling ${spend} would return about ${quote.expectedAmount} ${receive}${usd}. Minimum: ${quote.minimumAmount} ${receive}${minimumUsd}.
 
 ${fees?'Estimated sale costs. '+fees+'. ':''}${step==='allowance'?'Your wallet will show the separate network cost for this permission.':'Your wallet will show the network cost before you confirm.'}
 
-${question} Reply approve or cancel.`,actions:[{id:'coinbase_stock_review',step,pool:{account:input.account,amountRaw:quote.amountRaw,asset:quote.asset,outputAsset:quote.outputAsset},quote:providerPrice.executionQuote,expiresAt:Date.now()+60000}]};
+${question} Reply approve or cancel.`,actions:[{id:'coinbase_stock_review',step,order:'Sell '+input.amount+' STACK on Base '+input.asset,pool:{account:input.account,amountRaw:quote.amountRaw,asset:quote.asset,outputAsset:quote.outputAsset},quote:providerPrice.executionQuote,expiresAt:Date.now()+60000}]};
   }
   return {message:`Coinbase estimates that ${verb.toLowerCase()} ${spend}${kind==='buy'?usd:''} would get you **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}. At 1% slippage, the minimum is ${quote.minimumAmount} ${receive}${minimumUsd}.\n\n${fees?fees+'.\n\n':''}${reviewRequested?'Dinn can show a price for this pair. Trading it in chat is currently unavailable.':'This is a price estimate.'}${walletNote}`,actions:[]};
  }

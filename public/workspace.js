@@ -1290,6 +1290,39 @@ function researchSummary(report){
  const lock=firstLockPreview(report);if(lock)lines.push(lock);
  return lines.join('\n\n');
 }
+function armStockSaleReview(review){
+ const wallet=account,connected=provider,generation=epoch,viewer=user;
+ if(walletSource!=='embedded'||!connected||!wallet||review.pool?.account?.toLowerCase()!==wallet.toLowerCase())return;
+ const current=()=>user===viewer&&account===wallet&&epoch===generation&&provider===connected;
+ async function refresh(reply){
+  const {getAccessToken}=await import('/auth/entry.js');
+  const token=await getAccessToken();
+  if(!token||!current())return;
+  const response=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token,'idempotency-key':crypto.randomUUID()},body:JSON.stringify({message:review.order,history:[],walletAccount:wallet}),signal:AbortSignal.timeout(60000)});
+  const result=await receiveChat(response,()=>{});
+  if(!current())return;
+  const next=result.actions?.find(action=>action.id==='coinbase_stock_review');
+  if(next && (next.order!==review.order||next.pool?.account?.toLowerCase()!==wallet.toLowerCase()||next.pool.amountRaw!==review.pool.amountRaw))throw Error('The sale details changed. Start a new review.');
+  appendChatActionNote(reply,result.message);
+  if(next)armStockSaleReview(next);
+ }
+ chatPendingApproval={label:'stock sale',prompt:'Checking the current terms...',run:async reply=>{
+  const {executeStockSale}=await import('/pons/entry.js');
+  let note;
+  try{
+   note=await executeStockSale(review,{provider:connected,current,onSubmitted:hash=>{
+    if(current())appendChatActionNote(reply,'Submitted on Base: '+hash,{pending:true,hash,chainId:8453});
+   }});
+  }catch(error){
+   if(error.code!=='DINN_STOCK_REVIEW_EXPIRED')throw error;
+   if(current()){appendChatActionNote(reply,'That quote expired. Getting a fresh one now.');await refresh(reply);}
+   return;
+  }
+  if(!current())return;
+  appendChatActionNote(reply,note);
+  if(review.step==='allowance'&&note==='Spending permission confirmed.')await refresh(reply);
+ }};
+}
 function renderToolResult(body,result){
 
  renderAssistantText(body,result.message||'');
@@ -1299,17 +1332,7 @@ function renderToolResult(body,result){
  else if(result.tokenAddress&&/^0x[0-9a-f]{40}$/i.test(result.tokenAddress))selectedToken=result.tokenAddress;
 
  const stockReview=result.actions?.find(action=>action.id==='coinbase_stock_review');
- if(stockReview&&!result.restored&&stockReview.expiresAt>Date.now()&&walletSource==='embedded'&&provider&&stockReview.pool?.account?.toLowerCase()===account?.toLowerCase()){
-  const wallet=account,connected=provider,generation=epoch,viewer=user;
-  const current=()=>user===viewer&&account===wallet&&epoch===generation&&provider===connected;
-  chatPendingApproval={label:'stock sale',prompt:'Review the request in your Dinn wallet.',run:async reply=>{
-   const {executeStockSale}=await import('/pons/entry.js');
-   const note=await executeStockSale(stockReview,{provider:connected,current,onSubmitted:hash=>{
-    if(current())appendChatActionNote(reply,'Submitted on Base: '+hash,{pending:true,hash,chainId:8453});
-   }});
-   if(current())appendChatActionNote(reply,note);
-  }};
- }
+ if(stockReview&&!result.restored)armStockSaleReview(stockReview);
  for(const a of result.actions||[]){if(a.id==='wallet_approve'){if(result.restored){const note=document.createElement('p');note.className='research-transcript';note.textContent='This wallet review expired when the chat was reopened. Ask Dinn to check the current terms again before approving.';body.append(note);continue;}const kind=a.review?.kind||'wallet',label=({send:'transfer',bridge:'bridge',swap:'swap',burn:'burn','pons-approval':'token approval','pons-buy':'token buy','pons-sell':'token sell'}[kind]||'wallet action');chatPendingApproval={label,action:a,run:body=>approveWalletFromChat(a,body)};continue;}if(a.id==='claim'){if(!result.restored)void openFeeClaim(a.address);continue;}if(a.id==='pinklock'){const link=document.createElement('a');link.className='inline-link';link.href='https://www.pinksale.finance/pinklock/create';link.target='_blank';link.rel='noopener noreferrer';link.textContent='Create a lock or vesting schedule on PinkSale';body.append(document.createTextNode(' '),link);continue;}if(a.id==='dex'&&a.address){try{const link=document.createElement('a');link.className='inline-link';link.href=dexCheckoutFor(a.address);link.target='_blank';link.rel='noopener noreferrer';link.textContent='Pay for a DEX Screener profile';body.append(document.createTextNode(' '),link);if(a.preparation?.profile){const content=profileText(a.preparation.profile);const pre=document.createElement('pre');pre.className='research-transcript';pre.textContent=content;body.append(pre);}}catch{}}}
  if(!result.restored&&(result.actions||[]).some(a=>a.id==='review')&&$('chat-review').disabled){view('assistant');queueMicrotask(()=>submitChoice('resume setup'));}
  if(!result.restored&&(result.actions||[]).some(a=>['new_setup','resume_setup'].includes(a.id))){view('assistant');launchReturnPending=true;return;}
