@@ -21,7 +21,7 @@ import {mountDinnLaunches} from './dinn-launches.js';
 
 import {renderInspection} from './token-report.js';
 
-import {appendChatState,restoreChatState,isSwapStatusQuestion,savedSwap,swapReceipt,walletActionKey,walletActionConfirmed} from './chat-state.js';
+import {savedChatResult,appendChatState,restoreChatState,isSwapStatusQuestion,savedSwap,swapReceipt,walletActionKey,walletActionConfirmed} from './chat-state.js';
 
 import {dexCheckoutFor,profileText} from './dex-profile.js';
 
@@ -122,7 +122,7 @@ function syncBrief(){invalidateLaunch();for(const f of ['name','symbol','descrip
 
 function message(role,text){const el=document.createElement('div');el.className='message '+role;const label=document.createElement('small');label.textContent=role==='user'?'You':'Dinn';const body=document.createElement('div');body.className='message-body';if(role==='assistant')renderAssistantText(body,text);else body.textContent=text;el.append(label,body);$('messages').append(el);$('welcome').hidden=true;scrollChat();return body;}
 
-function restore(){const restored=restoreChatState(read('chat'));chatPendingApproval=null;chatResults=restored.results;history=restored.messages.map((m,i)=>m.role==='assistant'&&m.content.endsWith('Reply approve or cancel.')&&/^(?:Selling|Sell) /.test(m.content)?{...m,content:'This sale review expired. Ask for a fresh quote.'}:m.role==='assistant'&&/reply\s+[“"]approve[”"]/i.test(m.content)&&!chatResults[i]?.actions?.some(action=>action.id==='wallet_approve')?{...m,content:m.content.replace(/If these details are correct, reply\s+[“"]approve[”"].*$/im,'This approval review expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.').replace(/If these terms are right, reply\s+[“"]approve[”"].*$/im,'This launch check expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.')}:m);$('messages').replaceChildren();history.forEach((m,i)=>{const body=message(m.role,m.content);body.dataset.historyIndex=String(i);if(chatResults[i])renderToolResult(body,{message:m.content,...chatResults[i],restored:true});});try{const saved=JSON.parse(read('pons-brief'));brief=saved?.launchpad==='pons'&&saved.chainId===4663?cleanBrief(Object.fromEntries(['name','symbol','description'].filter(f=>saved[f]!==undefined).map(f=>[f,saved[f]]))):{};}catch{brief={};}try{const setup=JSON.parse(read('setup'));awaiting=setup?.awaiting||null;setupActive=setup?.active===true;requestedSupply=typeof setup?.requestedSupply==='string'&&/^[1-9]\d{0,23}$/.test(setup.requestedSupply)?setup.requestedSupply:null;}catch{awaiting=null;setupActive=false;requestedSupply=null;}syncBrief();queueMicrotask(()=>{resumeChatSwap();resumeRestoredWalletActions();});}
+function restore(){const restored=restoreChatState(read('chat'));chatPendingApproval=null;chatResults=restored.results;history=restored.messages.map((m,i)=>m.role==='assistant'&&m.content.endsWith('Reply approve or cancel.')&&/^(?:Selling|Sell) /.test(m.content)&&!chatResults[i]?.actions?.some(a=>a.id==='stock_sale_order')?{...m,content:'This sale review expired. Ask for a fresh quote.'}:m.role==='assistant'&&/reply\s+[“"]approve[”"]/i.test(m.content)&&!chatResults[i]?.actions?.some(action=>action.id==='wallet_approve')?{...m,content:m.content.replace(/If these details are correct, reply\s+[“"]approve[”"].*$/im,'This approval review expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.').replace(/If these terms are right, reply\s+[“"]approve[”"].*$/im,'This launch check expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.')}:m);$('messages').replaceChildren();history.forEach((m,i)=>{const body=message(m.role,m.content);body.dataset.historyIndex=String(i);if(chatResults[i])renderToolResult(body,{message:m.content,...chatResults[i],restored:true});});try{const saved=JSON.parse(read('pons-brief'));brief=saved?.launchpad==='pons'&&saved.chainId===4663?cleanBrief(Object.fromEntries(['name','symbol','description'].filter(f=>saved[f]!==undefined).map(f=>[f,saved[f]]))):{};}catch{brief={};}try{const setup=JSON.parse(read('setup'));awaiting=setup?.awaiting||null;setupActive=setup?.active===true;requestedSupply=typeof setup?.requestedSupply==='string'&&/^[1-9]\d{0,23}$/.test(setup.requestedSupply)?setup.requestedSupply:null;}catch{awaiting=null;setupActive=false;requestedSupply=null;}syncBrief();queueMicrotask(()=>{resumeChatSwap();resumeRestoredWalletActions();});}
 
 function keepBrief(){save('pons-brief',{...brief,launchpad:'pons',chainId:4663});save('setup',{awaiting,active:setupActive,requestedSupply});syncBrief();}
 
@@ -417,6 +417,31 @@ $('chat').onsubmit=async e=>{
    if(current())appendChatActionNote(body,result);
   }};
   return;
+ }
+ if(!chatPendingApproval&&(approvesReview(text)||requestsFreshQuote(text))){
+  const last=history.at(-1),stored=chatResults.at(-1)?.actions?.find(a=>a.id==='stock_sale_order');
+  const previous=history.at(-2);
+  const legacy=previous?.role==='user'&&/^Sell (?:0|[1-9]\d*)(?:\.\d{1,18})? STACK on Base 0x71662ff274749699ff26113ccb8d32584fd767ad$/i.test(previous.content)&&
+   (last?.content==='This sale review expired. Ask for a fresh quote.'||last?.content?.endsWith('Reply approve or cancel.'));
+  if(last?.role==='assistant'&&(stored||legacy)){
+   $('prompt').value='';
+   if(!account||!provider||walletSource!=='embedded'||(stored&&stored.wallet.toLowerCase()!==account.toLowerCase())){
+    say('Select the Dinn wallet you used for this sale, then ask for a fresh quote.');return;
+   }
+   const wallet=account,viewer=user,generation=epoch;
+   const current=()=>account===wallet&&user===viewer&&epoch===generation;
+   const order=stored?.order||previous.content;
+   const reply=recordSetupReply(text,'Getting the current sale terms...');
+   if(stored){
+    chatResults[chatResults.length-1]={actions:[stored]};
+    save('chat',{messages:history,results:chatResults});
+   }
+   chatApprovalBusy=true;
+   try{const result=await requestStockSaleReview(order,wallet,current);if(result&&current())displayRefreshedSale(reply,result);}
+   catch{if(current())appendChatActionNote(reply,'The price check could not finish. Ask for a fresh quote to retry.');}
+   finally{chatApprovalBusy=false;}
+   return;
+  }
  }
  if(handlePendingChatApproval(text)){$('prompt').value='';return;}
  let watch=null;
@@ -1177,7 +1202,8 @@ function appendChatActionNote(body,text,{success=false,pending=false,hash,chainI
  const p=document.createElement('p');p.textContent=text;if(success)p.className='operation-success';if(pending)p.classList.add('chat-action-pending');body.append(p);
  const explorers={4663:'https://robinhoodchain.blockscout.com',8453:'https://basescan.org',42161:'https://arbiscan.io'};if(hash&&/^0x[0-9a-f]{64}$/i.test(hash)&&explorers[chainId]){const a=document.createElement('a');a.href=explorers[chainId]+'/tx/'+hash;a.target='_blank';a.rel='noopener noreferrer';a.textContent='View transaction';body.append(a);text+=' [View transaction]('+a.href+')';}
  const previous=actionHistoryText.get(body);
- const matches=history.filter(m=>m.role==='assistant'&&m.content===previous);
+ const latest=history.at(-1);
+ const matches=$('messages').lastElementChild?.contains(body)&&latest?.role==='assistant'&&latest.content===previous?[latest]:history.filter(m=>m.role==='assistant'&&m.content===previous);
  if(matches.length===1){const reply=matches[0];reply.content+='\n\n'+text;actionHistoryText.set(body,reply.content);try{save('chat',{messages:history,results:chatResults});}catch{}}
  scrollChat();return p;
 }
@@ -1297,24 +1323,39 @@ function researchSummary(report){
  const lock=firstLockPreview(report);if(lock)lines.push(lock);
  return lines.join('\n\n');
 }
+async function requestStockSaleReview(order,wallet,current){
+  const {getAccessToken}=await import('/auth/entry.js');
+  const token=await getAccessToken();
+  if(!current())return;
+  if(!token)throw Error('Sign in again to refresh this review.');
+  const response=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token,'idempotency-key':crypto.randomUUID()},body:JSON.stringify({message:order,history:[],walletAccount:wallet}),signal:AbortSignal.timeout(60000)});
+  return receiveChat(response,()=>{});
+}
+function displayRefreshedSale(reply,result){
+ for(const paragraph of result.message.split(/\n\s*\n/).filter(Boolean))appendChatActionNote(reply,paragraph);
+ const next=result.actions?.find(a=>a.id==='coinbase_stock_review');
+ if(!next)return;
+ const index=history.length-1;
+ if(history[index]?.content===actionHistoryText.get(reply)){
+  chatResults[index]=savedChatResult(result);
+  save('chat',{messages:history,results:chatResults});
+ }
+ armStockSaleReview(next);
+}
 function armStockSaleReview(review){
  const wallet=account,connected=provider,generation=epoch,viewer=user;
  if(walletSource!=='embedded'||!connected||!wallet||review.pool?.account?.toLowerCase()!==wallet.toLowerCase())return;
  const current=()=>user===viewer&&account===wallet&&epoch===generation&&provider===connected;
  async function refresh(reply,approved=null){
-  const {getAccessToken}=await import('/auth/entry.js');
-  const token=await getAccessToken();
-  if(!token||!current())return;
-  const response=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token,'idempotency-key':crypto.randomUUID()},body:JSON.stringify({message:review.order,history:[],walletAccount:wallet}),signal:AbortSignal.timeout(60000)});
-  const result=await receiveChat(response,()=>{});
+  const result=await requestStockSaleReview(review.order,wallet,current);
+  if(!result)return;
   if(!current())return;
   const next=result.actions?.find(action=>action.id==='coinbase_stock_review');
   if(next && (next.order!==review.order||next.pool?.account?.toLowerCase()!==wallet.toLowerCase()||next.pool.amountRaw!==review.pool.amountRaw))throw Error('The sale details changed. Start a new review.');
   const change=approved&&next?changedStockTerms(approved,next):'';
   if(approved&&next&&!change&&next.expiresAt>Date.now())return execute(reply,next,false);
   if(change)appendChatActionNote(reply,change);
-  for(const paragraph of result.message.split(/\n\s*\n/).filter(Boolean))appendChatActionNote(reply,paragraph);
-  if(next)armStockSaleReview(next);
+  displayRefreshedSale(reply,result);
  }
  async function execute(reply,approved,canRefresh){
   const {executeStockSale}=await import('/pons/entry.js');

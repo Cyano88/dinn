@@ -37,3 +37,16 @@ test('restoring old and new swap quotes expires the prompt and preserves the ter
   assert.equal(restored.messages[1].content,'Minimum output 2 USDC. This quote has expired. Ask for a new quote to swap.');
  }
 });
+
+test('a restored stock review retains only its wallet and original order for requoting',()=>{
+ const wallet='0x'+'1'.repeat(40),order='Sell 1000 STACK on Base 0x71662Ff274749699FF26113CCB8D32584fd767AD';
+ const result={actions:[{id:'coinbase_stock_review',step:'sale',order,pool:{account:wallet},quote:{transaction:{data:'signed-payload-marker'}},expiresAt:123}]};
+ const state=appendChatState([],[],order,'Reply approve or cancel.',result);
+ const saved={actions:[{id:'stock_sale_order',wallet,order}]};
+ assert.deepEqual(state.results[1],saved);
+ assert.deepEqual(restoreChatState(JSON.stringify(state)).results[1],saved);
+ assert.equal(JSON.stringify(state).includes('signed-payload-marker'),false);
+ for(const change of [{wallet:'invalid'},{order:'Send 10 ETH'},{order:order.replace('67AD','0000')}]){
+  assert.equal(savedChatResult({actions:[{...saved.actions[0],...change}]}),null);
+ }
+});
