@@ -1,3 +1,4 @@
+import {stockTransferPolicy} from './base-stock-transfer-policy.mjs';
 import {coinbaseStockPrice} from './coinbase-stock-price.mjs';
 import {freshPool,usdNote} from './usd-display.mjs';
 import {deploymentTermsText} from './bankr-deployment-terms.mjs';
@@ -96,7 +97,7 @@ function baseStockResearchMessage(data){
   ...[chatLockEvidence(data.tokenLocks,symbol),chatLockEvidence(data.stockLocks,stock)].filter(Boolean),
   '**Holders**\n\n'+holderItems.map(item=>'- '+item).join('\n'),
   '**Contract**\n\n'+contractLine+'\n\nThis is not a full safety check and does not confirm that a token can be sold.',
-  data.classification==='verified-bankr-stock-paired-token'?'**If you want to trade**\n\nAsk Dinn for a buy or sell estimate. Dinn checks the requested amount against the verified Base pool; public market statistics may be unavailable. Bankr must still provide the executable quote and check your location. Dinn will not send a trade.':'**Trade check**\n\nThis token pair could not be confirmed, so Dinn will not prepare a trade estimate.',
+  data.classification==='verified-bankr-stock-paired-token'?'**If you want to trade**\n\nAsk for a buy or sell estimate here in chat. Include how much you want to spend or sell. For example: sell 100 '+symbol+' on Base.':'**Trade check**\n\nThis token pair could not be confirmed, so Dinn will not prepare a trade estimate.',
   '**Sources**\n\n'+sources.join(' · ')
  ].join('\n\n');
 }
@@ -127,8 +128,16 @@ async function baseStockTradeAction(args,context,dependencies={}){
  const amount=amounts[0],unitMatch=source.match(/\b\d+(?:\.\d+)?\s*([A-Za-z][A-Za-z0-9]{0,23})\b/),unit=unitMatch?.[1]?.toUpperCase(),expectedUnit=(kind==='buy'?pairSymbol:tokenSymbol).toUpperCase();
  if(unit&&unit!==expectedUnit)return missing(kind==='buy'?`use ${pairSymbol}, the token's paired asset, for the buy amount.`:`use ${tokenSymbol}, the token itself, for the sell amount.`);
  const input={kind:'swap',chainId:8453,...(addr(context.walletAccount)?{account:context.walletAccount}:{}),amount,asset:kind==='buy'?report.stock.address:found.address,outputAsset:kind==='buy'?found.address:report.stock.address};
- let quote;try{quote=await (dependencies.quoteRoute||robinhoodRouteQuote)(input,{env:context.env||process.env,baseResearchResult:report,fetcher:dependencies.fetchImpl});}catch(error){if(/No usable Base pool quote|No executable route is available/i.test(error?.message||''))return {message:`I could not estimate a trade from the public pool. [Open ${tokenSymbol} on Bankr](https://bankr.bot/trade/${found.address}) to check its live quote and whether trading is available to you. Dinn did not prepare a wallet action or transaction.`,actions:[]};throw error;}
  const reviewRequested=!/\b(?:estimat\w*|quote|preview|how much|what if)\b/i.test(context.message||'');
+ if(reviewRequested && input.account){
+  const policy=await (dependencies.stockPolicy||stockTransferPolicy)({stock:report.stock.address,wallet:input.account,kind},{env:context.env||process.env}).catch(()=> 'unknown');
+  const direction=kind==='sell'?'receive':'send';
+  if(policy!=='allowed'){
+   const reason=policy==='paused'?`${pairSymbol} transfers are paused on Base.`:policy==='blocked'?`The ${pairSymbol} contract currently blocks this wallet from ${kind==='sell'?'receiving':'sending'} ${pairSymbol}.`:`I couldn't check whether this wallet can ${direction} ${pairSymbol} on Base. Try again shortly.`;
+   return {message:reason,actions:[]};
+  }
+ }
+ let quote;try{quote=await (dependencies.quoteRoute||robinhoodRouteQuote)(input,{env:context.env||process.env,baseResearchResult:report,fetcher:dependencies.fetchImpl});}catch(error){if(/No usable Base pool quote|No executable route is available/i.test(error?.message||''))return {message:`I could not estimate a trade from the public pool. [Open ${tokenSymbol} on Bankr](https://bankr.bot/trade/${found.address}) to check its live quote and whether trading is available to you. Dinn did not prepare a wallet action or transaction.`,actions:[]};throw error;}
  const providerPrice=await (dependencies.coinbasePrice||coinbaseStockPrice)(quote,{env:context.env||process.env,fetchImpl:dependencies.fetchImpl,review:reviewRequested}).catch(()=>null);
  if(providerPrice)quote={...quote,expectedAmount:providerPrice.expectedAmount,minimumAmount:providerPrice.minimumAmount};
  const [whole,fraction]=String(quote.amount).split('.');
