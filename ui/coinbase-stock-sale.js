@@ -1,0 +1,71 @@
+﻿import {concat, createPublicClient, custom, decodeEventLog, encodeFunctionData, erc20Abi, formatUnits, numberToHex, recoverTypedDataAddress, size} from 'viem';
+import {base} from 'viem/chains';
+import {isPilotSale, matchesReview} from '../src/coinbase-stock-review.mjs';
+import {isBaseSwapSettler} from '../src/base-swap-settler.mjs';
+import {same} from '../src/robinhood-wallet-call.mjs';
+
+const permit2 = '0x000000000022d473030f116ddee9f6b43ac78ba3';
+
+function netTransfer(receipt, token, account) {
+  let net = 0n;
+  for (const log of receipt.logs) {
+    if (!same(log.address, token)) continue;
+    let event;
+    try { event = decodeEventLog({abi:erc20Abi, data:log.data, topics:log.topics}); } catch { continue; }
+    if (event.eventName !== 'Transfer') continue;
+    if (same(event.args.to, account)) net += event.args.value;
+    if (same(event.args.from, account)) net -= event.args.value;
+  }
+  return net;
+}
+
+export async function executeStockSale({pool, quote, step, expiresAt}, {provider, current, onSubmitted}) {
+  if (!['allowance','sale'].includes(step) || !Number.isFinite(expiresAt) ||
+      !quote || pool?.asset?.decimals!==18 || pool?.outputAsset?.decimals!==8 ||
+      !isPilotSale({chainId:8453,asset:pool.asset.address,outputAsset:pool.outputAsset.address},pool.amountRaw)) throw Error('Request a fresh STACK sale review.');
+  const rpc = (method, params=[]) => provider.request({method, params});
+  const client = createPublicClient({chain:base, transport:custom(provider)});
+  const assertWallet = async () => {
+    if (!current() || !same((await rpc('eth_accounts'))[0], pool.account) ||
+        BigInt(await rpc('eth_chainId')) !== 8453n) throw Error('The wallet or network changed. Request a new review.');
+    if (Date.now()>=expiresAt || expiresAt>Date.now()+60000) throw Error('The quote expired. Request a fresh sale review.');
+    if (!matchesReview(quote,pool) || !same(quote.fromToken,pool.asset.address) ||
+        !same(quote.toToken,pool.outputAsset.address) || quote.fromAmount !== pool.amountRaw ||
+        BigInt(quote.minToAmount)<=0n || BigInt(quote.minToAmount)>BigInt(quote.toAmount) ||
+        BigInt(quote.minToAmount)<BigInt(quote.toAmount)*99n/100n ||
+        !await isBaseSwapSettler(client,quote.transaction.to)) throw Error('Request a fresh swap review.');
+  };
+  await assertWallet();
+  const amount = BigInt(pool.amountRaw);
+  const allowance = () => client.readContract({address:pool.asset.address,abi:erc20Abi,functionName:'allowance',args:[pool.account,permit2]});
+  let to, data;
+  if (step === 'allowance') {
+    if (await allowance() >= amount) throw Error('The wallet already allows this amount. Request a fresh quote.');
+    to = pool.asset.address;
+    data = encodeFunctionData({abi:erc20Abi,functionName:'approve',args:[permit2,amount]});
+  } else {
+    if (await allowance() < amount) throw Error('Spending permission is required.');
+    const typed = quote.permit2.eip712;
+    const signature = await rpc('eth_signTypedData_v4',[pool.account,JSON.stringify(typed)]);
+    if (!same(await recoverTypedDataAddress({...typed, signature}),pool.account)) throw Error('Wallet signature does not match this review.');
+    to = quote.transaction.to;
+    data = concat([quote.transaction.data,numberToHex(size(signature),{size:32}),signature]);
+  }
+  await client.call({account:pool.account,to,data,value:0n});
+  await assertWallet();
+  const hash = await rpc('eth_sendTransaction',[{from:pool.account,to,data,value:'0x0',chainId:'0x2105'}]);
+  if (!/^0x[0-9a-f]{64}$/i.test(hash)) throw Error('The wallet returned no transaction hash. Check its activity before retrying.');
+  onSubmitted(hash);
+  const receipt = await client.waitForTransactionReceipt({hash,timeout:45000}).catch(()=>null);
+  if (!receipt) return 'Confirmation is still pending. Check the submitted transaction before retrying.';
+  if (receipt.status==='reverted') return 'The transaction reverted on Base.';
+  if (receipt.status!=='success' || !same(receipt.transactionHash,hash) || !same(receipt.to,to) || !same(receipt.from,pool.account) ||
+      (await client.getBlock({blockNumber:receipt.blockNumber})).hash!==receipt.blockHash) throw Error('Could not verify the transaction on Base.');
+  if (step==='allowance') {
+    if (await allowance() !== amount) throw Error('The approved amount could not be verified.');
+    return 'Spending permission confirmed. Ask for a fresh sale review.';
+  }
+  const received = netTransfer(receipt,pool.outputAsset.address,pool.account);
+  if (netTransfer(receipt,pool.asset.address,pool.account)!==-amount || received<BigInt(quote.minToAmount)) throw Error('Could not verify the token amounts.');
+  return '✓ Sold '+formatUnits(amount,pool.asset.decimals)+' '+pool.asset.symbol+' for '+formatUnits(received,pool.outputAsset.decimals)+' '+pool.outputAsset.symbol+' on Base.';
+}

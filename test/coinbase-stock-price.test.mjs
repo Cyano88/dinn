@@ -36,3 +36,32 @@ test('unsigned Coinbase review binds the displayed trade to the wallet and permi
   assert.equal(matchesReview(quote,pool,120000),false);
   assert.equal(matchesReview({...quote,issues:{simulationIncomplete:true}},pool,100000),false);
 });
+
+test('pilot scope binds amount, chain and both token addresses',async()=>{
+ const {isPilotSale}=await import('../src/coinbase-stock-review.mjs');
+ const input={chainId:8453,asset:'0x71662ff274749699ff26113ccb8d32584fd767ad',outputAsset:'0xb2000000000000000000002d0ba3164cc74f58b7'};
+ const cap=1000n*10n**18n;
+ assert.equal(isPilotSale(input,String(cap)),true);
+ for(const amount of [String(cap+1n),'0','-1','1.5',undefined])assert.equal(isPilotSale(input,amount),false);
+ for(const change of [{chainId:1},{asset:input.outputAsset},{outputAsset:input.asset}])assert.equal(isPilotSale({...input,...change},'1'),false);
+});
+
+test('only an explicit sale review for the configured owner and wallet can arm the pilot',async()=>{
+ const {canReviewPilotSale}=await import('../src/coinbase-stock-review.mjs');
+ const input={chainId:8453,asset:'0x71662ff274749699ff26113ccb8d32584fd767ad',outputAsset:'0xb2000000000000000000002d0ba3164cc74f58b7',account:'0x'+'1'.repeat(40)};
+ const request={input,amountRaw:'1',kind:'sell',reviewRequested:true,owner:'alice',env:{DINN_STOCK_PILOT_OWNER:'alice',DINN_STOCK_PILOT_WALLET:input.account}};
+ assert.equal(canReviewPilotSale(request),true);
+ for(const change of [{owner:null},{owner:'bob'},{env:{}},{reviewRequested:false},{kind:'buy'},{input:{...input,account:'0x'+'2'.repeat(40)}}])assert.equal(canReviewPilotSale({...request,...change}),false);
+});
+
+test('expired sale reviews and wallet changes stop before any signing request',async()=>{
+ const {executeStockSale}=await import('../ui/coinbase-stock-sale.js');
+ const account='0x'+'3'.repeat(40);
+ const pool={account,amountRaw:'1',asset:{address:'0x71662ff274749699ff26113ccb8d32584fd767ad',decimals:18},outputAsset:{address:'0xb2000000000000000000002d0ba3164cc74f58b7',decimals:8}};
+ const calls=[];
+ const provider={request:async({method})=>{calls.push(method);if(method==='eth_accounts')return [account];if(method==='eth_chainId')return '0x2105';throw Error('unexpected method');}};
+ const review={pool,quote:{},step:'sale',expiresAt:Date.now()-1};
+ await assert.rejects(executeStockSale(review,{provider,current:()=>true}),/expired/);
+ await assert.rejects(executeStockSale({...review,expiresAt:Date.now()+30000},{provider,current:()=>false}),/wallet or network changed/i);
+ assert.deepEqual(calls,['eth_accounts','eth_chainId']);
+});

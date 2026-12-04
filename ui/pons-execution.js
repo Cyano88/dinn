@@ -37,3 +37,5 @@ export async function requestPonsApproval({prepared,configuration,provider,sendT
 export {openingFundingBalances,stockBudget,stockQuote,sendStockBuy,stockReceipt} from './base-stock-buy.js';
 
 export {checkBaseMessageSigning} from './base-message-check.js';
+
+export {executeStockSale} from './coinbase-stock-sale.js';
