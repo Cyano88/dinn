@@ -12,7 +12,7 @@ export function publishedPolicies(env){
  if(!version){
   if(!env.DINN_POLICY_PILOT_HASH)return null;
   if(!/^[a-f0-9]{64}$/.test(env.DINN_POLICY_PILOT_HASH))throw Error('Invalid policy pilot account digest.');
-  return {version:'pilot-draft-1',terms:'https://dinnlabs.com/terms',privacy:'https://dinnlabs.com/privacy',preview:true};
+  return {version:'pilot-draft-2',tradingRisk:'Tokens launched through Dinn can change price quickly. Trading them carries no guarantee of profit. You could lose everything you spend.',terms:'https://dinnlabs.com/terms',privacy:'https://dinnlabs.com/privacy',preview:true};
  }
  if(version.startsWith('pilot-'))throw Error('Pilot versions are reserved for test acknowledgments.');
  const links=policyLinks(env);

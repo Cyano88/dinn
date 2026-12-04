@@ -109,4 +109,5 @@ img.brandmark{background:none;border-radius:0;object-fit:contain}img.signin-symb
 #prompt-suggestion{font-size:13px;line-height:1.65;color:#9ba29c;transition:opacity .18s ease}#prompt-suggestion.is-changing{opacity:0}@media(prefers-reduced-motion:reduce){#prompt-suggestion{transition:none}}
 .signin-card:has(.policy-review) #signin-legal{display:none}
 .policy-review label{font-size:14px;line-height:1.5;text-align:left}
+.policy-risk{text-align:left}.policy-risk h2{font-size:16px;margin:0 0 6px}.policy-risk p{font-size:14px;line-height:1.5;margin:0 0 12px}
 .policy-review input{accent-color:#344b3b}

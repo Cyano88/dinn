@@ -40,7 +40,7 @@ function PolicyReview({owner,policy,children}){
  if(state==='accepted')return children;
  if(state==='checking')return null;
  return <div className="signin-actions policy-review">
- {state!=='error'&&<><label><input type="checkbox" checked={checked} disabled={state==='saving'} onChange={e=>setChecked(e.target.checked)}/> {policy.preview?"I acknowledge the test version of the":"I agree to the"} <a href={policy.terms} target="_blank" rel="noopener noreferrer">Terms of Service</a> {policy.preview?"and":"and acknowledge the"} <a href={policy.privacy} target="_blank" rel="noopener noreferrer">Privacy Policy</a>. {policy.preview&&"For this account test only."}</label>
+ {state!=='error'&&<>{policy.tradingRisk&&<section className="policy-risk" aria-labelledby="trading-risk-title"><h2 id="trading-risk-title">Trading risk</h2><p>{policy.tradingRisk}</p></section>}<label><input type="checkbox" checked={checked} disabled={state==='saving'} onChange={e=>setChecked(e.target.checked)}/> {policy.preview?"I acknowledge the test version of the":"I agree to the"} <a href={policy.terms} target="_blank" rel="noopener noreferrer">Terms of Service</a> {policy.preview?"and":"and acknowledge the"} <a href={policy.privacy} target="_blank" rel="noopener noreferrer">Privacy Policy</a>. {policy.preview&&"For this account test only."}</label>
  <button type="button" className="social-login" disabled={!checked||state==='saving'} onClick={accept}>Continue</button></>}
  {error&&<p role="alert">{error}</p>}
  {state==='error'&&<button type="button" className="social-login" onClick={()=>retry(n=>n+1)}>Retry</button>}
