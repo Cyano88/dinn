@@ -1517,16 +1517,15 @@ function renderAgentAccess(manifest,checking=false){
  }
  cards.replaceChildren();
  function marketCard(title,badge,description,meta,kind){
-  const card=el('article','agent-market-card'),icon=el('img','agent-market-icon');
+  const planned=kind==='okx';
+  const card=el(planned?'button':'a','agent-market-card'),icon=el('img','agent-market-icon');
+  card.dataset.market=kind;
+  if(planned){card.type='button';card.onclick=()=>{showDetail(kind);detail.querySelector('button')?.focus();};}
+  else{card.href=kind==='near'?listing:'https://agentic.market/';card.target='_blank';card.rel='noopener noreferrer';}
   icon.src=kind==='base'?'/brand/wallet/base.svg':'/brand/'+kind+'.png';icon.alt='';icon.width=30;icon.height=30;
   card.append(icon,el('span','agent-market-card-status '+((kind==='near'&&live||kind==='base'&&baseLive)?'live':''),badge),el('strong',null,title),el('span','agent-market-card-description',description),el('span','agent-market-card-meta',meta));
-  const actions=el('div','agent-market-actions');
-  if(kind!=='okx'){
-   const link=el('a',null,kind==='near'?'View Dinn on NEAR':'Open Agentic Market');
-   link.href=kind==='near'?listing:'https://agentic.market/';link.target='_blank';link.rel='noopener noreferrer';actions.append(link);
-  }
-  const services=el('button',null,'View services');services.dataset.market=kind;services.type='button';services.onclick=()=>{showDetail(kind);detail.querySelector('button')?.focus();};
-  actions.append(services);card.append(actions);cards.append(card);
+  card.append(el('span','agent-market-card-action',planned?'View planned services':kind==='near'?'View Dinn on NEAR \u2197':'Open Agentic Market \u2197'));
+  cards.append(card);
  }
   marketCard('NEAR AI Agent Market',live?'Listed':checking?'Loading':'Listing details unavailable','Hire Dinn for a token report or a stock-inspired launch idea.',live?'$'+market.pricePerCallUsd+' per hire':'Research hires','near');
   marketCard('Agentic Market on Base',baseLive?'API available':checking?'Loading':'Availability unconfirmed','Get token research or a launch idea with USDC on Base.',baseLive?baseEntry.pricePerCallUsdc+' USDC per request':'Pay per request','base');

@@ -267,8 +267,5 @@ select{font:inherit;border:1px solid #dce3dd;border-radius:8px;padding:12px;back
 
 .launch-pair-icon{display:inline-block;width:16px;height:16px;vertical-align:middle;object-fit:contain;border-radius:50%;margin:0 1px 1px 4px}
 
-.agent-market-card{cursor:default}
-.agent-market-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px}
-.agent-market-actions a,.agent-market-actions button{font:inherit;font-size:.875rem;color:inherit;text-underline-offset:3px}
-.agent-market-actions a{font-weight:650}
-.agent-market-actions button{background:none;border:0;padding:6px 0;text-decoration:underline;cursor:pointer}
+.agent-market-card{text-decoration:none}
+.agent-market-card:focus-visible{outline:2px solid #416b4a;outline-offset:3px}
