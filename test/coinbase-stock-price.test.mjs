@@ -71,3 +71,18 @@ test('expired sale reviews and wallet changes stop before any signing request',a
  await assert.rejects(executeStockSale({...review,expiresAt:Date.now()+30000},{provider,current:()=>false}),/wallet or network changed/i);
  assert.deepEqual(calls,['eth_accounts','eth_chainId','eth_accounts','eth_chainId']);
 });
+
+test('buy and sell reviews bind the correct side of each verified stock pair',async()=>{
+ const {canReviewStockSale,baseUsdc}=await import('../src/coinbase-stock-review.mjs');
+ const stock='0x'+'1'.repeat(40),token='0x'+'2'.repeat(40),account='0x'+'3'.repeat(40);
+ const registry={classification:'coinbase-registry-match',identity:{status:'matched',registryAddress:stock},address:stock};
+ const bankr={classification:'verified-bankr-stock-paired-token',verification:{status:'verified'},address:token,stock:{address:stock},launch:{pairedStock:{address:stock}}};
+ for(const [report,bought,spent] of [[registry,stock,baseUsdc],[bankr,token,stock]]){
+  for(const kind of ['buy','sell']){
+   const [asset,outputAsset]=kind==='buy'?[spent,bought]:[bought,spent];
+   const request={owner:'user',amountRaw:'1',reviewRequested:true,kind,report,input:{account,asset,outputAsset,chainId:8453}};
+   assert.equal(canReviewStockSale(request),true);
+   assert.equal(canReviewStockSale({...request,input:{...request.input,asset:outputAsset,outputAsset:asset}}),false);
+  }
+ }
+});

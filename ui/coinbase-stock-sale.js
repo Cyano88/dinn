@@ -77,5 +77,5 @@ export async function executeStockSale({pool, quote, step, expiresAt}, {provider
   }
   const received = netTransfer(receipt,pool.outputAsset.address,pool.account);
   if (netTransfer(receipt,pool.asset.address,pool.account)!==-amount || received<BigInt(quote.minToAmount)) throw Error('Could not verify the token amounts.');
-  return '✓ Sold '+formatUnits(amount,pool.asset.decimals)+' '+pool.asset.symbol+' for '+formatUnits(received,pool.outputAsset.decimals)+' '+pool.outputAsset.symbol+' on Base.';
+  return '✓ '+(pool.kind==='buy'?'Spent ':'Sold ')+formatUnits(amount,pool.asset.decimals)+' '+pool.asset.symbol+' for '+formatUnits(received,pool.outputAsset.decimals)+' '+pool.outputAsset.symbol+' on Base.';
 }

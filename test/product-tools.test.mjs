@@ -16,20 +16,20 @@ test('normal Coinbase stock tickers route to the separate Base stock research to
  assert.deepEqual(directProductIntent('Do not prepare a transaction. Research NVDAc.'),{name:'research_base_stock',args:{query:'NVDAc'}});
  assert.equal(directProductIntent(`Research Bankr token paired with NVDA ${baseToken}`).name,'research_base_stock_paired_token');
 });
-test('a follow-up Coinbase stock buy or sell request hands off to Bankr conversationally',()=>{
+test('a follow-up Coinbase stock buy or sell request asks for the trade amount in chat',()=>{
  const history=[{role:'assistant',content:`NVIDIA Corporation (NVDAc) · Base\nCoinbase registry and onchain token identity match.\nContract: ${baseToken}\nWant to trade? [Open Bankr](https://bankr.bot) and ask for NVDAc on Base.`}];
  assert.deepEqual(directProductIntent('Research Coinbase stock NVDAc. Read only; do not trade.',{history}),{name:'research_base_stock',args:{query:'NVDAc'}});
  assert.deepEqual(directProductIntent('Do not trade NVDAc; check its latest evidence.',{history}),{name:'research_base_stock',args:{query:'NVDAc'}});
- assert.deepEqual(directProductIntent('Buy it',{history}),{name:'research_base_stock',args:{query:baseToken}});
+ assert.match(directProductIntent('Buy it',{history}).message,/How much USDC/);
  const result=directProductIntent('Buy it',{history:[{role:'assistant',content:history[0].content+' [Trade](https://bankr.bot/trade/'+baseToken+')'}]});
- assert.match(result.message,new RegExp(`https:\\/\\/bankr\\.bot\\/trade\\/${baseToken}`));assert.match(result.message,/NVDAc on Base/);assert.match(result.message,/choose whether to buy or sell and the amount/i);assert.match(result.message,/checks if trading is available where you are/i);assert.deepEqual(result.actions,[]);
+ assert.match(result.message,/How much USDC would you like to spend on NVDAc on Base/);
  const updatedReport=`## NVIDIA Corporation (NVDAc) on Base\n\n**Identity**\n\nThe ticker, name, and token-unit settings in Coinbase’s stock list match what Base reports for this token.\n\n**Token details**\n\n- Token address: ${baseToken}\n[Open on Bankr](https://bankr.bot/trade/${baseToken})`;
  const paired='**Pairing**\n\nNTA (NTA) is confirmed as paired with ANTc on Base. Token address: '+account;
  const stock={role:'assistant',content:updatedReport},launch={role:'assistant',content:paired};
  assert.deepEqual(directProductIntent('Can I trade this?',{history:[stock,launch]}),{name:'base_stock_trade',args:{kind:'availability',address:account}});
  assert.match(directProductIntent('Can I trade this?',{history:[launch,stock]}).message,/NVDAc/);
  const updated=directProductIntent('Buy it',{history:[{role:'assistant',content:updatedReport}]});
- assert.match(updated.message,new RegExp(`https:\\/\\/bankr\\.bot\\/trade\\/${baseToken}`));assert.match(updated.message,/Bankr checks if trading is available where you are/);
+ assert.match(updated.message,/How much USDC would you like to spend on NVDAc on Base/);
 });
 test('a researched Bankr token symbol or address stays on Base when the user asks to buy it',()=>{const turkey='0x93077eca908bd79fa3d96e99d3eac501e0cda6aa',report=`**Pairing**\n\nThanksgiving Viewer Wars (TURKEY) is confirmed as paired with NFLXc on Base. Token address: ${turkey}.`;for(const message of ['Can you buy $TURKEY token here for 15 $','Can you buy '+turkey+' on Base for $15'])assert.deepEqual(directProductIntent(message,{history:[{role:'assistant',content:report}]}),{name:'base_stock_trade',args:{kind:'buy',address:turkey}});assert.match(directProductIntent('Can you buy '+turkey+' for $15').message,/Which chain is this token on/);assert.deepEqual(directProductIntent('Contract '+turkey,{history:[{role:'assistant',content:'I could not re-verify this Bankr stock pair, so I did not prepare a trade. Run the research check again.'}]}),{name:'research_base_stock_paired_token',args:{address:turkey}});});
 test('market follow-ups for a researched Bankr token stay on Base and never query Pons state',async()=>{
@@ -54,7 +54,7 @@ test('Base stock-paired research runs directly in human chat and returns the che
  for await(const event of streamProductChat({message,history:[{role:'user',content:message}]},[],{env:{OG_API_KEY:'test',OG_MODEL:'test'},fetchImpl:async()=>{inferenceCalls++;throw Error('Inference must not be called for direct research.');},execute:async(name,args)=>{toolCalls++;assert.equal(name,'research_base_stock_paired_token');assert.deepEqual(args,{address:baseToken});return {message:'Verified stock-paired research. Sources: Bankr · Coinbase.',data:{classification:'verified-bankr-stock-paired-token'},actions:[]};}}))events.push(event);
  assert.equal(inferenceCalls,0);assert.equal(toolCalls,1);assert.deepEqual(events.filter(event=>event.type==='delta').map(event=>event.text),['Verified stock-paired research. Sources: Bankr · Coinbase.']);assert.deepEqual(events.at(-1).result.actions,[]);assert.deepEqual(events.at(-1).result.toolsUsed,['research_base_stock_paired_token']);
 });
-test('Base stock-pair trade requests return a read-only estimate and hand execution to Bankr',async()=>{
+test('Base stock-pair trade requests distinguish a pool estimate from executable terms',async()=>{
  const token=baseToken,stock='0x'+'9'.repeat(40),reportMessage=`**Pairing**\n\nExample (EX) is confirmed as paired with NVDA on Base.\n\nToken address: ${token}.`,report={address:token,classification:'verified-bankr-stock-paired-token',verification:{status:'verified'},market:null,launch:{symbol:'EX',poolId:'0x'+'c'.repeat(64),pairedStock:{address:stock,symbol:'NVDA'}},stock:{address:stock,symbol:'NVDA'}};
  let quoted=0,researchOptions;
  const dependencies={stockPolicy:async()=>'allowed',readMarket:async()=>({checkedAt:new Date().toISOString(),pairs:[{tokenIsBase:true,baseToken:{address:stock},liquidityUsd:10000,volume1hUsd:150,tokenPriceUsd:60}]}),baseStockResearch:async(_input,options)=>{researchOptions=options;return report;},quoteRoute:async(input,options)=>{quoted++;assert.deepEqual(input,{kind:'swap',chainId:8453,account,amount:'10',asset:stock,outputAsset:token});assert.equal(options.baseResearchResult,report);return {amount:'10',asset:{symbol:'NVDA'},outputAsset:{symbol:'EX'},expectedAmount:'500',minimumAmount:'495',provider:'Uniswap V4 pool reference'};}};
@@ -67,7 +67,7 @@ test('Base stock-pair trade requests return a read-only estimate and hand execut
  const availability=await executeProductTool('base_stock_trade',{kind:'availability',address:token},{message:'Can I trade this?',history:[{role:'assistant',content:reportMessage}]},{baseStockResearch:async()=>({...report,market:{volumeUsd:{h24:null},liquidityUsd:null}})});assert.match(availability.message,/no liquidity or volume figures/i);assert.match(availability.message,/estimate a specific buy or sell amount/i);assert.deepEqual(availability.actions,[]);
  const context={walletAccount:account,message:'Buy 10 NVDA',history:[{role:'assistant',content:reportMessage}]};
  const quote=await executeProductTool('base_stock_trade',{kind:'buy',address:token},context,dependencies);
- assert.match(quote.message,/Spending 10 NVDA \(about \$600\.00\) would get you about \*\*500 EX/);assert.match(quote.message,/1% against you, that drops to about 495 EX/);assert.ok(quote.message.includes('[Review on Bankr](https://bankr.bot/trade/'+token+')'));assert.match(quote.message,/final price, fees/);assert.deepEqual(quote.actions,[]);assert.equal(quoted,1);assert.equal(researchOptions.holderSnapshotEnabled,false);
+ assert.match(quote.message,/Spending 10 NVDA \(about \$600\.00\) would get you about \*\*500 EX/);assert.match(quote.message,/1% against you, that drops to about 495 EX/);assert.match(quote.message,/pool estimate/);assert.deepEqual(quote.actions,[]);assert.equal(quoted,1);assert.equal(researchOptions.holderSnapshotEnabled,false);
  const sellContext={...context,message:'Estimate selling 1000 EX on Base'};
  const sellQuote=async()=>({amount:'1000',asset:{symbol:'EX'},outputAsset:{symbol:'NVDA'},expectedAmount:'0.005',minimumAmount:'0.00495'});
  const sell=async readMarket=>executeProductTool('base_stock_trade',{kind:'sell',address:token},sellContext,{...dependencies,readMarket,quoteRoute:sellQuote});
@@ -78,7 +78,7 @@ test('Base stock-pair trade requests return a read-only estimate and hand execut
  assert.match(coinbase.message,/minimum is 0\.004752 NVDA/);
  assert.match(coinbase.message,/approve spending EX/);
  assert.deepEqual(coinbase.actions,[]);
- const noQuote=await executeProductTool('base_stock_trade',{kind:'buy',address:token},context,{...dependencies,quoteRoute:async()=>{throw Error('No usable Base pool quote is available for this amount.');}});assert.match(noQuote.message,/could not estimate a trade from the public pool/);assert.match(noQuote.message,new RegExp('https://bankr\.bot/trade/'+token));assert.match(noQuote.message,/check its live quote and whether trading is available to you/i);assert.deepEqual(noQuote.actions,[]);
+ const noQuote=await executeProductTool('base_stock_trade',{kind:'buy',address:token},context,{...dependencies,quoteRoute:async()=>{throw Error('No usable Base pool quote is available for this amount.');}});assert.match(noQuote.message,/could not verify a pool quote/);assert.deepEqual(noQuote.actions,[]);
  assert.equal(directProductIntent('verified',{walletAccount:account,history:[...context.history,{role:'user',content:'Buy 10 NVDA'},{role:'assistant',content:quote.message}]}).name,'base_stock_trade');
  assert.equal(directProductIntent(`Buy 10 NVDA on Base ${token}`,{history:[{role:'assistant',content:reportMessage}]}).name,'base_stock_trade');
  const events=[];for await(const event of streamProductChat({message:context.message,walletAccount:account,history:context.history},[],{env:{},fetchImpl:async()=>{throw Error('Inference is not needed for a direct trade estimate.');},execute:async(name,args,streamContext)=>{assert.equal(name,'base_stock_trade');assert.deepEqual(args,{kind:'buy',address:token});assert.equal(streamContext.walletAccount,account);return quote;}}))events.push(event);

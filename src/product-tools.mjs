@@ -1,5 +1,7 @@
 import {approvesReview,requestsFreshQuote} from '../public/trade-replies.js';
-import {canReviewStockSale} from './coinbase-stock-review.mjs';
+import {parseUnits} from 'viem';
+import {baseStockLookup} from './base-stock-data.mjs';
+import {canReviewStockSale,baseUsdc} from './coinbase-stock-review.mjs';
 import {stockTransferPolicy} from './base-stock-transfer-policy.mjs';
 import {coinbaseStockPrice} from './coinbase-stock-price.mjs';
 import {estimatedEthFee,freshPool,usdNote} from './usd-display.mjs';
@@ -31,7 +33,7 @@ import {inspectionSummary} from './token-inspection.mjs';
 import {productCapabilities,productTools,actionTitles} from './tool-catalog.mjs';
 import {agentAccessRequest} from './agent-access.mjs';
 import {discoverStockPairs,researchBaseStockPairedToken} from './base-stock-paired-research.mjs';
-import {marketSnapshot,researchBaseStock,baseStockResearchMessage as baseStockAssetMessage} from './base-stock-research.mjs';
+import {b20Snapshot,marketSnapshot,researchBaseStock,baseStockResearchMessage as baseStockAssetMessage} from './base-stock-research.mjs';
 const addr=v=>typeof v==='string'&&/^0x[0-9a-f]{40}$/i.test(v)&&!/^0x0{40}$/i.test(v);
 const statusLabel={'wallet-approval':'wallet approval','read-only':'read-only','unavailable':'unavailable','coming-soon':'coming soon','external-checkout':'external checkout'};
 function baseStockResearchMessage(data){
@@ -108,7 +110,7 @@ function latestBaseReportHistory(history=[]){
  return index<0?[]:history.slice(index);
 }
 function latestBaseResearch(history=[]){for(let i=history.length-1;i>=0;i--){const m=history[i];if(m?.role!=='assistant'||!m.content?.includes('**Pairing**'))continue;const address=m.content.match(/Token address:\s*(0x[0-9a-f]{40})/i)?.[1]||m.content.match(/Token contract:\s*`(0x[0-9a-f]{40})`/i)?.[1];if(address)return {index:i,address,verified:/is (?:confirmed|verified) as paired with/i.test(m.content)};}return null;}
-function latestBaseCoinbaseStock(history=[]){for(let i=history.length-1;i>=0;i--){const m=history[i];if(m?.role!=='assistant')continue;const text=m.content||'',lower=text.toLowerCase(),confirmed=lower.includes('the ticker, name, and token-unit settings in coinbase’s stock list match what base reports for this token.')||lower.includes('the onchain name, ticker, and decimal places match.')||lower.includes('coinbase registry and onchain token identity match.');if(!confirmed && !text.includes('**Identity**'))continue;const address=text.match(/Token address:\s*(0x[0-9a-f]{40})/i)?.[1]||text.match(/^Contract:\s*(0x[0-9a-f]{40})\s*$/im)?.[1],symbol=text.match(/^\*\*.*?\(([A-Z][A-Za-z0-9.-]{0,11})\) on Base\*\*$/m)?.[1]||text.match(/^## .*?\(([A-Z][A-Za-z0-9.-]{0,11})\) on Base$/m)?.[1]||text.match(/^.*?\(([A-Z][A-Za-z0-9.-]{0,11})\).*Base\s*$/m)?.[1];if(address&&symbol)return {address,symbol,url:confirmed && text.toLowerCase().includes('(https://bankr.bot/trade/'+address.toLowerCase()+')') && !lower.includes('transfers are paused') ? `https://bankr.bot/trade/${address}` : null};}return null;}
+function latestBaseCoinbaseStock(history=[]){for(let i=history.length-1;i>=0;i--){const m=history[i];if(m?.role!=='assistant')continue;const text=m.content||'',lower=text.toLowerCase(),confirmed=lower.includes('the ticker, name, and token-unit settings in coinbase’s stock list match what base reports for this token.')||lower.includes('the onchain name, ticker, and decimal places match.')||lower.includes('coinbase registry and onchain token identity match.');if(!confirmed && !text.includes('**Identity**'))continue;const address=text.match(/Token address:\s*(0x[0-9a-f]{40})/i)?.[1]||text.match(/^Contract:\s*(0x[0-9a-f]{40})\s*$/im)?.[1],symbol=text.match(/^\*\*.*?\(([A-Z][A-Za-z0-9.-]{0,11})\) on Base\*\*$/m)?.[1]||text.match(/^## .*?\(([A-Z][A-Za-z0-9.-]{0,11})\) on Base$/m)?.[1]||text.match(/^.*?\(([A-Z][A-Za-z0-9.-]{0,11})\).*Base\s*$/m)?.[1];if(confirmed&&address&&symbol)return {address,symbol};}return null;}
 const saleAddressPrompt='What is the Base contract address? I’ll verify the pair and price your sale.';
 function explicitBaseSale(message, history=[]){
  if(requestsFreshQuote(message)){
@@ -127,10 +129,51 @@ function explicitBaseSale(message, history=[]){
  const match=order.match(new RegExp('^(?:please\\s+)?sell\\s+(\\d+(?:\\.\\d+)?)\\s+\\$?([a-z][a-z0-9]{0,23})\\s+on\\s+base(?:[,\\s]+(?:contract\\s+)?('+addressPattern+'))?[.!]?$','i'));
  return match?{order,address:resumed?reply[1]:match[3],symbol:match[2]}:null;
 }
+function stockOrder(text,history=[]){
+ const previous=history.at(-1);
+ const prompt=previous?.role==='assistant'&&/^How (?:much USDC would you like to spend on|many tokens would you like to sell from) ([a-z][a-z0-9]{0,23}) on Base\?$/i.exec(previous.content);
+ if(prompt){
+  const buy=previous.content.startsWith('How much USDC'),reply=/^(\d+(?:\.\d+)?)(?:\s+([a-z][a-z0-9]{0,23}))?[.!]?$/i.exec(text.trim());
+  if(reply&&(!reply[2]||reply[2].toLowerCase()===(buy?'usdc':prompt[1].toLowerCase())))return {kind:buy?'buy':'sell',symbol:prompt[1],amount:reply[1],standalone:true};
+ }
+
+ const buy=/^(?:please )?buy \$?([a-z][a-z0-9]{0,23}) (?:with|for|using) (\d+(?:\.\d+)?) ([a-z][a-z0-9]{0,23})(?: on base)?(?: (0x[0-9a-f]{40}))?[.!]?$/i.exec(text.trim());
+ if(buy&&!['eth','weth','usdt','usdc','usd','btc'].includes(buy[1].toLowerCase()))return {kind:'buy',symbol:buy[1],amount:buy[2],unit:buy[3],address:buy[4],standalone:/^usdc$/i.test(buy[3])};
+ const sell=/^(?:please )?sell (\d+(?:\.\d+)?) ([a-z][a-z0-9]{0,23})( for usdc)?(?: on base)?(?: (0x[0-9a-f]{40}))?[.!]?$/i.exec(text.trim());
+ if(sell&&(sell[3]||/c$/i.test(sell[2])&&!sell[4]))return {kind:'sell',symbol:sell[2],amount:sell[1],address:sell[4],standalone:true};
+ return null;
+}
+async function standaloneTrade(order,context,dependencies){
+ const env=context.env||process.env,fetchImpl=dependencies.fetchImpl||fetch;
+ const lookup=await (dependencies.baseStockLookup||baseStockLookup)(order.address?{address:order.address}:{query:order.symbol},{fetchImpl});
+ const matches=lookup.stocks.filter(s=>s.symbol.toLowerCase()===order.symbol.toLowerCase()&&(!order.address||same(s.address,order.address)));
+ if(matches.length!==1)return {message:'I could not match that ticker to one Coinbase stock token on Base.',actions:[]};
+ const stock=matches[0],snapshot=await (dependencies.b20Snapshot||b20Snapshot)(stock.address,stock,{env,fetchImpl,signal:AbortSignal.timeout(12000)});
+ if(snapshot.identityStatus!=='matched'||!same(snapshot.address,stock.address))return {message:'The stock registry and Base contract do not match.',actions:[]};
+ if(!addr(context.walletAccount))return {message:'Connect your Dinn wallet to review this trade.',actions:[]};
+ const buy=order.kind==='buy',policy=await (dependencies.stockPolicy||stockTransferPolicy)({stock:stock.address,wallet:context.walletAccount,kind:buy?'sell':'buy'},{env}).catch(()=>'unknown');
+ if(policy!=='allowed')return {message:'I could not confirm that this wallet can '+(buy?'receive ':'send ')+stock.symbol+' on Base.',actions:[]};
+ const usdc={address:baseUsdc,symbol:'USDC',decimals:6},asset=buy?usdc:stock,outputAsset=buy?stock:usdc;
+ if((order.amount.split('.')[1]?.length||0)>asset.decimals||order.amount.length>79)return {message:'Enter an amount within the precision supported by '+asset.symbol+'.',actions:[]};
+ const amountRaw=parseUnits(order.amount,asset.decimals).toString();
+ const quote={account:context.walletAccount,asset,outputAsset,amount:order.amount,amountRaw};
+ const input={account:quote.account,chainId:8453,asset:asset.address,outputAsset:outputAsset.address};
+ const report={classification:'coinbase-registry-match',identity:{status:'matched',registryAddress:stock.address},address:snapshot.address};
+ if(!canReviewStockSale({input,amountRaw,kind:order.kind,reviewRequested:true,owner:context.tradeOwner,report}))return {message:'Sign in and enter a positive trade amount to review this order.',actions:[]};
+ const price=await (dependencies.coinbasePrice||coinbaseStockPrice)(quote,{env,fetchImpl,review:true,executionEnabled:true}).catch(()=>null);
+ if(!price?.executionQuote)return {message:price?.insufficientBalance?'Your wallet needs more '+asset.symbol+' for this trade.':'I could not get executable terms for this amount. Try a different amount or check again later.',actions:[]};
+ const saved=buy?'Buy '+stock.symbol+' with '+order.amount+' USDC':'Sell '+order.amount+' '+stock.symbol+' for USDC';
+ return stockReviewMessage({...quote,expectedAmount:price.expectedAmount,minimumAmount:price.minimumAmount},price,order.kind,saved+' on Base '+stock.address,usdNote(buy?order.amount:price.expectedAmount,1),dependencies);
+}
 async function baseStockTradeAction(args,context,dependencies={}){
+ const order=stockOrder(context.message||'',context.history);
+ if(order?.standalone&&order.kind===args.kind)return standaloneTrade(order,context,dependencies);
+ const buyOrder=order?.kind==='buy'&&args.kind==='buy'?order:null;
  const sale=args.kind==='sell'&&explicitBaseSale(context.message||'',context.history);
- const explicitAddress=sale?.address&&same(sale.address,args.address)?sale.address:null;
- if(explicitAddress)context={...context,message:sale.order};
+ const explicit=sale||buyOrder;
+ const explicitAddress=explicit?.address&&same(explicit.address,args.address)?explicit.address:null;
+ if(buyOrder)context={...context,message:'buy '+buyOrder.amount+' '+buyOrder.unit};
+ else if(explicitAddress)context={...context,message:sale.order};
  const kind=args.kind,history=latestBaseReportHistory(context.history||[]),found=explicitAddress?{address:explicitAddress,index:-1}:latestBaseResearch(history),prefix=`To ${kind} this on Base, `,missing=text=>({message:prefix+text,actions:[]});
  if(!['buy','sell','availability'].includes(kind))throw Error('Choose buy or sell.');
  if(!explicitAddress&&!found?.verified)return missing('research a verified Bankr stock-paired token first, then ask me to buy or sell it.');
@@ -141,6 +184,7 @@ async function baseStockTradeAction(args,context,dependencies={}){
  const flow=[...(currentDirection?[]:latestDirection?previousUsers.filter(({index})=>index>=latestDirection.index).map(({m})=>m.content||''):[]),context.message||''];
  const report=await (dependencies.baseStockResearch||researchBaseStockPairedToken)({address:found.address},{fetchImpl:dependencies.fetchImpl,env:context.env||process.env,holderSnapshotEnabled:false});
  if(!same(report?.address,found.address)||report.classification!=='verified-bankr-stock-paired-token'||report.verification?.status!=='verified'||!same(report.stock?.address,report.launch?.pairedStock?.address))return {message:'I could not re-verify this Bankr stock pair, so I did not prepare a trade. Run the research check again.',actions:[]};
+ if(buyOrder&&report.launch.symbol?.toLowerCase()!==buyOrder.symbol.toLowerCase())return missing('the ticker does not match this launch. Check the token address.');
  if(sale && report.launch.symbol?.toUpperCase()!==sale.symbol.toUpperCase())return missing('the contract ticker differs from the token you asked to sell. Check the address.');
  if(kind==='availability'){
   const liquidity=Number(report.market?.liquidityUsd),volume=report.market?.volumeUsd?.h24==null?NaN:Number(report.market.volumeUsd.h24),checked=Number.isFinite(Date.parse(report.market?.checkedAt))?new Date(report.market.checkedAt).toISOString().replace('T',' ').replace(/\.\d{3}Z$/,' UTC'):null;
@@ -161,7 +205,7 @@ async function baseStockTradeAction(args,context,dependencies={}){
    return {message:reason,actions:[]};
   }
  }
- let quote;try{quote=await (dependencies.quoteRoute||robinhoodRouteQuote)(input,{env:context.env||process.env,baseResearchResult:report,fetcher:dependencies.fetchImpl});}catch(error){if(/No usable Base pool quote|No executable route is available/i.test(error?.message||''))return {message:`I could not estimate a trade from the public pool. [Open ${tokenSymbol} on Bankr](https://bankr.bot/trade/${found.address}) to check its live quote and whether trading is available to you. Dinn did not prepare a wallet action or transaction.`,actions:[]};throw error;}
+ let quote;try{quote=await (dependencies.quoteRoute||robinhoodRouteQuote)(input,{env:context.env||process.env,baseResearchResult:report,fetcher:dependencies.fetchImpl});}catch(error){if(/No usable Base pool quote|No executable route is available/i.test(error?.message||''))return {message:`I could not verify a pool quote for this amount. Try a different amount.`,actions:[]};throw error;}
  const executionEnabled=canReviewStockSale({input,amountRaw:quote.amountRaw,kind,reviewRequested,owner:context.tradeOwner,report});
  const providerPrice=await (dependencies.coinbasePrice||coinbaseStockPrice)(quote,{env:context.env||process.env,fetchImpl:dependencies.fetchImpl,review:reviewRequested,executionEnabled}).catch(()=>null);
  if(providerPrice)quote={...quote,expectedAmount:providerPrice.expectedAmount,minimumAmount:providerPrice.minimumAmount};
@@ -176,20 +220,27 @@ async function baseStockTradeAction(args,context,dependencies={}){
   const walletNote=providerPrice.insufficientBalance?' Your wallet needs more '+quote.asset.symbol+' for this amount.':providerPrice.needsAllowance?' Your wallet would need to approve spending '+quote.asset.symbol+' first.':'';
   const fees=[providerPrice.protocolFee&&'Swap fee: '+providerPrice.protocolFee,providerPrice.estimatedGasEth&&'Estimated network fee: '+providerPrice.estimatedGasEth+' ETH'].filter(Boolean).join('. ');
   if(executionEnabled && providerPrice.executionQuote && !providerPrice.insufficientBalance){
+   const saved=kind==='buy'?'Buy '+tokenSymbol+' with '+quote.amount+' '+pairSymbol:'Sell '+quote.amount+' '+tokenSymbol;
+   return stockReviewMessage(quote,providerPrice,kind,saved+' on Base '+found.address,usd,dependencies);
+  }
+  return {message:`Coinbase estimates that ${verb.toLowerCase()} ${spend}${kind==='buy'?usd:''} would get you **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}. At 1% slippage, the minimum is ${quote.minimumAmount} ${receive}${minimumUsd}.\n\n${fees?fees+'.\n\n':''}${reviewRequested?(providerPrice.insufficientBalance?'':'A firm quote is unavailable for this amount.'):'This is a price estimate.'}${walletNote}`,actions:[]};
+ }
+ return {message:`${verb} ${spend}${kind==='buy'?usd:''} would get you about **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}.\n\nIf the price moves 1% against you, that drops to about ${quote.minimumAmount} ${receive}${minimumUsd}.\n\nThis is a pool estimate. Coinbase did not return executable terms for this amount.`,actions:[]};
+}
+async function stockReviewMessage(quote,providerPrice,kind,order,usd,dependencies){
+ const [whole,fraction]=quote.amount.split('.');
+ const spend=whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction?'.'+fraction:'')+' '+quote.asset.symbol;
+ const receive=quote.outputAsset.symbol;
    const step=providerPrice.needsAllowance?'allowance':'sale';
    const ethUsd=await (dependencies.walletUsdPrice||walletUsdPrice)(8453,assets[8453][0].address,dependencies.fetchImpl).catch(()=>null);
    const saleFees=[providerPrice.protocolFee&&'Swap fee: '+providerPrice.protocolFee,providerPrice.estimatedGasEth&&'Estimated network fee: '+estimatedEthFee(providerPrice.estimatedGasEth,ethUsd)].filter(Boolean).join('. ');
 
-   const question=step==='allowance'?'Allow exactly '+spend+' for this sale? Estimated permission fee: '+estimatedEthFee(providerPrice.allowanceFeeEth,ethUsd)+'. You will confirm the sale price next.':'Sell at these terms?';
-   return {message:`Sell ${spend} for about ${quote.expectedAmount} ${receive}${usd}. Minimum you receive: ${quote.minimumAmount} ${receive}.
+   const question=step==='allowance'?'Allow exactly '+spend+' for this trade? Estimated permission fee: '+estimatedEthFee(providerPrice.allowanceFeeEth,ethUsd)+'. You will confirm the trade price next.':'Confirm this trade?';
+   return {message:`${kind==='buy'?'Spend':'Sell'} ${spend}${kind==='buy'?usd:''} for about ${quote.expectedAmount} ${receive}${kind==='sell'?usd:''}. Minimum you receive: ${quote.minimumAmount} ${receive}.
 
 ${saleFees?saleFees+'.':''}
 
-${question} Reply approve or cancel.`,actions:[{id:'coinbase_stock_review',step,allowanceFeeEth:providerPrice.allowanceFeeEth,order:'Sell '+input.amount+' '+tokenSymbol+' on Base '+input.asset,pool:{account:input.account,amountRaw:quote.amountRaw,asset:quote.asset,outputAsset:quote.outputAsset},quote:providerPrice.executionQuote,expiresAt:Date.now()+60000}]};
-  }
-  return {message:`Coinbase estimates that ${verb.toLowerCase()} ${spend}${kind==='buy'?usd:''} would get you **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}. At 1% slippage, the minimum is ${quote.minimumAmount} ${receive}${minimumUsd}.\n\n${fees?fees+'.\n\n':''}${reviewRequested?'Dinn can show a price for this pair. Trading it in chat is currently unavailable.':'This is a price estimate.'}${walletNote}`,actions:[]};
- }
- return {message:`${verb} ${spend}${kind==='buy'?usd:''} would get you about **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}.\n\nIf the price moves 1% against you, that drops to about ${quote.minimumAmount} ${receive}${minimumUsd}.\n\n[Review on Bankr](https://bankr.bot/trade/${found.address}) to see the final price, fees, and whether you can trade from your location.`,actions:[]};
+${question} Reply approve or cancel.`,actions:[{id:'coinbase_stock_review',step,allowanceFeeEth:providerPrice.allowanceFeeEth,order,pool:{kind,account:quote.account,amountRaw:quote.amountRaw,asset:quote.asset,outputAsset:quote.outputAsset},quote:providerPrice.executionQuote,expiresAt:Date.now()+60000}]};
 }
 function unsupportedWalletNetwork(text) {
  return /\b(?:robinhood|pons|arbitrum|solana|polygon|optimism|avalanche|bsc|bnb chain|x layer|celo|ethereum mainnet)\b|\bon\s+ethereum\b/i.test(text) ||
@@ -391,6 +442,8 @@ const conversationalQuestion=text=>/^(?:what|why|how|who|which|where|when|whethe
 function asksForStockComparison(text){return /\b(?:same (?:amount|move|percentage|way)|as much as|move (?:too|as much)|(?:follow|mirror|match|track)(?:ed|s)? (?:it|suit|that|the (?:move|stock|shares))|keep up with|(?:up|down) too)\b/i.test(text);}
 export function directProductIntent(text,context={}){
  const lastAssistant=[...(context.history||[])].reverse().find(m=>m.role==='assistant')?.content||'';
+ const order=stockOrder(text,context.history);
+ if(order?.standalone||order?.address)return {name:'base_stock_trade',args:{kind:order.kind,...(order.address?{address:order.address}:{})}};
  const sale=explicitBaseSale(text,context.history);
  if(sale?.address)return {name:'base_stock_trade',args:{kind:'sell',address:sale.address}};
  if(requestsFreshQuote(text))return {message:'Which trade should I price? Tell me what you want to buy or sell and how much.',actions:[]};
@@ -480,7 +533,7 @@ export function directProductIntent(text,context={}){
  const explicitStockResearch=/\b(?:research|check|inspect|analy[sz]e|look up)\b/i.test(t)&&(coinbaseContext||explicitCoinbaseTicker);
  if(explicitStockResearch){const query=addresses.length===1?addresses[0]:stockTickerCandidates.length===1?stockTickerCandidates[0]:'';return query?{name:'research_base_stock',args:{query}}:{message:'Which Coinbase stock token should I research? Send its ticker, such as NVDAc, or its Base address.',actions:[]};}
  const coinbaseStockContext=latestBaseCoinbaseStock(latestBaseReportHistory(context.history||[])),negatedTrade=/\b(?:do not|don['’]?t|dont|never|without|no)\s+(?:buy|sell|trade)\b/i.test(t);
- if(coinbaseStockContext&&!addresses.length&&!negatedTrade&&/\b(?:buy|sell|trade)\b/i.test(t)&&(/\b(?:it|this|that|the stock|the token)\b/i.test(t)||new RegExp('\\b'+coinbaseStockContext.symbol+'\\b','i').test(t))){if(!coinbaseStockContext.url)return {name:'research_base_stock',args:{query:coinbaseStockContext.address}};return {message:`To trade ${coinbaseStockContext.symbol} on Base, [open it on Bankr](${coinbaseStockContext.url}). Bankr checks if trading is available where you are and shows a quote for you to review. Choose whether to buy or sell and the amount there. Dinn will not prepare or send the trade.`,actions:[]};}
+ if(coinbaseStockContext&&!addresses.length&&!negatedTrade&&/\b(?:buy|sell|trade)\b/i.test(t)&&(/\b(?:it|this|that|the stock|the token)\b/i.test(t)||new RegExp('\\b'+coinbaseStockContext.symbol+'\\b','i').test(t))){const symbol=coinbaseStockContext.symbol;return {message:/\bsell\b/i.test(t)?'How many tokens would you like to sell from '+symbol+' on Base?':/\bbuy\b/i.test(t)?'How much USDC would you like to spend on '+symbol+' on Base?':'You can buy '+symbol+' with USDC or sell it for USDC here. Which would you like to do?',actions:[]};}
  const stockResearchRequested=/\b(?:research|check|inspect|analy[sz]e|look up|buy|sell|trade|trading|quote|what is|tell me about)\b/i.test(t)&&(coinbaseContext||explicitCoinbaseTicker);
  if(stockResearchRequested){const query=addresses.length===1?addresses[0]:stockTickerCandidates.length===1?stockTickerCandidates[0]:'';return query?{name:'research_base_stock',args:{query}}:{message:'Which Coinbase stock token should I research? Send its ticker, such as NVDAc, or its Base address.',actions:[]};}
   const pendingBurn=/^To burn this,(?!\s*review:)/i.test(lastAssistant);if(pendingBurn&&!task){if(/^(?:cancel|stop|never mind|nevermind|forget it)[.!]?$/i.test(text.trim()))return {message:'Okay, I stopped the burn review. Nothing was sent.',actions:[]};if(conversationalQuestion(text))return null;return {name:'burn_token',args:{}};}

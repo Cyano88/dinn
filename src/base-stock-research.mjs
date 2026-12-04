@@ -161,8 +161,7 @@ export function baseStockResearchMessage(report){
   lines.push('**Who holds it**\n\n'+rows.join('\n')+(holderSourceUrl?'\n\n['+holderSourceLabel+']('+holderSourceUrl+')':''));
  }else lines.push('**Who holds it**\n\nHolder data is not available: '+report.coverage.holders+'.');
  if(report.tokenLocks)lines.push(chatLockEvidence(report.tokenLocks,report.identity.symbol));
- if(report.tradeHandoff.url)lines.push('**If you want to trade**\n\n[Open '+report.tradeHandoff.assetSymbol+' on Bankr]('+report.tradeHandoff.url+'). Bankr checks your location and shows its current executable quote. You choose whether to buy or sell there. Dinn has not prepared or sent a trade.');
- else lines.push('**If you want to trade**\n\nThis stock is not on Bankr’s current trade list, so Dinn cannot open a trade for it.');
+ if(report.identity.status==='matched'&&!report.contract.pausedFeatures.includes('TRANSFER'))lines.push('**Trade in Dinn**\n\nBuy '+report.identity.symbol+' with USDC or sell it for USDC on Base. Ask for a quote here.');
  lines.push('This is evidence from the linked sources, not a contract safety check or a promise that a trade will work.');
  return lines.join('\n\n');
 }

@@ -30,10 +30,15 @@ export function isSupportedSale(input, amountRaw) {
     typeof amountRaw === 'string' && /^[1-9]\d{0,77}$/.test(amountRaw) && BigInt(amountRaw) < maxUint256;
 }
 
+export const baseUsdc='0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+
 export function canReviewStockSale({input, amountRaw, kind, reviewRequested, owner, report}) {
-  return report?.classification === 'verified-bankr-stock-paired-token' && report.verification?.status === 'verified' &&
-    same(report.address,input.asset) && same(report.stock?.address,input.outputAsset) && same(report.launch?.pairedStock?.address,input.outputAsset) &&
-    reviewRequested === true && kind === 'sell' && Boolean(owner) &&
-    address(input.account) &&
-    isSupportedSale(input, amountRaw);
+  const token = kind==='buy' ? input.outputAsset : input.asset;
+  const pair = kind==='buy' ? input.asset : input.outputAsset;
+  const verifiedPair = report?.classification === 'verified-bankr-stock-paired-token' && report.verification?.status === 'verified' &&
+    same(report.address,token) && same(report.stock?.address,pair) && same(report.launch?.pairedStock?.address,pair);
+  const verifiedStock = report?.classification === 'coinbase-registry-match' && report.identity?.status === 'matched' &&
+    same(report.identity.registryAddress,token) && same(report.address,token) && same(pair,baseUsdc);
+  return (verifiedPair || verifiedStock) && ['buy','sell'].includes(kind) && reviewRequested === true && Boolean(owner) &&
+    address(input.account) && isSupportedSale(input,amountRaw);
 }

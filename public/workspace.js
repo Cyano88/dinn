@@ -427,12 +427,12 @@ $('chat').onsubmit=async e=>{
    $('prompt').value='';
    if(cancelsReview(text)){recordSetupReply(text,cancelStockReviewMessage());return;}
    if(!account||!provider||walletSource!=='embedded'||(stored&&stored.wallet.toLowerCase()!==account.toLowerCase())){
-    say('Select the Dinn wallet you used for this sale, then ask for a fresh quote.');return;
+    say('Select the Dinn wallet you used for this trade, then ask for a fresh quote.');return;
    }
    const wallet=account,viewer=user,generation=epoch;
    const current=()=>account===wallet&&user===viewer&&epoch===generation;
    const order=stored?.order||previous.content;
-   const reply=recordSetupReply(text,'Getting the current sale terms...');
+   const reply=recordSetupReply(text,'Getting the current trade terms...');
    if(stored){
     chatResults[chatResults.length-1]={actions:[stored]};
     save('chat',{messages:history,results:chatResults});
@@ -1352,7 +1352,7 @@ function armStockSaleReview(review){
   if(!result)return;
   if(!current())return;
   const next=result.actions?.find(action=>action.id==='coinbase_stock_review');
-  if(next && (next.order!==review.order||next.pool?.account?.toLowerCase()!==wallet.toLowerCase()||next.pool.amountRaw!==review.pool.amountRaw))throw Error('The sale details changed. Start a new review.');
+  if(next && (next.order!==review.order||next.pool?.account?.toLowerCase()!==wallet.toLowerCase()||next.pool.amountRaw!==review.pool.amountRaw||next.pool.asset.address.toLowerCase()!==review.pool.asset.address.toLowerCase()||next.pool.outputAsset.address.toLowerCase()!==review.pool.outputAsset.address.toLowerCase()))throw Error('The trade details changed. Start a new review.');
   const change=approved&&next?changedStockTerms(approved,next):'';
   if(approved&&next&&!change&&next.expiresAt>Date.now())return execute(reply,next,false);
   if(change)appendChatActionNote(reply,change);
