@@ -383,7 +383,7 @@ function handlePendingChatApproval(text){
  if(!chatPendingApproval)return false;
  if(/^(?:cancel|decline|no(?: thanks)?|stop|never mind|nevermind|keep setup)[.!]?$/i.test(text.trim())||chatPendingApproval.declineMessage&&/^(?:deposit instead|fund it myself)[.!]?$/i.test(text.trim())){const pending=chatPendingApproval;chatPendingApproval=null;pending.cancel?.();if(pending.action)forgetWalletApproval(pending.action);const body=recordSetupReply(text,pending.declineMessage||'Canceled. No transaction was sent.');pending.onDecline?.(body);return true;}
  if(!/^(?:yes|yes do it|proceed|accept|go ahead|approve|approve this|approve action|approve transaction|confirm|confirm this|continue)[.!]?$/i.test(text.trim()))return false;
- const pending=chatPendingApproval;chatPendingApproval=null;if(pending.action)forgetWalletApproval(pending.action);const body=recordSetupReply(text,walletSource==='embedded'?'Dinn is submitting the reviewed '+pending.label+' from your Dinn wallet now.':'Your external wallet will open for your confirmation of the reviewed '+pending.label+'.');chatApprovalBusy=true;void Promise.resolve(pending.run(body)).catch(error=>appendChatActionNote(body,/Resolve your pending wallet action first/i.test(error.message)?'A previous wallet action is still unresolved. Open Wallet and check its status before starting or approving another transfer. No new transaction was sent.':'Could not continue the wallet action: '+error.message)).finally(()=>{chatApprovalBusy=false;});return true;
+ const pending=chatPendingApproval;chatPendingApproval=null;if(pending.action)forgetWalletApproval(pending.action);const body=recordSetupReply(text,pending.prompt||(walletSource==='embedded'?'Dinn is submitting the reviewed '+pending.label+' from your Dinn wallet now.':'Your external wallet will open for your confirmation of the reviewed '+pending.label+'.'));chatApprovalBusy=true;void Promise.resolve(pending.run(body)).catch(error=>appendChatActionNote(body,/Resolve your pending wallet action first/i.test(error.message)?'A previous wallet action is still unresolved. Open Wallet and check its status before starting or approving another transfer. No new transaction was sent.':'Could not continue the wallet action: '+error.message)).finally(()=>{chatApprovalBusy=false;});return true;
 }
 
 function startFreshTokenSetup(){
@@ -395,6 +395,20 @@ function startFreshTokenSetup(){
 function savedSetupWasLaunched(){try{const record=JSON.parse(accountRecords.getItem(launchKey())||'null');return record?.phase==='verified'&&record.result?.state==='verified'&&record.configuration?.name===brief.name&&record.configuration?.symbol===brief.symbol;}catch{return false;}}
 $('chat').onsubmit=async e=>{
  e.preventDefault();if(!user)return;const text=$('prompt').value.trim();if(!text)return;if(chatApprovalBusy||claimBusy){say('Dinn is still checking or processing the current wallet action. Please wait before starting another one.');$('prompt').value='';return;}
+ if(new URLSearchParams(location.search).get('wallet-check')==='base' && /^check (?:my )?wallet signing[.!]?$/i.test(text)){
+  $('prompt').value='';
+  if(chatPendingApproval){recordSetupReply(text,'Finish or cancel the current review before starting this check.');return;}
+  if(walletSource!=='embedded'||!provider||!account){recordSetupReply(text,'Select your Dinn wallet on Base for the signing check.');return;}
+  const connected=provider, wallet=account, viewer=user, generation=epoch;
+  const current=()=>provider===connected&&account===wallet&&user===viewer&&epoch===generation;
+  recordSetupReply(text,'Sign a one-time test message with your Dinn wallet? This uses no gas and grants no spending permission. Reply yes or cancel.');
+  chatPendingApproval={label:'wallet signing check',prompt:'Checking your Dinn wallet signature?',run:async body=>{
+   const {checkBaseMessageSigning}=await import('/pons/entry.js');
+   const result=await checkBaseMessageSigning({provider:connected,address:wallet,current});
+   if(current())appendChatActionNote(body,result);
+  }};
+  return;
+ }
  if(handlePendingChatApproval(text)){$('prompt').value='';return;}
  let watch=null;
  try{watch=JSON.parse(read('stock-watch')||'null');}catch{}
