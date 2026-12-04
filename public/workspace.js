@@ -1554,14 +1554,18 @@ function researchLaunch(address,chainId){
  view('assistant');
  submitChoice(chainId===8453?'Research the Bankr stock-paired token '+address+' on Base':'Research '+address+' on Robinhood Chain');
 }
-launchesView=mountDinnLaunches({host:$('launches-view'),getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch,onTrade:item=>{
+launchesView=mountDinnLaunches({host:$('launches-view'),getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch,onTrade:(item,pair)=>{
  selectedToken=item.token;
  view('assistant');
  const body=message('assistant','Would you like to buy or sell '+(item.symbol||'this token')+' on Base?');
  for(const side of ['Buy','Sell']){
   const choice=document.createElement('button');
   choice.type='button';choice.className='subtle';choice.textContent=side;
-  choice.onclick=()=>submitChoice(side+' '+item.token+' on Base');
+  choice.onclick=()=>{
+   const tokens=side==='Buy'?[pair,item.symbol]:[item.symbol,pair];
+   const stockPair=pair&&/c$/i.test(pair)&&tokens.every(token=>/^[a-z][a-z0-9]{0,23}$/i.test(token));
+   submitChoice(stockPair?'Swap '+tokens[0]+' for '+tokens[1]+' on Base '+item.token:side+' '+item.token+' on Base');
+  };
   body.append(choice);
  }
  scrollChat();

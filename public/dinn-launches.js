@@ -85,7 +85,7 @@ if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCa
   const actions=node('div','dinn-launch-actions');
   if(!base||pair){const research=node('button','subtle','Research');research.type='button';research.setAttribute('aria-label','Research '+(item.name||item.symbol));research.onclick=()=>onResearch(item.token,base?8453:4663);actions.append(research);}
   const open=node('a','','Open on '+platform);open.href=(base?'https://bankr.bot/trade/':'https://ponsfamily.com/launchpad/')+item.token;open.target='_blank';open.rel='noopener noreferrer';const links=node('div','launch-trade-links');
-  if(base){const trade=node('button','primary','Trade in Dinn Chat');trade.type='button';trade.onclick=()=>onTrade(item);links.append(trade);}
+  if(base){const trade=node('button','primary','Trade in Dinn Chat');trade.type='button';trade.onclick=()=>onTrade(item,pair);links.append(trade);}
   links.append(open);body.append(links);
   details.dataset.token=(item.chainId||4663)+':'+item.token;
   row.append(identity,liquidityCell,capCell,phase,volumeCell,trendCell(market),actions,details);return row;
