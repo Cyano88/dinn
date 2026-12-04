@@ -1,14 +1,13 @@
+import {isBaseSwapSettler} from '../src/base-swap-settler.mjs';
 import {usdNote} from '../src/usd-display.mjs';
 import {withBaseNetwork} from '../public/bankr-launch-action.js';
-import {createPublicClient,decodeAbiParameters,encodeFunctionData,toEventSelector,erc20Abi,formatUnits,http,parseAbiParameters,parseAbi,parseUnits,zeroAddress} from 'viem';
+import {createPublicClient,decodeAbiParameters,encodeFunctionData,toEventSelector,erc20Abi,formatUnits,http,parseAbiParameters,parseUnits,zeroAddress} from 'viem';
 import {base} from 'viem/chains';
 
 const rpc=createPublicClient({chain:base,transport:http('https://mainnet.base.org')});
 const holder='0x0000000000001ff3684f28c67538d4d072c22734';
 const usdc='0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
 const native='0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
-const registry='0x00000000000004533fe15556b1e086bb1a72ceae';
-const registryAbi=parseAbi(['function ownerOf(uint256) view returns (address)','function prev(uint128) view returns (address)']);
 const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase();
 const ensure=ok=>{if(!ok)throw Error('Dinn could not verify this stock quote. Request a fresh one.');};
 const key=account=>'dinn.multi.stock-buy.v1:'+account.toLowerCase();
@@ -50,9 +49,7 @@ export async function stockQuote({symbol,budget,account,expectedPair}, {read=fet
  ensure(same(call.to,holder)&&BigInt(call.value)===(eth?amount:0n)&&call.data.startsWith('0x2213bc0b'));
  const [operator,input,size,target,inner]=decode('address,address,uint256,address,bytes',call.data);
  ensure(same(operator,target)&&same(input,eth?zeroAddress:usdc)&&size===amount&&inner.startsWith('0x1fff991f'));
- const contract={address:registry,abi:registryAbi,args:[2n]};
- const active=await client.readContract({...contract,functionName:'ownerOf'});
- ensure(same(active,target)||same(await client.readContract({...contract,functionName:'prev'}),target));
+ ensure(await isBaseSwapSettler(client,target));
  const [,steps]=decode('(address,address,uint256),bytes[],bytes32',inner);
  const last=steps.at(-1);ensure(last?.startsWith('0x8d68a156'));
  const [recipient,,path,min]=decode('address,uint256,bytes,uint256',last);

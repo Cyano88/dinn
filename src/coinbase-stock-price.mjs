@@ -1,5 +1,7 @@
 import {createAuthHeader} from '@coinbase/x402';
 import {decodeAbiParameters, formatUnits, hashTypedData, parseAbiParameters} from 'viem';
+import {isBaseSwapSettler} from './base-swap-settler.mjs';
+import {walletClient} from './robinhood-wallet.mjs';
 import {same} from './robinhood-wallet-call.mjs';
 
 // Price discovery only. This endpoint does not construct a wallet action.
@@ -27,7 +29,13 @@ export async function coinbaseStockPrice(pool, {env = process.env, fetchImpl = f
   const expected = BigInt(price.toAmount);
   const minimum = BigInt(price.minToAmount);
   if (minimum > expected || minimum < expected * 99n / 100n) return null;
-  if (review && !matchesReview(price, pool)) return null;
+  if (review) {
+    if (!matchesReview(price, pool) || !/^[1-9]\d*$/.test(price.blockNumber)) return null;
+    const client = walletClient(8453, {env});
+    if (await client.getChainId() !== 8453) return null;
+    // Check the current registry even if the quote came from an earlier block.
+    if (!await isBaseSwapSettler(client, price.transaction.to, await client.getBlockNumber())) return null;
+  }
   const fee = price.fees?.protocolFee;
   const feeAsset = [pool.asset, pool.outputAsset].find(asset => same(asset.address, fee?.token));
   return {
