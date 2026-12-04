@@ -128,7 +128,8 @@ async function baseStockTradeAction(args,context,dependencies={}){
  if(unit&&unit!==expectedUnit)return missing(kind==='buy'?`use ${pairSymbol}, the token's paired asset, for the buy amount.`:`use ${tokenSymbol}, the token itself, for the sell amount.`);
  const input={kind:'swap',chainId:8453,...(addr(context.walletAccount)?{account:context.walletAccount}:{}),amount,asset:kind==='buy'?report.stock.address:found.address,outputAsset:kind==='buy'?found.address:report.stock.address};
  let quote;try{quote=await (dependencies.quoteRoute||robinhoodRouteQuote)(input,{env:context.env||process.env,baseResearchResult:report,fetcher:dependencies.fetchImpl});}catch(error){if(/No usable Base pool quote|No executable route is available/i.test(error?.message||''))return {message:`I could not estimate a trade from the public pool. [Open ${tokenSymbol} on Bankr](https://bankr.bot/trade/${found.address}) to check its live quote and whether trading is available to you. Dinn did not prepare a wallet action or transaction.`,actions:[]};throw error;}
- const providerPrice=await (dependencies.coinbasePrice||coinbaseStockPrice)(quote,{env:context.env||process.env,fetchImpl:dependencies.fetchImpl}).catch(()=>null);
+ const reviewRequested=!/\b(?:estimat\w*|quote|preview|how much|what if)\b/i.test(context.message||'');
+ const providerPrice=await (dependencies.coinbasePrice||coinbaseStockPrice)(quote,{env:context.env||process.env,fetchImpl:dependencies.fetchImpl,review:reviewRequested}).catch(()=>null);
  if(providerPrice)quote={...quote,expectedAmount:providerPrice.expectedAmount,minimumAmount:providerPrice.minimumAmount};
  const [whole,fraction]=String(quote.amount).split('.');
  const spend=whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction?'.'+fraction:'')+' '+quote.asset.symbol;
@@ -139,7 +140,8 @@ async function baseStockTradeAction(args,context,dependencies={}){
  const minimumUsd=kind==='sell'&&price?usdNote(quote.minimumAmount,price):'';
  if(providerPrice){
   const walletNote=providerPrice.insufficientBalance?' Your wallet needs more '+quote.asset.symbol+' for this amount.':providerPrice.needsAllowance?' Your wallet would need to approve spending '+quote.asset.symbol+' first.':'';
-  return {message:`Coinbase estimates that ${verb.toLowerCase()} ${spend}${kind==='buy'?usd:''} would get you **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}. At 1% slippage, the minimum is ${quote.minimumAmount} ${receive}${minimumUsd}.\n\nThis is a price check.${walletNote} [Review on Bankr](https://bankr.bot/trade/${found.address}) for its current terms.`,actions:[]};
+  const fees=[providerPrice.protocolFee&&'Coinbase protocol fee: '+providerPrice.protocolFee,providerPrice.estimatedGasEth&&'Estimated network fee: '+providerPrice.estimatedGasEth+' ETH'].filter(Boolean).join('. ');
+  return {message:`Coinbase estimates that ${verb.toLowerCase()} ${spend}${kind==='buy'?usd:''} would get you **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}. At 1% slippage, the minimum is ${quote.minimumAmount} ${receive}${minimumUsd}.\n\n${fees?fees+'.\n\n':''}This is a price check.${walletNote}${reviewRequested?' In-chat execution for this pair is pending.':''}`,actions:[]};
  }
  return {message:`${verb} ${spend}${kind==='buy'?usd:''} would get you about **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}.\n\nIf the price moves 1% against you, that drops to about ${quote.minimumAmount} ${receive}${minimumUsd}.\n\n[Review on Bankr](https://bankr.bot/trade/${found.address}) to see the final price, fees, and whether you can trade from your location.`,actions:[]};
 }
@@ -426,7 +428,7 @@ export function directProductIntent(text,context={}){
  if(stockResearchRequested){const query=addresses.length===1?addresses[0]:stockTickerCandidates.length===1?stockTickerCandidates[0]:'';return query?{name:'research_base_stock',args:{query}}:{message:'Which Coinbase stock token should I research? Send its ticker, such as NVDAc, or its Base address.',actions:[]};}
   const pendingBurn=/^To burn this,(?!\s*review:)/i.test(lastAssistant);if(pendingBurn&&!task){if(/^(?:cancel|stop|never mind|nevermind|forget it)[.!]?$/i.test(text.trim()))return {message:'Okay, I stopped the burn review. Nothing was sent.',actions:[]};if(conversationalQuestion(text))return null;return {name:'burn_token',args:{}};}
  const baseContext=latestBaseResearch(latestBaseReportHistory(context.history||[]));
- const amountFollowUp=/^(?:verified|\d+(?:\.\d+)?(?: \w+)?)$/i.test(t)&&lastAssistant.includes('[Review on Bankr]');
+ const amountFollowUp=/^(?:verified|\d+(?:\.\d+)?(?: \w+)?)$/i.test(t)&&(lastAssistant.includes('[Review on Bankr]')||lastAssistant.startsWith('Coinbase estimates'));
  const previousQuoteSide=amountFollowUp&&(lastAssistant.startsWith('Selling ')?'sell':lastAssistant.startsWith('Spending ')?'buy':null);
  const pendingBase=/^To (buy|sell) this on Base,(?!\s*review:)/i.exec(lastAssistant)?.[1]||previousQuoteSide;
  if(pendingBase&&!task){if(/^(?:cancel|stop|never mind|nevermind|forget it)[.!]?$/i.test(t))return {message:'Okay, I stopped the Base trade. Nothing was sent.',actions:[]};if(conversationalQuestion(t))return null;const kind=/\bsell\b/i.test(t)?'sell':/\bbuy\b/i.test(t)?'buy':pendingBase.toLowerCase();return {name:'base_stock_trade',args:{kind,address:baseContext?.address}};}
