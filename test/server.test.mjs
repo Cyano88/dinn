@@ -9,11 +9,11 @@ test('HTTP preview rejects mutation and preserves draft-only boundaries',async()
  try{
   await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>{throw new Error('Server exited before startup');}),new Promise((_,reject)=>{const t=setTimeout(()=>reject(new Error('Startup timeout')),15000);t.unref();})]);
   const root=`http://127.0.0.1:${port}`;
-  const status=await(await fetch(`${root}/api/status`)).json();assert.equal(status.broadcastEnabled,true);assert.equal(status.aiConfigured,false);assert.equal(status.authChainId,4663);assert.equal(status.onboardingOnly,false);assert.equal(status.walletTransfersEnabled,true);assert.equal(status.swapsEnabled,true);
-  const auth=await(await fetch(root+'/api/auth/config')).json();assert.equal(auth.enabled,false);assert.equal(auth.appId,null);assert.equal(auth.rpcUrl,'https://rpc.mainnet.chain.robinhood.com/');assert.deepEqual(auth.loginMethods,['twitter','google']);
+  const status=await(await fetch(`${root}/api/status`)).json();assert.equal(status.broadcastEnabled,true);assert.equal(status.aiConfigured,false);assert.equal(status.authChainId,8453);assert.equal(status.onboardingOnly,false);assert.equal(status.walletTransfersEnabled,true);assert.equal(status.swapsEnabled,true);
+  const auth=await(await fetch(root+'/api/auth/config')).json();assert.equal(auth.enabled,false);assert.equal(auth.appId,null);assert.equal(auth.rpcUrl,'https://mainnet.base.org/');assert.deepEqual(auth.loginMethods,['twitter','google']);
   assert.equal((await fetch(root+'/ui/auth.jsx')).status,404);
   const head=await fetch(root,{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');
-  const page=await fetch(root);assert.equal(page.status,200);const html=await page.text();assert.match(html,/id="workspace" hidden inert/);assert.match(html,/Continue with Google/);assert.match(html,/id="launches-view"/);assert.match(html,/Explore launches/);assert.match(html,/paste a Bankr or Pons token address/);
+  const page=await fetch(root);assert.equal(page.status,200);const html=await page.text();assert.match(html,/id="workspace" hidden inert/);assert.match(html,/Continue with Google/);assert.match(html,/id="launches-view"/);assert.match(html,/Explore launches/);assert.match(html,/paste a Bankr token address/);
   const post=(path,data,headers={})=>fetch(root+path,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(data)});
   const launchList=await post('/api/dinn/launches/list',{});assert.ok([401,503].includes(launchList.status),`${launchList.status}: ${await launchList.text()}`);
   const plan=await(await post('/api/plan',{message:'launch token and burn supply'})).json();assert.equal(plan.actions.length,0);assert.equal(plan.mode,'tool');
@@ -57,9 +57,9 @@ test('legacy testnet flags cannot change Pons network or unpause Elysium routes'
   await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>{throw Error('Server exited');}),new Promise((_,reject)=>{const timer=setTimeout(()=>reject(Error('Startup timeout')),15000);timer.unref();})]);
   const root='http://127.0.0.1:14318';
   const status=await(await fetch(root+'/api/status')).json();
-  assert.equal(status.broadcastEnabled,true);assert.equal(status.rpcConfigured,true);assert.equal(status.onboardingOnly,false);assert.equal(status.authChainId,4663);
+  assert.equal(status.broadcastEnabled,true);assert.equal(status.rpcConfigured,true);assert.equal(status.onboardingOnly,false);assert.equal(status.authChainId,8453);
   const auth=await(await fetch(root+'/api/auth/config')).json();
-  assert.equal(auth.enabled,true);assert.equal(auth.chainId,4663);assert.equal(auth.testnet,false);
+  assert.equal(auth.enabled,true);assert.equal(auth.chainId,8453);assert.equal(auth.testnet,false);
   assert.ok(!JSON.stringify({status,auth}).includes('SECRET'));assert.equal((await fetch(root+'/api/launch/preflight',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status,410);assert.equal((await fetch(root+'/api/launch/preflight',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status,410);
  }finally{child.kill();await once(child,'exit');}
 });

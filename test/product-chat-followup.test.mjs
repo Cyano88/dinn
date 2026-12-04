@@ -20,31 +20,27 @@ test('asking why a Base balance has that amount does not offer unsupported trans
  assert.match(result.message,/do not have Base wallet transaction history/);
  assert.deepEqual(result.actions,[]);
 });
-test('an explicit create request starts launch setup without model operation selection',async()=>{
+test('an explicit Pons create request explains the pause without starting setup',async()=>{
  const events=[];
  for await(const event of streamProductChat({message:'Create a token on Pons',ponsSetup:{active:false},ponsBrief:{},ponsSettings:{},history:[]},[],{env:{OG_API_KEY:'test',OG_MODEL:'test'},fetchImpl:async()=>{throw Error('inference must not be called');}}))events.push(event);
  const result=events.at(-1).result;
- assert.equal(result.launchDraft.active,true);
- assert.equal(result.launchDraft.nextField,'name');
- assert.match(result.message,/What is your token called/);
+ assert.equal(result.launchDraft,undefined);assert.deepEqual(result.actions,[]);assert.match(result.message,/paused/);
 });
-test('a saved token asks whether to resume or start new without selecting either',async()=>{
+test('a saved Pons token stays untouched when its launch route is paused',async()=>{
  const events=[];
  for await(const event of streamProductChat({message:'Create a token on Pons',ponsSetup:{active:false},ponsBrief:{name:'Saved Token'},ponsSettings:{},history:[]},[],{env:{OG_API_KEY:'test',OG_MODEL:'test'},fetchImpl:async()=>{throw Error('inference must not be called');}}))events.push(event);
  const result=events.at(-1).result;
- assert.match(result.message,/continue it or start a new token/);
- assert.deepEqual(result.actions.map(a=>a.id),['new_setup','resume_setup']);
+ assert.match(result.message,/paused/);
+ assert.deepEqual(result.actions.map(a=>a.id),[]);
  assert.equal(result.launchDraft,undefined);
 });
 
-test('skip description advances a real setup without asking inference to save an empty string',async()=>{
+test('skipping a paused Pons draft returns the actual tool result',async()=>{
  const context={message:'Skip description',ponsSetup:{active:true,field:'description'},ponsBrief:{name:'Birch',symbol:'BIRCH'}};
  const events=[];
  for await(const event of streamProductChat(context,[],{env:{}}))events.push(event);
  const result=events.at(-1).result;
- assert.equal(result.launchDraft.brief.description,'');
- assert.equal(result.launchDraft.nextField,'pairToken');
- assert.match(result.message,/Which asset/);
+ assert.equal(result.launchDraft,undefined);assert.deepEqual(result.actions,[]);assert.match(result.message,/paused/i);
 });
 
 test('holder explanations keep sample scope and separate pool liquidity from ownership',async()=>{

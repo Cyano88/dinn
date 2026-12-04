@@ -133,7 +133,7 @@ async function baseStockTradeAction(args,context,dependencies={}){
  if(!same(report?.address,found.address)||report.classification!=='verified-bankr-stock-paired-token'||report.verification?.status!=='verified'||!same(report.stock?.address,report.launch?.pairedStock?.address))return {message:'I could not re-verify this Bankr stock pair, so I did not prepare a trade. Run the research check again.',actions:[]};
  if(sale && report.launch.symbol?.toUpperCase()!==sale.symbol.toUpperCase())return missing('the contract ticker differs from the token you asked to sell. Check the address.');
  if(kind==='availability'){
-  const liquidity=Number(report.market?.liquidityUsd),volume=Number(report.market?.volumeUsd?.h24),checked=report.market?.checkedAt?new Date(report.market.checkedAt).toISOString().replace('T',' ').replace(/\.\d{3}Z$/,' UTC'):null;
+  const liquidity=Number(report.market?.liquidityUsd),volume=report.market?.volumeUsd?.h24==null?NaN:Number(report.market.volumeUsd.h24),checked=Number.isFinite(Date.parse(report.market?.checkedAt))?new Date(report.market.checkedAt).toISOString().replace('T',' ').replace(/\.\d{3}Z$/,' UTC'):null;
   const stats=[Number.isFinite(liquidity)&&liquidity>0?`reported pool liquidity: $${liquidity.toLocaleString('en-US',{maximumFractionDigits:2})}`:null,Number.isFinite(volume)&&volume>=0?`24-hour volume: $${volume.toLocaleString('en-US',{maximumFractionDigits:2})}`:null].filter(Boolean).join('; ');
   return {message:`${report.launch.symbol} is a Bankr token paired with ${report.stock.symbol} on Base; Pons bonding-curve status does not apply. ${stats?`The latest market check${checked?` (${checked})`:''} reported ${stats}.`:'The latest market-data check returned no liquidity or volume figures.'} I can’t predict when activity or liquidity will rise, or monitor it for you. You can ask me to check again later or estimate a specific buy or sell amount.`,actions:[]};
  }
@@ -164,11 +164,17 @@ async function baseStockTradeAction(args,context,dependencies={}){
  if(providerPrice){
   const walletNote=providerPrice.insufficientBalance?' Your wallet needs more '+quote.asset.symbol+' for this amount.':providerPrice.needsAllowance?' Your wallet would need to approve spending '+quote.asset.symbol+' first.':'';
   const fees=[providerPrice.protocolFee&&'Coinbase protocol fee: '+providerPrice.protocolFee,providerPrice.estimatedGasEth&&'Estimated network fee: '+providerPrice.estimatedGasEth+' ETH'].filter(Boolean).join('. ');
-  return {message:`Coinbase estimates that ${verb.toLowerCase()} ${spend}${kind==='buy'?usd:''} would get you **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}. At 1% slippage, the minimum is ${quote.minimumAmount} ${receive}${minimumUsd}.\n\n${fees?fees+'.\n\n':''}This is a price check.${walletNote}${reviewRequested?' In-chat execution for this pair is pending.':''}`,actions:[]};
+  return {message:`Coinbase estimates that ${verb.toLowerCase()} ${spend}${kind==='buy'?usd:''} would get you **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}. At 1% slippage, the minimum is ${quote.minimumAmount} ${receive}${minimumUsd}.\n\n${fees?fees+'.\n\n':''}${reviewRequested?'Dinn can show a price for this pair. Trading it in chat is currently unavailable.':'This is a price estimate.'}${walletNote}`,actions:[]};
  }
  return {message:`${verb} ${spend}${kind==='buy'?usd:''} would get you about **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}.\n\nIf the price moves 1% against you, that drops to about ${quote.minimumAmount} ${receive}${minimumUsd}.\n\n[Review on Bankr](https://bankr.bot/trade/${found.address}) to see the final price, fees, and whether you can trade from your location.`,actions:[]};
 }
+function unsupportedWalletNetwork(text) {
+ return /\b(?:robinhood|pons|arbitrum|solana|polygon|optimism|avalanche|bsc|bnb chain|x layer|celo|ethereum mainnet)\b|\bon\s+ethereum\b/i.test(text) ||
+  [...text.matchAll(/\bchain(?:\s+id)?\s*[:#]?\s*(\d+)\b/gi)].some(match=>match[1]!=='8453');
+}
 async function walletActionReview(args,context,dependencies){
+ const baseOnly={message:'Dinn supports wallet transfers and swaps on Base. Choose Base to continue.',actions:[]};
+ if((args.network!=null && Number(args.network)!==8453)||unsupportedWalletNetwork(context.message||''))return baseOnly;
  const swap=args.kind==='swap'?chatSwap(context):null;
  if(swap){
   const ask=note=>({message:'To swap this, '+(note?note+' ':'')+swapAmountPrompt(swap),actions:[]});
@@ -188,6 +194,7 @@ async function walletActionReview(args,context,dependencies){
  const asksWalletField=history.at(-1)?.role==='assistant'&&lastAssistant.includes('?')&&new RegExp('\\b'+kind+'\\b','i').test(lastAssistant)&&/\b(?:network|recipient|address|asset|amount)\b/i.test(lastAssistant);
  if((pending&&pending[1].toLowerCase()===kind||asksWalletField)&&!newChatTask(context.message||'')){let start=-1;for(let i=history.length-1;i>=0;i--){if(history[i]?.role==='user'&&newChatTask(history[i].content||'')===kind){start=i;break;}}if(start>=0)sourceMessages=[...history.slice(start).filter(m=>m.role==='user').map(m=>m.content),context.message||''];}
  const source=sourceMessages.join('\n');
+ if(unsupportedWalletNetwork(source))return baseOnly;
  const prefix=kind==='send'?'To send this, ':kind==='bridge'?'To bridge this, ':'To swap this, ',missing=question=>({message:prefix+question,actions:[]});
  if(!addr(context.walletAccount))return missing('connect your wallet from the account menu first, then tell me to continue.');
  const networkOptions=[[8453,/(?:\bbase\b|\bon\s+(?:chain\s+)?8453\b)/i]],selectableNetworks=networkOptions,mentionedNetworks=[...new Set(selectableNetworks.filter(([,pattern])=>pattern.test(source)).map(([id])=>id))],providedNetwork=Number(args.network),chainId=networks[providedNetwork]&&mentionedNetworks.includes(providedNetwork)?providedNetwork:mentionedNetworks.length===1?mentionedNetworks[0]:mentionedNetworks.length===0?8453:NaN;
@@ -196,7 +203,7 @@ async function walletActionReview(args,context,dependencies){
  const knownAssets=allowed.filter(a=>new RegExp('\\b'+a.symbol+'\\b','i').test(source)||a.symbol==='ETH'&&/\bether\b/i.test(source)),assetSymbol=typeof args.asset==='string'&&knownAssets.some(a=>a.symbol.toLowerCase()===args.asset.toLowerCase())?args.asset:knownAssets.length===1?knownAssets[0].symbol:null;
  const sourceAddresses=[...new Set((source.match(/0x[0-9a-f]{40}(?![0-9a-f])/gi)||[]).map(a=>a.toLowerCase()))],recipient=addr(args.recipient)&&sourceAddresses.includes(args.recipient.toLowerCase())?args.recipient:kind==='send'&&sourceAddresses.length===1?sourceAddresses[0]:null;
  if(kind==='send'&&!recipient)return missing('which address should receive '+(assetSymbol?'your '+assetSymbol:'the tokens')+' on '+networks[chainId].name+'?');
- const amountSource=source.replace(/0x[0-9a-f]{40}/gi,' ').replace(/\b(?:on\s+|chain\s+(?:id\s+)?)(?:4663|8453|42161)\b/gi,' '),explicitAmounts=[...new Set(amountSource.match(/(?<![\d.])\d+(?:\.\d+)?(?![\d.])/g)||[])],amount=explicitAmounts.length===1?explicitAmounts[0]:null;if(!amount||args.amount&&args.amount!==amount)return missing(kind==='swap'&&args.asset&&args.outputAsset&&knownAssets.some(a=>a.symbol===args.asset)&&knownAssets.some(a=>a.symbol===args.outputAsset)?'how much '+args.asset+' would you like to swap for '+args.outputAsset+' on '+networks[chainId].name+'?':kind==='send'&&assetSymbol?'how much '+assetSymbol+' would you like to send on '+networks[chainId].name+'?':'what amount and asset should I use? For example, 0.1 ETH or 25 USDC.');
+ const amountSource=source.replace(/0x[0-9a-f]{40}/gi,' ').replace(/\b(?:on\s+|chain\s+(?:id\s+)?)(?:4663|8453|42161)\b/gi,' '),invalidAmount=/(?:^|\s)[-?]\s*\d|(?:^|\s)\.\d|\d[eE][+-]?\d|\d,\d/.test(amountSource),explicitAmounts=[...new Set(amountSource.match(/(?<![\d.])\d+(?:\.\d+)?(?![\d.])/g)||[])],amount=!invalidAmount&&explicitAmounts.length===1?explicitAmounts[0]:null;if(!amount||args.amount&&args.amount!==amount)return missing(kind==='swap'&&args.asset&&args.outputAsset&&knownAssets.some(a=>a.symbol===args.asset)&&knownAssets.some(a=>a.symbol===args.outputAsset)?'how much '+args.asset+' would you like to swap for '+args.outputAsset+' on '+networks[chainId].name+'?':kind==='send'&&assetSymbol?'how much '+assetSymbol+' would you like to send on '+networks[chainId].name+'?':'what amount and asset should I use? For example, 0.1 ETH or 25 USDC.');
  const assetIsAddress=walletAddress(args.asset),assetContext=assetIsAddress&&(sourceAddresses.length>1||/\b(?:token|contract|asset)\b/i.test(source))&&!(kind==='send'&&recipient?.toLowerCase()===args.asset.toLowerCase());
  const selectedAsset=args.asset||assetSymbol;
  if(!selectedAsset||!(walletAddress(selectedAsset)?assetContext:new RegExp('\\b'+selectedAsset+'\\b','i').test(source)))return missing('which asset should I use on Base? Choose ETH, USDC, or USDT.');
@@ -365,7 +372,7 @@ export function directProductIntent(text,context={}){
  if(sale?.address)return {name:'base_stock_trade',args:{kind:'sell',address:sale.address}};
 
  const t=text.trim().replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?selling\b/i,'sell').replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?buying\b/i,'buy'),addresses=t.match(/0x[0-9a-f]{40}(?![0-9a-f])/gi)||[],hash=t.match(/0x[0-9a-f]{64}(?![0-9a-f])/i)?.[0],tradeActionRequest=/\b(?:can|could)\s+(?:you|we|i)\s+(?:please\s+)?(?:buy|purchase|sell)\b|\b(?:i want to|i would like to|i'd like to|please)\s+(?:buy|purchase|sell)\b/i.test(t);
- if(/\b(?:robinhood\s+chain|pons|4663)\b/i.test(t)&&/\b(?:launch|create|start|research|check|inspect|buy|sell|trade|swap|bridge|send|transfer|balance|portfolio|claim|burn|fee|lock|vesting|token|contract)\b/i.test(t))return {message:'Robinhood Chain and Pons actions are paused while Dinn focuses on Base. Your saved Pons details are unchanged. You can research and launch on Base with Dinn.',actions:[]};
+ if(/\b(?:robinhood\s+chain|on\s+robinhood(?!\s+markets)|robinhood\s+token|pons|4663)\b/i.test(t)&&/\b(?:launch|create|start|research|check|inspect|buy|sell|trade|swap|bridge|send|transfer|balance|portfolio|claim|burn|fee|lock|vesting|token|contract)\b/i.test(t))return {message:'Robinhood Chain and Pons actions are paused while Dinn focuses on Base. Your saved Pons details are unchanged. You can research and launch on Base with Dinn.',actions:[]};
  if(/\b(?:arbitrum|42161)\b/i.test(t)&&(/\b(?:send|transfer|swap|bridge|balance|portfolio|wallet)\b/i.test(t)||/^To (?:send|swap|bridge) this,/i.test(lastAssistant)))return {message:'Arbitrum is paused in Dinn wallet. Choose Base.',actions:[]};
  if(/^is (?:that|it|this)(?: address| holder)? a (?:trading )?pool[?.!]*$/i.test(t)&&lastAssistant.startsWith('Largest holder in the returned sample:'))return {message:lastAssistant.split('\n')[0],actions:[]};
  const lastEquity=lastAssistant.match(/\b([A-Z]{1,5}) was (?:up|down) [\d.]+% from its previous close/)?.[1];
@@ -390,8 +397,8 @@ export function directProductIntent(text,context={}){
  const task=newChatTask(t);
  if(task==='send'&&/\bwithdraw\b/i.test(t)&&!/\b(?:fees?|vesting|vault|staking|locker|locked|liquidity|pool)\b/i.test(t)){
   if(/\b(?:bank|cash|fiat|off.?ramp)\b/i.test(t))return {message:'Dinn supports onchain transfers. Are you sending to a wallet address or asking about a bank withdrawal?',actions:[]};
-  if(/\b(?:arbitrum|42161)\b/i.test(t))return {message:'Arbitrum is paused in Dinn wallet. Choose Base or Robinhood Chain.',actions:[]};
-  if(/\b(?:ethereum mainnet|solana|polygon|bsc|optimism|avalanche)\b/i.test(t))return {message:'Dinn sends on Base and Robinhood Chain. Which network would you like to use?',actions:[]};
+  if(/\b(?:arbitrum|42161)\b/i.test(t))return {message:'Arbitrum is paused in Dinn wallet. Choose Base.',actions:[]};
+  if(/\b(?:ethereum mainnet|solana|polygon|bsc|optimism|avalanche)\b/i.test(t))return {message:'Dinn supports wallet transfers on Base. Choose Base to continue.',actions:[]};
   return {name:'open_wallet_action',args:{kind:'send'}};
  }
  if(task==='send'&&/^\s*(?:(?:actually|please)[, ]+)*move\b/i.test(t))return {name:'open_wallet_action',args:{kind:'send'}};

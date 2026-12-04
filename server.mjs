@@ -72,7 +72,7 @@ function sendBrowserAsset(req,res,content,headers){
 }
 const staticVersion=process.env.RAILWAY_DEPLOYMENT_ID;
 
-const authConfig=embeddedAuthConfig({...process.env,DINN_AUTH_CHAIN_ID:'4663'});
+const authConfig=embeddedAuthConfig({...process.env,DINN_AUTH_CHAIN_ID:'8453'});
 const legalLinks=policyLinks(process.env),policyRelease=publishedPolicies(process.env);
 const onboardingOnly=authConfig.chainId!==CHAIN_ID;
 const launchRpcUrl=onboardingOnly?undefined:process.env.ELYSIUM_RPC_URL;

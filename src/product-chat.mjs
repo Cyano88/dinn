@@ -75,7 +75,7 @@ export async function* streamProductChat(context,messages,{env=process.env,fetch
  const skipDescription=context.ponsSetup?.active&&context.ponsSetup.field==='description'&&/^skip(?: (?:the )?description)?(?: for now)?[.!]?$/i.test(context.message.trim());
  if(skipDescription){
   const result=await run('manage_launch_draft',{operation:'update',updates:[{field:'description',value:'',evidence:'skip'}]});
-  const message=result.launchDraft?.nextField==='pairToken'?'Which asset should people use to trade your token? You can use ETH or an approved pairing asset.':'Description skipped.';
+  const message=result.launchDraft?.nextField==='pairToken'?'Which asset should people use to trade your token? You can use ETH or an approved pairing asset.':result.message;
   yield {type:'delta',text:message};yield {type:'done',result:{...result,message,toolsUsed,mode:'tool'}};return;
  }
  if(direct?.name==='manage_launch_draft'&&(launchCommand==='start-launch'||control)){

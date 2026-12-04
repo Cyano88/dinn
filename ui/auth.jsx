@@ -146,7 +146,7 @@ export function mountEmbeddedAuth(element,config,accountHost){
  const root=createRoot(element);
  root.render(<Boundary><PrivyProvider appId={config.appId} config={{
  loginMethods:['twitter','google'],appearance:{theme:'light',accentColor:'#344b3b',logo:'/favicon.svg',landingHeader:'Sign in to Dinn',loginMessage:'Access your account and embedded wallet.'},
- embeddedWallets:{showWalletUIs:true,ethereum:{createOnLogin:'off'}},defaultChain:network,supportedChains:[network,base,arbitrum]
+ embeddedWallets:{showWalletUIs:true,ethereum:{createOnLogin:'off'}},defaultChain:network,supportedChains:network.id===base.id?[network,arbitrum]:[network,base,arbitrum]
  }}><PolicyGate policy={config.policyRelease}><Account accountHost={accountHost} networkName={config.chainName} networkId={config.chainId} walletConnectProjectId={config.walletConnectProjectId}/></PolicyGate></PrivyProvider></Boundary>);
  return ()=>root.unmount();
 }

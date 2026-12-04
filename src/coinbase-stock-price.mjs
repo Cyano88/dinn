@@ -56,11 +56,11 @@ export function matchesReview(price, pool, now = Date.now()) {
   const typed = price.permit2?.eip712;
   const permission = typed?.message;
   if (price.issues?.simulationIncomplete !== false || tx?.value !== '0' ||
-      !tx.data?.startsWith('0x1fff991f') || typed?.primaryType !== 'PermitTransferFrom' ||
+      typeof tx?.data !== 'string' || !tx.data.startsWith('0x1fff991f') || typed?.primaryType !== 'PermitTransferFrom' ||
       typed.domain?.name !== 'Permit2' || Number(typed.domain.chainId) !== 8453 ||
       !same(typed.domain.verifyingContract, '0x000000000022d473030f116ddee9f6b43ac78ba3') ||
       !same(permission?.spender, tx.to) || !same(permission?.permitted?.token, pool.asset.address) ||
-      permission.permitted.amount !== pool.amountRaw || !/^\d+$/.test(permission.deadline) ||
+      permission?.permitted?.amount !== pool.amountRaw || !/^\d+$/.test(permission.deadline) ||
       BigInt(permission.deadline) <= BigInt(Math.floor(now / 1000))) return false;
   try {
     const fields = name => typed.types[name]?.map(field => field.name + ':' + field.type).join(',');

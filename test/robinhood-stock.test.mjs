@@ -11,10 +11,10 @@ test('Robinhood stock resolution requires one active deployment on the right net
   await assert.rejects(robinhoodStock(address,registry(rows)),/unique active/);
  }
 });
-test('both Robinhood research prompts accept their follow-up without switching to Base',()=>{
+test('ordinary chat keeps explicit Robinhood research requests out of Base routing',()=>{
  const ask=(text,previous='')=>directProductIntent(text,{history:[{role:'assistant',content:previous}]});
- assert.equal(ask('Research NVDA on Robinhood Chain').name,'research_pons_stock');
- assert.deepEqual(ask('NVDA',ask('Research a stock token on Robinhood Chain').message).args,{query:'NVDA'});
- assert.deepEqual(ask(address,ask('Research a stock-paired launch on Pons').message),{name:'research_pons_stock_pair',args:{address}});
+ for(const message of ['Research NVDA on Robinhood Chain','Research a stock token on Robinhood','Research a stock-paired launch on Pons']){
+  assert.match(ask(message).message,/paused/);assert.deepEqual(ask(message).actions,[]);
+ }
  assert.equal(ask('Research NVDAc on Base').name,'research_base_stock');
 });
