@@ -78,9 +78,9 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
   subtitle.append(doc.createTextNode(item.symbol||''));
   if(pair){
    if(item.symbol)subtitle.append(doc.createTextNode(' / '));
+   subtitle.append(doc.createTextNode(pair));
    const src=native?'/brand/wallet/eth.svg':wrapped?'/brand/wallet/weth.svg':imageSource(item.pairLogo);
    if(src){const icon=node('img','launch-pair-icon');icon.alt='';icon.src=src;icon.onerror=()=>icon.remove();subtitle.append(icon);}
-   subtitle.append(doc.createTextNode(pair));
   }
   if(item.launchedAt)subtitle.append(doc.createTextNode(' \u00b7 '+ago(item.launchedAt)));
   title.append(node('strong','',item.name||item.symbol||'Unnamed token'),subtitle);
