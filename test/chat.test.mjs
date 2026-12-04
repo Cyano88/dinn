@@ -87,3 +87,15 @@ test('empty deltas do not clear the pending reply before a tool error',async()=>
  const seen=[];const events=[{type:'delta',text:''},{type:'error',message:'Token lookup unavailable. Retry.'}];
  await assert.rejects(receiveChat(new Response(events.map(e=>JSON.stringify(e)+'\n').join('')),text=>seen.push(text)),/Token lookup unavailable/);assert.deepEqual(seen,[]);
 });
+
+test('a long stock-pair report survives streaming, restore and the next sale question',async()=>{
+ const address='0x71662Ff274749699FF26113CCB8D32584fd767AD';
+ const message='**Pairing**\nToken address: '+address+'\n'+'Evidence from the research report. '.repeat(260);
+ const result={message,actions:[],mode:'tool'};
+ const wire=[{type:'delta',text:message},{type:'done',result}].map(e=>JSON.stringify(e)).join('\n');
+ const received=await receiveChat(new Response(wire),()=>{});
+ const history=appendExchange([],'Research STACK on Base',received.message);
+ const restored=restoreConversation(JSON.stringify({messages:history}));
+ assert.equal(restored[1].content,message);
+ assert.equal(validateChat({message:'Sell 1000 STACK on Base',history:restored}).history[1].content,message);
+});
