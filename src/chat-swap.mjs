@@ -1,4 +1,4 @@
-﻿import {assets,networks} from './robinhood-wallet-call.mjs';
+﻿import {swapAssets,networks} from './robinhood-wallet-call.mjs';
 
 const unit='(ETH|USDC|USDT|USDG|WETH)';
 const network='(Base|Robinhood(?: Chain)?)';
@@ -6,10 +6,12 @@ const swap=new RegExp('^(?:swap|exchange|convert)\\s+(?:(all(?: of)?(?: my)?|my 
 const chain=name=>/^base$/i.test(name)?8453:4663;
 function parse(text){
  const instruction=String(text||'').trim().replace(/^(?:(?:can|could|would) you\s+|i(?:['\u2019]d like| would like| want) to\s+)?(?:please\s+)?/i,'');
+ const buy=instruction.match(/^buy\s+\$(\d+(?:\.\d+)?)\s+(?:worth\s+)?of\s+(WETH|ETH)\s+on\s+Base[.!?]?$/i);
+ if(buy)return {chainId:8453,asset:'USDC',outputAsset:buy[2].toUpperCase(),amount:buy[1]};
  const m=instruction.replace(/\s+(?:for me|please)[.!?]?$/i,'').match(swap);
  if(!m||(!m[3]&&!m[5])||(m[3]&&m[5]&&chain(m[3])!==chain(m[5])))return null;
  const chainId=chain(m[3]||m[5]),asset=m[2].toUpperCase(),outputAsset=m[4].toUpperCase();
- if(asset===outputAsset||![asset,outputAsset].every(s=>assets[chainId].some(a=>a.symbol===s)))return null;
+ if(asset===outputAsset||![asset,outputAsset].every(s=>swapAssets(chainId).some(a=>a.symbol===s)))return null;
  return {chainId,asset,outputAsset,amount:m[1]&&/^\d/.test(m[1])?m[1]:m[1]?'all':null};
 }
 export function chatSwap(context){

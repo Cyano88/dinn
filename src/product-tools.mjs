@@ -13,7 +13,7 @@ import {discoveryStep,discoveryMessage,chosenCandidate,marketPrompt,metricPrompt
 import {researchTarget,researchQuestion,chatResearchGuide} from './research-guide.mjs';
 import {walletUsdPrice,robinhoodBalances,prepareRobinhoodSend,walletAssetBalance} from './robinhood-wallet.mjs';
 import {prepareRobinhoodRoute,robinhoodRouteQuote} from './robinhood-routes.mjs';
-import {assets,networks,address as walletAddress,same,swapImpactMessage} from './robinhood-wallet-call.mjs';
+import {assets,swapAssets,networks,address as walletAddress,same,swapImpactMessage} from './robinhood-wallet-call.mjs';
 import {ponsTokenState,tokenStateMessage} from './pons-token-state.mjs';
 import {preparePonsBurn} from './pons-burn.mjs';
 import {preparePonsTrade,ponsTradePair,quotePonsTrade} from './pons-trading.mjs';
@@ -160,7 +160,8 @@ async function walletActionReview(args,context,dependencies){
  if(!addr(context.walletAccount))return missing('connect your wallet from the account menu first, then tell me to continue.');
  const networkOptions=[[8453,/(?:\bbase\b|\bon\s+(?:chain\s+)?8453\b)/i]],selectableNetworks=networkOptions,mentionedNetworks=[...new Set(selectableNetworks.filter(([,pattern])=>pattern.test(source)).map(([id])=>id))],providedNetwork=Number(args.network),chainId=networks[providedNetwork]&&mentionedNetworks.includes(providedNetwork)?providedNetwork:mentionedNetworks.length===1?mentionedNetworks[0]:mentionedNetworks.length===0?8453:NaN;
  if(!networks[chainId]||mentionedNetworks.length>1)return missing(kind==='send'?'which address should receive your tokens on Base?':'what amount and asset should I use on Base?');
- const knownAssets=assets[chainId].filter(a=>new RegExp('\\b'+a.symbol+'\\b','i').test(source)||a.symbol==='ETH'&&/\bether\b/i.test(source)),assetSymbol=typeof args.asset==='string'&&knownAssets.some(a=>a.symbol.toLowerCase()===args.asset.toLowerCase())?args.asset:knownAssets.length===1?knownAssets[0].symbol:null;
+ const allowed=kind==='swap'?swapAssets(chainId):assets[chainId];
+ const knownAssets=allowed.filter(a=>new RegExp('\\b'+a.symbol+'\\b','i').test(source)||a.symbol==='ETH'&&/\bether\b/i.test(source)),assetSymbol=typeof args.asset==='string'&&knownAssets.some(a=>a.symbol.toLowerCase()===args.asset.toLowerCase())?args.asset:knownAssets.length===1?knownAssets[0].symbol:null;
  const sourceAddresses=[...new Set((source.match(/0x[0-9a-f]{40}(?![0-9a-f])/gi)||[]).map(a=>a.toLowerCase()))],recipient=addr(args.recipient)&&sourceAddresses.includes(args.recipient.toLowerCase())?args.recipient:kind==='send'&&sourceAddresses.length===1?sourceAddresses[0]:null;
  if(kind==='send'&&!recipient)return missing('which address should receive '+(assetSymbol?'your '+assetSymbol:'the tokens')+' on '+networks[chainId].name+'?');
  const amountSource=source.replace(/0x[0-9a-f]{40}/gi,' ').replace(/\b(?:on\s+|chain\s+(?:id\s+)?)(?:4663|8453|42161)\b/gi,' '),explicitAmounts=[...new Set(amountSource.match(/(?<![\d.])\d+(?:\.\d+)?(?![\d.])/g)||[])],amount=explicitAmounts.length===1?explicitAmounts[0]:null;if(!amount||args.amount&&args.amount!==amount)return missing(kind==='swap'&&args.asset&&args.outputAsset&&knownAssets.some(a=>a.symbol===args.asset)&&knownAssets.some(a=>a.symbol===args.outputAsset)?'how much '+args.asset+' would you like to swap for '+args.outputAsset+' on '+networks[chainId].name+'?':kind==='send'&&assetSymbol?'how much '+assetSymbol+' would you like to send on '+networks[chainId].name+'?':'what amount and asset should I use? For example, 0.1 ETH or 25 USDC.');
@@ -170,7 +171,7 @@ async function walletActionReview(args,context,dependencies){
  if(kind!=='send'&&(!args.outputAsset||!context.message?.toLowerCase().includes(args.outputAsset.toLowerCase())&&!(walletAddress(args.outputAsset)&&new RegExp('\\b(?:to|receive|as|get)\\s+'+args.outputAsset.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i').test(source))))return missing(kind==='bridge'?'which asset should arrive on Robinhood Chain?':'which asset should I receive from the swap?');
  const selectedOutputAsset=args.outputAsset||(kind==='bridge'?selectedAsset:knownAssets.map(a=>a.symbol).find(symbol=>symbol.toLowerCase()!==selectedAsset.toLowerCase()));
  if(kind!=='send'&&(!selectedOutputAsset||!source.toLowerCase().includes(String(selectedOutputAsset).toLowerCase())))return missing(kind==='bridge'?'which asset should arrive on Robinhood Chain?':'which asset should I receive from the swap?');
- const resolveAsset=value=>{if(walletAddress(value))return value;const found=assets[chainId].find(a=>a.symbol.toLowerCase()===value.toLowerCase());if(!found)throw Error(chainId===4663?'Use ETH, USDG, WETH, or provide the Robinhood token contract address.':'On Base, use ETH, USDC, or USDT.');return found.address;};
+ const resolveAsset=value=>{if(walletAddress(value))return value;const found=allowed.find(a=>a.symbol.toLowerCase()===value.toLowerCase());if(!found)throw Error(chainId===4663?'Use ETH, USDG, WETH, or provide the Robinhood token contract address.':'On Base, use ETH, USDC, or USDT.');return found.address;};
  const asset=resolveAsset(selectedAsset),input={account:context.walletAccount,chainId,asset,amount};
  if(kind==='send')input.recipient=recipient;
  else input.outputAsset=resolveAsset(selectedOutputAsset);

@@ -8,10 +8,11 @@ const ctx=(message,history=[])=>({message,history,walletAccount:account});
 const open=(context,deps)=>executeProductTool('open_wallet_action',{kind:'swap'},context,deps);
 test('all uses the input-token balance from the selected wallet and only returns a quote',async()=>{
  const result=await open(ctx(start),{
+  walletUsdPrice:async()=>null,
   balance:async input=>{assert.deepEqual(input,{account,chainId:8453,asset:'USDC'});return {balance:'17.123456'};},
   prepareRoute:async input=>{assert.equal(input.amount,'17.123456');assert.equal(input.account,account);return {kind:'swap',amount:input.amount,chainId:8453,asset:{symbol:'USDC'},outputAsset:{symbol:'ETH'},expectedAmount:'0.01',minimumAmount:'0.0099',networkFee:'0.000001'};}
  });
- assert.match(result.message,/review: swap 17\.123456 USDC on Base for ETH/);
+ assert.match(result.message,/review: swap 17\.123456 USDC(?: \([^)]*\))? on Base for ETH/);
  assert.equal(result.actions[0].id,'wallet_approve');
 });
 test('a failed balance check retains pair and network for a replacement amount',async()=>{
@@ -34,4 +35,24 @@ test('conversational swap requests retain their amount and ordered pair',()=>{
  }
  assert.deepEqual(chatSwap(ctx('Could you convert 1 USDC into ETH on Base for me?')),{chainId:8453,asset:'USDC',outputAsset:'ETH',amount:'1'});
  assert.equal(chatSwap(ctx("I don't want to swap 3 USDC for ETH on Base.")),null);
+});
+test('Base dollar buy and explicit USDC swap review the same wrapped ETH contract',async()=>{
+ for(const message of ['Buy $1 of WETH on Base.','Swap 1 USDC for WETH on Base.']){
+  let called=false;
+  const result=await open(ctx(message),{
+   walletUsdPrice:async()=>null,
+   prepareRoute:async input=>{
+    assert.equal(input.chainId,8453);
+    assert.equal(input.asset,'0x833589fcd6edb6e08f4c7c32d4f71b54bda02913');
+    assert.equal(input.outputAsset,'0x4200000000000000000000000000000000000006');
+    assert.equal(input.amount,'1');
+    called=true;
+    return {kind:'swap',chainId:8453,amount:'1',asset:{symbol:'USDC'},outputAsset:{symbol:'WETH'},expectedAmount:'0.00062',minimumAmount:'0.00061',networkFee:'0.000001'};
+   }
+  });
+  assert.equal(called,true);
+  assert.equal(result.actions[0].id,'wallet_approve');
+ }
+ assert.equal(chatSwap(ctx('Buy $1 of STACK on Base.')),null);
+ assert.equal(chatSwap(ctx('Do not buy $1 of WETH on Base.')),null);
 });

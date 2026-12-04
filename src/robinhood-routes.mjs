@@ -1,7 +1,7 @@
 import {relayQuoteRequest,normalizedRelayQuote} from './relay-quote-api.mjs';
 import {blockscoutRead} from './blockscout.mjs';
 ﻿import {formatUnits,decodeEventLog,parseAbi} from 'viem';
-import {networks,assets,ZERO,address,same,hash,units,erc20,walletTransaction} from './robinhood-wallet-call.mjs';
+import {networks,assets,swapAssets,ZERO,address,same,hash,units,erc20,walletTransaction} from './robinhood-wallet-call.mjs';
 import {walletClient,walletSnapshot,walletAsset,readJson,prepareWalletCall,walletSourceReceipt} from './robinhood-wallet.mjs';
 import {researchBaseStockPairedToken} from './base-stock-paired-research.mjs';
 import {BASE_V4_QUOTER,baseV4QuoterAbi,baseV4PoolId} from './base-stock-v4.mjs';
@@ -24,7 +24,8 @@ export function validateRobinhoodRoute(raw,i,now=Date.now()){
 export async function robinhoodRouteQuote(input,o={}){
  const {account,chainId,amount,asset:token,outputAsset=ZERO}=input||{},accountOptionalForBaseQuote=input?.kind==='swap'&&chainId===8453;if((!address(account)&&!accountOptionalForBaseQuote)||!networks[chainId]||!/^0x[0-9a-f]{40}$/i.test(token||'')||!/^0x[0-9a-f]{40}$/i.test(outputAsset))throw Error('Choose a source network, asset and destination asset.');
  const kind=input.kind==='swap'||chainId===4663?'swap':'bridge',destinationChainId=kind==='swap'?chainId:4663;if(input.kind&&!['swap','bridge'].includes(input.kind))throw Error('Unsupported route action.');if(kind==='swap'&&same(token,outputAsset))throw Error('Choose different swap assets.');
- const isBaseCore=a=>assets[8453].some(x=>same(x.address,a)),sourceCore=chainId===4663||isBaseCore(token),outputCore=chainId===4663||isBaseCore(outputAsset);let baseStockPair=null,baseStockPoolKey=null;
+ const allowed=kind==='swap'?swapAssets(chainId):assets[8453];
+ const isBaseCore=a=>allowed.some(x=>same(x.address,a)),sourceCore=chainId===4663||isBaseCore(token),outputCore=chainId===4663||isBaseCore(outputAsset);let baseStockPair=null,baseStockPoolKey=null;
  if(chainId!==4663&&kind!=='swap'&&(!sourceCore||!outputCore))throw Error('Bridge only supports ETH, USDC or USDT on Base or Arbitrum.');
  if(chainId!==4663&&kind==='swap'&&(!sourceCore||!outputCore)){
   if(chainId!==8453||sourceCore||outputCore)throw Error('Base token swaps require a Dinn-verified Bankr stock-paired token and its exact stock pair.');

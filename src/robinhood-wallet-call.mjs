@@ -6,6 +6,8 @@ export function swapImpactMessage(percent){
 export const ZERO=zeroAddress;
 export const networks={4663:{name:'Robinhood Chain',slug:'robinhood',rpc:'https://rpc.mainnet.chain.robinhood.com',explorer:'https://robinhoodchain.blockscout.com'},8453:{name:'Base',slug:'base',rpc:'https://mainnet.base.org',explorer:'https://basescan.org'},42161:{name:'Arbitrum',slug:'arbitrum',rpc:'https://arb1.arbitrum.io/rpc',explorer:'https://arbiscan.io'}};
 export const assets={4663:[{address:ZERO,symbol:'ETH',decimals:18},{address:'0x5fc5360d0400a0fd4f2af552add042d716f1d168',symbol:'USDG',decimals:6},{address:'0x0bd7d308f8e1639fab988df18a8011f41eacad73',symbol:'WETH',decimals:18}],8453:[{address:ZERO,symbol:'ETH',decimals:18},{address:'0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',symbol:'USDC',decimals:6},{address:'0xfde4c96c8593536e31f229ea8f37b2ada2699bb2',symbol:'USDT',decimals:6}],42161:[{address:ZERO,symbol:'ETH',decimals:18},{address:'0xaf88d065e77c8cc2239327c5edb3a432268e5831',symbol:'USDC',decimals:6},{address:'0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9',symbol:'USDT',decimals:6}]};
+const baseSwapAssets=[...assets[8453],{address:'0x4200000000000000000000000000000000000006',symbol:'WETH',decimals:18}];
+export const swapAssets=chainId=>chainId===8453?baseSwapAssets:assets[chainId];
 export const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase();
 export const address=a=>typeof a==='string'&&/^0x[0-9a-f]{40}$/i.test(a)&&!same(a,ZERO);
 export const hash=h=>typeof h==='string'&&/^0x[0-9a-f]{64}$/i.test(h);
@@ -39,8 +41,9 @@ export function walletTransaction(q){
  if(q.kind==='send'&&q.chainId!==4663&&!assets[q.chainId].some(a=>same(a.address,q.asset.address)&&a.decimals===q.asset.decimals))throw Error('On Base and Arbitrum, send ETH, USDC or USDT.');
  const n=units(q.amount,q.asset.decimals);
  if(q.kind!=='send'&&(!hash(q.requestId)||!address(q.depositAddress)||q.destinationChainId!==(q.kind==='swap'?q.chainId:4663)||!same(q.account,q.recipient)))throw Error('Invalid route destination.');
- if(q.kind!=='send'&&q.chainId!==4663&&!assets[q.chainId].some(a=>same(a.address,q.asset.address)&&a.decimals===q.asset.decimals))throw Error('Unsupported source asset.');
- if(q.kind==='swap'&&q.chainId!==4663&&!assets[q.chainId].some(a=>same(a.address,q.outputAsset?.address)&&a.decimals===q.outputAsset?.decimals))throw Error('Unsupported swap receive asset.');
+ const allowed=q.kind==='swap'?swapAssets(q.chainId):assets[q.chainId];
+ if(q.kind!=='send'&&q.chainId!==4663&&!allowed.some(a=>same(a.address,q.asset.address)&&a.decimals===q.asset.decimals))throw Error('Unsupported source asset.');
+ if(q.kind==='swap'&&q.chainId!==4663&&!allowed.some(a=>same(a.address,q.outputAsset?.address)&&a.decimals===q.outputAsset?.decimals))throw Error('Unsupported swap receive asset.');
  const to=q.kind==='send'?q.recipient:q.depositAddress;
  return {from:q.account,to:same(q.asset.address,ZERO)?to:q.asset.address,chainId:toHex(q.chainId),value:toHex(same(q.asset.address,ZERO)?n:0n),data:same(q.asset.address,ZERO)?'0x':encodeFunctionData({abi:erc20,functionName:'transfer',args:[to,n]})};
 }
