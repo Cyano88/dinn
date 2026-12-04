@@ -129,6 +129,40 @@ function explicitBaseSale(message, history=[]){
  const match=order.match(new RegExp('^(?:please\\s+)?sell\\s+(\\d+(?:\\.\\d+)?)\\s+\\$?([a-z][a-z0-9]{0,23})\\s+on\\s+base(?:[,\\s]+(?:contract\\s+)?('+addressPattern+'))?[.!]?$','i'));
  return match?{order,address:resumed?reply[1]:match[3],symbol:match[2]}:null;
 }
+function stockSwap(text,history=[]){
+ const request=/^(?:(?:can|could|would) you |i want to |i'd like to )?(?:please )?(?:swap|exchange|convert)\s+(?:(\d+(?:\.\d+)?)\s+)?\$?([a-z][a-z0-9]{0,23})\s+(?:for|to|into)\s+\$?([a-z][a-z0-9]{0,23})(?: on base)?(?: (0x[0-9a-f]{40}))?[.!?]?$/i;
+ const last=history.at(-1),previous=history.at(-2);
+ let m=request.exec(text.trim()),amount,contract;
+ if(!m&&last?.role==='assistant'&&previous?.role==='user'){
+  const number=text.trim().match(/^(\d+(?:\.\d+)?)(?:\s+([a-z][a-z0-9]{0,23}))?$/i);
+  const address=text.trim().match(/^0x[0-9a-f]{40}$/i);
+  if((number&&last.content.startsWith('How much '))||(address&&last.content.startsWith('What is the Base contract address for '))){
+   m=request.exec(previous.content.trim());
+   if(!m&&address){
+    const pending=stockSwap(previous.content,history.slice(0,-2));
+    if(pending?.request)m=request.exec(pending.request);
+   }
+   if(number&&m&&(!number[2]||number[2].toLowerCase()===m[2].toLowerCase()))amount=number[1];
+   if(address)contract=address[0];
+  }
+ }
+ if(!m)return null;
+ const [,initial,source,target,provided]=m;
+ const core=s=>swapAssets(8453).some(a=>a.symbol.toLowerCase()===s.toLowerCase());
+ if(core(source)&&core(target))return null;
+ const stock=s=>/c$/i.test(s)&&!core(s);
+ const buy=stock(target)&&/^USDC$/i.test(source)||stock(source)&&!core(target)&&!stock(target);
+ const sell=stock(source)&&/^USDC$/i.test(target)||stock(target)&&!core(source)&&!stock(source);
+ if(!buy&&!sell)return {message:'For a Base stock swap, use USDC and a Coinbase stock token, or a launch token and its paired stock.'};
+ amount=amount||initial;
+ if(!amount)return {message:'How much '+source+' would you like to swap for '+target+' on Base?'};
+ const standalone=core(source)||core(target),symbol=buy?target:source;
+ const address=contract||provided||(!standalone&&latestBaseResearch(latestBaseReportHistory(history))?.address)||null;
+ const retry='Swap '+amount+' '+source+' for '+target+' on Base';
+ if(!standalone&&!address)return {message:'What is the Base contract address for '+symbol+'? I?ll check its stock pair.',request:retry};
+ const order=buy?'Buy '+target+' with '+amount+' '+source:'Sell '+amount+' '+source+(standalone?' for USDC':'');
+ return {order:order+' on Base'+(address?' '+address:''),kind:buy?'buy':'sell',address,output:target,standalone};
+}
 function stockOrder(text,history=[]){
  const previous=history.at(-1);
  const prompt=previous?.role==='assistant'&&/^How (?:much USDC would you like to spend on|many tokens would you like to sell from) ([a-z][a-z0-9]{0,23}) on Base\?$/i.exec(previous.content);
@@ -166,6 +200,9 @@ async function standaloneTrade(order,context,dependencies){
  return stockReviewMessage({...quote,expectedAmount:price.expectedAmount,minimumAmount:price.minimumAmount},price,order.kind,saved+' on Base '+stock.address,usdNote(buy?order.amount:price.expectedAmount,1),dependencies);
 }
 async function baseStockTradeAction(args,context,dependencies={}){
+ const swap=stockSwap(context.message||'',context.history);
+ if(swap?.message)return {message:swap.message,actions:[]};
+ if(swap?.order)context={...context,message:swap.order};
  const order=stockOrder(context.message||'',context.history);
  if(order?.standalone&&order.kind===args.kind)return standaloneTrade(order,context,dependencies);
  const buyOrder=order?.kind==='buy'&&args.kind==='buy'?order:null;
@@ -185,6 +222,7 @@ async function baseStockTradeAction(args,context,dependencies={}){
  const report=await (dependencies.baseStockResearch||researchBaseStockPairedToken)({address:found.address},{fetchImpl:dependencies.fetchImpl,env:context.env||process.env,holderSnapshotEnabled:false});
  if(!same(report?.address,found.address)||report.classification!=='verified-bankr-stock-paired-token'||report.verification?.status!=='verified'||!same(report.stock?.address,report.launch?.pairedStock?.address))return {message:'I could not re-verify this Bankr stock pair, so I did not prepare a trade. Run the research check again.',actions:[]};
  if(buyOrder&&report.launch.symbol?.toLowerCase()!==buyOrder.symbol.toLowerCase())return missing('the ticker does not match this launch. Check the token address.');
+ if(swap?.kind==='sell'&&report.stock.symbol?.toLowerCase()!==swap.output.toLowerCase())return missing('the requested output differs from the verified stock pair.');
  if(sale && report.launch.symbol?.toUpperCase()!==sale.symbol.toUpperCase())return missing('the contract ticker differs from the token you asked to sell. Check the address.');
  if(kind==='availability'){
   const liquidity=Number(report.market?.liquidityUsd),volume=report.market?.volumeUsd?.h24==null?NaN:Number(report.market.volumeUsd.h24),checked=Number.isFinite(Date.parse(report.market?.checkedAt))?new Date(report.market.checkedAt).toISOString().replace('T',' ').replace(/\.\d{3}Z$/,' UTC'):null;
@@ -442,6 +480,10 @@ const conversationalQuestion=text=>/^(?:what|why|how|who|which|where|when|whethe
 function asksForStockComparison(text){return /\b(?:same (?:amount|move|percentage|way)|as much as|move (?:too|as much)|(?:follow|mirror|match|track)(?:ed|s)? (?:it|suit|that|the (?:move|stock|shares))|keep up with|(?:up|down) too)\b/i.test(text);}
 export function directProductIntent(text,context={}){
  const lastAssistant=[...(context.history||[])].reverse().find(m=>m.role==='assistant')?.content||'';
+ const swap=stockSwap(text,context.history);
+ if(swap?.message)return {message:swap.message,actions:[]};
+ if(swap?.order)return {name:'base_stock_trade',args:{kind:swap.kind,...(swap.address?{address:swap.address}:{})}};
+ if(chatSwap({message:text,history:context.history})?.chainId===8453)return {name:'open_wallet_action',args:{kind:'swap'}};
  const order=stockOrder(text,context.history);
  if(order?.standalone||order?.address)return {name:'base_stock_trade',args:{kind:order.kind,...(order.address?{address:order.address}:{})}};
  const sale=explicitBaseSale(text,context.history);

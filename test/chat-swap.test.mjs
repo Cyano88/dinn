@@ -1,6 +1,6 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
-import {executeProductTool} from '../src/product-tools.mjs';
+import {directProductIntent,executeProductTool} from '../src/product-tools.mjs';
 import {chatSwap} from '../src/chat-swap.mjs';
 const account='0x'+'1'.repeat(40);
 const start='swap all usdc on base to eth on base';
@@ -55,4 +55,19 @@ test('Base dollar buy and explicit USDC swap review the same wrapped ETH contrac
  }
  assert.equal(chatSwap(ctx('Buy $1 of STACK on Base.')),null);
  assert.equal(chatSwap(ctx('Do not buy $1 of WETH on Base.')),null);
+});
+
+test('Base swaps use the input amount and preserve stock direction across follow-ups',()=>{
+ const token='0x'+'3'.repeat(40);
+ for(const [message,kind] of [['swap 1 USDC for TSLAc','buy'],['swap 1 TSLAc for USDC','sell'],['swap 1 GOOGLc for STACK on Base '+token,'buy'],['swap 1 STACK for GOOGLc on Base '+token,'sell']]){
+  const route=directProductIntent(message);
+  assert.equal(route.name,'base_stock_trade');
+  assert.equal(route.args.kind,kind);
+ }
+ assert.deepEqual(chatSwap(ctx('swap 1 USDC for ETH')),{asset:'USDC',outputAsset:'ETH',amount:'1',chainId:8453});
+ assert.equal(directProductIntent('swap 1 USDC for ETH on Robinhood Chain').name,undefined);
+ const history=[],ask=text=>{const r=directProductIntent(text,{history});history.push({role:'user',content:text},{role:'assistant',content:r.message||''});return r};
+ assert.match(ask('swap GOOGLc for STACK').message,/How much GOOGLc/);
+ assert.match(ask('0.001').message,/contract address for STACK/);
+ assert.deepEqual(ask(token),{name:'base_stock_trade',args:{kind:'buy',address:token}});
 });

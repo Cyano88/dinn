@@ -9,8 +9,8 @@ function parse(text){
  const buy=instruction.match(/^buy\s+\$(\d+(?:\.\d+)?)\s+(?:worth\s+)?of\s+(WETH|ETH)\s+on\s+Base[.!?]?$/i);
  if(buy)return {chainId:8453,asset:'USDC',outputAsset:buy[2].toUpperCase(),amount:buy[1]};
  const m=instruction.replace(/\s+(?:for me|please)[.!?]?$/i,'').match(swap);
- if(!m||(!m[3]&&!m[5])||(m[3]&&m[5]&&chain(m[3])!==chain(m[5])))return null;
- const chainId=chain(m[3]||m[5]),asset=m[2].toUpperCase(),outputAsset=m[4].toUpperCase();
+ if(!m||(m[3]&&m[5]&&chain(m[3])!==chain(m[5])))return null;
+ const chainId=chain(m[3]||m[5]||'Base'),asset=m[2].toUpperCase(),outputAsset=m[4].toUpperCase();
  if(asset===outputAsset||![asset,outputAsset].every(s=>swapAssets(chainId).some(a=>a.symbol===s)))return null;
  return {chainId,asset,outputAsset,amount:m[1]&&/^\d/.test(m[1])?m[1]:m[1]?'all':null};
 }
