@@ -46,7 +46,7 @@ test('a restored stock review retains only its wallet and original order for req
  assert.deepEqual(state.results[1],saved);
  assert.deepEqual(restoreChatState(JSON.stringify(state)).results[1],saved);
  assert.equal(JSON.stringify(state).includes('signed-payload-marker'),false);
- for(const change of [{wallet:'invalid'},{order:'Send 10 ETH'},{order:order.replace('67AD','0000')}]){
+ for(const change of [{wallet:'invalid'},{order:'Send 10 ETH'},{order:order.replace('67AD','oops')}]){
   assert.equal(savedChatResult({actions:[{...saved.actions[0],...change}]}),null);
  }
 });

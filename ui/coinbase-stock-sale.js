@@ -21,8 +21,8 @@ function netTransfer(receipt, token, account) {
 
 export async function executeStockSale({pool, quote, step, expiresAt}, {provider, current, onSubmitted, sendTransaction, signTypedData}) {
   if (!['allowance','sale'].includes(step) || !Number.isFinite(expiresAt) ||
-      !quote || pool?.asset?.decimals!==18 || pool?.outputAsset?.decimals!==8 ||
-      !isSupportedSale({chainId:8453,asset:pool.asset.address,outputAsset:pool.outputAsset.address},pool.amountRaw)) throw Error('Request a fresh STACK sale review.');
+      !quote || ![pool?.asset,pool?.outputAsset].every(asset=>Number.isInteger(asset?.decimals) && asset.decimals>=0 && asset.decimals<=255) ||
+      !isSupportedSale({chainId:8453,asset:pool.asset.address,outputAsset:pool.outputAsset.address},pool.amountRaw)) throw Error('Request a fresh sale review.');
   const rpc = (method, params=[]) => provider.request({method, params});
   const client = createPublicClient({chain:base, transport:custom(provider)});
   const assertWallet = async () => {
@@ -40,6 +40,8 @@ export async function executeStockSale({pool, quote, step, expiresAt}, {provider
         !await isBaseSwapSettler(client,quote.transaction.to)) throw Error('Request a fresh swap review.');
   };
   await assertWallet();
+  const decimals = await Promise.all([pool.asset,pool.outputAsset].map(asset=>client.readContract({address:asset.address,abi:erc20Abi,functionName:'decimals'})));
+  if (decimals[0] !== pool.asset.decimals || decimals[1] !== pool.outputAsset.decimals) throw Error('Token units changed. Request a fresh sale review.');
   if (typeof sendTransaction !== 'function' || (step === 'sale' && typeof signTypedData !== 'function')) {
     throw Error('Reconnect your Dinn wallet before approving this review.');
   }

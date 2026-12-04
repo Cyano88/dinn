@@ -8,7 +8,7 @@ export function savedChatResult(result){
   if(action.id==='claim'&&/^0x[0-9a-f]{40}$/i.test(action.address||'')){actions.push({id:'claim',address:action.address});continue;}
   if(action.id==='coinbase_stock_review'||action.id==='stock_sale_order'){
    const wallet=action.pool?.account??action.wallet,order=action.order;
-   if(/^0x[0-9a-f]{40}$/i.test(wallet||'')&&/^Sell (?:0|[1-9]\d*)(?:\.\d{1,18})? STACK on Base 0x71662ff274749699ff26113ccb8d32584fd767ad$/i.test(order||''))actions.push({id:'stock_sale_order',wallet,order});
+   if(/^0x[0-9a-f]{40}$/i.test(wallet||'')&&/^Sell (?:0|[1-9]\d*)(?:\.\d{1,18})? [a-z][a-z0-9]{0,23} on Base 0x[0-9a-f]{40}$/i.test(order||''))actions.push({id:'stock_sale_order',wallet,order});
    continue;
   }
   if(action.id!=='dex')continue;

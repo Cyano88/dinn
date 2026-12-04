@@ -162,7 +162,7 @@ async function baseStockTradeAction(args,context,dependencies={}){
   }
  }
  let quote;try{quote=await (dependencies.quoteRoute||robinhoodRouteQuote)(input,{env:context.env||process.env,baseResearchResult:report,fetcher:dependencies.fetchImpl});}catch(error){if(/No usable Base pool quote|No executable route is available/i.test(error?.message||''))return {message:`I could not estimate a trade from the public pool. [Open ${tokenSymbol} on Bankr](https://bankr.bot/trade/${found.address}) to check its live quote and whether trading is available to you. Dinn did not prepare a wallet action or transaction.`,actions:[]};throw error;}
- const executionEnabled=canReviewStockSale({input,amountRaw:quote.amountRaw,kind,reviewRequested,owner:context.tradeOwner});
+ const executionEnabled=canReviewStockSale({input,amountRaw:quote.amountRaw,kind,reviewRequested,owner:context.tradeOwner,report});
  const providerPrice=await (dependencies.coinbasePrice||coinbaseStockPrice)(quote,{env:context.env||process.env,fetchImpl:dependencies.fetchImpl,review:reviewRequested,executionEnabled}).catch(()=>null);
  if(providerPrice)quote={...quote,expectedAmount:providerPrice.expectedAmount,minimumAmount:providerPrice.minimumAmount};
  const [whole,fraction]=String(quote.amount).split('.');
@@ -185,7 +185,7 @@ async function baseStockTradeAction(args,context,dependencies={}){
 
 ${saleFees?saleFees+'.':''}
 
-${question} Reply approve or cancel.`,actions:[{id:'coinbase_stock_review',step,allowanceFeeEth:providerPrice.allowanceFeeEth,order:'Sell '+input.amount+' STACK on Base '+input.asset,pool:{account:input.account,amountRaw:quote.amountRaw,asset:quote.asset,outputAsset:quote.outputAsset},quote:providerPrice.executionQuote,expiresAt:Date.now()+60000}]};
+${question} Reply approve or cancel.`,actions:[{id:'coinbase_stock_review',step,allowanceFeeEth:providerPrice.allowanceFeeEth,order:'Sell '+input.amount+' '+tokenSymbol+' on Base '+input.asset,pool:{account:input.account,amountRaw:quote.amountRaw,asset:quote.asset,outputAsset:quote.outputAsset},quote:providerPrice.executionQuote,expiresAt:Date.now()+60000}]};
   }
   return {message:`Coinbase estimates that ${verb.toLowerCase()} ${spend}${kind==='buy'?usd:''} would get you **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}. At 1% slippage, the minimum is ${quote.minimumAmount} ${receive}${minimumUsd}.\n\n${fees?fees+'.\n\n':''}${reviewRequested?'Dinn can show a price for this pair. Trading it in chat is currently unavailable.':'This is a price estimate.'}${walletNote}`,actions:[]};
  }

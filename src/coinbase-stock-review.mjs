@@ -1,5 +1,5 @@
 import {decodeAbiParameters, hashTypedData, maxUint256, parseAbiParameters} from 'viem';
-import {same} from './robinhood-wallet-call.mjs';
+import {address, same} from './robinhood-wallet-call.mjs';
 
 export function matchesReview(price, pool, now = Date.now()) {
   const tx = price.transaction;
@@ -24,14 +24,16 @@ export function matchesReview(price, pool, now = Date.now()) {
 
 export function isSupportedSale(input, amountRaw) {
   return input.chainId === 8453 &&
-    same(input.asset, '0x71662ff274749699ff26113ccb8d32584fd767ad') &&
-    same(input.outputAsset, '0xb2000000000000000000002d0ba3164cc74f58b7') &&
+    address(input.asset) &&
+    address(input.outputAsset) && !same(input.asset,input.outputAsset) &&
     // ERC-20 implementations can treat maxUint256 as an unlimited allowance.
     typeof amountRaw === 'string' && /^[1-9]\d{0,77}$/.test(amountRaw) && BigInt(amountRaw) < maxUint256;
 }
 
-export function canReviewStockSale({input, amountRaw, kind, reviewRequested, owner}) {
-  return reviewRequested === true && kind === 'sell' && Boolean(owner) &&
-    typeof input.account === 'string' && /^0x[0-9a-f]{40}$/i.test(input.account) && !/^0x0{40}$/i.test(input.account) &&
+export function canReviewStockSale({input, amountRaw, kind, reviewRequested, owner, report}) {
+  return report?.classification === 'verified-bankr-stock-paired-token' && report.verification?.status === 'verified' &&
+    same(report.address,input.asset) && same(report.stock?.address,input.outputAsset) && same(report.launch?.pairedStock?.address,input.outputAsset) &&
+    reviewRequested === true && kind === 'sell' && Boolean(owner) &&
+    address(input.account) &&
     isSupportedSale(input, amountRaw);
 }

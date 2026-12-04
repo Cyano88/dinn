@@ -49,10 +49,13 @@ test('sale scope binds amount, chain and both token addresses',async()=>{
 test('any signed-in account can request a supported sale review',async()=>{
  const {canReviewStockSale}=await import('../src/coinbase-stock-review.mjs');
  const input={chainId:8453,asset:'0x71662ff274749699ff26113ccb8d32584fd767ad',outputAsset:'0xb2000000000000000000002d0ba3164cc74f58b7',account:'0x'+'1'.repeat(40)};
- const request={input,amountRaw:'1',kind:'sell',reviewRequested:true,owner:'alice'};
+ const report={classification:'verified-bankr-stock-paired-token',verification:{status:'verified'},address:input.asset,stock:{address:input.outputAsset},launch:{pairedStock:{address:input.outputAsset}}};
+ const request={input,report,amountRaw:'1',kind:'sell',reviewRequested:true,owner:'alice'};
  assert.equal(canReviewStockSale(request),true);
  assert.equal(canReviewStockSale({...request,owner:'bob',input:{...input,account:'0x'+'2'.repeat(40)}}),true);
- for(const change of [{owner:null},{reviewRequested:false},{kind:'buy'},{input:{...input,account:undefined}},{input:{...input,account:'0x'+'0'.repeat(40)}}])assert.equal(canReviewStockSale({...request,...change}),false);
+ const turkey='0x93077eca908bd79fa3d96e99d3eac501e0cda6aa';
+ assert.equal(canReviewStockSale({...request,input:{...input,asset:turkey},report:{...report,address:turkey}}),true);
+ for(const change of [{report:null},{report:{...report,address:turkey}},{report:{...report,verification:{status:'unknown'}}},{owner:null},{reviewRequested:false},{kind:'buy'},{input:{...input,account:undefined}},{input:{...input,account:'0x'+'0'.repeat(40)}}])assert.equal(canReviewStockSale({...request,...change}),false);
 });
 
 test('expired sale reviews and wallet changes stop before any signing request',async()=>{
