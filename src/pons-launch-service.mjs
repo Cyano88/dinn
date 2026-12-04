@@ -152,7 +152,8 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
    const combined=data.filter===undefined?ranked:rankLaunches([...ranked,...found],filter);
    const windowRows=combined.slice(offset,offset+limit);
    const page=(await mapLimit(windowRows,3,withCandles)).map((row,i)=>row||windowRows[i]);
-   return {status:200,body:{items:page,external:data.filter===undefined?found:[],searchNotice,total:combined.length,limit,offset,source:'Dinn verified launch receipts'}};
+   const trending=!query&&['all','trending'].includes(filter)?rankLaunches(items.filter(row=>Number(row.chainId)===8453),'trending').slice(0,10).map(row=>({token:row.token,symbol:row.symbol,name:row.name,logo:row.logo,change24h:row.metrics.market.change24h})):[];
+   return {status:200,body:{items:page,trending,external:data.filter===undefined?found:[],searchNotice,total:combined.length,limit,offset,source:'Dinn verified launch receipts'}};
 
   }
   if(Object.keys(data).some(k=>!['hash','configuration','quote'].includes(k))||!hashValid(data.hash)||!data.configuration||!data.quote||JSON.stringify(data.quote).length>10000)return {status:400,body:{error:'Invalid verified launch record.'}};

@@ -247,3 +247,20 @@ select{font:inherit;border:1px solid #dce3dd;border-radius:8px;padding:12px;back
  .launch-enter{animation:launch-arrive 240ms ease-out}
  @keyframes launch-arrive{from{transform:translateX(-10px);opacity:.55}to{transform:translateX(0);opacity:1}}
 }
+#launch-ticker:not([hidden]){display:flex;align-items:center;gap:14px;margin:0 0 18px}
+#launch-ticker>strong{font-size:12px}
+.ticker-window{min-width:0;overflow:hidden;flex:1}
+.ticker-track,.ticker-lap,.ticker-token{display:flex;align-items:center;width:max-content}
+.ticker-track.moving{min-width:200%}
+.ticker-lap{flex:1 0 auto;justify-content:space-around;gap:24px;padding-inline:12px;box-sizing:border-box}
+.ticker-token{flex:none;gap:7px;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ticker-token img{width:22px;height:22px;object-fit:cover;border-radius:50%}
+.ticker-token small{color:#66736c}.ticker-change{color:#28764b}
+@media(prefers-reduced-motion:no-preference){
+ .ticker-track.moving{animation:launch-ticker-scroll 32s linear infinite}
+ .ticker-window:focus-within .ticker-track,.ticker-window:hover .ticker-track,.ticker-window:active .ticker-track{animation-play-state:paused}
+ @keyframes launch-ticker-scroll{from{transform:translateX(-50%)}to{transform:translateX(0)}}
+}
+@media(prefers-reduced-motion:reduce){
+ .ticker-window{overflow-x:auto}.ticker-track.moving{min-width:0}.ticker-lap[aria-hidden]{display:none}
+}
