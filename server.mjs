@@ -1,3 +1,4 @@
+import {policyLinks,publishedPolicies} from './src/policy-release.mjs';
 import {createHash,randomUUID as chatUUID} from 'node:crypto';
 import {createChatAllowanceStore,chatLimit} from './src/chat-allowance.mjs';
 import {createCreatorPages} from './src/creator-pages.mjs';
@@ -72,12 +73,7 @@ function sendBrowserAsset(req,res,content,headers){
 const staticVersion=process.env.RAILWAY_DEPLOYMENT_ID;
 
 const authConfig=embeddedAuthConfig({...process.env,DINN_AUTH_CHAIN_ID:'4663'});
-function publicPolicyUrl(value){
- if(!value)return null;
- try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;}catch{return null;}
-}
-const termsUrl=publicPolicyUrl(process.env.DINN_TERMS_URL),privacyUrl=publicPolicyUrl(process.env.DINN_PRIVACY_URL);
-const legalLinks=termsUrl&&privacyUrl?{terms:termsUrl,privacy:privacyUrl}:null;
+const legalLinks=policyLinks(process.env),policyRelease=publishedPolicies(process.env);
 const onboardingOnly=authConfig.chainId!==CHAIN_ID;
 const launchRpcUrl=onboardingOnly?undefined:process.env.ELYSIUM_RPC_URL;
 const launchEnabled=ascendLaunchEnabled();
@@ -141,7 +137,7 @@ const server=createServer(async(req,res)=>{
    }catch{return json(res,503,{error:'Website temporarily unavailable.'});}
   }
   if(req.method==='GET' && path==='/api/tools')return json(res,200,{tools:productTools,capabilities:productCapabilities,chainId:4663,canSign:false});
-  if(req.method==='GET' && path==='/api/auth/config')return json(res,200,authConfig);
+  if(req.method==='GET' && path==='/api/auth/config')return json(res,200,{...authConfig,policyRelease});
   if(req.method==='GET' && path==='/api/status')return json(res,200,{...productStatus(),legalLinks,draftSyncEnabled:draftService.enabled(),aiConfigured:!!(process.env.OG_API_KEY&&process.env.OG_MODEL)});
   if(req.method==='GET' && ['/.well-known/launchflow.json','/.well-known/dinn.json'].includes(path))return json(res,200,{...agentAccessManifest(),tools:'/api/tools',capabilities:productCapabilities,launchpads:productStatus().launchpads});
   if(req.method==='GET' && path==='/api/agent/schema')return json(res,200,agentAccessSchema());
@@ -161,6 +157,13 @@ const server=createServer(async(req,res)=>{
    return servePaidResearch(req,res,Object.fromEntries(url.searchParams),url.pathname+url.search,path==='/api/okx/research');
   }
   if(req.method==='POST'){
+   const accountRoute=path.startsWith('/api/dinn/launches/')||path.startsWith('/api/logos/')||path.startsWith('/api/creator-pages/')||path==='/api/feedback/chat'||path==='/api/chat'||path==='/api/plan';
+   if(policyRelease&&accountRoute){
+    if(req.headers.origin&&!allowedOrigins.has(req.headers.origin))return json(res,403,{error:'Origin rejected.'});
+    const status=await draftService.handle(req,'/api/drafts/policy-status',{});
+    if(status.status!==200)return json(res,status.status,status.body);
+    if(status.body.required!==false&&!status.body.acceptedAt)return json(res,428,{error:'Review the current terms to continue.'});
+   }
    if(path.startsWith('/api/drafts/')){if(req.headers.origin&&!allowedOrigins.has(req.headers.origin))return json(res,403,{error:'Origin rejected.'});if(req.headers['content-type']?.split(';')[0]!=='application/json')return json(res,415,{error:'JSON required.'});try{const result=await draftService.handle(req,path,await body(req,350000));return json(res,result.status,result.body);}catch{return json(res,503,{error:'Account storage is unavailable.'});}}
    if(path.startsWith('/api/dinn/launches/')){if(req.headers.origin&&!allowedOrigins.has(req.headers.origin))return json(res,403,{error:'Origin rejected.'});if(req.headers['content-type']?.split(';')[0]!=='application/json')return json(res,415,{error:'JSON required.'});if(path.endsWith('/list')){walletReadStarts=walletReadStarts.filter(t=>Date.now()-t<60000);if(walletReadStarts.length>=30)return json(res,429,{error:'Launch data is busy. Try again shortly.'});walletReadStarts.push(Date.now());}try{const result=await ponsLaunchService.handle(req,path,await body(req,16000));return json(res,result.status,result.body);}catch{return json(res,503,{error:'Dinn launch history could not be loaded. Try again shortly.'});}}
    if(path.startsWith('/api/logos/')){if(req.headers.origin&&!allowedOrigins.has(req.headers.origin))return json(res,403,{error:'Origin rejected.'});if(req.headers['content-type']?.split(';')[0]!=='application/json')return json(res,415,{error:'JSON required.'});try{return json(res,200,await logoService.handle(req,path,await body(req,5000)));}catch(e){const safe=/^(Sign in|Your sign-in|Logo |This request|A logo|Daily logo|Invalid |Enter your|Reference logo|Unknown logo)/.test(e.message)?e.message:'Logo service is unavailable. Please try again.';return json(res,/sign.in/i.test(safe)?401:400,{error:safe});}}
@@ -183,7 +186,7 @@ const server=createServer(async(req,res)=>{
    }
    const isPlan=path==='/api/plan'||(path==='/api/agent/request'&&data.service==='plan');
    let chatOwner;
-   if(path==='/api/chat'||isPlan){const denied=await checkInferenceAccess(req,id=>{chatOwner=id;});if(denied)return json(res,denied.status,{error:denied.error});}
+   if(path==='/api/chat'||isPlan){const denied=await checkInferenceAccess(req,id=>{chatOwner=id;});if(denied)return json(res,denied.status,{error:denied.error});if(path==='/api/agent/request'&&chatOwner&&await draftService.needsAcceptance(chatOwner))return json(res,428,{error:'Review the current terms to continue.'});}
    if(path==='/api/dex/logo-download'){const image=await downloadDexLogo(data);res.writeHead(200,{'content-type':image.type,'content-disposition':'attachment; filename="'+image.filename+'"','cache-control':'no-store'});return res.end(image.bytes);}
    if(path==='/api/tools/robinhood-research'){if(Object.keys(data).some(k=>k!=='address')||typeof data.address!=='string'||!/^0x[0-9a-fA-F]{40}$/.test(data.address)||/^0x0{40}$/i.test(data.address))throw Error('Enter one valid Robinhood Chain token contract address.');walletReadStarts=walletReadStarts.filter(t=>Date.now()-t<60000);if(walletReadStarts.length>=40)return json(res,429,{error:'Token checks are busy. Try again shortly.'});walletReadStarts.push(Date.now());return json(res,200,await executeProductTool('inspect_token',{address:data.address},{env:process.env,holderSnapshotEnabled:false,robinhoodToolsResearch:true}));}
    if(path==='/api/tools/run'){if(Object.keys(data).some(k=>!['name','args','walletAccount'].includes(k)))throw Error('Unknown tool request field.');walletReadStarts=walletReadStarts.filter(t=>Date.now()-t<60000);if(walletReadStarts.length>=40)return json(res,429,{error:'Tool checks are busy.'});walletReadStarts.push(Date.now());return json(res,200,await executeProductTool(data.name,data.args,{walletAccount:data.walletAccount,env:process.env,holderSnapshotEnabled:false}));}

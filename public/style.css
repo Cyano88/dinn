@@ -107,3 +107,6 @@ img.brandmark{background:none;border-radius:0;object-fit:contain}img.signin-symb
 .creator-fees form,.creator-fees .fee-result,.creator-fees .fee-recovery{padding:16px}.creator-fees .fee-result:empty,.creator-fees .fee-recovery:empty{display:none}.creator-fees .fee-result button{margin:4px 8px 4px 0}.creator-fees .transaction-hash{overflow-wrap:anywhere}
 
 #prompt-suggestion{font-size:13px;line-height:1.65;color:#9ba29c;transition:opacity .18s ease}#prompt-suggestion.is-changing{opacity:0}@media(prefers-reduced-motion:reduce){#prompt-suggestion{transition:none}}
+.signin-card:has(.policy-review) #signin-legal{display:none}
+.policy-review label{font-size:14px;line-height:1.5;text-align:left}
+.policy-review input{accent-color:#344b3b}

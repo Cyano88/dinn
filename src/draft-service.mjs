@@ -1,3 +1,4 @@
+import {accountPolicy} from './policy-release.mjs';
 import {currentLogoUrl} from '../public/launch-metadata.js';
 import {openBrief} from './agent-launch-idea.mjs';
 import {randomUUID,createHash} from 'node:crypto';
@@ -11,15 +12,20 @@ import {createDraftStore} from './draft-store.mjs';
 export function createDraftService({env=process.env,verify,recordBankr,storeFactory=createDraftStore,fetchImpl=fetch,research=equityContext,generate=composeLore,nameConcept=nameSavedConcept,allowanceFactory=createChatAllowanceStore}={}){
  let client,pending,usage;
  const enabled=()=>!!env.DATABASE_URL||!!env.DINN_DRAFT_SYNC_URL;
- return {enabled,async metadata(id){pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});return (await pending).metadata(id);},async findings(id){
+ async function needsAcceptance(owner){
+  const policy=accountPolicy(env,owner);if(!policy)return false;
+  pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});
+  return !(await (await pending).policyAcceptance(owner,policy,false));
+ }
+ return {enabled,needsAcceptance,async metadata(id){pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});return (await pending).metadata(id);},async findings(id){
   if(id&&!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))return [];
   pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});
   return (await pending).findings(id);
  },async handle(req,path,data){
-  if(!['/api/drafts/get','/api/drafts/save','/api/drafts/records','/api/drafts/record','/api/drafts/share-finding','/api/drafts/creator-idea','/api/drafts/bankr-preview','/api/drafts/bankr-pairs','/api/drafts/bankr-register','/api/drafts/bankr-receipt','/api/drafts/open-idea'].includes(path))return {status:404,body:{error:'Unknown draft action.'}};
+  if(!['/api/drafts/policy-status','/api/drafts/policy-accept','/api/drafts/get','/api/drafts/save','/api/drafts/records','/api/drafts/record','/api/drafts/share-finding','/api/drafts/creator-idea','/api/drafts/bankr-preview','/api/drafts/bankr-pairs','/api/drafts/bankr-register','/api/drafts/bankr-receipt','/api/drafts/open-idea'].includes(path))return {status:404,body:{error:'Unknown draft action.'}};
   if(!enabled())return {status:503,body:{error:'Account draft storage is unavailable.'}};
   const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token||token.length>12000)return {status:401,body:{error:'Sign in to sync your draft.'}};
-  if(Object.keys(data).some(k=>!(path.endsWith('/save')?['revision','data']:path.endsWith('/record')?['key','revision','value']:path.endsWith('/open-idea')?['id']:path.endsWith('/bankr-receipt')?['hash','token','poolId','launcher','quote','callHash']:path.endsWith('/bankr-register')?['address']:path.endsWith('/bankr-pairs')?['ticker','expectedPair']:path.endsWith('/bankr-preview')?['ticker','name','symbol','launcher','startFdv','supply','expectedPair','quoteKind','quoteAddress','assets','openingPurchase']:path.endsWith('/creator-idea')?['ticker','url']:path.endsWith('/share-finding')?['ticker','url','publishedAt','finding','idea','activity','source','followUp','question']:[]).includes(k)))return {status:400,body:{error:'Unexpected draft request field.'}};
+  if(Object.keys(data).some(k=>!(path.endsWith('/policy-accept')?['owner','version','terms','privacy']:path.endsWith('/save')?['revision','data']:path.endsWith('/record')?['key','revision','value']:path.endsWith('/open-idea')?['id']:path.endsWith('/bankr-receipt')?['hash','token','poolId','launcher','quote','callHash']:path.endsWith('/bankr-register')?['address']:path.endsWith('/bankr-pairs')?['ticker','expectedPair']:path.endsWith('/bankr-preview')?['ticker','name','symbol','launcher','startFdv','supply','expectedPair','quoteKind','quoteAddress','assets','openingPurchase']:path.endsWith('/creator-idea')?['ticker','url']:path.endsWith('/share-finding')?['ticker','url','publishedAt','finding','idea','activity','source','followUp','question']:[]).includes(k)))return {status:400,body:{error:'Unexpected draft request field.'}};
   if(path.endsWith('/save')){if(!Number.isSafeInteger(data.revision)||data.revision<0)return {status:400,body:{error:'Invalid draft revision.'}};try{data={revision:data.revision,data:validateDraft(data.data)};}catch(e){return {status:400,body:{error:e.message}};}}
   // Local development forwards the verified user's bearer token to this app's hosted API.
   // It never opens the production database to the browser or to the local network.
@@ -29,6 +35,16 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
    return {status:response.status,body:await response.json()};
   }
   let owner;try{if(verify)owner=await verify(token);else{client||=new PrivyClient({appId:env.PRIVY_APP_ID,appSecret:env.PRIVY_APP_SECRET});owner=(await client.utils().auth().verifyAccessToken(token)).user_id;}if(!owner)throw Error();}catch{return {status:401,body:{error:'Your sign-in expired. Sign in again to sync.'}};}
+  if(path.endsWith('/policy-status')||path.endsWith('/policy-accept')){
+   const policy=accountPolicy(env,owner),accept=path.endsWith('/policy-accept');
+   if(!policy&&!accept)return {status:200,body:{required:false}};
+   if(accept&&data.owner!==owner)return {status:403,body:{error:'Your account changed. Sign in again.'}};
+   if(!policy||accept&&['version','terms','privacy'].some(key=>policy[key]!==data[key]))return {status:409,body:{error:'The policies changed. Reload to review the current version.'}};
+   pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});
+   const acceptedAt=await (await pending).policyAcceptance(owner,policy,accept);
+   return {status:200,body:{...policy,acceptedAt}};
+  }
+  if(await needsAcceptance(owner))return {status:428,body:{error:'Review the current terms to continue.'}};
   if(path.endsWith('/open-idea')){
    const found=await openBrief(data.id,env);
    return found?{status:200,body:found}:{status:404,body:{error:'This launch idea could not be found.'}};
