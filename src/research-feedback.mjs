@@ -58,7 +58,7 @@ export async function feedbackRequest(req,path,data,{database=feedbackDb,verifyC
     ||profile.linked_accounts.find(account=>account.type==='email')?.address;
    byline=publicChatByline(handle?'@'+handle:email);
   }
-  if(!/^0x[a-f0-9]{40}$/i.test(data.target)||![4663,8453].includes(data.chainId))return error(400,'Invalid research target.');
+  if((!/^0x[a-f0-9]{40}$/i.test(data.target)&&!['launch','send','swap','buy','sell','bridge','burn'].includes(data.target))||![4663,8453].includes(data.chainId))return error(400,'Invalid research target.');
   source='chat';target=data.chainId+':'+data.target.toLowerCase();
  }
  const db=await database(),id=source+':'+(actor?actor+':':'')+data.id;

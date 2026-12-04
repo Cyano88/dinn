@@ -337,7 +337,7 @@ export function createNearWorker({token=process.env.NEAR_AGENT_TOKEN,agentId=pro
      const code=randomBytes(32).toString('hex');
      data.feedbackDigest=createHash('sha256').update(code).digest('hex');
      data.feedbackTarget=(service.startsWith('base.')?'8453':'4663')+':'+(made.result?.address||input.address||input.query);
-     data.markdown+='\n\n---\n\n**After you accept:** Tell us whether scheduled updates on this token would help your agent. An honest review helps us improve Dinn’s research for trading agents; it appears on the Research Feed only if you choose to publish it. [Share feedback](https://dinnlabs.com/research-feedback#job='+a.assignmentId+'&code='+code+').';
+     data.markdown+='\n\n---\n\n**After you accept:** Tell us whether scheduled updates on this token would help your agent. An honest review helps us improve Dinn’s research for trading agents; it appears on the Feedback feed only if you choose to publish it. [Share feedback](https://dinnlabs.com/research-feedback#job='+a.assignmentId+'&code='+code+').';
     }
     await store.save(lock,data);await event('report-prepared');
    }

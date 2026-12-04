@@ -20,7 +20,7 @@ Reports identify sources, check times and coverage gaps. A lock schedule can rea
 ## Dinn Chat
 
 1. Ask **Find stock launch ideas on Base**. Pick a story and open its dated source.
-2. Ask for a community idea. Review its proposed name, ticker, activity and the next milestone to watch. You can preview a shared Research feed entry or keep the idea private.
+2. Ask for a community idea. Review its proposed name, ticker, activity and the next milestone to watch. Creators decide what to share with their own communities.
 3. Say **Tokenize your research** to start a Base launch through Bankr. Review the pair, supply, opening valuation, fees, optional creative assets and opening purchase before approving.
 4. Find the token in **Launches** and research its pair, holders and available lock evidence. Ask for a fresh buy or sell quote in chat. Supported Base stock trades use Coinbase. A pool estimate alone cannot be executed.
 

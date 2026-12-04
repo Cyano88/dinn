@@ -3,7 +3,7 @@ import {createBaseAssets} from './base-creator-assets.js';
 import {fundingDeposit,stockFundingReply,readOpeningPurchase,submitBankrPermission,bankrRecordKey,submitBankrLaunch,refreshBankrLaunch} from './bankr-launch-action.js';
 import {accountRecords} from './account-records.js';
 import {loadAuthConfig} from './auth-boot.js';
-import {setupInvite,sharedFinding,launchStory,ideaDescription,ideaInvite,ideaChoice,ideaReply,bankrBrief,awaitingValuation,valuationQuestion,launchAngle,selectLaunchStory,asksForLaunchIdeas,watchIntent,snapshot,watchReply,launchCandidate,researchDescription} from './stock-watch.js';
+import {setupInvite,launchStory,ideaDescription,ideaInvite,ideaChoice,ideaReply,bankrBrief,awaitingValuation,valuationQuestion,launchAngle,selectLaunchStory,asksForLaunchIdeas,watchIntent,snapshot,watchReply,launchCandidate,researchDescription} from './stock-watch.js';
 import {newChatTask} from './flow.js';
 import {firstLockPreview,lockCoverageText} from './token-report.js';
 import {showFeedbackFeed} from './feedback-feed.js';
@@ -114,7 +114,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 async function api(path,data,signal){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),signal});const v=await r.json();if(!r.ok)throw Error(v.error||'Could not complete the request.');return v;}
 
-function view(name){if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','tools','agent-access','integrate','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='feedback-feed'?'Research feed':name==='tools'?'Dinn tools':name==='agent-access'?'Agent access':name==='integrate'?'Integrate Dinn':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh();if(name==='launches'){launchesView?.activate();void registerSavedLaunch();}else launchesView?.deactivate();}
+function view(name){if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','tools','agent-access','integrate','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='feedback-feed'?'Feedback feed':name==='tools'?'Dinn tools':name==='agent-access'?'Agent access':name==='integrate'?'Integrate Dinn':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh();if(name==='launches'){launchesView?.activate();void registerSavedLaunch();}else launchesView?.deactivate();}
 
 function scrollChat(){requestAnimationFrame(()=>$('chat-thread').scrollTop=$('chat-thread').scrollHeight);}
 
@@ -175,7 +175,23 @@ function restoreLaunchConversation(onResume=()=>{}){let saved;try{saved=JSON.par
 
 const oldFeedbackPrompt='Would you want updates on this token? To tell the Dinn team what matters, reply "Feedback:" followed by your suggestion.';
 function publicFeedbackPrompt(offer){
- return offer.test?'Internal test feedback. Reply "Feedback:" followed by your suggestion.':'Would you want updates on this token? Reply "Feedback:" followed by your suggestion to post publicly as '+offer.byline+'.';
+ const where=offer.test?'with the Dinn team':'on the Feedback feed as '+offer.byline;
+ return 'How did Dinn do? What should we add next? A chain or feature you want would help. Reply "Feedback:" followed by your review to share it '+where+'.';
+}
+let feedbackTicket=0;
+async function taskFeedback(task,hash,chainId,body){
+ if(!body||!user||!/^0x[0-9a-f]{64}$/i.test(hash))return;
+ const actor=user,run=epoch,ticket=++feedbackTicket;
+ try{
+  const id=hash.slice(2,34).replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');
+  if(JSON.parse(read('research-feedback')||'null')?.id===id)return;
+  const offer={publicFeed:true,id,target:task,chainId};
+  const {getAccessToken}=await import('/auth/entry.js');
+  Object.assign(offer,await feedbackChat(offer,await getAccessToken()));
+  if(ticket!==feedbackTicket||actor!==user||run!==epoch||offer.answered||!body.isConnected)return;
+  await accountRecords.setItem(key('research-feedback'),JSON.stringify(offer));
+  if(ticket===feedbackTicket&&actor===user&&run===epoch&&body.isConnected)appendChatActionNote(body,publicFeedbackPrompt(offer));
+ }catch{/* Optional feedback must not interrupt the receipt. */}
 }
 async function feedbackChat(body,token){
  const response=await fetch('/api/feedback/chat',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body),signal:AbortSignal.timeout(4000)});
@@ -460,7 +476,7 @@ $('chat').onsubmit=async e=>{
    if(!record)throw Error('No recorded Base launch for this wallet.');
    if(bankrStatus?.[1]&&!record.hash)record.hash=bankrStatus[1];
    const result=await refreshBankrLaunch({record,storage,check:args=>accountRequest('bankr-receipt',args,owner)});
-   if(epoch===run)recordSetupReply(text,result);
+   if(epoch===run){const body=recordSetupReply(text,result);if(result.startsWith('\u2713 Token launched'))void taskFeedback('launch',record.hash,8453,body);}
   }catch(error){if(epoch===run){
     const timedOut=error.name==='TimeoutError'||/signal timed out|timed? ?out|timeout/i.test(error.message);
     recordSetupReply(text,timedOut?'The receipt check took too long. You can check the same launch again by asking for its status.':error.message);
@@ -502,7 +518,7 @@ $('chat').onsubmit=async e=>{
  }
  if(/^feedback\s*:/i.test(text)){
   const feedback=JSON.parse(read('research-feedback')||'null'),reply=text.replace(/^feedback\s*:/i,'').trim();
-  if(!feedback || feedback.done){say('There is no open research feedback request in this chat.');return;}
+  if(!feedback || feedback.done){say('There is no open feedback request in this chat.');return;}
   if(!reply || reply.length>600){say('Please keep your feedback between 1 and 600 characters.');return;}
   const feedbackOwner=user,feedbackEpoch=epoch;
   try{const {getAccessToken}=await import('/auth/entry.js');const result=await feedbackChat({...feedback,reply},await getAccessToken());if(epoch!==feedbackEpoch||user!==feedbackOwner)return;await accountRecords.setItem(key('research-feedback'),JSON.stringify({...feedback,done:true}));$('prompt').value='';recordSetupReply(text,result.published?'Published to Feedback. To remove it, say "remove my latest feedback".':'Feedback saved for the Dinn team. Thank you.');}
@@ -537,15 +553,8 @@ $('chat').onsubmit=async e=>{
    recordSetupReply(text,'Which of these stock stories should we use? '+ideas.map(i=>i.asset.symbol).join(', ')+'.');$('prompt').value='';return;
   }
  }
- if(watch?.ideaSource&&/^(?:share (?:this |the )?research|publish to research feed)[.!]?$/i.test(text)){
-  if(!watch.concept){recordSetupReply(text,ideaInvite(watch.ticker));$('prompt').value='';return;}
-  const entry=sharedFinding(watch.ticker,watch.ideaSource,watch.concept);
-  const preview='Research feed preview\n\n'+entry.question+'\n\n'+entry.finding+' ['+entry.source+']('+entry.url+') \u00b7 '+entry.publishedAt.slice(0,10)+'\n\n'+entry.idea+'. '+entry.activity+'\n\n'+entry.followUp+'\n\nPublish this to the public Research feed? Say "publish to research feed" to confirm.';
-  $('prompt').value='';
-  if(!/^publish/i.test(text)||history.at(-1)?.content!==preview){recordSetupReply(text,preview);return;}
-  const id=user,run=epoch;
-  try{const result=await accountRequest('share-finding',entry,id);if(user===id&&epoch===run)recordSetupReply(text,'Published. [View and share the feed entry]('+location.origin+'/feedback#stock-'+result.id+')');}
-  catch(error){if(user===id&&epoch===run)recordSetupReply(text,error.message);}return;
+ if(/^(?:share (?:this |the )?research|publish to research feed)[.!]?$/i.test(text)){
+  recordSetupReply(text,'Your idea stays in this chat. You can copy it to share with your community.');$('prompt').value='';return;
  }
  const useOwnLaunch=watch?.activeLaunchMode==='own'&&watch?.baseCreator?.complete;
  const previewQuote=useOwnLaunch?watch.baseCreator.quoteSymbol:watch?.ticker?watch.ticker+'c':null;
@@ -753,7 +762,7 @@ $('chat').onsubmit=async e=>{
        await new Promise(resolve=>setTimeout(resolve,3000));if(!current())return;
        const result=await refreshBankrLaunch({record,storage,check:args=>accountRequest('bankr-receipt',args,owner)});
        if(!current())return;
-       if(!result.startsWith('Base launch submitted')||attempt===7){say(result);return;}
+       if(!result.startsWith('Base launch submitted')||attempt===7){const body=say(result);if(result.startsWith('\u2713 Token launched'))void taskFeedback('launch',record.hash,8453,body);return;}
       }
      }};
     }
@@ -860,7 +869,7 @@ $('chat').onsubmit=async e=>{
   const walletAction=result.actions?.find(action=>action.id==='wallet_approve');if(walletAction&&!result.message.endsWith('Approve this quote or decline?'))result.message+='\n\nDo you accept these exact terms? Reply “yes” or “approve” to send, or “cancel” to stop. Nothing has been sent yet.';
   const researchTarget=result.inspection?.address||result.data?.address;
   const baseResearch=result.toolsUsed?.some(name=>['research_base_stock','research_base_stock_paired_token'].includes(name));
-  if(accessToken && (baseResearch||result.inspection) && /^0x[a-f0-9]{40}$/i.test(researchTarget) && !JSON.parse(read('research-feedback')||'null')?.publicFeed){
+  if(accessToken && (baseResearch||result.inspection) && /^0x[a-f0-9]{40}$/i.test(researchTarget)){
    const offer={publicFeed:true,id:crypto.randomUUID(),target:researchTarget,chainId:baseResearch?8453:4663};
    try{
     Object.assign(offer,await feedbackChat(offer,accessToken));
@@ -1237,6 +1246,7 @@ function watchChatSwap(body,record,initialText){
    if(entry){entry.content=update.text;save('chat',{messages:history,results:chatResults});}
    prior=update.text;
   }
+  if(update?.done&&update.text.startsWith('\u2713'))void taskFeedback('swap',record.hash,record.review.chainId,body);
   if(update?.done||attempt>=36){activeSwapChecks.delete(body);return;}
   setTimeout(()=>void check(attempt+1),10000);
  }
@@ -1301,7 +1311,7 @@ async function approveWalletFromChat(action,body){
   const actionEpoch=epoch,actionAccount=account;let attempts=0;const clearPending=()=>pendingNote.classList.remove('chat-action-pending');
   const check=async()=>{if(epoch!==actionEpoch||account!==actionAccount)return;try{
    const endpoint=review.kind==='send'?'/api/robinhood/wallet/receipt':review.kind==='burn'?'/api/pons/burn/receipt':['pons-approval','pons-buy','pons-sell'].includes(review.kind)?'/api/pons/trade/receipt':'/api/robinhood/route/status',result=await api(endpoint,{hash:record.hash,review});if(epoch!==actionEpoch||account!==actionAccount)return;if(result.hash?.toLowerCase()!==record.hash.toLowerCase()){clearPending();appendChatActionNote(body,'The returned status did not match this transaction. Ask Dinn to check it again.');return;}if(review.kind==='send'&&result.state==='confirming'&&result.receiptVerified!==true){void walletUI.refresh();updateChatActionNote(body,pendingNote,'Transfer included on '+({4663:'Robinhood Chain',8453:'Base',42161:'Arbitrum'}[review.chainId]||'the selected network')+'. Updating your balance while one more confirmation arrives.');}
-   const confirmed=walletActionConfirmed(review,result);if(confirmed&&review.kind==='send'){if(account===actionAccount)void walletUI.refresh();clearPending();updateChatActionNote(body,pendingNote,'✓ '+review.amount+' '+review.asset.symbol+' sent to '+review.recipient+' on '+networkName+'.');pendingNote.classList.add('operation-success');appendChatActionNote(body,'View transaction',{hash:record.hash,chainId:review.chainId});return;}if(confirmed&&review.kind==='burn'){clearPending();appendChatActionNote(body,'\u2713 Burn confirmed: '+result.amount+' '+result.symbol+' removed. Supply fell from '+result.supplyBefore+' to '+result.supplyAfter+' (at least '+result.supplyDecreaseAtLeast+' since review).',{success:true,hash:record.hash,chainId:review.chainId});return;}if(confirmed&&review.kind==='pons-approval'){clearPending();appendChatActionNote(body,'\u2713 Exact token approval confirmed for '+result.amount+' '+result.asset+'. No trade was placed; ask Dinn to check the quote again.',{success:true,hash:record.hash,chainId:review.chainId});return;}if(confirmed&&['pons-buy','pons-sell'].includes(review.kind)){clearPending();appendChatActionNote(body,'\u2713 '+(review.tradeSide==='buy'?'Bought ':'Sold ')+result.amount+' '+result.symbol+' on the Pons bonding curve.',{success:true,hash:record.hash,chainId:review.chainId});return;}if(confirmed&&review.ponsTradeKind){clearPending();appendChatActionNote(body,'\u2713 '+(review.ponsTradeKind==='buy'?'Bought ':'Sold ')+review.expectedAmount+' '+review.outputAsset.symbol+' through the graduated Pons pool.',{success:true,hash:result.destinationHash||record.hash,chainId:review.destinationChainId||review.chainId});return;}if(confirmed){clearPending();appendChatActionNote(body,review.kind==='send'?'✓ '+review.amount+' '+review.asset.symbol+' sent to '+review.recipient+' on '+({4663:'Robinhood Chain',8453:'Base',42161:'Arbitrum'}[review.chainId]||'the selected network')+'.':review.kind==='bridge'?'✓ Funds received on Robinhood Chain.':'✓ Swap completed on '+({4663:'Robinhood Chain',8453:'Base',42161:'Arbitrum'}[review.destinationChainId]||'the destination network')+'.',{success:true,hash:result.destinationHash||record.hash,chainId:result.destinationHash?(result.refundChainId||review.destinationChainId||4663):review.chainId});return;}
+   const confirmed=walletActionConfirmed(review,result);if(confirmed&&['swap','send','bridge','burn'].includes(review.kind))void taskFeedback(review.kind,record.hash,review.chainId,body);if(confirmed&&review.kind==='send'){if(account===actionAccount)void walletUI.refresh();clearPending();updateChatActionNote(body,pendingNote,'✓ '+review.amount+' '+review.asset.symbol+' sent to '+review.recipient+' on '+networkName+'.');pendingNote.classList.add('operation-success');appendChatActionNote(body,'View transaction',{hash:record.hash,chainId:review.chainId});return;}if(confirmed&&review.kind==='burn'){clearPending();appendChatActionNote(body,'\u2713 Burn confirmed: '+result.amount+' '+result.symbol+' removed. Supply fell from '+result.supplyBefore+' to '+result.supplyAfter+' (at least '+result.supplyDecreaseAtLeast+' since review).',{success:true,hash:record.hash,chainId:review.chainId});return;}if(confirmed&&review.kind==='pons-approval'){clearPending();appendChatActionNote(body,'\u2713 Exact token approval confirmed for '+result.amount+' '+result.asset+'. No trade was placed; ask Dinn to check the quote again.',{success:true,hash:record.hash,chainId:review.chainId});return;}if(confirmed&&['pons-buy','pons-sell'].includes(review.kind)){clearPending();appendChatActionNote(body,'\u2713 '+(review.tradeSide==='buy'?'Bought ':'Sold ')+result.amount+' '+result.symbol+' on the Pons bonding curve.',{success:true,hash:record.hash,chainId:review.chainId});return;}if(confirmed&&review.ponsTradeKind){clearPending();appendChatActionNote(body,'\u2713 '+(review.ponsTradeKind==='buy'?'Bought ':'Sold ')+review.expectedAmount+' '+review.outputAsset.symbol+' through the graduated Pons pool.',{success:true,hash:result.destinationHash||record.hash,chainId:review.destinationChainId||review.chainId});return;}if(confirmed){clearPending();appendChatActionNote(body,review.kind==='send'?'✓ '+review.amount+' '+review.asset.symbol+' sent to '+review.recipient+' on '+({4663:'Robinhood Chain',8453:'Base',42161:'Arbitrum'}[review.chainId]||'the selected network')+'.':review.kind==='bridge'?'✓ Funds received on Robinhood Chain.':'✓ Swap completed on '+({4663:'Robinhood Chain',8453:'Base',42161:'Arbitrum'}[review.destinationChainId]||'the destination network')+'.',{success:true,hash:result.destinationHash||record.hash,chainId:result.destinationHash?(result.refundChainId||review.destinationChainId||4663):review.chainId});return;}
    if(result.state==='refunded'){clearPending();appendChatActionNote(body,'✓ Refund confirmed. Network and provider fees may have been deducted.',{success:true,hash:result.destinationHash,chainId:result.refundChainId||review.chainId});return;}
    if(result.state==='reverted'){clearPending();appendChatActionNote(body,review.kind==='burn'?'The burn failed. No tokens were removed.':['pons-approval','pons-buy','pons-sell'].includes(review.kind)?'The Pons action failed. No approval or trade was confirmed.':'The transfer failed. No funds were sent.',{hash:record.hash,chainId:review.chainId});return;}
    if(result.state==='refund-reported'||result.needsRecovery){clearPending();appendChatActionNote(body,result.message||'This transfer needs another step. Check its status before trying again.');return;}
@@ -1360,10 +1370,10 @@ function armStockSaleReview(review){
  }
  async function execute(reply,approved,canRefresh){
   const {executeStockSale}=await import('/pons/entry.js');
-  let note,submitted;
+  let note,submitted,submittedHash;
   try{
    note=await executeStockSale(approved,{provider:connected,sendTransaction:walletSendTransaction,signTypedData:walletSignTypedData,current,onSubmitted:hash=>{
-    if(current())submitted=appendChatActionNote(reply,'Submitted on Base.',{pending:true,hash,chainId:8453});
+    submittedHash=hash;if(current())submitted=appendChatActionNote(reply,'Submitted on Base.',{pending:true,hash,chainId:8453});
    }});
   }catch(error){
    if(error.code!=='DINN_STOCK_REVIEW_EXPIRED')throw error;
@@ -1373,6 +1383,7 @@ function armStockSaleReview(review){
   if(!current())return;
   submitted?.classList.remove('chat-action-pending');
   appendChatActionNote(reply,note);
+  if(approved.step==='sale'&&note.startsWith('\u2713'))void taskFeedback(approved.pool.kind==='buy'?'buy':'sell',submittedHash,8453,reply);
   if(approved.step==='allowance'&&note==='Spending permission confirmed.')await refresh(reply);
  }
  chatPendingApproval={label:'stock sale',refresh,cancelMessage:cancelStockReviewMessage(review.step),prompt:'Checking the price...',run:reply=>execute(reply,review,true)};

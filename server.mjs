@@ -142,9 +142,7 @@ const server=createServer(async(req,res)=>{
   if(req.method==='GET' && ['/.well-known/launchflow.json','/.well-known/dinn.json'].includes(path))return json(res,200,{...agentAccessManifest(),tools:'/api/tools',capabilities:productCapabilities,launchpads:productStatus().launchpads});
   if(req.method==='GET' && path==='/api/agent/schema')return json(res,200,agentAccessSchema());
   if(req.method==='GET' && /^\/media\/logos\/[0-9a-f-]+\.png$/.test(path)){try{const bytes=await logoService.publicImage(path.split('/').pop().replace('.png',''));if(!bytes)return json(res,404,{error:'Logo not found.'});res.writeHead(200,{'content-type':'image/png','cache-control':'public, max-age=31536000, immutable','content-length':bytes.length});return res.end(bytes);}catch{return json(res,503,{error:'Logo temporarily unavailable.'});}}
-  if(req.method==='GET'&&path==='/api/feedback/findings'){
-   try{return json(res,200,{entries:await draftService.findings(new URL(req.url,'https://dinnlabs.com').searchParams.get('id'))});}catch{return json(res,503,{error:'Research feed unavailable.'});}
-  }
+  if(path==='/api/feedback/findings')return json(res,410,{error:'This feed has been retired.'});
   if(req.method==='GET' && path==='/api/feedback/feed'){
    try{return json(res,200,await feedbackFeed());}catch{return json(res,503,{error:'Feedback could not load.'});}
   }

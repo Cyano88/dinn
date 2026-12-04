@@ -21,18 +21,8 @@ test('sharing rechecks the source, preserves the feed link and exposes only the 
   const other=await generate('second');
   assert.equal(other.status,200);assert.notEqual(other.body.concept.name,firstIdea.body.concept.name);
   const entry=sharedFinding('TSLA',article,firstIdea.body.concept);
-  assert.equal((await service.handle({headers:{authorization:'Bearer second'}},'/api/drafts/share-finding',entry)).status,409);
-  const share=data=>service.handle({headers:{authorization:'Bearer test'}},'/api/drafts/share-finding',data);
-  assert.equal((await share({...entry,wallet:'private'})).status,400);
-  assert.equal((await share({...entry,finding:'edited'})).status,409);
-  assert.equal((await share({...entry,url:'https://example.com/else'})).status,409);
-  const first=await share(entry);
-  assert.equal(first.status,200);
-  assert.equal((await share(entry)).body.id,first.body.id);
-  const [row]=await service.findings(first.body.id);
-  assert.deepEqual(row.entry,entry);
-  assert.deepEqual(Object.keys(row).sort(),['entry','id','shared_at']);
-  assert.equal((await service.findings()).length,1);
+  assert.equal((await service.handle({headers:{authorization:'Bearer test'}},'/api/drafts/share-finding',entry)).status,404);
+  assert.equal((await service.findings()).length,0);
  } finally {await db.close();}
 });
 

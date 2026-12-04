@@ -55,6 +55,8 @@ test('public replies require the shown byline, preserve private history and stay
    database,verifyChatUser:async value=>value,chatProfile:async()=>({linked_accounts:[{type:'twitter_oauth',username:'Example'}]})
   });
   const offer={id,target,chainId:8453,publicFeed:true};
+  for(const task of ['swap','buy','sell','launch'])assert.equal((await send(task,{...offer,target:task})).status,200);
+  assert.deepEqual((await feedbackFeed(database)).entries,[]);
   await send('old',{id,target,chainId:8453,reply:'Private'});
   assert.equal((await send('old',offer)).body.byline,null);
   const submission={...offer,byline:'@Exa\u2026le',reply:'Unlock updates please'};

@@ -1,10 +1,9 @@
 import {accountPolicy} from './policy-release.mjs';
 import {currentLogoUrl} from '../public/launch-metadata.js';
 import {openBrief} from './agent-launch-idea.mjs';
-import {randomUUID,createHash} from 'node:crypto';
 import {equityContext} from './equity-context.mjs';
 import {composeLore,nameSavedConcept,chooseFormats,loreKey,similarActivity,storyKey} from './creator-lore.mjs';
-import {sharedFinding,hasLaunchEvent,launchStory} from '../public/stock-watch.js';
+import {hasLaunchEvent,launchStory} from '../public/stock-watch.js';
 import {chatLimit,createChatAllowanceStore} from './chat-allowance.mjs';
 import {PrivyClient} from '@privy-io/node';
 import {validateDraft} from '../public/draft-data.js';
@@ -22,10 +21,10 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
   pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});
   return (await pending).findings(id);
  },async handle(req,path,data){
-  if(!['/api/drafts/policy-status','/api/drafts/policy-accept','/api/drafts/get','/api/drafts/save','/api/drafts/records','/api/drafts/record','/api/drafts/share-finding','/api/drafts/creator-idea','/api/drafts/bankr-preview','/api/drafts/bankr-pairs','/api/drafts/bankr-register','/api/drafts/bankr-receipt','/api/drafts/open-idea'].includes(path))return {status:404,body:{error:'Unknown draft action.'}};
+  if(!['/api/drafts/policy-status','/api/drafts/policy-accept','/api/drafts/get','/api/drafts/save','/api/drafts/records','/api/drafts/record','/api/drafts/creator-idea','/api/drafts/bankr-preview','/api/drafts/bankr-pairs','/api/drafts/bankr-register','/api/drafts/bankr-receipt','/api/drafts/open-idea'].includes(path))return {status:404,body:{error:'Unknown draft action.'}};
   if(!enabled())return {status:503,body:{error:'Account draft storage is unavailable.'}};
   const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token||token.length>12000)return {status:401,body:{error:'Sign in to sync your draft.'}};
-  if(Object.keys(data).some(k=>!(path.endsWith('/policy-accept')?['owner','version','terms','privacy']:path.endsWith('/save')?['revision','data']:path.endsWith('/record')?['key','revision','value']:path.endsWith('/open-idea')?['id']:path.endsWith('/bankr-receipt')?['hash','token','poolId','launcher','quote','callHash']:path.endsWith('/bankr-register')?['address']:path.endsWith('/bankr-pairs')?['ticker','expectedPair']:path.endsWith('/bankr-preview')?['ticker','name','symbol','launcher','startFdv','supply','expectedPair','quoteKind','quoteAddress','assets','openingPurchase']:path.endsWith('/creator-idea')?['ticker','url']:path.endsWith('/share-finding')?['ticker','url','publishedAt','finding','idea','activity','source','followUp','question']:[]).includes(k)))return {status:400,body:{error:'Unexpected draft request field.'}};
+  if(Object.keys(data).some(k=>!(path.endsWith('/policy-accept')?['owner','version','terms','privacy']:path.endsWith('/save')?['revision','data']:path.endsWith('/record')?['key','revision','value']:path.endsWith('/open-idea')?['id']:path.endsWith('/bankr-receipt')?['hash','token','poolId','launcher','quote','callHash']:path.endsWith('/bankr-register')?['address']:path.endsWith('/bankr-pairs')?['ticker','expectedPair']:path.endsWith('/bankr-preview')?['ticker','name','symbol','launcher','startFdv','supply','expectedPair','quoteKind','quoteAddress','assets','openingPurchase']:path.endsWith('/creator-idea')?['ticker','url']:[]).includes(k)))return {status:400,body:{error:'Unexpected draft request field.'}};
   if(path.endsWith('/save')){if(!Number.isSafeInteger(data.revision)||data.revision<0)return {status:400,body:{error:'Invalid draft revision.'}};try{data={revision:data.revision,data:validateDraft(data.data)};}catch(e){return {status:400,body:{error:e.message}};}}
   // Local development forwards the verified user's bearer token to this app's hosted API.
   // It never opens the production database to the browser or to the local network.
@@ -77,14 +76,13 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
    catch{return {status:503,body:{status:'unavailable',pairs:[],message:'Dinn could not verify the current Base launch options.'}};}
   }
   pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});const store=await pending;
-  if(path.endsWith('/share-finding')||path.endsWith('/creator-idea')){
+  if(path.endsWith('/creator-idea')){
    if(typeof data.ticker!=='string'||!/^[A-Z][A-Z0-9.-]{0,14}$/.test(data.ticker))return {status:400,body:{error:'Choose a supported stock before sharing.'}};
    const context=await research(data.ticker,{headlinesOnly:true});
    const article=context?.recentArticles?.find(a=>a.url===data.url&&hasLaunchEvent(a));
    if(!article)return {status:409,body:{error:'This source is no longer in the current research. Refresh the research before sharing.'}};
    const story=storyKey(context.ticker,article.title);
    let concept=await store.creatorLore(owner,story);
-   if(path.endsWith('/creator-idea')){
     if(!launchStory(context.ticker,[article],context.checkedAt))return {status:409,body:{error:'This story needs a fresh research check.'}};
     if(concept&&!concept.symbol){
      for(let attempt=0;!concept.symbol&&attempt<3;attempt++){
@@ -116,11 +114,6 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
      if(concept){await meter.finish(reservation.ticket,{message:concept.name});return {status:200,body:{concept}};}
     }finally{if(!concept)await meter.release(reservation.ticket);}
     return {status:409,body:{error:'I could not find a fresh concept for this story. Try another finding.'}};
-   }
-   if(!concept)return {status:409,body:{error:'Ask Dinn for your own idea before sharing it.'}};
-   const entry=sharedFinding(context.ticker,article,concept);
-   if(Object.entries(entry).some(([key,value])=>data[key]!==value))return {status:409,body:{error:'The research changed. Review a new preview before sharing.'}};
-   return {status:200,body:await store.publishFinding(owner,randomUUID(),createHash('sha256').update(entry.url).digest('hex'),entry)};
   }
   if(path.endsWith('/records'))return {status:200,body:{records:await store.records(owner)}};
   if(path.endsWith('/record')){

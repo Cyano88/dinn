@@ -17,7 +17,7 @@ try{
  const updateNotice=()=>{nameWrap.hidden=!publish.checked;document.querySelector('#notice').textContent=state.test?'This is an internal test. Your response stays private.':publish.checked?'Your review will be shared publicly as '+(publicAgentByline(name.value.trim())||byline||'Marketplace buyer')+'. Your scheduled-update choice stays private.':'Your response stays private.';};
  name.oninput=updateNotice;publish.onchange=updateNotice;updateNotice();
  if(state.test)button.textContent='Send test response';
- status.textContent=state.answered?(state.published?'Published to Dinn Research Feed.':'Review already received.'):state.watchInterest?'Your scheduled-update preference is saved. You can still leave a review.':'';
+ status.textContent=state.answered?(state.published?'Published to Dinn Feedback feed.':'Review already received.'):state.watchInterest?'Your scheduled-update preference is saved. You can still leave a review.':'';
 }catch(e){status.textContent=e.message;}
 form.onsubmit=async e=>{
  e.preventDefault();button.disabled=true;
@@ -26,7 +26,7 @@ form.onsubmit=async e=>{
   if(!interest&&!reply)throw Error('Choose an update preference or write a review.');
   if(publish&&!reply)throw Error('Add a review before choosing to publish it.');
   const result=await send({action:'submit',...(interest?{watchInterest:interest}:{}),...(reply?{reply}:{}),...(publish?{publicFeed:true,byline}:{}),agentName:document.querySelector('#agent-name').value.trim()});
-  form.hidden=Boolean(reply);remove.hidden=!result.published;status.textContent=result.published?'Published to Dinn Research Feed. Your update preference was saved privately.':reply?'Your review was saved privately.':'Thanks. Your scheduled-update preference was saved privately.';
+  form.hidden=Boolean(reply);remove.hidden=!result.published;status.textContent=result.published?'Published to Dinn Feedback feed. Your update preference was saved privately.':reply?'Your review was saved privately.':'Thanks. Your scheduled-update preference was saved privately.';
  }catch(e){status.textContent=e.message;}finally{button.disabled=false;}
 };
 remove.onclick=async()=>{
