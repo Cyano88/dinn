@@ -219,24 +219,42 @@ async function baseStockTradeAction(args,context,dependencies={}){
   const {source,target,kind,address,standalone,dollars}=swap;
   const env=context.env||process.env,fetchImpl=dependencies.fetchImpl||fetch;
   const unavailable={message:'I could not verify a current dollar price for '+source+' on Base. You can enter an amount in '+source+' for this swap.',actions:[]};
+  const transient=note=>({message:note+' Try again shortly, or enter an amount in '+source+' for this swap.',actions:[]});
   let amount=dollars;
   if(source.toUpperCase()!=='USDC'){
-   let asset;
+   let asset,lookupFailed=false,matchCount=0;
    if(kind==='sell'&&!standalone){
     const report=await (dependencies.baseStockResearch||researchBaseStockPairedToken)({address},{env,fetchImpl,holderSnapshotEnabled:false}).catch(()=>null);
-    if(report?.verification?.status==='verified'&&same(report.address,address)&&report.launch?.symbol?.toLowerCase()===source.toLowerCase())asset={address,decimals:report.contract?.decimals};
+    if(report?.verification?.status==='verified'&&same(report.address,address)&&report.launch?.symbol?.toLowerCase()===source.toLowerCase()){asset={address,decimals:report.contract?.decimals};matchCount=1;}
    }else{
-    const lookup=await (dependencies.baseStockLookup||baseStockLookup)({query:source},{fetchImpl}).catch(()=>null);
-    const matches=lookup?.stocks?.filter(s=>s.symbol.toLowerCase()===source.toLowerCase())||[];
-    if(matches.length===1)asset=matches[0];
+    let lookup;
+    try{lookup=await (dependencies.baseStockLookup||baseStockLookup)({query:source},{fetchImpl});}
+    catch{lookupFailed=true;}
+    if(lookup){
+     const matches=lookup.stocks?.filter(s=>s.symbol.toLowerCase()===source.toLowerCase())||[];
+     matchCount=matches.length;
+     if(matches.length===1)asset=matches[0];
+    }
    }
-   if(!asset||!Number.isInteger(asset.decimals)||asset.decimals<0||asset.decimals>36)return unavailable;
-   const market=await (dependencies.readMarket||marketSnapshot)(asset.address.toLowerCase(),{fetchImpl,signal:AbortSignal.timeout(5000)}).catch(()=>null);
+   if(lookupFailed)return transient('I could not reach the Coinbase stock list for '+source+' just now.');
+   if(!asset){
+    if(matchCount>1)return {message:'Several Coinbase stocks match '+source+'. Use the exact ticker, or enter an amount in '+source+' for this swap.',actions:[]};
+    return {message:source+' is not in the Coinbase Base stock registry. Enter an amount in '+source+' for this swap.',actions:[]};
+   }
+   if(!Number.isInteger(asset.decimals)||asset.decimals<0||asset.decimals>36)return unavailable;
+   const readMarket=dependencies.readMarket||marketSnapshot;
+   let market=await readMarket(asset.address.toLowerCase(),{fetchImpl,signal:AbortSignal.timeout(5000)}).catch(()=>null);
+   if(!market||market.status==='unavailable'||!market.pairs?.length){
+    await new Promise(r=>setTimeout(r,300));
+    market=await readMarket(asset.address.toLowerCase(),{fetchImpl,signal:AbortSignal.timeout(5000)}).catch(()=>null);
+   }
+   if(!market)return transient('I could not reach DEX Screener for '+source+' just now.');
+   if(market.status==='unavailable')return transient('DEX Screener did not respond for '+source+' just now.');
    const price=freshPool(asset,market,Date.now())?.tokenPriceUsd;
    if(!Number.isFinite(price)||price<=0)return unavailable;
-   if(price>=1e21)return unavailable;
+   if(price>=1e21)return {message:'The reported '+source+' price looks off right now. Enter an amount in '+source+' for this swap.',actions:[]};
    const scaledPrice=parseUnits(price.toFixed(18),18);
-   if(!scaledPrice||dollars.length>30||(dollars.split('.')[1]?.length||0)>6)return unavailable;
+   if(!scaledPrice||dollars.length>30||(dollars.split('.')[1]?.length||0)>6)return {message:'That dollar amount is not supported for '+source+'. Enter an amount in '+source+' for this swap.',actions:[]};
    const raw=parseUnits(dollars,18)*10n**BigInt(asset.decimals)/scaledPrice;
    if(raw===0n)return {message:'That dollar amount is too small for one unit of '+source+' at its supported precision.',actions:[]};
    amount=formatUnits(raw,asset.decimals);
@@ -533,17 +551,18 @@ const conversationalQuestion=text=>/^(?:what|why|how|who|which|where|when|whethe
 function asksForStockComparison(text){return /\b(?:same (?:amount|move|percentage|way)|as much as|move (?:too|as much)|(?:follow|mirror|match|track)(?:ed|s)? (?:it|suit|that|the (?:move|stock|shares))|keep up with|(?:up|down) too)\b/i.test(text);}
 export function directProductIntent(text,context={}){
  const lastAssistant=[...(context.history||[])].reverse().find(m=>m.role==='assistant')?.content||'';
+ const asTrade=text.trim().replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?selling\b/i,'sell').replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?buying\b/i,'buy');
  const swap=stockSwap(text,context.history);
  if(swap?.message)return {message:swap.message,actions:[]};
  if(swap?.order||swap?.dollars)return {name:'base_stock_trade',args:{kind:swap.kind,...(swap.address?{address:swap.address}:{})}};
  if(chatSwap({message:text,history:context.history})?.chainId===8453)return {name:'open_wallet_action',args:{kind:'swap'}};
- const order=stockOrder(text,context.history);
+ const order=stockOrder(asTrade,context.history);
  if(order?.standalone||order?.address)return {name:'base_stock_trade',args:{kind:order.kind,...(order.address?{address:order.address}:{})}};
- const sale=explicitBaseSale(text,context.history);
+ const sale=explicitBaseSale(asTrade,context.history);
  if(sale?.address)return {name:'base_stock_trade',args:{kind:'sell',address:sale.address}};
  if(requestsFreshQuote(text))return {message:'Which trade should I price? Tell me what you want to buy or sell and how much.',actions:[]};
 
- const t=text.trim().replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?selling\b/i,'sell').replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?buying\b/i,'buy'),addresses=t.match(/0x[0-9a-f]{40}(?![0-9a-f])/gi)||[],hash=t.match(/0x[0-9a-f]{64}(?![0-9a-f])/i)?.[0],tradeActionRequest=/\b(?:can|could)\s+(?:you|we|i)\s+(?:please\s+)?(?:buy|purchase|sell)\b|\b(?:i want to|i would like to|i'd like to|please)\s+(?:buy|purchase|sell)\b/i.test(t);
+ const t=asTrade,addresses=t.match(/0x[0-9a-f]{40}(?![0-9a-f])/gi)||[],hash=t.match(/0x[0-9a-f]{64}(?![0-9a-f])/i)?.[0],tradeActionRequest=/\b(?:can|could)\s+(?:you|we|i)\s+(?:please\s+)?(?:buy|purchase|sell)\b|\b(?:i want to|i would like to|i'd like to|please)\s+(?:buy|purchase|sell)\b/i.test(t);
  if(/\b(?:robinhood\s+chain|on\s+robinhood(?!\s+markets)|robinhood\s+token|pons|4663)\b/i.test(t)&&/\b(?:launch|create|start|research|check|inspect|buy|sell|trade|swap|bridge|send|transfer|balance|portfolio|claim|burn|fee|lock|vesting|token|contract)\b/i.test(t))return {message:'Robinhood Chain and Pons actions are paused while Dinn focuses on Base. Your saved Pons details are unchanged. You can research and launch on Base with Dinn.',actions:[]};
  if(/\b(?:arbitrum|42161)\b/i.test(t)&&(/\b(?:send|transfer|swap|bridge|balance|portfolio|wallet)\b/i.test(t)||/^To (?:send|swap|bridge) this,/i.test(lastAssistant)))return {message:'Arbitrum is paused in Dinn wallet. Choose Base.',actions:[]};
  if(/^is (?:that|it|this)(?: address| holder)? a (?:trading )?pool[?.!]*$/i.test(t)&&lastAssistant.startsWith('Largest holder in the returned sample:'))return {message:lastAssistant.split('\n')[0],actions:[]};

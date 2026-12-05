@@ -26,6 +26,46 @@ test('missing or stale pricing stays on the same swap and permits retry in token
  assert.equal(directProductIntent('0.003 GOOGLc',{history:retry}).args.address,launch);
  assert.notEqual(directProductIntent('What is my Base ETH balance?',{history:retry})?.name,'base_stock_trade');
 });
+
+test('transient DEX Screener failure is retried once before giving up',async()=>{
+ let marketCalls=0;
+ const flaky=async()=>{marketCalls++;if(marketCalls===1)return {source:'DEX Screener',status:'unavailable',checkedAt:new Date().toISOString(),pairs:[]};return await market();};
+ const context={message:'$1 worth',history};
+ let input;
+ await executeProductTool('base_stock_trade',{kind:'buy',address:launch},context,{baseStockLookup:lookup,readMarket:flaky,baseStockResearch:report,quoteRoute:async i=>{input=i;throw Error('No executable route is available');}});
+ assert.equal(marketCalls,2);
+ assert.equal(input.amount,'0.00350397');
+});
+
+test('Coinbase registry failure reports a transient error distinct from missing price',async()=>{
+ const failingLookup=async()=>{throw new Error('A Base stock data source is temporarily unavailable.');};
+ const context={message:'Swap $1 worth of GOOGLc for STACK on Base '+launch,history:[]};
+ const r=await executeProductTool('base_stock_trade',{kind:'buy',address:launch},context,{baseStockLookup:failingLookup});
+ assert.match(r.message,/Coinbase stock list/i);
+ assert.match(r.message,/try again/i);
+ assert.deepEqual(r.actions,[]);
+});
+
+test('unknown ticker reports registry miss without blaming the price source',async()=>{
+ const emptyLookup=async()=>({stocks:[]});
+ const context={message:'Swap $1 worth of GOOGLc for STACK on Base '+launch,history:[]};
+ const r=await executeProductTool('base_stock_trade',{kind:'buy',address:launch},context,{baseStockLookup:emptyLookup});
+ assert.match(r.message,/GOOGLc/);
+ assert.match(r.message,/Coinbase Base stock registry/i);
+ assert.doesNotMatch(r.message,/current dollar price/i);
+});
+
+test('"Estimate selling N TOKEN on Base <address>" routes to base_stock_trade, not research',()=>{
+ const token='0x71662ff274749699ff26113ccb8d32584fd767ad';
+ const intent=directProductIntent('Estimate selling 1000 STACK on Base '+token);
+ assert.deepEqual(intent,{name:'base_stock_trade',args:{kind:'sell',address:token}});
+});
+
+test('"Quote the proceeds of selling N TOKEN on Base <address>" also routes to base_stock_trade',()=>{
+ const token='0x71662ff274749699ff26113ccb8d32584fd767ad';
+ const intent=directProductIntent('Quote the proceeds of selling 100 STACK on Base '+token);
+ assert.deepEqual(intent,{name:'base_stock_trade',args:{kind:'sell',address:token}});
+});
 test('unrestricted inference tool selection excludes paused launches, trades and bridges',()=>{
  const names=baseInferenceTools.map(t=>t.function.name);
  assert.ok(names.includes('research_base_stock'));assert.ok(names.includes('base_stock_trade'));assert.ok(!names.includes('pons_trade')&&!names.includes('manage_launch_draft'));
