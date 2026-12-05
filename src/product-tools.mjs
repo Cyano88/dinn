@@ -334,11 +334,16 @@ async function walletActionReview(args,context,dependencies){
   const ask=note=>({message:'To swap this, '+(note?note+' ':'')+swapAmountPrompt(swap),actions:[]});
   if(!addr(context.walletAccount))return {message:'To swap this, connect your wallet first.',actions:[]};
   let amount=swap.amount;
-  if(amount==='all'){
-   if(swap.asset==='ETH')return ask('leave some ETH for the network fee.');
-   try{amount=(await (dependencies.balance||walletAssetBalance)({account:context.walletAccount,chainId:swap.chainId,asset:swap.asset},{env:context.env||process.env})).balance;}
-   catch{return ask('I could not check your balance.');}
-   if(!/^\d+(?:\.\d+)?$/.test(amount)||!/[1-9]/.test(amount))return ask('your available '+swap.asset+' balance is zero.');
+  if(amount==='all'||amount?.endsWith('%')){
+   const percent=amount==='all'?10000n:parseUnits(amount.slice(0,-1),2);
+   if(percent<=0n||percent>10000n)return ask('choose more than 0% and at most 100%.');
+   if(swap.asset==='ETH'&&percent===10000n)return ask('leave some ETH for the network fee.');
+   try{
+    const balance=await (dependencies.balance||walletAssetBalance)({account:context.walletAccount,chainId:swap.chainId,asset:swap.asset},{env:context.env||process.env});
+    const asset=swapAssets(swap.chainId).find(asset=>asset.symbol===swap.asset);
+    amount=formatUnits(parseUnits(balance.balance,asset.decimals)*percent/10000n,asset.decimals);
+   }catch{return ask('I could not check your balance.');}
+   if(!/[1-9]/.test(amount))return ask('that portion of your '+swap.asset+' balance is too small to swap.');
   }
   if(!amount||!/[1-9]/.test(amount))return ask('');
   args={kind:'swap',network:String(swap.chainId),asset:swap.asset,outputAsset:swap.outputAsset,amount};

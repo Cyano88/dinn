@@ -71,3 +71,29 @@ test('Base swaps use the input amount and preserve stock direction across follow
  assert.match(ask('0.001').message,/contract address for STACK/);
  assert.deepEqual(ask(token),{name:'base_stock_trade',args:{kind:'buy',address:token}});
 });
+
+test('balance-relative swaps resolve against the selected input balance with token precision',async()=>{
+ for(const [phrase,expected] of [['half my','8.561728'],['25% of my','4.280864'],['0.01 percent of my','0.001712']]){
+  const result=await open(ctx('swap '+phrase+' USDC for ETH on Base'),{
+   walletUsdPrice:async()=>null,
+   balance:async()=>({balance:'17.123457'}),
+   prepareRoute:async input=>{
+    assert.equal(input.amount,expected);
+    return {kind:'swap',chainId:8453,amount:input.amount,asset:{symbol:'USDC'},outputAsset:{symbol:'ETH'},expectedAmount:'0.01',minimumAmount:'0.0099',networkFee:'0.000001'};
+   }
+  });
+  assert.equal(result.actions[0].id,'wallet_approve');
+ }
+});
+test('percentage follow-ups preserve the requested swap and reject excessive amounts before quoting',async()=>{
+ const history=[{role:'user',content:'swap USDC for ETH on Base'},{role:'assistant',content:'To swap this, how much USDC would you like to swap for ETH on Base?'}];
+ assert.deepEqual(chatSwap(ctx('half my USDC',history)),{chainId:8453,asset:'USDC',outputAsset:'ETH',amount:'50%'});
+ for(const amount of ['0%','101%']){
+  const result=await open(ctx('swap '+amount+' USDC for ETH on Base'),{
+   balance:async()=>{throw Error('Balance should not be read');},
+   prepareRoute:async()=>{throw Error('Route should not be prepared');}
+  });
+  assert.match(result.message,/more than 0% and at most 100%/);
+  assert.deepEqual(result.actions,[]);
+ }
+});
