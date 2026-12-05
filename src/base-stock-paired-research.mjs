@@ -22,6 +22,9 @@ const holderSnapshotCache=new Map();
 const holderSnapshotPending=new Map();
 const geckoPoolCache=new Map();
 const researchPending=new Map();
+// Avoid burning GoldRush credits when the key is rejected or the account is throttled.
+const providerCooldown={credentialRejectedUntil:0,rateLimitedUntil:0};
+export function resetHolderProviderState(){providerCooldown.credentialRejectedUntil=0;providerCooldown.rateLimitedUntil=0;holderSnapshotCache.clear();holderSnapshotPending.clear();}
 async function json(url,fetchImpl,signal){const r=await fetchImpl(url,{headers:{accept:'application/json'},signal});if(!r.ok)throw new Error('A Base research source is unavailable.');return r.json();}
 function units(raw,decimals){if(typeof raw!=='string'||!/^\d+$/.test(raw)||!Number.isInteger(decimals)||decimals<0||decimals>36)return null;const value=BigInt(raw),scale=10n**BigInt(decimals),whole=value/scale,fraction=(value%scale).toString().padStart(decimals,'0').replace(/0+$/,'');return fraction?`${whole}.${fraction}`:whole.toString();}
 function allocationPercent(amount,supply){try{const parse=value=>{const [whole,fraction='']=String(value).split('.');return {whole,fraction};},a=parse(amount),s=parse(supply),scale=Math.max(a.fraction.length,s.fraction.length),integer=value=>BigInt(value.whole)*10n**BigInt(scale)+BigInt((value.fraction+'0'.repeat(scale)).slice(0,scale)||'0'),numerator=integer(a),denominator=integer(s);if(denominator<=0n||numerator>denominator)return null;const basisPoints=(numerator*10000n+denominator/2n)/denominator;return `${basisPoints/100n}.${String(basisPoints%100n).padStart(2,'0')}`;}catch{return null;}}
@@ -59,7 +62,9 @@ export async function baseHolderSnapshot(token,fetchImpl,signal,rpc,env=process.
  const apiKey=typeof env.GOLDRUSH_API_KEY==='string'?env.GOLDRUSH_API_KEY.trim():'';
  const cached=holderSnapshotCache.get(token);if(cached&&cached.expiresAt>Date.now()&&cached.value)return cached.value;
  const pending=holderSnapshotPending.get(token);if(pending)return pending;
- if(!apiKey){
+ const now=Date.now();
+ const inCooldown=providerCooldown.credentialRejectedUntil>now||providerCooldown.rateLimitedUntil>now;
+ if(!apiKey||inCooldown){
   const fallbackRequest=blockscoutBaseHolderSnapshot(token,fetchImpl,signal,env);holderSnapshotPending.set(token,fallbackRequest);
   try{const value=await fallbackRequest;if(value){if(holderSnapshotCache.size>=500)holderSnapshotCache.delete(holderSnapshotCache.keys().next().value);holderSnapshotCache.set(token,{value,expiresAt:Date.now()+60_000});}return value;}finally{holderSnapshotPending.delete(token);}
  }
@@ -67,7 +72,11 @@ export async function baseHolderSnapshot(token,fetchImpl,signal,rpc,env=process.
  const url=new URL(`https://api.covalenthq.com/v1/base-mainnet/tokens/${token}/token_holders_v2/`);
  url.searchParams.set('page-size','1000');url.searchParams.set('page-number','0');
  const response=await fetchImpl(url,{headers:{accept:'application/json',authorization:`Bearer ${apiKey}`},signal});
- if(!response.ok)throw new Error('GoldRush holder data is unavailable.');
+ if(!response.ok){
+  if([401,402,403].includes(response.status)){providerCooldown.credentialRejectedUntil=Date.now()+5*60_000;throw new Error('GoldRush credentials were rejected.');}
+  if(response.status===429){providerCooldown.rateLimitedUntil=Date.now()+60_000;throw new Error('GoldRush rate-limited.');}
+  throw new Error('GoldRush holder data is unavailable.');
+ }
  const payload=await response.json(),data=payload?.data;
  if(payload?.error||!Array.isArray(data?.items)||!data?.pagination)return null;
  const items=data.items.filter(row=>typeof row?.address==='string'&&ADDRESS.test(row.address)&&typeof row.balance==='string'&&/^\d+$/.test(row.balance));
