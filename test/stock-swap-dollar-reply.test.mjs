@@ -72,3 +72,21 @@ test('unrestricted inference tool selection excludes paused launches, trades and
  const wallet=baseInferenceTools.find(t=>t.function.name==='open_wallet_action').function.parameters.properties;
  assert.deepEqual(wallet.kind.enum,['send','swap']);assert.deepEqual(wallet.network.enum,['8453']);
 });
+
+test('estimate with explicit address reaches pricing and keeps executable review disabled',async()=>{
+ const message='Estimate selling 1000 STACK on Base '+launch;
+ let priced=false;
+ const result=await executeProductTool('base_stock_trade',{kind:'sell',address:launch},{message,history:[]},{
+  baseStockResearch:report,
+  quoteRoute:async input=>{assert.equal(input.amount,'1000');assert.equal(input.asset,launch);return {...input,asset:{address:launch,symbol:'STACK'},outputAsset:{address:stock,symbol:'GOOGLc'},expectedAmount:'0.01',minimumAmount:'0.0099',amountRaw:'1000'};},
+  coinbasePrice:async(_,options)=>{priced=true;assert.equal(options.review,false);assert.equal(options.executionEnabled,false);return null;},
+  readMarket:market
+ });
+ assert.equal(priced,true);assert.match(result.message,/Selling 1,000 STACK/);assert.deepEqual(result.actions,[]);
+});
+test('source failure replies retain the swap for a token-amount follow-up',()=>{
+ for(const reply of ['I could not reach the Coinbase stock list for GOOGLc just now. Try again shortly, or enter an amount in GOOGLc for this swap.','DEX Screener did not respond for GOOGLc just now. Try again shortly, or enter an amount in GOOGLc for this swap.']){
+  const retry=[...history,{role:'user',content:'$1 worth'},{role:'assistant',content:reply}];
+  assert.equal(directProductIntent('0.003 GOOGLc',{history:retry}).args.address,launch);
+ }
+});

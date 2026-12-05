@@ -137,7 +137,7 @@ function stockSwap(text,history=[]){
  let m=request.exec(inlineBudget?inlineBudget[1]+' '+inlineBudget[3]:text.trim()),amount,contract,dollars=inlineBudget?.[2];
  const dollarReply=/^(?:(?:about|around|roughly|just|approximately)\s+)?(?:\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:usd|dollars?|bucks?))(?:\s+(?:usd|dollars?))?(?:\s+(?:worth|please))?[.!]?$/i;
  if(!m&&last?.role==='assistant'&&previous?.role==='user'){
-  if(last.content.startsWith('I could not verify a current dollar price for ')&&history.length>=4&&
+  if(/^(?:I could not verify a current dollar price for |I could not reach (?:the Coinbase stock list|DEX Screener) for |DEX Screener did not respond for )/.test(last.content)&&history.length>=4&&
      (dollarReply.test(text.trim())||/^\d+(?:\.\d+)?(?:\s+[a-z][a-z0-9]{0,23})?$/i.test(text.trim()))){
    return stockSwap(text,history.slice(0,-2));
   }
@@ -213,6 +213,7 @@ async function standaloneTrade(order,context,dependencies){
  return stockReviewMessage({...quote,expectedAmount:price.expectedAmount,minimumAmount:price.minimumAmount},price,order.kind,saved+' on Base '+stock.address,usdNote(buy?order.amount:price.expectedAmount,1),dependencies);
 }
 async function baseStockTradeAction(args,context,dependencies={}){
+ const reviewRequested=!/\b(?:estimat\w*|quote|preview|how much|what if)\b/i.test(context.message||'');
  const swap=stockSwap(context.message||'',context.history);
  if(swap?.message)return {message:swap.message,actions:[]};
  if(swap?.dollars){
@@ -238,6 +239,7 @@ async function baseStockTradeAction(args,context,dependencies={}){
    }
    if(lookupFailed)return transient('I could not reach the Coinbase stock list for '+source+' just now.');
    if(!asset){
+    if(kind==='sell'&&!standalone)return {message:'I could not verify the Base token and its stock pair for this sale. Try the same request again shortly.',actions:[]};
     if(matchCount>1)return {message:'Several Coinbase stocks match '+source+'. Use the exact ticker, or enter an amount in '+source+' for this swap.',actions:[]};
     return {message:source+' is not in the Coinbase Base stock registry. Enter an amount in '+source+' for this swap.',actions:[]};
    }
@@ -262,10 +264,10 @@ async function baseStockTradeAction(args,context,dependencies={}){
   swap.order=(kind==='buy'?'Buy '+target+' with '+amount+' '+source:'Sell '+amount+' '+source+(standalone?' for USDC':''))+' on Base'+(address?' '+address:'');
  }
  if(swap?.order)context={...context,message:swap.order};
- const order=stockOrder(context.message||'',context.history);
+ const order=stockOrder(tradeInstruction(context.message||''),context.history);
  if(order?.standalone&&order.kind===args.kind)return standaloneTrade(order,context,dependencies);
  const buyOrder=order?.kind==='buy'&&args.kind==='buy'?order:null;
- const sale=args.kind==='sell'&&explicitBaseSale(context.message||'',context.history);
+ const sale=args.kind==='sell'&&explicitBaseSale(tradeInstruction(context.message||''),context.history);
  const explicit=sale||buyOrder;
  const explicitAddress=explicit?.address&&same(explicit.address,args.address)?explicit.address:null;
  if(buyOrder)context={...context,message:'buy '+buyOrder.amount+' '+buyOrder.unit};
@@ -294,7 +296,7 @@ async function baseStockTradeAction(args,context,dependencies={}){
  const amount=amounts[0],unitMatch=source.match(/\b\d+(?:\.\d+)?\s*([A-Za-z][A-Za-z0-9]{0,23})\b/),unit=unitMatch?.[1]?.toUpperCase(),expectedUnit=(kind==='buy'?pairSymbol:tokenSymbol).toUpperCase();
  if(unit&&unit!==expectedUnit)return missing(kind==='buy'?`use ${pairSymbol}, the token's paired asset, for the buy amount.`:`use ${tokenSymbol}, the token itself, for the sell amount.`);
  const input={kind:'swap',chainId:8453,...(addr(context.walletAccount)?{account:context.walletAccount}:{}),amount,asset:kind==='buy'?report.stock.address:found.address,outputAsset:kind==='buy'?found.address:report.stock.address};
- const reviewRequested=!/\b(?:estimat\w*|quote|preview|how much|what if)\b/i.test(context.message||'');
+
  if(reviewRequested && input.account){
   const policy=await (dependencies.stockPolicy||stockTransferPolicy)({stock:report.stock.address,wallet:input.account,kind},{env:context.env||process.env}).catch(()=> 'unknown');
   const direction=kind==='sell'?'receive':'send';
@@ -549,9 +551,10 @@ async function executeTool(name,args={},context={},dependencies={}){
 function previousDexAddress(history=[]){for(let i=history.length-1;i>=0;i--){const m=history[i];if(m.role!=='user')continue;const found=m.content.match(/0x[0-9a-f]{40}(?![0-9a-f])/gi)||[];if(found.length){if(found.length!==1)return undefined;return /dex\s*screener|\bdex\b/i.test(m.content)||/^0x[0-9a-f]{40}$/i.test(m.content.trim())&&/DEX Screener/i.test(history[i-1]?.content||'')?found[0]:undefined;}}}
 const conversationalQuestion=text=>/^(?:what|why|how|who|which|where|when|whether|can|could|would|will|do|does|did|is|are|should|explain|suggest|recommend)\b/i.test(text.trim());
 function asksForStockComparison(text){return /\b(?:same (?:amount|move|percentage|way)|as much as|move (?:too|as much)|(?:follow|mirror|match|track)(?:ed|s)? (?:it|suit|that|the (?:move|stock|shares))|keep up with|(?:up|down) too)\b/i.test(text);}
+function tradeInstruction(text){return text.trim().replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?selling\b/i,'sell').replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?buying\b/i,'buy');}
 export function directProductIntent(text,context={}){
  const lastAssistant=[...(context.history||[])].reverse().find(m=>m.role==='assistant')?.content||'';
- const asTrade=text.trim().replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?selling\b/i,'sell').replace(/^(?:please )?(?:estimate|quote) (?:the (?:cost|proceeds) of )?buying\b/i,'buy');
+ const asTrade=tradeInstruction(text);
  const swap=stockSwap(text,context.history);
  if(swap?.message)return {message:swap.message,actions:[]};
  if(swap?.order||swap?.dollars)return {name:'base_stock_trade',args:{kind:swap.kind,...(swap.address?{address:swap.address}:{})}};
