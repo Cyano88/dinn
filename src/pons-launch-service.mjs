@@ -1,3 +1,4 @@
+import {readBankrCreatorFees} from './bankr-creator-fees.mjs';
 const specialPicks = new Map([
  ['8453:0x93077eca908bd79fa3d96e99d3eac501e0cda6aa', {
   pickedOn:'2026-11-28', byline:"Dinn's own launch",
@@ -20,7 +21,7 @@ import {ponsTokenState} from './pons-token-state.mjs';
 import {usdProduct} from './agent-access.mjs';
 import {createPonsLaunchStore} from './pons-launch-store.mjs';
 
-const PATHS=new Set(['/api/dinn/launches/list','/api/dinn/launches/register']);
+const PATHS=new Set(['/api/dinn/launches/list','/api/dinn/launches/register','/api/dinn/launches/fees']);
 const validAddress=value=>typeof value==='string'&&/^0x[0-9a-f]{40}$/i.test(value);
 const publicLaunch=item=>Object.fromEntries(['hash','token','curve','name','symbol','logo','pairToken','pairSymbol','blockNumber','launchedAt'].filter(key=>item[key]!==undefined).map(key=>[key,item[key]]));
 function publicMetrics(state){
@@ -46,8 +47,8 @@ async function registeredCandidates(addresses,env){
  return {addresses:found.filter(Boolean),partial:found.includes(null)};
 }
 
-export function createPonsLaunchService({env=process.env,verify,storeFactory=createPonsLaunchStore,verifyReceipt=ponsReceipt,readMetrics=ponsTokenState,searchExplorer=blockscoutRead,findRegistered=registeredCandidates,fetchImpl=fetch,now=Date.now}={}){
- let client,storePromise;const metricsCache=new Map();
+export function createPonsLaunchService({env=process.env,verify,storeFactory=createPonsLaunchStore,verifyReceipt=ponsReceipt,readMetrics=ponsTokenState,searchExplorer=blockscoutRead,findRegistered=registeredCandidates,fetchImpl=fetch,now=Date.now,readCreatorFees=readBankrCreatorFees}={}){
+ let client,storePromise;const metricsCache=new Map(),feeCache=new Map();
  let pairIcons=new Map(),refreshIcons=null,nextIconCheck=0;
  async function stockPairIcons(){
   if(now()>=nextIconCheck){
@@ -67,6 +68,19 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
   if(!PATHS.has(path))return {status:404,body:{error:'Unknown launch history action.'}};
   if(!enabled())return {status:503,body:{error:'Dinn launch history is unavailable.'}};
   if(!data||typeof data!=='object'||Array.isArray(data))return {status:400,body:{error:'Invalid launch history request.'}};
+  if(path.endsWith('/fees')){
+   try{await ownerFrom(req);}catch(error){return {status:error.status||401,body:{error:error.message}};}
+   if(Object.keys(data).some(key=>!['token','account','poolId','pairToken'].includes(key))||!validAddress(data.token)||!validAddress(data.account)||!validAddress(data.pairToken)||!/^0x[0-9a-f]{64}$/i.test(data.poolId||''))return {status:400,body:{error:'Invalid creator fee request.'}};
+   const key=[data.token,data.account,data.poolId,data.pairToken].map(value=>value.toLowerCase()).join(':');
+   const cached=feeCache.get(key);
+   if(cached&&now()-cached.at<30000)return {status:200,body:cached.value};
+   try{
+    const value=await readCreatorFees(data,{env,fetchImpl});
+    if(feeCache.size>=500)feeCache.delete(feeCache.keys().next().value);
+    feeCache.set(key,{at:now(),value});
+    return {status:200,body:value};
+   }catch{return {status:503,body:{error:'Creator fees could not be checked right now.'}};}
+  }
   if(!env.DATABASE_URL&&env.DINN_DRAFT_SYNC_URL){if(path.endsWith('/list')&&Object.keys(data).some(k=>!['query','limit','offset','filter','chainId'].includes(k))||path.endsWith('/register')&&Object.keys(data).some(k=>!['hash','configuration','quote'].includes(k)))return {status:400,body:{error:'Unexpected launch history field.'}};if(path.endsWith('/register')&&(!hashValid(data.hash)||!data.configuration||!data.quote))return {status:400,body:{error:'Invalid verified launch record.'}};return proxy(path,req,data);}
   let owner;try{owner=await ownerFrom(req);}catch(error){return {status:error.status||401,body:{error:error.message}};}
   if(path.endsWith('/list')){

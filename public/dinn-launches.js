@@ -16,7 +16,7 @@ function formatUsd(value){const number=typeof value==='string'?Number(value):NaN
 function ago(value){if(!value)return 'Launch date unavailable';const date=new Date(value);if(!Number.isFinite(date.getTime()))return 'Launch date unavailable';const seconds=Math.max(0,Math.floor((Date.now()-date.getTime())/1000));if(seconds<60)return 'just launched';if(seconds<3600)return `${Math.floor(seconds/60)}m ago`;if(seconds<86400)return `${Math.floor(seconds/3600)}h ago`;const days=Math.floor(seconds/86400);return days<30?`${days}d ago`:`${Math.floor(days/30)}mo ago`;}
 function inPool(item){return Number(item.chainId)===8453?Boolean(item.curve):item.metrics?.phase===2;}
 
-export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessToken,onStart=()=>{},onResearch=()=>{},onTrade=()=>{},interval=120000,doc=document}){
+export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessToken,getAccount=()=>null,onStart=()=>{},onResearch=()=>{},onTrade=()=>{},interval=120000,doc=document}){
  const $=id=>doc.getElementById(id),list=$('dinn-launch-list'),search=$('dinn-launch-search'),status=$('dinn-launch-status'),pager=$('launch-pager'),previous=$('launch-previous'),next=$('launch-next'),pageNumber=$('launch-page-number'),filters=[...doc.querySelectorAll('[data-launch-filter]')];
  let active=false,ownerEpoch=0,controller=null,timer=null,debounce=null,query='',offset=0,total=0,items=[],filter='all';
  const node=(tag,cls,text)=>{const element=doc.createElement(tag);if(cls)element.className=cls;if(text!==undefined)element.textContent=text;return element;};
@@ -63,6 +63,31 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
   const text=node('span',measured?(change>0?'up':change<0?'down':'flat'):'',measured?label:candles.length>=2?'Hourly candles':'—');
   cell.append(text);cell.title=measured?'24-hour price change: '+label:candles.length>=2?'Available hourly trading history':'24-hour trend unavailable';
   return cell;
+ }
+ async function showCreatorFees(item,title,body,details){
+  const account=getAccount(),generation=ownerEpoch;
+  if(!address(account)||!address(item.pairToken)||!/^0x[0-9a-f]{64}$/i.test(item.curve||''))return;
+  const summary=node('p','launch-fee-summary','Checking your creator fees?');
+  body.append(summary);
+  try{
+   const token=await getAccessToken();
+   if(!token)throw Error();
+   const response=await fetch(apiBase+'/fees',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({token:item.token,account,poolId:item.curve,pairToken:item.pairToken}),signal:AbortSignal.timeout(30000)});
+   const fees=await response.json();
+   if(generation!==ownerEpoch||getAccount()?.toLowerCase()!==account.toLowerCase()||!title.isConnected)return;
+   if(!response.ok)throw Error();
+   if(fees.account?.toLowerCase()!==account.toLowerCase()||fees.token?.toLowerCase()!==item.token.toLowerCase()||fees.poolId?.toLowerCase()!==item.curve.toLowerCase()||fees.pairToken?.toLowerCase()!==item.pairToken.toLowerCase())throw Error();
+   if(!fees.eligible){summary.remove();return;}
+   const amounts=fees.amounts.filter(row=>/^\d+(?:\.\d+)?$/.test(row.amount)&&/[1-9]/.test(row.amount));
+   if(!amounts.length){summary.textContent='No creator fees ready to claim yet.';return;}
+   summary.textContent='Ready to claim: '+amounts.map(row=>row.amount+' '+row.symbol+(row.usd?' ('+row.usd+')':'')).join(' + ')+'.';
+   const notice=node('button','launch-fee-notice','Fees ready to claim');notice.type='button';
+   notice.onclick=()=>{details.open=true;summary.scrollIntoView({block:'nearest',behavior:'smooth'});};
+   title.append(notice);
+   const link=node('a','launch-fee-summary','Manage fees on Bankr');link.href='https://bankr.bot/trade/'+item.token;link.target='_blank';link.rel='noopener noreferrer';body.append(link);
+  }catch{
+   if(generation===ownerEpoch&&getAccount()?.toLowerCase()===account.toLowerCase())summary.textContent='Creator fees are temporarily unavailable.';
+  }
  }
  function card(item){
   const base=Number(item.chainId)===8453||item.origin==='bankr'||item.origin==='dinn-bankr';
@@ -121,7 +146,7 @@ if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCa
   if(base){const trade=node('button','primary','Trade in Dinn Chat');trade.type='button';trade.onclick=()=>onTrade(item,pair);links.append(trade);}
   links.append(open);body.append(links);
   details.dataset.token=(item.chainId||4663)+':'+item.token;
-  row.append(identity,liquidityCell,capCell,phase,volumeCell,trendCell(market),actions,details);return row;
+  row.append(identity,liquidityCell,capCell,phase,volumeCell,trendCell(market),actions,details);if(base)queueMicrotask(()=>showCreatorFees(item,title,body,details));return row;
  }
  function render(animate){const expanded=new Set([...list.querySelectorAll('details[open]')].map(el=>el.dataset.token));list.replaceChildren();if(!items.length){const empty=node('div','dinn-launch-empty');empty.append(node('h3','',filter==='special'?'No matching Dinn Special picks':filter==='trending'?'No trending launches right now':query||filter!=='all'?'No matching launches found':'No Dinn launches yet'),node('p','',filter==='special'?'Dinn Special shows launches selected by the Dinn team.':filter==='trending'?'A launch appears here when its price rises over 24 hours with reported trading volume.':query||filter!=='all'?'Try another filter or search.':'Paste a Bankr token address to find a launch.'));list.append(empty);}else for(const item of items){const row=card(item),details=row.querySelector('details');if(animate)row.classList.add('launch-enter');details.open=expanded.has(details.dataset.token);list.append(row);}pager.hidden=total<=10;previous.disabled=offset===0;next.disabled=offset+10>=total;pageNumber.textContent='Page '+(Math.floor(offset/10)+1)+' of '+Math.max(1,Math.ceil(total/10));}
  function schedule(){clearTimeout(timer);if(active&&!doc.hidden)timer=setTimeout(()=>void load({quiet:true}),interval);}
@@ -150,5 +175,5 @@ if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCa
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)clearTimeout(timer);else if(active)void load({quiet:true});});
  window.addEventListener('focus',()=>{if(active)void load({quiet:true});});
  host.querySelector('#dinn-launch-create').onclick=onStart;
- return {activate,deactivate,reload:()=>void load({quiet:true}),notice:message=>{status.textContent=message;},recorded:()=>{items=[];offset=0;if(active)void load();},reset:()=>{deactivate();renderTicker();items=[];offset=0;total=0;query='';search.value='';status.textContent='';pager.hidden=true;list.replaceChildren();}};
+ return {activate,deactivate,walletChanged(){list.querySelectorAll('.launch-fee-notice,.launch-fee-summary').forEach(element=>element.remove());if(active)void load({quiet:true});},reload:()=>void load({quiet:true}),notice:message=>{status.textContent=message;},recorded:()=>{items=[];offset=0;if(active)void load();},reset:()=>{deactivate();renderTicker();items=[];offset=0;total=0;query='';search.value='';status.textContent='';pager.hidden=true;list.replaceChildren();}};
 }
