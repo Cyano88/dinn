@@ -1564,7 +1564,7 @@ function researchLaunch(address,chainId){
  view('assistant');
  submitChoice(chainId===8453?'Research the Bankr stock-paired token '+address+' on Base':'Research '+address+' on Robinhood Chain');
 }
-launchesView=mountDinnLaunches({host:$('launches-view'),getAccount:()=>account,getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch,onTrade:(item,pair)=>{
+launchesView=mountDinnLaunches({host:$('launches-view'),getAccount:()=>account,getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch,onClaim:item=>{window.open('https://bankr.bot/trade/'+item.token,'_blank','noopener,noreferrer');},onTrade:(item,pair)=>{
  selectedToken=item.token;
  view('assistant');
  const body=message('assistant','Would you like to buy or sell '+(item.symbol||'this token')+' on Base?');
