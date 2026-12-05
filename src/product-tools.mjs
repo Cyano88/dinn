@@ -5,7 +5,7 @@ import {baseStockLookup} from './base-stock-data.mjs';
 import {canReviewStockSale,baseUsdc} from './coinbase-stock-review.mjs';
 import {stockTransferPolicy} from './base-stock-transfer-policy.mjs';
 import {coinbaseStockPrice} from './coinbase-stock-price.mjs';
-import {estimatedEthFee,freshPool,usdNote} from './usd-display.mjs';
+import {displayAmount,estimatedEthFee,formatFeeAmount,freshPool,usdNote} from './usd-display.mjs';
 import {deploymentTermsText} from './bankr-deployment-terms.mjs';
 import {routeFeeSummary} from '../public/route-fees.js';
 import {chatSwap,swapAmountPrompt} from './chat-swap.mjs';
@@ -289,34 +289,34 @@ async function baseStockTradeAction(args,context,dependencies={}){
  const executionEnabled=canReviewStockSale({input,amountRaw:quote.amountRaw,kind,reviewRequested,owner:context.tradeOwner,report});
  const providerPrice=await (dependencies.coinbasePrice||coinbaseStockPrice)(quote,{env:context.env||process.env,fetchImpl:dependencies.fetchImpl,review:reviewRequested,executionEnabled}).catch(()=>null);
  if(providerPrice)quote={...quote,expectedAmount:providerPrice.expectedAmount,minimumAmount:providerPrice.minimumAmount};
- const [whole,fraction]=String(quote.amount).split('.');
- const spend=whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction?'.'+fraction:'')+' '+quote.asset.symbol;
+ const spend=displayAmount(quote.amount)+' '+quote.asset.symbol;
  const receive=quote.outputAsset.symbol,verb=kind==='sell'?'Selling':'Spending';
  const market=await (dependencies.readMarket||marketSnapshot)(report.stock.address.toLowerCase(),{fetchImpl:dependencies.fetchImpl||fetch,signal:AbortSignal.timeout(3000)}).catch(()=>null);
  const price=freshPool(report.stock,market,Date.now())?.tokenPriceUsd;
  const usd=usdNote(kind==='sell'?quote.expectedAmount:quote.amount,price);
  const minimumUsd=kind==='sell'&&price?usdNote(quote.minimumAmount,price):'';
+ const expectedDisplay=displayAmount(quote.expectedAmount),minimumDisplay=displayAmount(quote.minimumAmount);
  if(providerPrice){
   const walletNote=providerPrice.insufficientBalance?' Your wallet needs more '+quote.asset.symbol+' for this amount.':providerPrice.needsAllowance?' Your wallet would need to approve spending '+quote.asset.symbol+' first.':'';
-  const fees=[providerPrice.protocolFee&&'Swap fee: '+providerPrice.protocolFee,providerPrice.estimatedGasEth&&'Estimated network fee: '+providerPrice.estimatedGasEth+' ETH'].filter(Boolean).join('. ');
+  const ethUsd=await (dependencies.walletUsdPrice||walletUsdPrice)(8453,assets[8453][0].address,dependencies.fetchImpl).catch(()=>null);
+  const fees=[providerPrice.protocolFee&&'Swap fee: '+formatFeeAmount(providerPrice.protocolFee),providerPrice.estimatedGasEth&&'Estimated network fee: '+estimatedEthFee(providerPrice.estimatedGasEth,ethUsd)].filter(Boolean).join('. ');
   if(executionEnabled && providerPrice.executionQuote && !providerPrice.insufficientBalance){
    const saved=kind==='buy'?'Buy '+tokenSymbol+' with '+quote.amount+' '+pairSymbol:'Sell '+quote.amount+' '+tokenSymbol;
-   return stockReviewMessage(quote,providerPrice,kind,saved+' on Base '+found.address,usd,dependencies);
+   return stockReviewMessage(quote,providerPrice,kind,saved+' on Base '+found.address,usd,dependencies,{ethUsd});
   }
-  return {message:`Coinbase estimates that ${verb.toLowerCase()} ${spend}${kind==='buy'?usd:''} would get you **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}. At 1% slippage, the minimum is ${quote.minimumAmount} ${receive}${minimumUsd}.\n\n${fees?fees+'.\n\n':''}${reviewRequested?(providerPrice.insufficientBalance?'':'A firm quote is unavailable for this amount.'):'This is a price estimate.'}${walletNote}`,actions:[]};
+  return {message:`Coinbase estimates that ${verb.toLowerCase()} ${spend}${kind==='buy'?usd:''} would get you **${expectedDisplay} ${receive}**${kind==='sell'?usd:''}. At 1% slippage, the minimum is ${minimumDisplay} ${receive}${minimumUsd}.\n\n${fees?fees+'.\n\n':''}${reviewRequested?(providerPrice.insufficientBalance?'':'A firm quote is unavailable for this amount.'):'This is a price estimate.'}${walletNote}`,actions:[]};
  }
- return {message:`${verb} ${spend}${kind==='buy'?usd:''} would get you about **${quote.expectedAmount} ${receive}**${kind==='sell'?usd:''}.\n\nIf the price moves 1% against you, that drops to about ${quote.minimumAmount} ${receive}${minimumUsd}.\n\nThis is a pool estimate. Coinbase did not return executable terms for this amount.`,actions:[]};
+ return {message:`${verb} ${spend}${kind==='buy'?usd:''} would get you about **${expectedDisplay} ${receive}**${kind==='sell'?usd:''}.\n\nIf the price moves 1% against you, that drops to about ${minimumDisplay} ${receive}${minimumUsd}.\n\nThis is a pool estimate. Coinbase did not return executable terms for this amount.`,actions:[]};
 }
-async function stockReviewMessage(quote,providerPrice,kind,order,usd,dependencies){
- const [whole,fraction]=quote.amount.split('.');
- const spend=whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction?'.'+fraction:'')+' '+quote.asset.symbol;
+async function stockReviewMessage(quote,providerPrice,kind,order,usd,dependencies,extras={}){
+ const spend=displayAmount(quote.amount)+' '+quote.asset.symbol;
  const receive=quote.outputAsset.symbol;
    const step=providerPrice.needsAllowance?'allowance':'sale';
-   const ethUsd=await (dependencies.walletUsdPrice||walletUsdPrice)(8453,assets[8453][0].address,dependencies.fetchImpl).catch(()=>null);
-   const saleFees=[providerPrice.protocolFee&&'Swap fee: '+providerPrice.protocolFee,providerPrice.estimatedGasEth&&'Estimated network fee: '+estimatedEthFee(providerPrice.estimatedGasEth,ethUsd)].filter(Boolean).join('. ');
+   const ethUsd=extras.ethUsd!==undefined?extras.ethUsd:await (dependencies.walletUsdPrice||walletUsdPrice)(8453,assets[8453][0].address,dependencies.fetchImpl).catch(()=>null);
+   const saleFees=[providerPrice.protocolFee&&'Swap fee: '+formatFeeAmount(providerPrice.protocolFee),providerPrice.estimatedGasEth&&'Estimated network fee: '+estimatedEthFee(providerPrice.estimatedGasEth,ethUsd)].filter(Boolean).join('. ');
 
    const question=step==='allowance'?'Allow exactly '+spend+' for this trade? Estimated permission fee: '+estimatedEthFee(providerPrice.allowanceFeeEth,ethUsd)+'. You will confirm the trade price next.':'Confirm this trade?';
-   return {message:`${kind==='buy'?'Spend':'Sell'} ${spend}${kind==='buy'?usd:''} for about ${quote.expectedAmount} ${receive}${kind==='sell'?usd:''}. Minimum you receive: ${quote.minimumAmount} ${receive}.
+   return {message:`${kind==='buy'?'Spend':'Sell'} ${spend}${kind==='buy'?usd:''} for about ${displayAmount(quote.expectedAmount)} ${receive}${kind==='sell'?usd:''}. Minimum you receive: ${displayAmount(quote.minimumAmount)} ${receive}.
 
 ${saleFees?saleFees+'.':''}
 
@@ -390,7 +390,8 @@ async function walletActionReview(args,context,dependencies){
   return prices.get(key);
  }
  const [inputUsd,outputUsd,gasUsd]=await Promise.all([reference(review.chainId,review.asset.address),review.outputAsset?reference(review.destinationChainId||review.chainId,review.outputAsset.address):null,reference(review.chainId,assets[review.chainId][0].address)]);
- const summary=kind==='send'?`${prefix}review: send ${review.amount} ${review.asset.symbol}${usdNote(review.amount,inputUsd)} on ${networks[review.chainId].name} to ${review.recipient}. Estimated network fee: ${review.networkFee} ETH${usdNote(review.networkFee,gasUsd)}.`:kind==='bridge'?`${prefix}review: bridge ${review.amount} ${review.asset.symbol}${usdNote(review.amount,inputUsd)} from ${networks[review.chainId].name} to ${networks[review.destinationChainId].name} as ${review.outputAsset.symbol}. Expected: ${review.expectedAmount} ${review.outputAsset.symbol}${usdNote(review.expectedAmount,outputUsd)}; minimum: ${review.minimumAmount} ${review.outputAsset.symbol}${usdNote(review.minimumAmount,outputUsd)}. Estimated network fee: ${review.networkFee} ETH${usdNote(review.networkFee,gasUsd)}${routeFeeSummary(review)}.`:`${prefix}review: swap ${review.amount} ${review.asset.symbol}${usdNote(review.amount,inputUsd)} on ${networks[review.chainId].name} for ${review.outputAsset.symbol}. Expected: ${review.expectedAmount} ${review.outputAsset.symbol}${usdNote(review.expectedAmount,outputUsd)}; minimum: ${review.minimumAmount} ${review.outputAsset.symbol}${usdNote(review.minimumAmount,outputUsd)}. Estimated network fee: ${review.networkFee} ETH${usdNote(review.networkFee,gasUsd)}${routeFeeSummary(review)}.`;
+ const inAmt=displayAmount(review.amount),netFee=estimatedEthFee(review.networkFee,gasUsd),expAmt=review.expectedAmount==null?'':displayAmount(review.expectedAmount),minAmt=review.minimumAmount==null?'':displayAmount(review.minimumAmount);
+ const summary=kind==='send'?`${prefix}review: send ${inAmt} ${review.asset.symbol}${usdNote(review.amount,inputUsd)} on ${networks[review.chainId].name} to ${review.recipient}. Estimated network fee: ${netFee}.`:kind==='bridge'?`${prefix}review: bridge ${inAmt} ${review.asset.symbol}${usdNote(review.amount,inputUsd)} from ${networks[review.chainId].name} to ${networks[review.destinationChainId].name} as ${review.outputAsset.symbol}. Expected: ${expAmt} ${review.outputAsset.symbol}${usdNote(review.expectedAmount,outputUsd)}; minimum: ${minAmt} ${review.outputAsset.symbol}${usdNote(review.minimumAmount,outputUsd)}. Estimated network fee: ${netFee}${routeFeeSummary(review)}.`:`${prefix}review: swap ${inAmt} ${review.asset.symbol}${usdNote(review.amount,inputUsd)} on ${networks[review.chainId].name} for ${review.outputAsset.symbol}. Expected: ${expAmt} ${review.outputAsset.symbol}${usdNote(review.expectedAmount,outputUsd)}; minimum: ${minAmt} ${review.outputAsset.symbol}${usdNote(review.minimumAmount,outputUsd)}. Estimated network fee: ${netFee}${routeFeeSummary(review)}.`;
  return {message:[summary,kind==='swap'?swapImpactMessage(review.impactPercent):'',kind==='swap'?'Approve this quote or decline?':'No transaction has been sent.'].filter(Boolean).join(' '),data:{walletReview:review},actions:[{id:'wallet_approve',review}]};
 }
 async function burnActionReview(args,context,dependencies={}){
