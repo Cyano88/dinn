@@ -1,12 +1,16 @@
-import {createLaunchClient} from '@bankr/launch-sdk';
-import {createPublicClient,erc20Abi,formatUnits,http} from 'viem';
+import {BANKR_V4_LAUNCH_ADDRESSES,createLaunchClient} from '@bankr/launch-sdk';
+import {createPublicClient,erc20Abi,formatUnits,http,toFunctionSelector} from 'viem';
 import {serverRpcUrl} from './rpc-config.mjs';
 import {walletUsdPrice} from './robinhood-wallet.mjs';
-import {usdValue} from './usd-display.mjs';
+import {estimatedEthFee,usdValue} from './usd-display.mjs';
+
+const BASE_LEDGER=BANKR_V4_LAUNCH_ADDRESSES.base.ledger;
+const COLLECT_FEES=toFunctionSelector('function collectFees(bytes32)').toLowerCase();
+const COLLECT_FEES_MANY=toFunctionSelector('function collectFeesMany(bytes32[])').toLowerCase();
+const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase();
 
 export async function readBankrCreatorFees(input,{env=process.env,fetchImpl=fetch,client,feesClient}={}){
  const {token,account,poolId,pairToken}=input;
- const same=(a,b)=>typeof a==='string'&&a.toLowerCase()===b.toLowerCase();
  client??=createPublicClient({transport:http(serverRpcUrl(8453,env),{timeout:10000,retryCount:1})});
  if(await client.getChainId()!==8453)throw Error('Base fee data could not be verified.');
  feesClient??=createLaunchClient({chain:'base',publicClient:client}).fees;
@@ -23,4 +27,37 @@ export async function readBankrCreatorFees(input,{env=process.env,fetchImpl=fetc
   return {address,symbol:String(symbol).slice(0,24),amount,usd:usdValue(amount,price)};
  }));
  return {chainId:8453,token,account,poolId,pairToken,eligible:state.creator.sharesWad>0n,available:amounts.some(row=>/[1-9]/.test(row.amount)),amounts,checkedAt:new Date().toISOString()};
+}
+
+// Prepares the Bankr fee-claim review for one launch and one creator wallet. The returned
+// transaction only pays the launch's fee buckets to the account; settled ledger balances
+// (from referrals or other launches, carried in state.balances) are handled separately by
+// Bankr's buildClaimAll path and are not included here.
+export async function buildBankrCreatorFeeClaim(input,{env=process.env,fetchImpl=fetch,client,feesClient,launchClient}={}){
+ client??=createPublicClient({transport:http(serverRpcUrl(8453,env),{timeout:10000,retryCount:1})});
+ if(await client.getChainId()!==8453)throw Error('Base fee data could not be verified.');
+ launchClient??=createLaunchClient({chain:'base',publicClient:client});
+ feesClient??=launchClient.fees;
+ const state=await readBankrCreatorFees(input,{env,fetchImpl,client,feesClient});
+ if(!state.eligible)throw Error('This wallet has no creator share for this launch.');
+ if(!state.available)throw Error('No creator fees are claimable for this wallet right now.');
+ const txs=await feesClient.buildClaim(input.token,input.account);
+ if(!Array.isArray(txs)||txs.length!==1)throw Error('Unexpected multi-transaction claim; Dinn cannot prepare it.');
+ const tx=txs[0];
+ if(tx.chainId!==8453)throw Error('Claim transaction chain mismatch.');
+ if(!same(tx.from,input.account))throw Error('Claim transaction sender does not match the connected wallet.');
+ if(!same(tx.to,BASE_LEDGER))throw Error('Claim transaction target is not the Bankr fee ledger.');
+ if(typeof tx.value!=='bigint'||tx.value!==0n)throw Error('Claim transaction must not carry value.');
+ if(typeof tx.data!=='string'||tx.data.length<10)throw Error('Claim calldata is missing.');
+ const selector=tx.data.slice(0,10).toLowerCase();
+ if(![COLLECT_FEES,COLLECT_FEES_MANY].includes(selector))throw Error('Claim calldata is not a Bankr fee collection call.');
+ let gas,gasPrice;
+ try{
+  gas=await client.estimateGas({account:input.account,to:tx.to,data:tx.data,value:0n});
+  gasPrice=await client.getGasPrice();
+ }catch{throw Error('Claim could not be simulated for this wallet.');}
+ const feeWei=(gas*120n/100n)*gasPrice;
+ const feeEth=formatUnits(feeWei,18);
+ const ethUsd=await walletUsdPrice(8453,'0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',fetchImpl).catch(()=>null);
+ return {...state,destination:input.account,ledger:BASE_LEDGER,transaction:{chainId:8453,to:tx.to,data:tx.data,value:'0'},gas:gas.toString(),estimatedGasEth:feeEth,estimatedGasFee:estimatedEthFee(feeEth,ethUsd),expiresAt:Date.now()+90_000};
 }

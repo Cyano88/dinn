@@ -34,6 +34,7 @@ import {inspectionSummary} from './token-inspection.mjs';
 import {productCapabilities,productTools,actionTitles,pausedChatTools} from './tool-catalog.mjs';
 import {agentAccessRequest} from './agent-access.mjs';
 import {discoverStockPairs,researchBaseStockPairedToken} from './base-stock-paired-research.mjs';
+import {buildBankrCreatorFeeClaim} from './bankr-creator-fees.mjs';
 import {b20Snapshot,marketSnapshot,researchBaseStock,baseStockResearchMessage as baseStockAssetMessage} from './base-stock-research.mjs';
 const addr=v=>typeof v==='string'&&/^0x[0-9a-f]{40}$/i.test(v)&&!/^0x0{40}$/i.test(v);
 const statusLabel={'wallet-approval':'wallet approval','read-only':'read-only','unavailable':'unavailable','coming-soon':'coming soon','external-checkout':'external checkout'};
@@ -342,6 +343,34 @@ ${saleFees?saleFees+'.':''}
 
 ${question} Reply approve or cancel.`,actions:[{id:'coinbase_stock_review',step,allowanceFeeEth:providerPrice.allowanceFeeEth,order,pool:{kind,account:quote.account,amountRaw:quote.amountRaw,asset:quote.asset,outputAsset:quote.outputAsset},quote:providerPrice.executionQuote,expiresAt:Date.now()+60000}]};
 }
+async function baseFeeClaimAction(args,context,dependencies={}){
+ const address=args?.address;
+ if(!addr(address))return {message:'Send the Base launch contract address so I can prepare the fee claim.',actions:[]};
+ if(!addr(context.walletAccount))return {message:'Connect your Dinn wallet before claiming creator fees.',actions:[]};
+ const env=context.env||process.env,fetchImpl=dependencies.fetchImpl||fetch;
+ const report=await (dependencies.baseStockResearch||researchBaseStockPairedToken)({address},{env,fetchImpl,holderSnapshotEnabled:false}).catch(()=>null);
+ if(!report||!same(report.address,address)||report.classification!=='verified-bankr-stock-paired-token'||report.verification?.status!=='verified'||!/^0x[0-9a-f]{64}$/i.test(report.verification?.poolId||'')||!addr(report.stock?.address))return {message:'I could not verify this as a Bankr stock-paired Base launch. Dinn does not prepare fee claims for unverified launches.',actions:[]};
+ const poolId=report.verification.poolId,pairToken=report.stock.address;
+ let review;
+ try{review=await (dependencies.buildClaim||buildBankrCreatorFeeClaim)({token:address,account:context.walletAccount,poolId,pairToken},{env,fetchImpl});}
+ catch(error){
+  const message=/no creator share/i.test(error.message)?'Your connected wallet is not a creator for this launch, so there are no fees to claim here.':/no creator fees/i.test(error.message)?'No creator fees are claimable for this wallet on this launch right now.':/multi.transaction/i.test(error.message)?'This launch needs a multi-step claim that Dinn Chat does not prepare yet. Open the launch on Bankr to complete it.':/not match/i.test(error.message)?'The onchain fee record did not match this launch. Try again shortly.':/could not be simulated/i.test(error.message)?'The claim did not pass the Base simulation for this wallet. Try again shortly.':'Base creator-fee preparation is temporarily unavailable. Try again shortly.';
+  return {message,actions:[]};
+ }
+ const tokenSymbol=report.launch.symbol||'this token',pairSymbol=report.stock.symbol||'the pair',claimable=review.amounts.filter(row=>/[1-9]/.test(row.amount));
+ const amountsLine=claimable.map(row=>displayAmount(row.amount)+' '+row.symbol+(row.usd?' ('+row.usd+')':'')).join(' + ');
+ const message=[
+  `Ready to claim creator fees for ${tokenSymbol} on Base.`,
+  '',
+  `Amounts: ${amountsLine}.`,
+  `Payout destination: ${review.destination} (your connected wallet).`,
+  `Estimated network fee: ${review.estimatedGasFee}.`,
+  `Only fees attributable to this ${tokenSymbol}/${pairSymbol} launch are included; settled ledger balances from other launches or referral slices are claimed separately.`,
+  '',
+  `In-chat claim submission ships in the next update. For now, [open this launch on Bankr](https://bankr.bot/trade/${address}) to complete the claim against ${review.ledger}. The unsigned call is ${review.transaction.data.slice(0,10)} to the Bankr fee ledger from your wallet.`
+ ].join('\n');
+ return {message,actions:[{id:'base_fee_claim_review',step:'claim',order:`Claim ${tokenSymbol} creator fees on Base ${address}`,pool:{kind:'claim',account:context.walletAccount,token:address,pairToken,poolId,ledger:review.ledger,amounts:review.amounts,destination:review.destination},quote:{transaction:review.transaction,gas:review.gas,estimatedGasEth:review.estimatedGasEth},expiresAt:review.expiresAt}]};
+}
 function unsupportedWalletNetwork(text) {
  return /\b(?:robinhood|pons|arbitrum|solana|polygon|optimism|avalanche|bsc|bnb chain|x layer|celo|ethereum mainnet)\b|\bon\s+ethereum\b/i.test(text) ||
   [...text.matchAll(/\bchain(?:\s+id)?\s*[:#]?\s*(\d+)\b/gi)].some(match=>match[1]!=='8453');
@@ -503,6 +532,7 @@ async function executeTool(name,args={},context={},dependencies={}){
  }
  if(name==='open_wallet_action')return walletActionReview(args,context,dependencies);
   if(name==='base_stock_trade')return baseStockTradeAction(args,context,dependencies);
+ if(name==='base_fee_claim')return baseFeeClaimAction(args,context,dependencies);
  if(name==='pons_trade_quote'){
   const reply=message=>({message,actions:[]});
   const options={env:context.env||process.env};
@@ -564,6 +594,8 @@ export function directProductIntent(text,context={}){
  const sale=explicitBaseSale(asTrade,context.history);
  if(sale?.address)return {name:'base_stock_trade',args:{kind:'sell',address:sale.address}};
  if(requestsFreshQuote(text))return {message:'Which trade should I price? Tell me what you want to buy or sell and how much.',actions:[]};
+ const feeClaim=text.trim().match(/^(?:please\s+)?claim(?:\s+my)?\s+(?:creator\s+)?fees?\s+(?:on|for)\s+(?:the\s+)?(?:launch\s+)?(0x[0-9a-f]{40})(?:\s+on\s+base)?[.!?]?$/i);
+ if(feeClaim)return {name:'base_fee_claim',args:{address:feeClaim[1].toLowerCase()}};
 
  const t=asTrade,addresses=t.match(/0x[0-9a-f]{40}(?![0-9a-f])/gi)||[],hash=t.match(/0x[0-9a-f]{64}(?![0-9a-f])/i)?.[0],tradeActionRequest=/\b(?:can|could)\s+(?:you|we|i)\s+(?:please\s+)?(?:buy|purchase|sell)\b|\b(?:i want to|i would like to|i'd like to|please)\s+(?:buy|purchase|sell)\b/i.test(t);
  if(/\b(?:robinhood\s+chain|on\s+robinhood(?!\s+markets)|robinhood\s+token|pons|4663)\b/i.test(t)&&/\b(?:launch|create|start|research|check|inspect|buy|sell|trade|swap|bridge|send|transfer|balance|portfolio|claim|burn|fee|lock|vesting|token|contract)\b/i.test(t))return {message:'Robinhood Chain and Pons actions are paused while Dinn focuses on Base. Your saved Pons details are unchanged. You can research and launch on Base with Dinn.',actions:[]};

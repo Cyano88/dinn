@@ -11,6 +11,11 @@ export function savedChatResult(result){
    if(/^0x[0-9a-f]{40}$/i.test(wallet||'')&&/^(?:Sell (?:0|[1-9]\d*)(?:\.\d{1,36})? [a-z][a-z0-9]{0,23}(?: for USDC)?|Buy [a-z][a-z0-9]{0,23} with (?:0|[1-9]\d*)(?:\.\d{1,36})? [a-z][a-z0-9]{0,23}) on Base 0x[0-9a-f]{40}$/i.test(order||''))actions.push({id:'stock_sale_order',wallet,order});
    continue;
   }
+  if(action.id==='base_fee_claim_review'){
+   const wallet=action.pool?.account,token=action.pool?.token;
+   if(/^0x[0-9a-f]{40}$/i.test(wallet||'')&&/^0x[0-9a-f]{40}$/i.test(token||''))actions.push({id:'base_fee_claim_review',wallet,token});
+   continue;
+  }
   if(action.id!=='dex')continue;
   try{dexCheckoutFor(action.address);}catch{continue;}
   const safe={id:'dex',address:action.address};
