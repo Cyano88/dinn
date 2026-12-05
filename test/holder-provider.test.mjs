@@ -83,3 +83,21 @@ test('Per-chain Blockscout key and host overrides take precedence over the share
  assert.equal(seen.host,'base.blockscout.com');
  assert.equal(seen.searchParams.get('apikey'),'base-key');
 });
+
+test('Base-specific Blockscout credentials work without the shared key and metadata may be separate',async()=>{
+ resetHolderProviderState();
+ const token=freshToken();let calls=0;
+ const result=await baseHolderSnapshot(token,async url=>{
+  calls++;const parsed=new URL(url);assert.equal(parsed.searchParams.get('apikey'),'base-only');
+  return response(parsed.pathname.endsWith('/holders')?{items:blockscoutBody().items,next_page_params:null}:{address_hash:token,decimals:'8',total_supply:'100000',holders_count:'42'});
+ },null,rpc,{BLOCKSCOUT_API_KEY_8453:'base-only'});
+ assert.equal(calls,2);assert.equal(result.source,'Blockscout token holder API');assert.equal(result.holderCount,42);
+ assert.equal(result.largestBalancesInSample[0].balance,'0.0005');
+});
+test('rotating the GoldRush key immediately retries after credential rejection',async()=>{
+ resetHolderProviderState();let calls=0;
+ const fetchImpl=async url=>{if(String(url).includes('covalenthq.com')){calls++;return response({},401);}return response(blockscoutBody());};
+ await baseHolderSnapshot(freshToken(),fetchImpl,null,rpc,{GOLDRUSH_API_KEY:'old-key',BLOCKSCOUT_API_KEY:'fallback'});
+ await baseHolderSnapshot(freshToken(),fetchImpl,null,rpc,{GOLDRUSH_API_KEY:'new-key',BLOCKSCOUT_API_KEY:'fallback'});
+ assert.equal(calls,2);
+});

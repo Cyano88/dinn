@@ -24,6 +24,7 @@ const geckoPoolCache=new Map();
 const researchPending=new Map();
 // Avoid burning GoldRush credits when the key is rejected or the account is throttled.
 const providerCooldown={credentialRejectedUntil:0,rateLimitedUntil:0};
+let holderProviderKey=null;
 export function resetHolderProviderState(){providerCooldown.credentialRejectedUntil=0;providerCooldown.rateLimitedUntil=0;holderSnapshotCache.clear();holderSnapshotPending.clear();}
 async function json(url,fetchImpl,signal){const r=await fetchImpl(url,{headers:{accept:'application/json'},signal});if(!r.ok)throw new Error('A Base research source is unavailable.');return r.json();}
 function units(raw,decimals){if(typeof raw!=='string'||!/^\d+$/.test(raw)||!Number.isInteger(decimals)||decimals<0||decimals>36)return null;const value=BigInt(raw),scale=10n**BigInt(decimals),whole=value/scale,fraction=(value%scale).toString().padStart(decimals,'0').replace(/0+$/,'');return fraction?`${whole}.${fraction}`:whole.toString();}
@@ -45,11 +46,14 @@ async function baseAccountCode(address,fetchImpl,signal,rpc){
  if(typeof code!=='string'||!/^0x[0-9a-f]*$/i.test(code))throw new Error('Base account code is unavailable.');return code==='0x'?'not-observed':'present';
 }
 async function blockscoutBaseHolderSnapshot(token,fetchImpl,signal,env){
- if(typeof env.BLOCKSCOUT_API_KEY!=='string'||!env.BLOCKSCOUT_API_KEY.trim())return null;
+ if(![env.BLOCKSCOUT_API_KEY_8453,env.BLOCKSCOUT_API_KEY].some(key=>typeof key==='string'&&key.trim()))return null;
  try{
   const payload=await blockscoutRead(`tokens/${token}/holders`,{chainId:8453,env,fetchImpl,signal,query:{items_count:100}});
   if(!Array.isArray(payload?.items))return null;
-  const info=payload.token||{},decimals=Number(info.decimals);
+  const info=payload.token||await blockscoutRead('tokens/'+token,{chainId:8453,env,fetchImpl,signal});
+  if(info?.address_hash&&info.address_hash.toLowerCase()!==token.toLowerCase())return null;
+  if(info?.decimals==null)return null;
+  const decimals=Number(info.decimals);
   if(!Number.isInteger(decimals)||decimals<0||decimals>36)return null;
   const rows=payload.items.map(row=>({address:typeof row?.address_hash==='string'?row.address_hash:typeof row?.address_hash?.hash==='string'?row.address_hash.hash:typeof row?.address?.hash==='string'?row.address.hash:null,rawBalance:typeof row?.value==='string'?row.value:typeof row?.balance==='string'?row.balance:null})).filter(row=>addr(row.address)&&typeof row.rawBalance==='string'&&/^\d+$/.test(row.rawBalance)).map(row=>({address:row.address.toLowerCase(),balance:BigInt(row.rawBalance)})).filter(row=>!['0x0000000000000000000000000000000000000000','0x000000000000000000000000000000000000dead'].includes(row.address)).sort((a,b)=>a.balance>b.balance?-1:a.balance<b.balance?1:0);
   const supplyRaw=typeof info.total_supply==='string'?info.total_supply:typeof info.totalSupply==='string'?info.totalSupply:null,supply=supplyRaw&&/^\d+$/.test(supplyRaw)?BigInt(supplyRaw):null;
@@ -60,6 +64,7 @@ async function blockscoutBaseHolderSnapshot(token,fetchImpl,signal,env){
 }
 export async function baseHolderSnapshot(token,fetchImpl,signal,rpc,env=process.env){
  const apiKey=typeof env.GOLDRUSH_API_KEY==='string'?env.GOLDRUSH_API_KEY.trim():'';
+ if(holderProviderKey!==apiKey){resetHolderProviderState();holderProviderKey=apiKey;}
  const cached=holderSnapshotCache.get(token);if(cached&&cached.expiresAt>Date.now()&&cached.value)return cached.value;
  const pending=holderSnapshotPending.get(token);if(pending)return pending;
  const now=Date.now();
