@@ -40,7 +40,7 @@ function PolicyReview({owner,policy,children}){
  if(state==='accepted')return children;
  if(state==='checking')return null;
  return <div className="signin-actions policy-review">
- <h2>Review your terms</h2>
+
  {state!=='error'&&<>
    <p className="policy-note">{policy.tradingRisk || 'Review the terms for using Dinn and how we handle your account data.'}</p>
    <label className="policy-consent">
@@ -52,7 +52,7 @@ function PolicyReview({owner,policy,children}){
      </span>
    </label>
    <button type="button" className="social-login policy-primary" disabled={!checked||state==='saving'} onClick={accept}>
-     {state==='saving'?'Saving?':policy.preview?'Acknowledge and continue':'Agree and continue'}
+     {state==='saving'?'Saving...':policy.preview?'Acknowledge and continue':'Agree and continue'}
    </button>
  </>}
  {error&&<p role="alert">{error}</p>}
