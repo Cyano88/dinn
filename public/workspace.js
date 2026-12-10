@@ -1583,7 +1583,10 @@ void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');wall
  const token=await getAccessToken();
  const response=await fetch('/api/dinn/launches/swap-assets',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:'{}',signal:AbortSignal.timeout(15000)});
  if(!response.ok)throw Error('Swap assets unavailable.');return response.json();
- },onStockOrder:order=>{view('assistant');submitChoice(order);},getActivity:async account=>{
+ },reviewStockOrder:requestStockSaleReview,executeStockOrder:async(review,current,onSubmitted)=>{
+  const {executeStockSale}=await import('/pons/entry.js');
+  return executeStockSale(review,{provider,current,onSubmitted,sendTransaction:walletSendTransaction,signTypedData:walletSignTypedData});
+ },getActivity:async account=>{
  const {getAccessToken}=await import('/auth/entry.js');
  const token=await getAccessToken();
  const response=await fetch('/api/dinn/launches/wallet-activity',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({account}),signal:AbortSignal.timeout(20000)});

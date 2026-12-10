@@ -311,3 +311,9 @@ article.agent-market-card{cursor:default}
 .swap-asset-panel{padding:8px;background:#fff;border:1px solid #dce2de;border-radius:8px}
 .swap-asset-list{display:grid;max-height:220px;overflow-y:auto}.swap-asset-option{border:0;padding:8px;border-radius:5px;min-height:40px}.swap-asset-option:hover,.swap-asset-option:focus-visible{background:#f0f5f1}
 .swap-asset-field img,.swap-monogram{width:25px;height:25px;border-radius:50%;object-fit:contain}.swap-monogram{display:grid;place-items:center;background:#edf1ef;font-size:10px}.swap-asset-option small{margin-left:auto;color:#56625a}
+
+.swap-asset-trigger small{margin-left:auto;color:#56625a;font-weight:400}
+.swap-asset-trigger::after{margin-left:2px}
+.swap-asset-option small:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.swap-receive-estimate{margin:0;font-variant-numeric:tabular-nums}
+.swap-receive-estimate:empty{display:none}

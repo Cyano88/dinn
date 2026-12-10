@@ -11,7 +11,7 @@ export function stockSwapOrder(pay,receive,amount){
  throw Error('Choose USDC to trade a stock, or choose a launch and its paired stock.');
 }
 
-export function mountSwapChoices({doc,from,out,core,load}){
+export function mountSwapChoices({doc,from,out,core,load,balance}){
  const catalog=new Map(core.map(a=>[a.address.toLowerCase(),a]));
  function button(){const b=doc.createElement('button');b.type='button';return b;}
  function identity(asset){
@@ -31,24 +31,24 @@ export function mountSwapChoices({doc,from,out,core,load}){
   trigger.className='swap-asset-trigger';panel.className='swap-asset-panel';panel.hidden=true;list.className='swap-asset-list';
   search.type='search';search.placeholder='Search name, ticker or address';search.setAttribute('aria-label',search.placeholder);
   root.append(caption,trigger,panel);panel.append(search,list);
-  function selected(){const a=catalog.get(select.value.toLowerCase());trigger.replaceChildren(identity(a));trigger.setAttribute('aria-label',title+': '+a.symbol);}
+  function selected(){const a=catalog.get(select.value.toLowerCase());trigger.replaceChildren(identity(a));const held=doc.createElement('small');held.textContent='Balance: '+balance(a);trigger.append(held);trigger.setAttribute('aria-label',title+': '+a.symbol);}
   function render(){const query=search.value.trim().toLowerCase();list.replaceChildren();
    for(const a of catalog.values()){
     if(![a.symbol,a.name,a.address].some(v=>v?.toLowerCase().includes(query)))continue;
     const row=button();row.className='swap-asset-option';row.append(identity(a));if(a.name){const name=doc.createElement('small');name.textContent=a.name;row.append(name);}
-    row.onclick=()=>{select.value=a.address;selected();close();trigger.focus();};list.append(row);
+    const held=doc.createElement('small');held.textContent=balance(a);row.append(held);row.onclick=()=>{select.value=a.address;select.dispatchEvent(new Event('change',{bubbles:true}));selected();close();trigger.focus();};list.append(row);
    }
    if(!list.childElementCount)list.textContent='No matching assets.';
   }
   function close(){panel.hidden=true;trigger.setAttribute('aria-expanded','false');}
   close();selected();trigger.onclick=()=>{if(!panel.hidden){close();return;}opened?.();opened=close;panel.hidden=false;trigger.setAttribute('aria-expanded','true');search.value='';render();search.focus();};
   root.onkeydown=e=>{if(e.key==='Escape'){close();trigger.focus();}else if(e.key==='Enter'&&e.target===search)e.preventDefault();};
-  search.oninput=render;return ()=>{for(const a of catalog.values())if(!Array.from(select.options).some(o=>o.value===a.address))select.add(new Option(a.symbol,a.address));if(!panel.hidden)render();};
+  search.oninput=render;return ()=>{selected();const existing=new Set(Array.from(select.options,o=>o.value));for(const a of catalog.values())if(!existing.has(a.address))select.add(new Option(a.symbol,a.address));if(!panel.hidden)render();};
  }
  const refresh=[picker(from),picker(out)],status=doc.createElement('small');out.parentElement.nextElementSibling.after(status);
  async function update(){status.textContent='Loading stock list...';try{
   const result=await load();for(const a of result.assets.sort((a,b)=>a.symbol.localeCompare(b.symbol))){const key=a.address.toLowerCase();if(!catalog.has(key))catalog.set(key,a);}
   refresh.forEach(fn=>fn());if(!result.partial){status.textContent='';return;}
  }catch{}status.replaceChildren('Some assets could not load. ');const retry=button();retry.textContent='Retry';retry.onclick=update;status.append(retry);}
- void update();return {asset:value=>catalog.get(value.toLowerCase())};
+ void update();return {refreshBalances:()=>refresh.forEach(fn=>fn()),asset:value=>catalog.get(value.toLowerCase())};
 }

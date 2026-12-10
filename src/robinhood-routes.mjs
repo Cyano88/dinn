@@ -21,6 +21,26 @@ export function validateRobinhoodRoute(raw,i,now=Date.now()){
  const fee=raw.fees?.relayer;if(!uint(fee?.amount)||fee.currency?.chainId!==i.chainId||!same(fee.currency.address,i.asset.address))throw Error('Route fee could not be verified.');
  return {...i,recipient:i.account,destinationChainId,requestId:raw.requestId,depositAddress:step.depositAddress,expectedAmount:formatUnits(BigInt(out.amount),i.outputAsset.decimals),minimumAmount:formatUnits(BigInt(out.minimumAmount),i.outputAsset.decimals),minimumRaw:out.minimumAmount,fee:formatUnits(BigInt(fee.amount),i.asset.decimals),...(raw.fees.dinn?{dinnFee:formatUnits(BigInt(raw.fees.dinn.amount),i.asset.decimals),dinnFeeBps:raw.fees.dinn.bps}:{}),impactPercent:Math.abs(impact),expiresAt:Math.min(now+120000,order.output.deadline*1000),createdAt:now,provider:'Relay'};
 }
+// Indicative price only. Execution still requires a fresh wallet-specific review.
+export async function walletSwapEstimate(input,o={}){
+ const {account,amount,asset,outputAsset}=input;
+ if(input.chainId!==8453||input.kind!=='swap'||!address(account)||!address(asset)&&asset!==ZERO||!address(outputAsset)&&outputAsset!==ZERO)throw Error('Choose a Base wallet and two swap assets.');
+ const core=swapAssets(8453),usdc=core.find(a=>a.symbol==='USDC');
+ if((same(asset,usdc.address)||same(outputAsset,usdc.address))&&[asset,outputAsset].some(a=>!core.some(c=>same(c.address,a)))){
+  const stockAddress=same(asset,usdc.address)?outputAsset:asset;
+  const {baseStockLookup}=await import('./base-stock-data.mjs');
+  const {stocks}=await baseStockLookup({address:stockAddress},{fetchImpl:o.fetcher||fetch});
+  const stock=stocks.find(s=>same(s.address,stockAddress));
+  if(!stock)throw Error('This pair is unavailable.');
+  const pay=same(asset,usdc.address)?usdc:stock,receive=pay===stock?usdc:stock;
+  const {coinbaseStockPrice}=await import('./coinbase-stock-price.mjs');
+  const price=await coinbaseStockPrice({account,asset:pay,outputAsset:receive,amountRaw:String(units(amount,pay.decimals))},{env:o.env||process.env,fetchImpl:o.fetcher||fetch});
+  if(!price)throw Error('No current quote for this amount.');
+  return {expectedAmount:price.expectedAmount,expiresAt:Date.now()+30000};
+ }
+ const q=await robinhoodRouteQuote(input,o);
+ return {expectedAmount:q.expectedAmount,expiresAt:q.quoteExpiresAt||q.expiresAt};
+}
 export async function robinhoodRouteQuote(input,o={}){
  const {account,chainId,amount,asset:token,outputAsset=ZERO}=input||{},accountOptionalForBaseQuote=input?.kind==='swap'&&chainId===8453;if((!address(account)&&!accountOptionalForBaseQuote)||!networks[chainId]||!/^0x[0-9a-f]{40}$/i.test(token||'')||!/^0x[0-9a-f]{40}$/i.test(outputAsset))throw Error('Choose a source network, asset and destination asset.');
  const kind=input.kind==='swap'||chainId===4663?'swap':'bridge',destinationChainId=kind==='swap'?chainId:4663;if(input.kind&&!['swap','bridge'].includes(input.kind))throw Error('Unsupported route action.');if(kind==='swap'&&same(token,outputAsset))throw Error('Choose different swap assets.');
