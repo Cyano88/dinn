@@ -1,7 +1,7 @@
 export function mountCommunity(root,getOwner){
  const find=s=>root.querySelector(s),results=find('[data-results]'),notice=find('[data-notice]'),search=find('input');
- const tabs=find('[data-tabs]'),join=find('[data-join]'),mine=find('[data-mine]'),pages=find('[data-pages]');
- let visible=false,run=0,timer,tab='discover',offset=0,selected=null,me=null,viewer=null,profileCheck=null;
+ const tabs=find('[data-tabs]'),links=find('[data-account-links]'),mine=find('[data-mine]'),pages=find('[data-pages]');
+ let visible=false,run=0,timer,tab='discover',offset=0,selected=null,me=null,viewer=null,profileCheck=null,own=false;
  const node=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;};
  async function request(action,data){
   const owner=getOwner();
@@ -40,7 +40,8 @@ export function mountCommunity(root,getOwner){
  }
  async function load(){
   const id=++run;clearTimeout(timer);notice.textContent='';pages.hidden=true;
-  root.querySelector('[data-back]').hidden=!selected;tabs.hidden=!!selected;search.hidden=!!selected;
+  const detail=own||!!selected;
+  links.hidden=true;root.querySelector('[data-back]').hidden=!detail;tabs.hidden=detail;search.hidden=detail;
   for(const btn of tabs.children)btn.setAttribute('aria-pressed',String(btn.dataset.tab===tab));
   results.setAttribute('aria-busy','true');results.replaceChildren(...Array.from({length:3},()=>node('div',undefined,'member-shimmer')));
   try{
@@ -58,8 +59,13 @@ export function mountCommunity(root,getOwner){
     if(joined)r=await read();
    }
    if(!current(id))return;
-   me=r.me;mine.hidden=!me||selected===me;join.hidden=!!me;results.replaceChildren();
+   me=r.me;
+   if(own&&me&&!selected){selected=me;r=await read();if(!current(id))return;}
+   mine.hidden=own||Boolean(me&&selected===me);
+   links.hidden=!own&&!(me&&selected===me);
+   results.replaceChildren();
    if(selected)results.append(profileRow(r.profile,true));
+   else if(own)notice.textContent='Link X to create your public Dinn profile with your name, photo and handle.';
    else{
     for(const p of r.profiles)results.append(profileRow(p,false));
     if(!r.profiles.length)notice.textContent=search.value?'No matching profiles.':tab==='following'?'People you follow will appear here.':'Community profiles will appear here as people join.';
@@ -68,16 +74,17 @@ export function mountCommunity(root,getOwner){
   }catch(e){if(current(id)){results.replaceChildren();notice.textContent=e.message;const retry=node('button','Retry','member-follow');retry.onclick=load;results.append(retry);}}
   finally{if(current(id))results.setAttribute('aria-busy','false');}
  }
- mine.onclick=()=>{selected=me;load();};
- find('[data-back]').onclick=()=>{selected=null;load();};
+ mine.onclick=()=>{own=true;selected=me;load();};
+ find('[data-back]').onclick=()=>{own=false;selected=null;load();};
  for(const btn of tabs.children)btn.onclick=()=>{tab=btn.dataset.tab;offset=0;load();};
  pages.children[0].onclick=()=>{offset=Math.max(0,offset-20);load();};
  pages.children[1].onclick=()=>{offset+=20;load();};
  search.oninput=()=>{++run;clearTimeout(timer);offset=0;timer=setTimeout(load,250);};
+ window.addEventListener('dinn:linked-identities',()=>{profileCheck=null;if(visible)load();});
  return (active,member)=>{
   visible=active;clearTimeout(timer);run++;
-  if(viewer!==getOwner()){viewer=getOwner();tab='discover';selected=null;offset=0;search.value='';me=null;}
-  if(member)selected=member;
-  if(active){profileCheck=null;mine.hidden=true;join.hidden=true;load();}
+  if(viewer!==getOwner()){viewer=getOwner();tab='discover';own=false;selected=null;offset=0;search.value='';me=null;}
+  if(member){own=false;selected=member;}
+  if(active){profileCheck=null;mine.hidden=true;links.hidden=true;load();}
  };
 }

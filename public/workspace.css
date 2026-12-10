@@ -345,8 +345,8 @@ article.agent-market-card{cursor:default}
 .community-tabs button { padding:10px 2px; border-bottom:2px solid transparent; color:#526458 }
 .community-tabs button[aria-pressed=true] { color:#193e2d; border-color:#193e2d; font-weight:650 }
 #community-view input { width:100%; border:1px solid #d9e0db; border-radius:10px; padding:12px; font:inherit }
-#community-view [data-join] { margin-top:18px; padding:14px 16px; background:#f3f7f3; border-radius:12px }
-#community-view [data-join] p { margin:0 0 8px }
+#community-view [data-account-links] { margin-top:18px; padding:14px 16px; background:#f3f7f3; border-radius:12px }
+#community-view [data-account-links] p { margin:0 0 8px }
 #community-view [hidden] { display:none }
 #community-view [data-notice]:empty { margin:0 }
 .member-row { display:grid; grid-template-columns:minmax(0,1fr) auto; padding:15px 0; border-bottom:1px solid #e3e9e4; align-items:center }

@@ -62,6 +62,9 @@ function Account({accountHost,networkName,networkId,walletConnectProjectId}){
    await fetch('/api/community/join',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)});
   })().catch(()=>{}); // Community also offers an explicit retry without blocking sign-in.
  },[authenticated,user?.id,user?.twitter?.username]);
+ useEffect(()=>{
+  window.dispatchEvent(new Event('dinn:linked-identities'));
+ },[user?.id,user?.google?.subject,user?.twitter?.subject]);
  const {initOAuth,loading:oauthLoading}=useLoginWithOAuth({onError:signInFailed});
  async function startSignIn(provider){
   activeProvider.current=provider;
@@ -142,9 +145,14 @@ function Account({accountHost,networkName,networkId,walletConnectProjectId}){
  if(authPending)return null;
  if(!authenticated)return <><div className="signin-actions"><button className="social-login" disabled={!ready||working||oauthLoading} onClick={()=>startSignIn('twitter')}><img className="social-symbol" src="/brand/x.svg" alt="" width="20" height="20"/>Continue with X</button><button className="social-login" disabled={!ready||working||oauthLoading} onClick={()=>startSignIn('google')}><img className="social-symbol" src="/brand/google.svg" alt="" width="20" height="20"/>Continue with Google</button></div><p className="signin-legal">Continuing with X creates a public Community profile with your X name, photo and handle.</p>{!ready&&<p className="auth-status" role="status">Preparing sign-in…</p>}{signInError&&<p className="auth-error" role="alert">{signInError}</p>}</>;
  const label=user?.twitter?.username?'@'+user.twitter.username:user?.google?.name||user?.google?.email||'My account';
+ const profileHost=document.getElementById('community-account-links');
+ const linkActions=<>
+  {!user?.twitter&&<button type="button" className="member-follow" disabled={working} onClick={()=>run(()=>linkTwitter())}>Link X</button>}
+  {!user?.google&&<button type="button" className="member-follow" disabled={working} onClick={()=>run(()=>linkGoogle())}>Link Google</button>}
+ </>;
+ const profileMethods=<><p>{user?.twitter&&user?.google?'Google and X are linked to this account.':'Use either sign-in method to access the same Dinn account and wallet.'}</p>{linkActions}{error&&<p role="alert">{error}</p>}</>;
  const menu=<details ref={menuRef} className="account-menu"><summary aria-label="Account menu"><span className="account-avatar">{label.replace('@','').slice(0,1).toUpperCase()}</span><span className="account-label">{label}</span><span aria-hidden="true">⌄</span></summary><div className="account-popover"><strong>{label}</strong>{embedded?<><p className="account-address">{embedded.address}</p><button className="subtle" disabled={working} onClick={()=>run(async()=>{await navigator.clipboard.writeText(embedded.address);setCopied(true);})}>{copied?'Address copied':'Copy wallet address'}</button><span className="sr" role="status">{copied?'Wallet address copied to clipboard.':''}</span><p>Dinn wallet &middot; {networkName}</p><button className="subtle" disabled={working} onClick={()=>run(()=>exportWallet({address:embedded.address}))}>Back up wallet</button></>:<div className="wallet-setup"><p>Reconnect your Dinn wallet to use wallet actions.</p><button className="subtle" disabled={working} onClick={()=>run(connectDinn)}>Connect Dinn wallet</button></div>}
- {!user?.google&&<button className="subtle" disabled={working} onClick={()=>run(()=>linkGoogle())}>Link Google account</button>}
- {!user?.twitter&&<button className="subtle" disabled={working} onClick={()=>run(()=>linkTwitter())}>Link X account</button>}
+ {linkActions}
  {diagnostic&&embedded&&<section><p>Local signing check: zero value, to your own address, Elysium mainnet. The gas limit is deliberately too low to execute. No broadcast.</p><button className="subtle" disabled={working} onClick={probe}>Check transaction signing</button><p role="status">{probeStatus}</p></section>}<p>Link accounts here to keep the same wallet.</p><div className="signout"><button className="subtle" disabled={working} onClick={()=>run(async()=>{await logout();emit({state:'signed-out',authenticated:false});})}>Sign out</button></div>{error&&<p className="auth-error" role="alert">{error}</p>}</div></details>;
  const deployerHost=document.getElementById('deployer-controls');
  const short=address=>address.slice(0,6)+'...'+address.slice(-4);
@@ -153,7 +161,7 @@ function Account({accountHost,networkName,networkId,walletConnectProjectId}){
  {wallets.filter(wallet=>wallet.walletClientType!=='privy').map(wallet=><button className="subtle" type="button" key={walletKey(wallet)} onClick={()=>selectLaunchWallet(wallet)}>{wallet.meta?.name||'External wallet'} <span>{short(wallet.address)}</span></button>)}
  <button id="connect-launch-wallet" className="subtle" type="button" onClick={()=>connectExternal('launch')}>Connect external wallet</button>
  {walletStatus&&<p role="status">{walletStatus} {selected&&<button className="subtle" type="button" onClick={()=>selectLaunchWallet(selected)}>Reconnect</button>}</p>}{walletError&&<p role="alert">{walletError}</p>}</div>;
- return <><PonsConnect projectId={walletConnectProjectId} userId={user?.id} wallet={embedded} launchWallet={selected}/>{createPortal(menu,accountHost)}{deployerHost&&createPortal(picker,deployerHost)}</>;
+ return <><PonsConnect projectId={walletConnectProjectId} userId={user?.id} wallet={embedded} launchWallet={selected}/>{createPortal(menu,accountHost)}{profileHost&&createPortal(profileMethods,profileHost)}{deployerHost&&createPortal(picker,deployerHost)}</>;
 
 }
 export function mountEmbeddedAuth(element,config,accountHost){
