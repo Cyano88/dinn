@@ -327,3 +327,13 @@ article.agent-market-card{cursor:default}
 .wallet-history-skeleton{display:block;width:min(72%,20rem);height:.85rem;margin:1.25rem 0;border-radius:4px;background:#edf1ed}.wallet-history-skeleton:nth-child(2){width:min(52%,14rem)}
 
 .wallet-history-pager[hidden]{display:none}.wallet-history-pager button:first-child::after{transform:rotate(135deg)}
+
+.launch-pair-line .launch-special-badge,.ticker-token .launch-special-badge{display:inline-block;width:fit-content;border-radius:999px;background:#e0f3e7;color:#185735;font-size:.69rem;font-weight:650;line-height:1.5;padding:0 .45rem;white-space:nowrap}
+
+.launch-pick-note{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;padding:12px 12px 4px 52px}
+.launch-pick-copy{max-width:64ch;min-width:0}
+.launch-pick-copy small{color:#58655d}
+.launch-pick-copy p{margin:2px 0 0}
+.launch-pick-links{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px}
+.launch-pick-links a{margin:0;padding:4px 0;white-space:nowrap;text-underline-offset:3px}
+@media(max-width:740px){.launch-pick-note{align-items:flex-start;flex-direction:column;gap:4px;padding:10px 8px 2px}.launch-pick-links a{min-height:24px}}

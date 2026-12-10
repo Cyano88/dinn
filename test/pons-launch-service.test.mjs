@@ -75,6 +75,9 @@ test('Special lists only selected launches on their selected chain and skips ext
  const result=await list({});
  assert.deepEqual(result.items.map(row=>row.name),['Thanksgiving Viewer Wars']);
  assert.equal(result.total,1);
+ const all=await list({filter:'all',chainId:8453});
+ assert.deepEqual(all.items.find(item=>item.token===address).special,result.items[0].special);
+ assert.equal(all.items.find(item=>item.token===token).special,undefined);
  assert.equal(result.items[0].special.projectUrl,'/t/thanksgiving-viewer-wars-2');
  assert.deepEqual((await list({offset:10})).items,[]);
  assert.deepEqual((await list({query:'Other'})).items,[]);

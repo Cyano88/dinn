@@ -36,6 +36,7 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
    chip.append(node('small','',String(index+1)));
    if(url){const img=node('img');img.alt='';img.src=url;img.onerror=()=>img.hidden=true;chip.append(img);}
    chip.append(node('strong','',entry.symbol||entry.name),node('span','ticker-change','+'+Number(entry.change24h).toLocaleString(undefined,{maximumFractionDigits:2})+'%'));
+   if(entry.special)chip.append(node('span','launch-special-badge','Dinn Special'));
    lap.append(chip);
   }
   track.append(lap);
@@ -80,7 +81,7 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
    if(!fees.eligible)return;
    const amounts=fees.amounts.filter(row=>/^\d+(?:\.\d+)?$/.test(row.amount)&&/[1-9]/.test(row.amount));
    if(!amounts.length){
-    body.append(node('p','launch-fee-summary muted','No creator fees to claim yet.'));
+    links.prepend(node('span','launch-fee-summary muted','No fees to claim'));
     return;
    }
    const claim=node('button','primary launch-fee-claim','Claim fees');claim.type='button';claim.onclick=()=>onClaim(item,pair);
@@ -90,7 +91,7 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
    notice.onclick=()=>{details.open=true;body.querySelector('.launch-fee-summary')?.scrollIntoView({block:'nearest',behavior:'smooth'});};
    title.append(notice);
   }catch{
-   if(stillCurrent())body.append(node('p','launch-fee-summary muted','Creator fees check unavailable. Try again soon.'));
+   if(stillCurrent())links.prepend(node('span','launch-fee-summary muted','Fee status unavailable'));
   }
  }
  function card(item){
@@ -112,19 +113,23 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
    if(src){const icon=node('img','launch-pair-icon');icon.alt='';icon.src=src;icon.onerror=()=>icon.remove();subtitle.append(icon);}
   }
   if(item.launchedAt)subtitle.append(doc.createTextNode(' \u00b7 '+ago(item.launchedAt)));
+  if(item.special)subtitle.append(node('span','launch-special-badge','Dinn Special'));
   title.append(node('strong','',item.name||item.symbol||'Unnamed token'),subtitle);
   identity.append(logo,title);
   const details=node('details','dinn-launch-details'),summary=node('summary','','Details'),body=node('div','launch-details-body');details.append(summary,body);
-  const detail=(label,value)=>{if(value)body.append(node('p','',label+' '+value));};
   if(item.special){
-   const pick=item.special;
-   detail('Picked',new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(pick.pickedOn+'T00:00:00Z'))+' \u00b7 '+pick.byline);
-   detail('Why we picked it:',pick.reason);
-   for(const [label,url] of [['Read the original story',pick.sourceUrl],['Play the game',pick.projectUrl]]){
-    const link=node('a','',label);link.href=url;link.target='_blank';link.rel='noopener noreferrer';body.append(link);
+   const pick=item.special,note=node('section','launch-pick-note'),copy=node('div','launch-pick-copy');
+   note.setAttribute('aria-label','Dinn Special selection');
+   const picked=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(pick.pickedOn+'T00:00:00Z'));
+   copy.append(node('small','','Picked '+picked+' · '+pick.byline),node('p','',pick.reason));
+   const resources=node('div','launch-pick-links');
+   for(const [label,url] of [['Original story',pick.sourceUrl],[pick.projectLabel||'Open project',pick.projectUrl]]){
+    if(!url)continue;
+    const link=node('a','',label);link.href=url;link.target='_blank';link.rel='noopener noreferrer';resources.append(link);
    }
+   note.append(copy,resources);body.append(note);
   }
-if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCapUsd&&m.launchCap?.usd==null&&m.launchCap?.quote==null)body.append(node('p','','No current valuation is available from the market sources.'));
+  if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCapUsd&&m.launchCap?.usd==null&&m.launchCap?.quote==null)body.append(node('p','','No current valuation is available from the market sources.'));
   const metric=(label,value)=>{const cell=node('div','dinn-launch-market');cell.append(node('span','metric-label',label),node('strong','',value??'—'));return cell;};
   const usd=value=>value==null||value===''?null:formatUsd(String(value));
   const liquidityCell=metric('Liquidity',usd(market.liquidityUsd));

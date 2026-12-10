@@ -4,7 +4,7 @@ const specialPicks = new Map([
   pickedOn:'2026-11-28', byline:"Dinn's own launch",
   reason:'Dinn turned a story about Netflix airing Thanksgiving Eve football into a four-pair matching game anyone can play.',
   sourceUrl:'https://www.gurufocus.com/news/9227762/nfls-thanksgiving-boom-raises-stakes-for-disney-netflix',
-  projectUrl:'/t/thanksgiving-viewer-wars-2'
+  projectLabel:'Play the game',projectUrl:'/t/thanksgiving-viewer-wars-2'
  }]
 ]);
 const pickFor = item => specialPicks.get((item.chainId||4663)+':'+item.token.toLowerCase());
@@ -174,7 +174,7 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
     metricsCache.set(key,{at:now(),value:metrics,logo});if(metricsCache.size>500)metricsCache.delete(metricsCache.keys().next().value);}return {...publicLaunch(item),logo:item.logo||logo||null,metrics};}catch{return {...publicLaunch(item),metrics:null};}});
    const items=enriched.map((row,i)=>row||{...publicLaunch(selected[i]),chainId:selected[i].chainId,origin:selected[i].origin,metrics:null});
    const ranked=rankLaunches(items,filter);
-   if(filter==='special')for(const row of ranked)row.special=pickFor(row);
+   for(const row of ranked){const pick=pickFor(row);if(pick)row.special=pick;}
    const withCandles=async row=>{
     if(!row.metrics?.market?.chartPool)return row;
     const key='candles:'+String(row.chainId||4663)+':'+row.token,cached=metricsCache.get(key);
@@ -224,7 +224,7 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
    const combined=data.filter===undefined?ranked:rankLaunches([...ranked,...found],filter);
    const windowRows=combined.slice(offset,offset+limit);
    const page=(await mapLimit(windowRows,3,withCandles)).map((row,i)=>row||windowRows[i]);
-   const trending=!query&&['all','trending'].includes(filter)?rankLaunches(items.filter(row=>Number(row.chainId)===8453),'trending').slice(0,10).map(row=>({token:row.token,symbol:row.symbol,name:row.name,logo:row.logo,change24h:row.metrics.market.change24h})):[];
+   const trending=!query&&['all','trending'].includes(filter)?rankLaunches(items.filter(row=>Number(row.chainId)===8453),'trending').slice(0,10).map(row=>({token:row.token,symbol:row.symbol,name:row.name,logo:row.logo,special:!!pickFor(row),change24h:row.metrics.market.change24h})):[];
    const stockRows=[...page,...found].filter(row=>Number(row.chainId)===8453&&validAddress(row.pairToken)&&!['0x0000000000000000000000000000000000000000','0x4200000000000000000000000000000000000006'].includes(row.pairToken.toLowerCase()));
    if(stockRows.length){
     const icons=await stockPairIcons();
