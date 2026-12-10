@@ -301,3 +301,13 @@ article.agent-market-card{cursor:default}
 .wallet-token-monogram{width:38px;height:38px;border-radius:50%;background:#edf1ef;color:#47544b;display:grid;place-items:center;font-size:13px;font-weight:650}
 
 .launch-inline-toolbar .launch-fee-summary{margin:0;align-self:center}
+
+.wallet-action-form label[hidden],.swap-asset-panel[hidden]{display:none!important}
+.swap-asset-field{display:grid;gap:6px;min-width:0}.swap-asset-field>span{font-size:13px}
+.swap-asset-field button{font:inherit;color:inherit;cursor:pointer}
+.swap-asset-trigger,.swap-asset-option{display:flex;align-items:center;gap:9px;background:white;text-align:left}
+.swap-asset-trigger{padding:9px 12px;border:1px solid #ced7d1;border-radius:8px}
+.swap-asset-trigger::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);margin-left:auto}
+.swap-asset-panel{padding:8px;background:#fff;border:1px solid #dce2de;border-radius:8px}
+.swap-asset-list{display:grid;max-height:220px;overflow-y:auto}.swap-asset-option{border:0;padding:8px;border-radius:5px;min-height:40px}.swap-asset-option:hover,.swap-asset-option:focus-visible{background:#f0f5f1}
+.swap-asset-field img,.swap-monogram{width:25px;height:25px;border-radius:50%;object-fit:contain}.swap-monogram{display:grid;place-items:center;background:#edf1ef;font-size:10px}.swap-asset-option small{margin-left:auto;color:#56625a}

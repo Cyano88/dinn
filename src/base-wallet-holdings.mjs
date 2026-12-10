@@ -5,7 +5,7 @@ let stockList,deadline=0,pending;
 export async function registry(){
  if(stockList && Date.now()<deadline)return stockList;
  pending??=fetchAllStocks(fetch,AbortSignal.timeout(5000)).then(rows=>{
-  stockList=rows.map(row=>({address:row.contract_address,logo:row.icon_url}));deadline=Date.now()+300000;return stockList;
+  stockList=rows.map(row=>({address:row.contract_address,logo:row.icon_url,symbol:row.symbol,name:row.name}));deadline=Date.now()+300000;return stockList;
  }).finally(()=>{pending=null;});
  return pending;
 }

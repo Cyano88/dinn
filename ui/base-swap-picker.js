@@ -1,0 +1,54 @@
+import {imageSource} from '../public/dinn-launches.js';
+
+export function stockSwapOrder(pay,receive,amount){
+ if(!pay||!receive)throw Error('Choose both swap assets.');
+ if(!pay.kind&&!receive.kind)return null;
+ if(!/^\d+(?:\.\d+)?$/.test(amount)||!/[1-9]/.test(amount))throw Error('Enter a positive amount.');
+ if(pay.kind==='stock'&&!receive.kind&&receive.symbol==='USDC')return 'Sell '+amount+' '+pay.symbol+' for USDC on Base '+pay.address;
+ if(receive.kind==='stock'&&!pay.kind&&pay.symbol==='USDC')return 'Buy '+receive.symbol+' with '+amount+' USDC on Base '+receive.address;
+ const launch=[pay,receive].find(a=>a.kind==='launch'),stock=[pay,receive].find(a=>a.kind==='stock');
+ if(launch&&stock&&launch.pairAddress?.toLowerCase()===stock.address.toLowerCase())return 'Swap '+amount+' '+pay.symbol+' for '+receive.symbol+' on Base '+launch.address;
+ throw Error('Choose USDC to trade a stock, or choose a launch and its paired stock.');
+}
+
+export function mountSwapChoices({doc,from,out,core,load}){
+ const catalog=new Map(core.map(a=>[a.address.toLowerCase(),a]));
+ function button(){const b=doc.createElement('button');b.type='button';return b;}
+ function identity(asset){
+  const fragment=doc.createDocumentFragment(),img=doc.createElement('img'),mark=doc.createElement('span');
+  const src=asset.kind?imageSource(asset.logo):'/brand/wallet/'+asset.symbol.toLowerCase()+'.svg';
+  mark.className='swap-monogram';mark.textContent=asset.symbol.slice(0,2);
+  if(src){img.alt='';img.src=src;img.loading='lazy';img.onerror=()=>img.replaceWith(mark);fragment.append(img);}else fragment.append(mark);
+  const symbol=doc.createElement('strong');symbol.textContent=asset.symbol;fragment.append(symbol);
+  return fragment;
+ }
+ let opened;
+ function picker(select){
+  const label=select.parentElement,title=select.getAttribute('aria-label');
+  label.hidden=true;const root=doc.createElement('div');root.className='swap-asset-field';label.after(root);
+  const caption=doc.createElement('span');caption.textContent=title;
+  const trigger=button(),panel=doc.createElement('div'),search=doc.createElement('input'),list=doc.createElement('div');
+  trigger.className='swap-asset-trigger';panel.className='swap-asset-panel';panel.hidden=true;list.className='swap-asset-list';
+  search.type='search';search.placeholder='Search name, ticker or address';search.setAttribute('aria-label',search.placeholder);
+  root.append(caption,trigger,panel);panel.append(search,list);
+  function selected(){const a=catalog.get(select.value.toLowerCase());trigger.replaceChildren(identity(a));trigger.setAttribute('aria-label',title+': '+a.symbol);}
+  function render(){const query=search.value.trim().toLowerCase();list.replaceChildren();
+   for(const a of catalog.values()){
+    if(![a.symbol,a.name,a.address].some(v=>v?.toLowerCase().includes(query)))continue;
+    const row=button();row.className='swap-asset-option';row.append(identity(a));if(a.name){const name=doc.createElement('small');name.textContent=a.name;row.append(name);}
+    row.onclick=()=>{select.value=a.address;selected();close();trigger.focus();};list.append(row);
+   }
+   if(!list.childElementCount)list.textContent='No matching assets.';
+  }
+  function close(){panel.hidden=true;trigger.setAttribute('aria-expanded','false');}
+  close();selected();trigger.onclick=()=>{if(!panel.hidden){close();return;}opened?.();opened=close;panel.hidden=false;trigger.setAttribute('aria-expanded','true');search.value='';render();search.focus();};
+  root.onkeydown=e=>{if(e.key==='Escape'){close();trigger.focus();}else if(e.key==='Enter'&&e.target===search)e.preventDefault();};
+  search.oninput=render;return ()=>{for(const a of catalog.values())if(!Array.from(select.options).some(o=>o.value===a.address))select.add(new Option(a.symbol,a.address));if(!panel.hidden)render();};
+ }
+ const refresh=[picker(from),picker(out)],status=doc.createElement('small');out.parentElement.nextElementSibling.after(status);
+ async function update(){status.textContent='Loading stock list...';try{
+  const result=await load();for(const a of result.assets.sort((a,b)=>a.symbol.localeCompare(b.symbol))){const key=a.address.toLowerCase();if(!catalog.has(key))catalog.set(key,a);}
+  refresh.forEach(fn=>fn());if(!result.partial){status.textContent='';return;}
+ }catch{}status.replaceChildren('Some assets could not load. ');const retry=button();retry.textContent='Retry';retry.onclick=update;status.append(retry);}
+ void update();return {asset:value=>catalog.get(value.toLowerCase())};
+}
