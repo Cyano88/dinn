@@ -278,7 +278,7 @@ article.agent-market-card{cursor:default}
 .launch-fee-summary{margin:10px 0 0;font-size:12px;color:#2c3e32}
 .launch-fee-summary.muted{color:#758078}
 
-.dinn-launch-row,.dinn-launch-columns{grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr)) minmax(50px,.7fr) 106px}
+.dinn-launch-row,.dinn-launch-columns{grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr)) minmax(50px,.7fr) 176px}
 .dinn-launch-row{grid-template-areas:"identity fdv cap stage volume trend actions"}
 .dinn-launch-row>.dinn-launch-actions{width:auto;gap:3px;flex-wrap:nowrap;align-items:center}
 .dinn-launch-details:not([open]){display:none}
@@ -328,7 +328,7 @@ article.agent-market-card{cursor:default}
 
 .wallet-history-pager[hidden]{display:none}.wallet-history-pager button:first-child::after{transform:rotate(135deg)}
 
-.launch-pair-line .launch-special-badge,.ticker-token .launch-special-badge{display:inline-block;width:fit-content;border-radius:999px;background:#e0f3e7;color:#185735;font-size:.69rem;font-weight:650;line-height:1.5;padding:0 .45rem;white-space:nowrap}
+.dinn-launch-actions .launch-special-badge,.ticker-token .launch-special-badge{display:inline-block;width:fit-content;border-radius:999px;background:#e0f3e7;color:#185735;font-size:.69rem;font-weight:650;line-height:1.5;padding:0 .45rem;white-space:nowrap}
 
 .launch-pick-note{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;padding:12px 12px 4px 52px}
 .launch-pick-copy{max-width:64ch;min-width:0}
@@ -361,3 +361,8 @@ article.agent-market-card{cursor:default}
 #community-view [data-pages] { margin-top:16px }
 .member-shimmer { margin:16px 0; height:46px; border-radius:9px; background:linear-gradient(90deg,#edf1ee 25%,#f7f9f7 45%,#edf1ee 65%); background-size:220% 100%; animation:feedback-shimmer 1.4s ease-in-out infinite }
 @media(prefers-reduced-motion:reduce){.member-shimmer{animation:none}}
+
+@container(max-width:420px){
+ .dinn-launch-row:has(.dinn-launch-actions .launch-special-badge){grid-template-areas:"identity identity" "fdv cap" "stage volume" "trend trend" "actions actions"}
+ .dinn-launch-row:has(.dinn-launch-actions .launch-special-badge):has(details[open]){grid-template-areas:"identity identity" "fdv cap" "stage volume" "trend trend" "actions actions" "details details"}
+}

@@ -113,7 +113,7 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
    if(src){const icon=node('img','launch-pair-icon');icon.alt='';icon.src=src;icon.onerror=()=>icon.remove();subtitle.append(icon);}
   }
   if(item.launchedAt)subtitle.append(doc.createTextNode(' \u00b7 '+ago(item.launchedAt)));
-  if(item.special)subtitle.append(node('span','launch-special-badge','Dinn Special'));
+
   title.append(node('strong','',item.name||item.symbol||'Unnamed token'),subtitle);
   identity.append(logo,title);
   const details=node('details','dinn-launch-details'),summary=node('summary','','Details'),body=node('div','launch-details-body');details.append(summary,body);
@@ -151,6 +151,7 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
   const feedback=node('span','launch-copy-status');feedback.setAttribute('role','status');
   copy.onclick=async()=>{try{await navigator.clipboard.writeText(item.token);feedback.textContent='Copied';}catch{feedback.textContent=item.token;}};
   toolbar.append(copy,feedback);body.prepend(toolbar);
+  if(item.special)actions.append(node('span','launch-special-badge','Dinn Special'));
   if(!base||pair){const research=node('button','subtle','Research');research.type='button';research.setAttribute('aria-label','Research '+(item.name||item.symbol));research.onclick=()=>onResearch(item.token,base?8453:4663);actions.append(research);}
   const open=node('a','','Open on '+platform);open.href=(base?'https://bankr.bot/trade/':'https://ponsfamily.com/launchpad/')+item.token;open.target='_blank';open.rel='noopener noreferrer';const links=node('div','launch-trade-links');
   if(base){const trade=node('button','subtle','Trade in Dinn Chat');trade.type='button';trade.onclick=()=>onTrade(item,pair);links.append(trade);}
