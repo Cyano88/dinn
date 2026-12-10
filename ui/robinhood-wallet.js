@@ -190,7 +190,7 @@ export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOr
   const held=row?row.balance:snapshot?.discovery==='verified'?'0':null;
   if(!exceedsBalance(amount.value.trim(),held))return '';
   const symbol=row?.symbol||from.selectedOptions[0]?.textContent;
-  return 'You have '+held+' '+symbol+' on Base. Enter a smaller amount or add funds.';
+  return 'You have '+compact(held)+' '+symbol+' on Base. Enter a smaller amount or add funds.';
  };
  function validateBalance(){
   const warning=balanceWarning();
