@@ -2,7 +2,7 @@ import {usdNote} from '../src/usd-display.mjs';
 import {routeFeeSummary} from '../public/route-fees.js';
 import {accountRecords} from '../public/account-records.js';
 import {pairCandidates} from '../public/pons-assets.js';
-import {assets,networks,ZERO,same,hash,validatedWalletReview,swapImpactMessage} from '../src/robinhood-wallet-call.mjs';
+import {swapAssets,assets,networks,ZERO,same,hash,validatedWalletReview,swapImpactMessage} from '../src/robinhood-wallet-call.mjs';
 import {sendReviewedTransaction} from '../src/send-reviewed-transaction.mjs';
 import {archiveWalletAction,readWalletActionHistory,updateWalletActionHistory,walletActionKey} from '../public/chat-state.js';
 const terminal=['verified','confirmed','refunded','reverted','rejected'];
@@ -39,7 +39,7 @@ export function mountRobinhoodWallet({api,getAccount,getProvider,getSendTransact
   if(complete&&hash(result.destinationHash)){more.append(node('br'));const destination=node('a','View Robinhood transaction');destination.href=networks[4663].explorer+'/tx/'+result.destinationHash;destination.target='_blank';destination.rel='noopener noreferrer';more.append(destination);}operation.append(more);
   if(complete){void refresh();button('Done',()=>operation.hidden=true);}else if(attempts++<18){const note=node('p','Checking delivery automatically…');note.className='wallet-bridge-refresh';operation.append(note);timer=setTimeout(poll,10000);}else button('Check delivery',poll);
  }
- const supportedAssetAddresses=Object.fromEntries(Object.entries(assets).map(([chainId,items])=>[chainId,new Set(items.map(item=>item.address.toLowerCase()))])),networkLabels={8453:'Base'},networkIcons={8453:'base'},networkIcon=chainId=>'/brand/wallet/'+(networkIcons[chainId]||'base')+'.svg';
+ const supportedAssetAddresses=Object.fromEntries(Object.entries(assets).map(([chainId,items])=>[chainId,new Set((Number(chainId)===8453?swapAssets(8453):items).map(item=>item.address.toLowerCase()))])),networkLabels={8453:'Base'},networkIcons={8453:'base'},networkIcon=chainId=>'/brand/wallet/'+(networkIcons[chainId]||'base')+'.svg';
  const picker=$('wallet-network-picker'),networkSelect=$('wallet-network'),networkChoices=node('div');networkChoices.className='wallet-network-choices';networkChoices.setAttribute('role','group');networkChoices.setAttribute('aria-label','Choose a network');
  for(const [chainId,label] of Object.entries(networkLabels)){const b=node('button');b.type='button';b.className='wallet-network-choice';b.setAttribute('aria-pressed',String(Number(networkSelect.value)===Number(chainId)));const icon=node('img');icon.src=networkIcon(chainId);icon.alt='';icon.width=21;icon.height=21;b.append(icon,node('span',label));b.onclick=()=>{networkSelect.value=chainId;networkSelect.dispatchEvent(new Event('change',{bubbles:true}));};networkChoices.append(b);}
  picker.insertBefore(networkChoices,networkSelect);networkSelect.classList.add('sr');networkSelect.hidden=true;networkSelect.setAttribute('aria-hidden','true');networkSelect.tabIndex=-1;
@@ -90,9 +90,9 @@ export function mountRobinhoodWallet({api,getAccount,getProvider,getSendTransact
    const reports=snapshots.filter(item=>item.status==='fulfilled').map(item=>item.value);
    let total=0,hasValue=false,partial=reports.length!==1;
    for(const report of reports){
-    if(report.chainId===4663&&report.discovery!=='indexed')partial=true;
+    if(report.discovery==='partial'||report.chainId===4663&&report.discovery!=='indexed')partial=true;
     for(const asset of report.assets){
-     if(!supportedAssetAddresses[report.chainId].has(asset.address.toLowerCase())&&!asset.ponsLaunch){if(asset.ponsLaunch===null||asset.balance===null)partial=true;continue;}
+     if(!supportedAssetAddresses[report.chainId].has(asset.address.toLowerCase())&&!asset.ponsLaunch&&!asset.holdingType){if(asset.ponsLaunch===null||asset.balance===null)partial=true;continue;}
      if(asset.balance==null){partial=true;continue;}
      const value=Number(asset.balance)===0?0:asset.priceUsd==null?NaN:Number(asset.balance)*Number(asset.priceUsd);
      if(Number.isFinite(value)){total+=value;hasValue=true;}else partial=true;
@@ -103,7 +103,7 @@ export function mountRobinhoodWallet({api,getAccount,getProvider,getSendTransact
    const r=reports.find(item=>item.chainId===chainId);
    if(!r){known=[];knownChain=null;assetsNode.replaceChildren();assetsNode.removeAttribute('aria-busy');$('wallet-other-assets').hidden=true;$('wallet-status').textContent='Balances on '+networkLabels[chainId]+' are unavailable right now.';return;}
    known=r.assets;knownChain=chainId;const fragment=doc.createDocumentFragment();
-   for(const a of r.assets.filter(item=>supportedAssetAddresses[chainId]?.has(item.address.toLowerCase()))){const row=node('div');row.className='wallet-asset-row';const icon=node('img');icon.className='wallet-token-icon';icon.src='/brand/wallet/'+({eth:'eth',weth:'weth',usdc:'usdc',usdt:'usdt',usdg:'usdg'}[a.symbol.toLowerCase()]||'token')+'.svg';icon.alt='';icon.width=38;icon.height=38;const identity=node('div');identity.className='wallet-asset-identity';identity.append(node('strong',a.symbol));const amount=node('div');amount.className='wallet-asset-amount';amount.append(node('strong',a.balance===null?'Unavailable':compact(a.balance)));if(a.balance!==null&&a.priceUsd!==null){const value=Number(a.balance)*Number(a.priceUsd);if(Number.isFinite(value)){amount.append(node('small',value.toLocaleString('en',{style:'currency',currency:'USD'})));}}else if(a.balance===null||Number(a.balance)>0){amount.append(node('small',a.balance===null?'Could not refresh':'USD value unavailable'));}row.append(icon,identity,amount);fragment.append(row);}
+   for(const a of r.assets.filter(item=>supportedAssetAddresses[chainId]?.has(item.address.toLowerCase())||item.holdingType)){const row=node('div');row.className='wallet-asset-row';const icon=node('img');icon.className='wallet-token-icon';icon.src='/brand/wallet/'+({eth:'eth',weth:'weth',usdc:'usdc',usdt:'usdt',usdg:'usdg'}[a.symbol.toLowerCase()]||'token')+'.svg';icon.alt='';icon.width=38;icon.height=38;const identity=node('div');identity.className='wallet-asset-identity';identity.append(node('strong',a.symbol));const amount=node('div');amount.className='wallet-asset-amount';amount.append(node('strong',a.balance===null?'Unavailable':compact(a.balance)));if(a.balance!==null&&a.priceUsd!==null){const value=Number(a.balance)*Number(a.priceUsd);if(Number.isFinite(value)){amount.append(node('small',value.toLocaleString('en',{style:'currency',currency:'USD'})));}}else if(a.balance===null||Number(a.balance)>0){amount.append(node('small',a.balance===null?'Could not refresh':'USD value unavailable'));}row.append(icon,identity,amount);fragment.append(row);}
    assetsNode.replaceChildren(fragment);assetsNode.removeAttribute('aria-busy');const eth=r.assets.find(a=>same(a.address,ZERO));if($('wallet-balance'))$('wallet-balance').textContent=(eth?.balance==null?'...':compact(eth.balance))+' ETH';$('wallet-other-assets').hidden=true;$('wallet-launch-assets').replaceChildren();$('wallet-status').textContent='';
   }catch(e){if(v===generation&&run===balanceRun){assetsNode.removeAttribute('aria-busy');$('wallet-status').textContent=e.message+' '+(firstLoad?'No balances were confirmed.':'Showing the previous balance check.');}}
   finally{if(run===balanceRun){totalNode.classList.remove('shimmer','wallet-total-skeleton');totalNode.removeAttribute('aria-label');}}
