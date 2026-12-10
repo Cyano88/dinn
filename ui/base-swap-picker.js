@@ -1,3 +1,11 @@
+// Compare decimal strings exactly, including token units smaller than a JS number can distinguish.
+export function exceedsBalance(amount,balance){
+ if(![amount,balance].every(v=>typeof v==='string'&&v.length<=100&&/^\d+(?:\.\d+)?$/.test(v)))return false;
+ const [whole,fraction='']=amount.split('.'),[held,remainder='']=balance.split('.');
+ const precision=Math.max(fraction.length,remainder.length);
+ return BigInt(whole+fraction.padEnd(precision,'0'))>BigInt(held+remainder.padEnd(precision,'0'));
+}
+
 import {imageSource} from '../public/dinn-launches.js';
 
 export function stockSwapOrder(pay,receive,amount){
