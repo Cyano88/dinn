@@ -1,6 +1,6 @@
 export function mountCommunity(root,getOwner){
  const find=s=>root.querySelector(s),results=find('[data-results]'),notice=find('[data-notice]'),search=find('input');
- const tabs=find('[data-tabs]'),links=find('[data-account-links]'),mine=find('[data-mine]'),pages=find('[data-pages]');
+ const tabs=find('[data-tabs]'),links=find('[data-account-links]'),pages=find('[data-pages]');
  let visible=false,run=0,timer,tab='discover',offset=0,selected=null,me=null,viewer=null,profileCheck=null,own=false;
  const node=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;};
  async function request(action,data){
@@ -61,7 +61,7 @@ export function mountCommunity(root,getOwner){
    if(!current(id))return;
    me=r.me;
    if(own&&me&&!selected){selected=me;r=await read();if(!current(id))return;}
-   mine.hidden=own||Boolean(me&&selected===me);
+
    links.hidden=!own&&!(me&&selected===me);
    results.replaceChildren();
    if(selected)results.append(profileRow(r.profile,true));
@@ -74,7 +74,7 @@ export function mountCommunity(root,getOwner){
   }catch(e){if(current(id)){results.replaceChildren();notice.textContent=e.message;const retry=node('button','Retry','member-follow');retry.onclick=load;results.append(retry);}}
   finally{if(current(id))results.setAttribute('aria-busy','false');}
  }
- mine.onclick=()=>{own=true;selected=me;load();};
+
  find('[data-back]').onclick=()=>{own=false;selected=null;load();};
  for(const btn of tabs.children)btn.onclick=()=>{tab=btn.dataset.tab;offset=0;load();};
  pages.children[0].onclick=()=>{offset=Math.max(0,offset-20);load();};
@@ -84,7 +84,7 @@ export function mountCommunity(root,getOwner){
  return (active,member)=>{
   visible=active;clearTimeout(timer);run++;
   if(viewer!==getOwner()){viewer=getOwner();tab='discover';own=false;selected=null;offset=0;search.value='';me=null;}
-  if(member){own=false;selected=member;}
-  if(active){profileCheck=null;mine.hidden=true;links.hidden=true;load();}
+  if(active){own=member==='self';selected=own?me:member||null;}
+  if(active){profileCheck=null;links.hidden=true;load();}
  };
 }
