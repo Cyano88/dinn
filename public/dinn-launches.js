@@ -1,7 +1,8 @@
 const address=value=>typeof value==='string'&&/^0x[0-9a-f]{40}$/i.test(value);
-function imageSource(value){
+export function imageSource(value){
  if(typeof value!=='string'||!value||value.length>2048)return null;
  try{
+  if(/^\/media\/logos\/[a-f0-9-]+\.png$/i.test(value))return value;
   const url=new URL(value);
   if(url.username||url.password)return null;
   if(url.origin==='https://dinn-pasy.onrender.com'&&/^\/media\/logos\/[a-f0-9-]{36}\.png$/i.test(url.pathname))return url.pathname;
@@ -84,7 +85,7 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
    }
    const claim=node('button','primary launch-fee-claim','Claim fees');claim.type='button';claim.onclick=()=>onClaim(item,pair);
    links.append(claim);
-   body.append(node('p','launch-fee-summary','Ready to claim: '+amounts.map(row=>row.amount+' '+row.symbol+(row.usd?' ('+row.usd+')':'')).join(' + ')+'.'));
+   links.prepend(node('span','launch-fee-summary','Claimable: '+amounts.map(row=>row.amount+' '+row.symbol+(row.usd?' ('+row.usd+')':'')).join(' + ')));
    const notice=node('button','launch-fee-notice','Fees ready to claim');notice.type='button';
    notice.onclick=()=>{details.open=true;body.querySelector('.launch-fee-summary')?.scrollIntoView({block:'nearest',behavior:'smooth'});};
    title.append(notice);
@@ -123,20 +124,12 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
     const link=node('a','',label);link.href=url;link.target='_blank';link.rel='noopener noreferrer';body.append(link);
    }
   }
-if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCapUsd&&m.launchCap?.usd==null&&m.launchCap?.quote==null)body.append(node('p','','No current valuation is available from the market sources.'));detail('Contract',item.token);detail('Network',base?'Base':'Robinhood Chain');
+if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCapUsd&&m.launchCap?.usd==null&&m.launchCap?.quote==null)body.append(node('p','','No current valuation is available from the market sources.'));
   const metric=(label,value)=>{const cell=node('div','dinn-launch-market');cell.append(node('span','metric-label',label),node('strong','',value??'—'));return cell;};
   const usd=value=>value==null||value===''?null:formatUsd(String(value));
   const liquidityCell=metric('Liquidity',usd(market.liquidityUsd));
   const volumeCell=metric('24h volume',usd(market.volume24hUsd));
   volumeCell.classList.add('launch-volume');
-  if(market.poolPrice&&pair){
-   const spot=market.poolPrice,number=value=>Number(value).toLocaleString('en-US',{maximumSignificantDigits:5});
-   const priceLine=number(spot.priceQuote)+' '+pair+' per '+(item.symbol||'token');
-   detail('Pool price',priceLine+ ' · Base block '+spot.blockNumber);
-   if(spot.fdvQuote){
-    detail('FDV estimate',number(spot.fdvQuote)+' '+pair+' from total supply at the pool price.'+(spot.referenceAt?' USD uses the Coinbase reference from '+spot.referenceAt+'.':''));
-   }
-  }
   const cap=m.launchCap,capValue=cap?.usd!=null?formatUsd(cap.usd):cap?.quote!=null?Number(cap.quote).toLocaleString(undefined,{maximumSignificantDigits:5})+' '+(pair||''):market.marketCapUsd?formatUsd(market.marketCapUsd):null;
   const capCell=metric('Market cap',capValue);
   const phase=node('div','dinn-launch-phase'),onCurve=!base&&m.phase===0,pool=inPool(item);
@@ -144,10 +137,19 @@ if(!market.poolPrice?.fdvQuote&&!market.fdvUsd&&!m.curveFdvUsd&&!market.marketCa
 
 
   const actions=node('div','dinn-launch-actions');
+  const toggle=node('button','launch-disclosure');toggle.type='button';toggle.setAttribute('aria-label','Details for '+(item.name||item.symbol));toggle.setAttribute('aria-expanded','false');
+  body.id='launch-details-'+item.token;toggle.setAttribute('aria-controls',body.id);
+  toggle.onclick=()=>{details.open=!details.open;};details.ontoggle=()=>toggle.setAttribute('aria-expanded',String(details.open));
+  summary.hidden=true;
+  const toolbar=node('div','launch-inline-toolbar'),copy=node('button','launch-address',(base?'Base':'Robinhood Chain')+' \u00b7 '+item.token.slice(0,6)+'\u2026'+item.token.slice(-4));
+  copy.type='button';copy.title=item.token;copy.setAttribute('aria-label','Copy contract '+item.token);
+  const feedback=node('span','launch-copy-status');feedback.setAttribute('role','status');
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText(item.token);feedback.textContent='Copied';}catch{feedback.textContent=item.token;}};
+  toolbar.append(copy,feedback);body.prepend(toolbar);
   if(!base||pair){const research=node('button','subtle','Research');research.type='button';research.setAttribute('aria-label','Research '+(item.name||item.symbol));research.onclick=()=>onResearch(item.token,base?8453:4663);actions.append(research);}
   const open=node('a','','Open on '+platform);open.href=(base?'https://bankr.bot/trade/':'https://ponsfamily.com/launchpad/')+item.token;open.target='_blank';open.rel='noopener noreferrer';const links=node('div','launch-trade-links');
-  if(base){const trade=node('button','primary','Trade in Dinn Chat');trade.type='button';trade.onclick=()=>onTrade(item,pair);links.append(trade);}
-  links.append(open);body.append(links);
+  if(base){const trade=node('button','subtle','Trade in Dinn Chat');trade.type='button';trade.onclick=()=>onTrade(item,pair);links.append(trade);}
+  links.append(open);toolbar.append(links);actions.append(toggle);
   details.dataset.token=(item.chainId||4663)+':'+item.token;
   row.append(identity,liquidityCell,capCell,phase,volumeCell,trendCell(market),actions,details);if(base)queueMicrotask(()=>showCreatorFees(item,pair,title,body,details,links));return row;
  }

@@ -21,7 +21,8 @@ import {ponsTokenState} from './pons-token-state.mjs';
 import {usdProduct} from './agent-access.mjs';
 import {createPonsLaunchStore} from './pons-launch-store.mjs';
 
-const PATHS=new Set(['/api/dinn/launches/list','/api/dinn/launches/register','/api/dinn/launches/fees']);
+import {recentBaseActivity} from './base-wallet-activity.mjs';
+const PATHS=new Set(['/api/dinn/launches/wallet-activity','/api/dinn/launches/list','/api/dinn/launches/register','/api/dinn/launches/fees']);
 const validAddress=value=>typeof value==='string'&&/^0x[0-9a-f]{40}$/i.test(value);
 const publicLaunch=item=>Object.fromEntries(['hash','token','curve','name','symbol','logo','pairToken','pairSymbol','blockNumber','launchedAt'].filter(key=>item[key]!==undefined).map(key=>[key,item[key]]));
 function publicMetrics(state){
@@ -48,7 +49,7 @@ async function registeredCandidates(addresses,env){
 }
 
 export function createPonsLaunchService({env=process.env,verify,storeFactory=createPonsLaunchStore,verifyReceipt=ponsReceipt,readMetrics=ponsTokenState,searchExplorer=blockscoutRead,findRegistered=registeredCandidates,fetchImpl=fetch,now=Date.now,readCreatorFees=readBankrCreatorFees}={}){
- let client,storePromise;const metricsCache=new Map(),feeCache=new Map();
+ let client,storePromise;const activityCache=new Map();const metricsCache=new Map(),feeCache=new Map();
  let pairIcons=new Map(),refreshIcons=null,nextIconCheck=0;
  async function stockPairIcons(){
   if(now()>=nextIconCheck){
@@ -68,6 +69,15 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
   if(!PATHS.has(path))return {status:404,body:{error:'Unknown launch history action.'}};
   if(!enabled())return {status:503,body:{error:'Dinn launch history is unavailable.'}};
   if(!data||typeof data!=='object'||Array.isArray(data))return {status:400,body:{error:'Invalid launch history request.'}};
+  if(path.endsWith('/wallet-activity')){
+   try{await ownerFrom(req);}catch(error){return {status:error.status||401,body:{error:error.message}};}
+   if(!validAddress(data.account))return {status:400,body:{error:'Invalid wallet address.'}};
+   const account=data.account.toLowerCase(),entry=activityCache.get(account);
+   if(entry&&entry.until>now())return {status:200,body:{account,rows:entry.rows}};
+   const rows=await recentBaseActivity(account,{key:env.GOLDRUSH_API_KEY,fetchImpl,listLaunches:async()=>(await getStore()).baseLaunchAddresses()});
+   if(activityCache.size>=250)activityCache.delete(activityCache.keys().next().value);
+   activityCache.set(account,{rows,until:now()+60000});return {status:200,body:{account,rows}};
+  }
   if(path.endsWith('/fees')){
    try{await ownerFrom(req);}catch(error){return {status:error.status||401,body:{error:error.message}};}
    if(Object.keys(data).some(key=>!['token','account','poolId','pairToken'].includes(key))||!validAddress(data.token)||!validAddress(data.account)||!validAddress(data.pairToken)||!/^0x[0-9a-f]{64}$/i.test(data.poolId||''))return {status:400,body:{error:'Invalid creator fee request.'}};

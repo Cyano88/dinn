@@ -1578,7 +1578,12 @@ let servicesStarted=false;
 function startWorkspaceServices(){
  if(servicesStarted)return;servicesStarted=true;
 void fetch('/api/status').then(r=>{if(!r.ok)throw Error();return r.json();}).then(status=>{renderToolDirectory(status.capabilities);renderAgentAccess(null,true);fetch('/.well-known/dinn.json').then(r=>r.ok?r.json():null).then(data=>renderAgentAccess(data,false)).catch(()=>renderAgentAccess(null,false));if(status.legalLinks){$('terms-link').href=status.legalLinks.terms;$('privacy-link').href=status.legalLinks.privacy;}}).catch(()=>renderAgentAccess(null,false));
-void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');walletUI=mountRobinhoodWallet({api,getAccount:()=>account,getProvider:()=>provider,getSendTransaction:()=>walletSource==='embedded'?walletSendTransaction:null,getWalletSource:()=>walletSource,getEpoch:()=>epoch,onSwitch:walletNetworkSwitch});if(account)walletUI.changed('',false);})().catch(()=>{$('wallet-status').textContent='Wallet tools could not load. Reload to try again.';});
+void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');walletUI=mountRobinhoodWallet({api,getActivity:async account=>{
+ const {getAccessToken}=await import('/auth/entry.js');
+ const token=await getAccessToken();
+ const response=await fetch('/api/dinn/launches/wallet-activity',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({account}),signal:AbortSignal.timeout(20000)});
+ if(!response.ok)throw Error();const result=await response.json();if(result.account!==account.toLowerCase()||!Array.isArray(result.rows))throw Error();return result.rows;
+ },getAccount:()=>account,getProvider:()=>provider,getSendTransaction:()=>walletSource==='embedded'?walletSendTransaction:null,getWalletSource:()=>walletSource,getEpoch:()=>epoch,onSwitch:walletNetworkSwitch});if(account)walletUI.changed('',false);})().catch(()=>{$('wallet-status').textContent='Wallet tools could not load. Reload to try again.';});
 }
 
 

@@ -2,21 +2,25 @@ import {fetchAllStocks} from './base-stock-data.mjs';
 import {address,erc20} from './robinhood-wallet-call.mjs';
 
 let stockList,deadline=0,pending;
-async function registry(){
+export async function registry(){
  if(stockList && Date.now()<deadline)return stockList;
  pending??=fetchAllStocks(fetch,AbortSignal.timeout(5000)).then(rows=>{
-  stockList=rows.map(row=>row.contract_address);deadline=Date.now()+300000;return stockList;
+  stockList=rows.map(row=>({address:row.contract_address,logo:row.icon_url}));deadline=Date.now()+300000;return stockList;
  }).finally(()=>{pending=null;});
  return pending;
 }
 
 export async function discoverBaseHoldings(client,account,blockNumber,listLaunches,listStocks=registry){
  const sources=await Promise.allSettled([listStocks(),listLaunches()]);
- const eligible=new Map();
+ const eligible=new Map(),logos=new Map();
  let partial=false;
  for(const [index,result] of sources.entries()){
   if(result.status==='rejected'){partial=true;continue;}
-  for(const token of result.value)if(address(token))eligible.set(token.toLowerCase(),index?'dinn-launch':'stock');
+  for(const entry of result.value){
+   const token=entry?.address??entry;if(!address(token))continue;
+   eligible.set(token.toLowerCase(),index?'dinn-launch':'stock');
+   if(typeof entry.logo==='string')logos.set(token.toLowerCase(),entry.logo);
+  }
  }
  const tokens=[...eligible.keys()],held=new Map();
  for(let i=0;i<tokens.length;i+=200){
@@ -29,5 +33,5 @@ export async function discoverBaseHoldings(client,account,blockNumber,listLaunch
    });
   }catch{partial=true;}
  }
- return {held,partial};
+ return {held,partial,logos};
 }
