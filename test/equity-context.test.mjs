@@ -68,3 +68,10 @@ test('company names and immediate follow-ups retain the stock context',()=>{
  assert.deepEqual(directProductIntent('What about Nvidia?',context),{name:'equity_market_context',args:{ticker:'NVDA'}});
  assert.deepEqual(directProductIntent('Why is Tesla up today?'),{name:'equity_market_context',args:{ticker:'TSLA'}});
 });
+
+test('natural-language equity news requests use current sources before answering',()=>{
+ for(const [prompt,ticker] of [['What news is moving NVIDIA stock today? Show your sources.','NVDA'],['Latest headlines on Tesla','TSLA'],['Show recent Alphabet announcements','GOOGL']]){
+  assert.deepEqual(directProductIntent(prompt),{name:'equity_market_context',args:{ticker}});
+ }
+ assert.match(directProductIntent('Show the latest stock news').message,/Which stock/);
+});

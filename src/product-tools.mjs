@@ -620,12 +620,14 @@ export function directProductIntent(text,context={}){
   if(ticker&&!(lastAssistant.includes('on Robinhood Chain')&&!/\bbase\b/i.test(t))&&!/\b(?:robinhood\s+chain|bankr|pons|ethereum|arbitrum|solana|paired|launch)\b/i.test(t))return {name:'research_base_stock',args:{query:ticker+'c'}};
   if(ticker)return {message:'I cannot verify whether the onchain token moved by the same percentage as '+ticker+'. This comparison needs token prices at both the previous U.S. close and the time of the stock quote.',actions:[]};
  }
- const asksAboutMove=/\b(?:surged?|rall(?:y|ied)|jump(?:ed)?|spik(?:e|ed)|drop(?:ped)?|crash(?:ed)?|fell|soar(?:ed)?|catalyst|price move|going (?:up|down)|stock news)\b/i.test(t)||/\b(?:why|what made|what caused|how much did)\b[^?!]{0,85}\b(?:mov(?:e|ed|ing|ement)|up|down|rise|fall|climb)\b/i.test(t);
+ const asksForNews=/\b(?:news|headlines?|press releases?|announcements?|earnings reports?)\b/i.test(t)&&!/\b(?:launch|create|deploy|buy|sell|swap)\b/i.test(t);
+ const asksAboutMove=asksForNews||/\b(?:surged?|rall(?:y|ied)|jump(?:ed)?|spik(?:e|ed)|drop(?:ped)?|crash(?:ed)?|fell|soar(?:ed)?|catalyst|price move|going (?:up|down)|stock news)\b/i.test(t)||/\b(?:why|what made|what caused|how much did)\b[^?!]{0,85}\b(?:mov(?:e|ed|ing|ement)|up|down|rise|fall|climb)\b/i.test(t);
  const nextCompany=company&&lastEquity&&!/\b(?:base|robinhood\s+chain|token|holders?|trade|buy|sell)\b/i.test(t)&&/^(?:and\b|(?:how|what) about\b)/i.test(t)&&t.trim().split(/\s+/).length<=5;
  if(asksAboutMove||nextCompany){
   const ticker=company||(/\b(?:it|that move|this move)\b/i.test(t)&&lastEquity);
   if(ticker)return {name:'equity_market_context',args:{ticker}};
  }
+ if(asksForNews)return {message:'Which stock should I check? Send one supported company name or ticker, such as NVIDIA or TSLA.',actions:[]};
  const task=newChatTask(t);
  if(task==='send'&&/\bwithdraw\b/i.test(t)&&!/\b(?:fees?|vesting|vault|staking|locker|locked|liquidity|pool)\b/i.test(t)){
   if(/\b(?:bank|cash|fiat|off.?ramp)\b/i.test(t))return {message:'Dinn supports onchain transfers. Are you sending to a wallet address or asking about a bank withdrawal?',actions:[]};
