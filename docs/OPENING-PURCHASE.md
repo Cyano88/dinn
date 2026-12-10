@@ -4,10 +4,10 @@
 
 | Launch route | Creator opening buy | Early wallet balance cap | Default creator allocation |
 | --- | --- | --- | --- |
-| Dinn Chat on Base, Bankr SDK launchpad 6 | Optional, up to 2% of supply in the launch transaction. Defaults to zero. | 2% for 24 hours | 15% vested over 365 days with a 30-day cliff |
+| Dinn Chat on Base, Bankr SDK launchpad 6 | Optional, up to 2% of supply in the launch transaction. Defaults to zero. | 2% for five minutes | 15% vested over 365 days with a 30-day cliff |
 | Direct Bankr, standard non-partner Base Doppler deployment | No first-buy option or maximum documented | 2% for five minutes from launch | 15% vested over one year with a 30-day cliff unless disabled |
 
-Dinn's settings were read on 10 December 2026 with `settings.pad(6n)` on Base, with an observed chain head of 68,726,870. A first buy spends the creator's funds. Vesting releases a separate allocation over time. The early cap limits a recipient's wallet balance and reserves no tokens for a particular buyer. [Bankr SDK configuration](https://docs.bankr.bot/token-launching/launch-sdk/configuration/)
+Dinn's settings were read on 10 December 2026 with `settings.pad(6n)` on Base, after the [operator transaction](https://basescan.org/tx/0x6da81f996263d1f1ea956049026aa1564b3d93638bea23940f3c07b0f3f8c93d) confirmed at block 68,737,465. The new duration applies to future launches. Tokens deployed earlier keep their original settings. A first buy spends the creator's funds. Vesting releases a separate allocation over time. The early cap limits a recipient's wallet balance and reserves no tokens for a particular buyer. [Bankr SDK configuration](https://docs.bankr.bot/token-launching/launch-sdk/configuration/)
 
 For the official Dinn token, the planned route is direct Bankr on Base. Before announcing supply allocations, confirm the provider and key type, review the simulation and verify the vesting recipient. Plan for zero guaranteed purchased supply at deployment. An additional 15% buy is unconfirmed. Partner-key deployments have different terms, including exemption from the early cap and no creator vesting. An exemption alone does not establish first-buy support. [Bankr deployment reference](https://docs.bankr.bot/token-launching/api-reference/deploy-token-launch/)
 
