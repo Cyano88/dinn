@@ -179,9 +179,12 @@ export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOr
  }}):null;
  const reviewButton=node('button',kind==='send'?'Review transfer':kind==='bridge'?'Preview bridge':'Review swap');reviewButton.className='primary';form.append(reviewButton);const error=node('p');error.className='wallet-review-loading';error.setAttribute('role','status');form.append(error);
  const current=()=>v===generation&&same(account,getAccount())&&epoch===getEpoch()&&!operation.hidden;
- let reviewing=false;
+ let reviewing=false,refreshingBalance=false;
  const balanceWarning=()=>{
-  if(sourceChainId!==8453||!balanceCache||!same(balanceCache.account,account)||Date.now()-balanceCache.time>120000)return '';
+  if(sourceChainId!==8453||!balanceCache||!same(balanceCache.account,account))return '';
+  if(Date.now()-balanceCache.time>120000&&!refreshingBalance&&amount.value.trim()){
+   refreshingBalance=true;void refresh().finally(()=>{refreshingBalance=false;});
+  }
   const snapshot=balanceCache.snapshots.find(r=>r.value?.chainId===8453)?.value;
   const row=snapshot?.assets.find(a=>same(a.address,from.value));
   const held=row?row.balance:snapshot?.discovery==='verified'?'0':null;
