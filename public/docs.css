@@ -33,7 +33,7 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere }
 .paths span { margin-left:12px }
 dt { font-weight:650; margin-top:12px } dd { margin:3px 0 }
 figure { display:flex; align-items:center; gap:28px; margin-top:22px }
-.donut { flex:none; width:140px; height:140px; border-radius:50%; background:conic-gradient(#175939 0 15%,#c7dbcd 15% 100%); display:grid; place-items:center }
+.donut { flex:none; width:140px; height:140px; border-radius:50%; background:conic-gradient(#175939 0 25%,#c7dbcd 25% 100%); display:grid; place-items:center }
 .donut b { background:var(--paper); border-radius:50%; width:92px; height:92px; display:grid; place-items:center; font-size:15px }
 figcaption p { margin:0 0 10px; font-size:14px; color:var(--muted) }
 .split { display:grid; grid-template-columns:auto 1fr; gap:12px 20px }
