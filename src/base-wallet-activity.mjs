@@ -40,17 +40,23 @@ async function explorerActivity(account,fetchImpl){
   const hash=tx.hash?.toLowerCase(),out=tx.from?.hash?.toLowerCase()===account.toLowerCase();
   if(!/^0x[0-9a-f]{64}$/.test(hash)||!Number.isFinite(Date.parse(tx.timestamp))||(!out&&tx.to?.hash?.toLowerCase()!==account.toLowerCase()))return [];
   const claim=out&&tx.to?.hash?.toLowerCase()==='0x7c836e937831cd5931a1acbb9117df9714d7d1f7'&&['0x817db73b','0x865032c4'].includes(tx.raw_input?.slice(0,10)?.toLowerCase());
+  const approval=out&&/^0x095ea7b3[0-9a-f]{128}$/i.test(tx.raw_input||'')&&tx.method==='approve';
   const value=Number(tx.value)/1e18;
-  return [{hash,at:tx.timestamp,label:claim?'Fee claim':value>0?(out?'Sent':'Received'):'Contract interaction',detail:value>0?value.toLocaleString('en-US',{maximumSignificantDigits:6})+' ETH':'',status:tx.status==='ok'?'Confirmed':tx.status==='error'?'Failed':'Indexed'}];
+  return [{hash,at:tx.timestamp,label:claim?'Fee claim':approval?'Spending approval':value>0?(out?'Sent':'Received'):'Contract interaction',detail:value>0?value.toLocaleString('en-US',{maximumSignificantDigits:6})+' ETH':'',status:tx.status==='ok'?'Confirmed':tx.status==='error'?'Failed':'Indexed'}];
  });
 }
 export async function recentBaseActivity(account,options){
- const [explorer,classified]=await Promise.allSettled([explorerActivity(account,options.fetchImpl||fetch),classifiedActivity(account,options)]);
+ const launches=Promise.resolve().then(()=>options.listLaunches?.()||[]).catch(()=>[]);
+ const [explorer,classified]=await Promise.allSettled([explorerActivity(account,options.fetchImpl||fetch),classifiedActivity(account,{...options,listLaunches:()=>launches})]);
  if(explorer.status==='rejected'&&classified.status==='rejected')throw Error('Activity could not be loaded.');
  const rows=new Map((explorer.value||[]).map(row=>[row.hash,row]));
  for(const row of classified.value||[]){
-  if(rows.get(row.hash)?.label==='Fee claim')rows.set(row.hash,{...row,label:'Fee claim'});
+  if(['Fee claim','Spending approval'].includes(rows.get(row.hash)?.label))rows.set(row.hash,{...row,label:rows.get(row.hash).label});
   else rows.set(row.hash,row);
+ }
+ for(const launch of await launches){
+  const row=rows.get(launch.launchHash?.toLowerCase());
+  if(row){row.label='Token launch';row.detail=launch.symbol;}
  }
  return [...rows.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,50);
 }

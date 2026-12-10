@@ -34,3 +34,12 @@ test('claim submission and confirmation share one account history entry',async()
  const rows=readWalletActionHistory(store,wallet,8453);
  assert.equal(rows.length,1);assert.equal(rows[0].detail,'1 GOOGLc');assert.equal(rows[0].state,'confirmed');
 });
+
+test('concurrent receipt updates survive reopening history, and a late submission cannot downgrade confirmation',async()=>{
+ const {saveBaseAction,readWalletActionHistory}=await import('../public/chat-state.js');
+ const data=new Map(),storage={getItem:k=>data.get(k),setItem:async(k,v)=>{await Promise.resolve();data.set(k,v);}};
+ const approval='0x'+'4'.repeat(64);
+ await Promise.all([saveBaseAction(storage,wallet,hash,'swap','submitted'),saveBaseAction(storage,wallet,approval,'approval','confirmed'),saveBaseAction(storage,wallet,hash,'swap','confirmed'),saveBaseAction(storage,wallet,hash,'swap','submitted')]);
+ const rows=readWalletActionHistory(storage,wallet,8453);
+ assert.deepEqual(rows.map(row=>[row.review.kind,row.state]).sort(),[['approval','confirmed'],['swap','confirmed']]);
+});

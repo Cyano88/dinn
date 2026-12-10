@@ -1,3 +1,4 @@
+import {saveBaseAction} from './chat-state.js';
 ﻿const txHash=value=>/^0x[0-9a-f]{64}$/i.test(value||'');
 export const bankrRecordKey=address=>'dinn.multi.bankr-launch.v1:'+address.toLowerCase();
 
@@ -36,6 +37,7 @@ async function sendBankrLaunch({review,storage,provider,sendEmbedded,current}){
  catch(error){if(Number(error.code)===4001||error.code==='ACTION_REJECTED'){await storage.removeItem(key);throw Error('Wallet approval declined.');}throw Error('Check Base wallet activity before retrying.');}
  const hash=typeof sent==='string'?sent:sent?.hash;
  if(!txHash(hash))throw Error('Check Base wallet activity for the launch transaction ID.');
+ await saveBaseAction(storage,launcher,hash,'launch','submitted',review.symbol||'').catch(()=>{});
  record.hash=hash;record.state='submitted';
  try{await storage.setItem(key,JSON.stringify(record));}catch{throw Error('Save this Base transaction ID and check its status: '+hash);}
  return record;
@@ -47,6 +49,7 @@ export async function refreshBankrLaunch({record,storage,check}){
  const result=await check({hash,token,poolId,launcher,quote,callHash});
  if(!['pending','verified','reverted'].includes(result.state))throw Error('Unexpected launch receipt.');
  if(result.state==='verified'&&(result.token?.toLowerCase()!==token.toLowerCase()||result.hash!==hash))throw Error('Launch receipt mismatch.');
+ await saveBaseAction(storage,launcher,hash,'launch',result.state==='pending'?'submitted':result.state).catch(()=>{});
  await storage.setItem(bankrRecordKey(launcher),JSON.stringify({...record,state:result.state}));
  const link='[View Base transaction](https://basescan.org/tx/'+hash+')';
  return result.state==='verified'?'✓ Token launched on Base with Dinn, powered by Bankr. Token address: '+token+'. '+link:result.state==='reverted'?'The Base launch reverted. '+link:'Base launch submitted. Say “check Base launch” for confirmation. '+link;
@@ -92,6 +95,7 @@ async function sendBankrPermission({review,provider,sendEmbedded,current,storage
  catch(error){if(Number(error.code)===4001||error.code==='ACTION_REJECTED'){await storage.removeItem(key);throw Error('Permission declined.');}throw Error('Check wallet activity for the spending permission.');}
  const hash=typeof sent==='string'?sent:sent?.hash;
  if(!txHash(hash))throw Error('Check wallet activity for the spending permission.');
+ await saveBaseAction(storage,launcher,hash,'approval','submitted').catch(()=>{});
  try{await storage.setItem(key,JSON.stringify({hash}));}catch{throw Error('Save the spending permission transaction ID: '+hash);}
  return hash;
 }

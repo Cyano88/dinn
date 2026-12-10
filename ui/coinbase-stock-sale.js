@@ -1,3 +1,5 @@
+import {accountRecords} from '../public/account-records.js';
+import {saveBaseAction} from '../public/chat-state.js';
 ﻿import {concat, createPublicClient, custom, decodeEventLog, encodeFunctionData, erc20Abi, formatUnits, parseEther, numberToHex, recoverTypedDataAddress, size} from 'viem';
 import {base} from 'viem/chains';
 import {coinbaseNativeEth,isSupportedSale, matchesReview} from '../src/coinbase-stock-review.mjs';
@@ -20,7 +22,18 @@ export function netTransfer(receipt, token, account) {
 }
 
 export async function executeStockSale(review, options) {
-  try{return await submitStockSale(review,options);}
+  const storage=accountRecords.scope(),account=review.pool?.account,kind=review.step==='allowance'?'approval':'swap';
+  let hash;
+  try{
+    const note=await submitStockSale(review,{...options,onSubmitted:id=>{
+      hash=id;
+      void saveBaseAction(storage,account,id,kind,'submitted').catch(()=>{});
+      options.onSubmitted(id);
+    }});
+    const confirmed=note==='Spending permission confirmed.'||note.startsWith('✓')||note.startsWith('Swap confirmed on Base.');
+    if(hash&&(confirmed||note==='The transaction reverted on Base.'))await saveBaseAction(storage,account,hash,kind,confirmed?'confirmed':'reverted').catch(()=>{});
+    return note;
+  }
   catch(error){
     for(let cause=error;cause;cause=cause.cause){
       if(/insufficient funds for gas|insufficient funds for (?:intrinsic|gas \* price)|insufficient ETH for gas/i.test(cause.message||''))throw Error('Add ETH to your wallet on Base to cover the network fee, then review the swap again.');

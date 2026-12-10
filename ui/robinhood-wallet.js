@@ -7,13 +7,13 @@ import {accountRecords} from '../public/account-records.js';
 import {pairCandidates} from '../public/pons-assets.js';
 import {swapAssets,assets,networks,ZERO,same,hash,validatedWalletReview,swapImpactMessage} from '../src/robinhood-wallet-call.mjs';
 import {sendReviewedTransaction} from '../src/send-reviewed-transaction.mjs';
-import {archiveWalletAction,readWalletActionHistory,updateWalletActionHistory,walletActionKey} from '../public/chat-state.js';
+import {saveBaseAction,archiveWalletAction,readWalletActionHistory,updateWalletActionHistory,walletActionKey} from '../public/chat-state.js';
 const terminal=['verified','confirmed','refunded','reverted','rejected'];
 async function switchNetwork(provider,chainId){const hex='0x'+Number(chainId).toString(16),params=[{chainId:hex}];try{await provider.request({method:'wallet_switchEthereumChain',params});}catch(error){if(Number(error?.code)!==4902)throw error;const network=networks[chainId];if(!network)throw error;await provider.request({method:'wallet_addEthereumChain',params:[{chainId:hex,chainName:network.name,nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},rpcUrls:[network.rpc],blockExplorerUrls:[network.explorer]}]});await provider.request({method:'wallet_switchEthereumChain',params});}}
 export async function submitRobinhoodWallet({review,provider,sendTransaction,address,walletSource='external',storage,key,isCurrent,lock,onSwitch=()=>{}}){
  if(!lock)throw Error('This browser cannot coordinate wallet requests safely.');return lock(async()=>{review=JSON.parse(JSON.stringify(review));let old=JSON.parse(storage.getItem(key)||'null');if(!old&&/^dinn\.wallet\.action\.v1:/.test(key)){const legacy=JSON.parse(storage.getItem('dinn.robinhood.wallet.v1:'+review.account.toLowerCase())||'null');if(legacy?.review?.chainId===review.chainId)old=legacy;}let tx=validatedWalletReview(review),switched=false,switching=false,restoreFailed=false,originalChainId=null,record;
  const current=async()=>{const a=await provider.request({method:'eth_accounts'});if(!isCurrent()||!same(a?.[0],review.account))throw Error('Wallet changed. Review again.');};
- try{await current();originalChainId=Number(await provider.request({method:'eth_chainId'}));if(!Number.isSafeInteger(originalChainId)||originalChainId<=0)throw Error('Your wallet returned an invalid network.');if(originalChainId!==review.chainId){switching=true;onSwitch(true);try{await switchNetwork(provider,review.chainId);switched=true;}catch(error){const after=Number(await provider.request({method:'eth_chainId'}).catch(()=>NaN));switched=after!==originalChainId;throw error;}}await current();if(Number(await provider.request({method:'eth_chainId'}))!==review.chainId)throw Error('Wrong source network.');const sim=await provider.request({method:'eth_call',params:[{from:tx.from,to:tx.to,value:tx.value,data:tx.data},'latest']});if(review.kind==='send'&&!same(review.asset.address,ZERO)&&sim!=='0x'&&sim!=='0x'+'0'.repeat(63)+'1')throw Error('Token transfer simulation failed.');await current();tx=validatedWalletReview(review);if(Number(await provider.request({method:'eth_chainId'}))!==review.chainId)throw Error('Network changed.');record={review,state:'awaiting-wallet',hash:null};if(old)archiveWalletAction(storage,review.account,review.chainId,old);await storage.setItem(key,JSON.stringify(record));if(!isCurrent()){record.state='rejected';await storage.setItem(key,JSON.stringify(record));throw Error('Wallet changed. Review again.');}try{const h=await sendReviewedTransaction({transaction:tx,provider,sendTransaction,address,chainId:review.chainId,source:walletSource});record.hash=hash(h)?h:null;record.state=record.hash?'submitted':'unknown';}catch(e){record.error=e.message;record.state=Number(e.code)===4001||e.code==='ACTION_REJECTED'?'rejected':'unknown';}try{await storage.setItem(key,JSON.stringify(record));}catch{record.storageWarning=true;}return record;
+ try{await current();originalChainId=Number(await provider.request({method:'eth_chainId'}));if(!Number.isSafeInteger(originalChainId)||originalChainId<=0)throw Error('Your wallet returned an invalid network.');if(originalChainId!==review.chainId){switching=true;onSwitch(true);try{await switchNetwork(provider,review.chainId);switched=true;}catch(error){const after=Number(await provider.request({method:'eth_chainId'}).catch(()=>NaN));switched=after!==originalChainId;throw error;}}await current();if(Number(await provider.request({method:'eth_chainId'}))!==review.chainId)throw Error('Wrong source network.');const sim=await provider.request({method:'eth_call',params:[{from:tx.from,to:tx.to,value:tx.value,data:tx.data},'latest']});if(review.kind==='send'&&!same(review.asset.address,ZERO)&&sim!=='0x'&&sim!=='0x'+'0'.repeat(63)+'1')throw Error('Token transfer simulation failed.');await current();tx=validatedWalletReview(review);if(Number(await provider.request({method:'eth_chainId'}))!==review.chainId)throw Error('Network changed.');record={review,state:'awaiting-wallet',hash:null};if(old)await archiveWalletAction(storage,review.account,review.chainId,old);await storage.setItem(key,JSON.stringify(record));if(!isCurrent()){record.state='rejected';await storage.setItem(key,JSON.stringify(record));throw Error('Wallet changed. Review again.');}try{const h=await sendReviewedTransaction({transaction:tx,provider,sendTransaction,address,chainId:review.chainId,source:walletSource});record.hash=hash(h)?h:null;record.state=record.hash?'submitted':'unknown';}catch(e){record.error=e.message;record.state=Number(e.code)===4001||e.code==='ACTION_REJECTED'?'rejected':'unknown';}try{await storage.setItem(key,JSON.stringify(record));}catch{record.storageWarning=true;}return record;
  }finally{if(switching)onSwitch(false,false);}});
 }
 const compact=v=>Number(v).toLocaleString('en',{maximumSignificantDigits:7});
@@ -36,12 +36,17 @@ export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOr
   for(let i=0;i<3;i++){const bar=node('span');bar.className='shimmer wallet-history-skeleton';bar.setAttribute('aria-hidden','true');status.append(bar);}operation.append(status);
   let indexed=[],failed=false;try{indexed=await getActivity(account);}catch{failed=true;}
   if(run!==historyRun||operation.hidden||operation.dataset.kind!=='transactions'||!same(account,getAccount()))return;
-  const rows=new Map(indexed.map(row=>[row.hash,row]));
+  const rows=new Map(indexed.map(row=>[row.hash,row])),savedActions=new Map(),storage=accountRecords.scope();
   for(const action of [...readWalletActionHistory(accountRecords.scope(),account,8453),readRecord(8453)]){
    if(!action||!hash(action.hash)||!same(action.review?.account,account))continue;
    const id=action.hash.toLowerCase(),prior=rows.get(id),kind=action.review.kind;
-   const label=({swap:'Swap',bridge:'Bridge',send:'Sent',burn:'Burn','fee-claim':'Fee claim'})[kind]||'Wallet action';
-   rows.set(id,{hash:id,at:prior?.at||action.archivedAt||null,label,detail:action.detail||prior?.detail||[action.review.amount,action.review.asset?.symbol].filter(Boolean).join(' '),status:prior?.status||(['verified','confirmed'].includes(action.state)?'Confirmed':['reverted','rejected'].includes(action.state)?'Failed':'Submitted')});
+   if(savedActions.has(id)&&['verified','confirmed','reverted'].includes(savedActions.get(id).state))continue;
+   savedActions.set(id,action);
+   if(!['verified','confirmed','reverted','rejected'].includes(action.state)&&['Confirmed','Failed'].includes(prior?.status)&&kind!=='bridge'){
+    void saveBaseAction(storage,account,id,kind,prior.status==='Confirmed'?'confirmed':'reverted',action.detail||prior.detail,action).catch(()=>{});
+   }
+   const label=({swap:'Swap',bridge:'Bridge',send:'Sent',burn:'Burn',launch:'Token launch',approval:'Spending approval','fee-claim':'Fee claim'})[kind]||'Wallet action';
+   rows.set(id,{hash:id,at:prior?.at||action.archivedAt||null,label,detail:action.detail||prior?.detail||[action.review.amount,action.review.asset?.symbol].filter(Boolean).join(' '),status:['verified','confirmed'].includes(action.state)?'Confirmed':['reverted','rejected'].includes(action.state)?'Failed':prior?.status||'Submitted'});
   }
   status.removeAttribute('aria-label');status.textContent=failed?(rows.size?'Showing saved transactions.':'Recent transactions could not load.'):rows.size?'':'No recent transactions.';
   status.hidden=!status.textContent;
@@ -68,7 +73,11 @@ export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOr
    await Promise.allSettled(batch.map(async row=>{
     const receipt=await provider.request({method:'eth_getTransactionReceipt',params:[row.hash]});
     if(!receipt||!same(receipt.from,account)||!same(receipt.transactionHash,row.hash)||!['0x0','0x1'].includes(receipt.status))return;
-    const state=receipt.status==='0x1'?'Confirmed':'Failed';receiptChecks.set(row.hash,{status:state});
+    const state=receipt.status==='0x1'?'Confirmed':'Failed';const action=savedActions.get(row.hash);
+    if(action&&action.review.kind!=='bridge'){
+     await saveBaseAction(storage,account,row.hash,action.review.kind,receipt.status==='0x1'?'confirmed':'reverted',action.detail,action);
+    }
+    receiptChecks.set(row.hash,{status:state});
     if(run===historyRun&&list.isConnected&&same(account,getAccount()))renderStatus(row,state);
    }));
   })().catch(()=>{});

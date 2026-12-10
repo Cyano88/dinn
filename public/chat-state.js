@@ -52,17 +52,28 @@ export const walletActionKey=(account,chainId)=>'dinn.wallet.action.v1:'+chainId
 export const walletActionHistoryKey=(account,chainId)=>'dinn.wallet.history.v1:'+chainId+':'+account.toLowerCase();
 export function archiveWalletAction(storage,account,chainId,record){
  if(!record||record.review?.account?.toLowerCase()!==account.toLowerCase()||Number(record.review.chainId)!==Number(chainId))return;
+ if(Number(chainId)===8453&&hash(record.hash))return saveBaseAction(storage,account,record.hash,record.review.kind,record.state,record.detail,record);
  const key=walletActionHistoryKey(account,chainId);let rows=[];try{const saved=JSON.parse(storage.getItem(key)||'[]');if(Array.isArray(saved))rows=saved;}catch{}
  rows.push({...record,archiveId:record.archiveId||Math.random().toString(36).slice(2),archivedAt:new Date().toISOString()});
  storage.setItem(key,JSON.stringify(rows.slice(-25)));
 }
-export async function saveBaseClaim(storage,account,txHash,state,detail=''){
- if(!hash(txHash))return;
- const rows=readWalletActionHistory(storage,account,8453),id=txHash.toLowerCase();
- const existing=rows.find(row=>row.hash?.toLowerCase()===id);
- const record={...existing,hash:id,archiveId:id,archivedAt:existing?.archivedAt||new Date().toISOString(),state,detail,review:{account,chainId:8453,kind:'fee-claim'}};
- await storage.setItem(walletActionHistoryKey(account,8453),JSON.stringify([...rows.filter(row=>row!==existing),record].slice(-25)));
+const historyWrites=globalThis[Symbol.for('dinn.history.writes')]??=new Map();
+export function saveBaseAction(storage,account,txHash,kind,state,detail='',original){
+ if(!hash(txHash))return Promise.resolve();
+ const key=walletActionHistoryKey(account,8453),id=txHash.toLowerCase();
+ const write=(historyWrites.get(key)||Promise.resolve()).catch(()=>{}).then(async()=>{
+  const rows=readWalletActionHistory(storage,account,8453);
+  const existing=rows.find(row=>row.hash?.toLowerCase()===id);
+  const previous=existing||original;
+  const record={...previous,hash:id,archiveId:previous?.archiveId||id,archivedAt:previous?.archivedAt||new Date().toISOString(),state,detail:detail||previous?.detail||'',review:previous?.review||{account,chainId:8453,kind}};
+  if(['verified','confirmed','reverted'].includes(previous?.state)&&state==='submitted')return;
+  if(existing&&existing.state===state&&existing.detail===record.detail)return;
+  await storage.setItem(key,JSON.stringify([...rows.filter(row=>row!==existing),record].slice(-25)));
+ });
+ historyWrites.set(key,write);
+ return write.finally(()=>{if(historyWrites.get(key)===write)historyWrites.delete(key);});
 }
+export function saveBaseClaim(storage,account,hash,state,detail){return saveBaseAction(storage,account,hash,'fee-claim',state,detail);}
 export function readWalletActionHistory(storage,account,chainId){try{const rows=JSON.parse(storage.getItem(walletActionHistoryKey(account,chainId))||'[]');return Array.isArray(rows)?rows.filter(row=>row?.review?.account?.toLowerCase()===account.toLowerCase()&&row.review.chainId===Number(chainId)).slice(-25):[];}catch{return[];}}
 export function updateWalletActionHistory(storage,account,chainId,record){if(!record?.archiveId)return false;const rows=readWalletActionHistory(storage,account,chainId),index=rows.findIndex(row=>row.archiveId===record.archiveId);if(index<0)return false;rows[index]=record;storage.setItem(walletActionHistoryKey(account,chainId),JSON.stringify(rows));return true;}
 export function readWalletAction(storage,account,chainId){
