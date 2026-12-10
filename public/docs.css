@@ -53,3 +53,5 @@ main article { max-width:68ch }
 main article h1 { margin-bottom:22px }
 main article p { line-height:1.75 }
 .policy-status { margin:0 0 10px; color:var(--muted); font-size:14px; font-weight:600 }
+
+.nav-status { margin-left:5px; color:var(--muted); font-size:11px; font-weight:500 }
