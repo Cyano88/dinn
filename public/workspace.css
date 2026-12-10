@@ -317,3 +317,6 @@ article.agent-market-card{cursor:default}
 .swap-asset-option small:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
 .swap-receive-estimate{margin:0;font-variant-numeric:tabular-nums}
 .swap-receive-estimate:empty{display:none}
+
+.swap-review-rows{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:.55rem 1rem;margin:.75rem 0}
+.swap-review-rows dt{color:#56625a}.swap-review-rows dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

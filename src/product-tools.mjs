@@ -341,7 +341,7 @@ async function stockReviewMessage(quote,providerPrice,kind,order,usd,dependencie
 
 ${saleFees?saleFees+'.':''}
 
-${question} Reply approve or cancel.`,actions:[{id:'coinbase_stock_review',step,allowanceFeeEth:providerPrice.allowanceFeeEth,order,pool:{kind,account:quote.account,amountRaw:quote.amountRaw,asset:quote.asset,outputAsset:quote.outputAsset},quote:providerPrice.executionQuote,expiresAt:Date.now()+60000}]};
+${question} Reply approve or cancel.`,actions:[{id:'coinbase_stock_review',step,display:{expected:quote.expectedAmount,minimum:quote.minimumAmount,swapFee:providerPrice.protocolFee,networkFee:providerPrice.estimatedGasEth,ethUsd},allowanceFeeEth:providerPrice.allowanceFeeEth,order,pool:{kind,account:quote.account,amountRaw:quote.amountRaw,asset:quote.asset,outputAsset:quote.outputAsset},quote:providerPrice.executionQuote,expiresAt:Date.now()+60000}]};
 }
 async function baseFeeClaimAction(args,context,dependencies={}){
  const address=args?.address;

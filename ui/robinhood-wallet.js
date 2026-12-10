@@ -1,6 +1,6 @@
 import {mountSwapChoices,stockSwapOrder} from './base-swap-picker.js';
 import {imageSource} from '../public/dinn-launches.js';
-import {usdNote} from '../src/usd-display.mjs';
+import {usdNote,usdValue,estimatedEthFee,displayAmount,formatFeeAmount} from '../src/usd-display.mjs';
 import {routeFeeSummary} from '../public/route-fees.js';
 import {accountRecords} from '../public/account-records.js';
 import {pairCandidates} from '../public/pons-assets.js';
@@ -213,9 +213,24 @@ export function mountRobinhoodWallet({api,getSwapAssets,reviewStockOrder,execute
   if(!review){if(form.isConnected)error.textContent=result.message;else message(result.message);return;}
   if(!same(review.pool?.account,account)||!same(review.pool.asset.address,from.value)||!same(review.pool.outputAsset.address,out.value)||unitsMismatch())throw Error('Swap details changed. Review again.');
   function unitsMismatch(){const [whole,fraction='']=amount.value.trim().split('.');const digits=review.pool.asset.decimals;return fraction.length>digits||BigInt(whole+fraction.padEnd(digits,'0'))!==BigInt(review.pool.amountRaw);}
-  operation.replaceChildren(node('h2','Review swap'));
-  message(result.message.replace(/Reply approve or cancel\.?/i,'').trim());
-  button(review.step==='allowance'?'Allow spending':'Confirm swap',async e=>{
+  const permission=review.step==='allowance',terms=review.display;
+  if(!terms)throw Error('Refresh Wallet to get the latest swap details.');
+  const spend=displayAmount(amount.value.trim())+' '+review.pool.asset.symbol,receive=review.pool.outputAsset.symbol;
+  operation.replaceChildren(node('h2',permission?'Allow '+spend:'Review swap'));
+  if(permission)message('Give your wallet permission to use this amount. You confirm the swap next.');
+  const rows=node('dl');rows.className='swap-review-rows';operation.append(rows);
+  const row=(host,label,value)=>host.append(node('dt',label),node('dd',value));
+  row(rows,'You pay',spend);
+  row(rows,'Estimated receive',displayAmount(terms.expected)+' '+receive+walletUsd(terms.expected,8453,review.pool.outputAsset.address));
+  const fee=permission?review.allowanceFeeEth:terms.networkFee;
+  row(rows,permission?'Approval cost (est.)':'Network cost (est.)',usdValue(fee,terms.ethUsd)||estimatedEthFee(fee,terms.ethUsd));
+  const more=node('details'),breakdown=node('dl');breakdown.className='swap-review-rows';
+  more.append(node('summary','Price and fees'),breakdown);operation.append(more);
+  row(breakdown,'Minimum receive',displayAmount(terms.minimum)+' '+receive);
+  row(breakdown,'Swap fee',terms.swapFee?formatFeeAmount(terms.swapFee):'Unavailable');
+  row(breakdown,'Swap network cost (est.)',estimatedEthFee(terms.networkFee,terms.ethUsd));
+  if(permission)row(breakdown,'Approval network cost (est.)',estimatedEthFee(fee,terms.ethUsd));
+  button(permission?'Allow '+spend:'Confirm swap',async e=>{
    if(busy||!current())return;
    busy=true;e.currentTarget.disabled=true;
    let submitted=false;
