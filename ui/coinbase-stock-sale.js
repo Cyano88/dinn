@@ -1,4 +1,4 @@
-﻿import {concat, createPublicClient, custom, decodeEventLog, encodeFunctionData, erc20Abi, formatUnits, numberToHex, recoverTypedDataAddress, size} from 'viem';
+﻿import {concat, createPublicClient, custom, decodeEventLog, encodeFunctionData, erc20Abi, formatUnits, parseEther, numberToHex, recoverTypedDataAddress, size} from 'viem';
 import {base} from 'viem/chains';
 import {coinbaseNativeEth,isSupportedSale, matchesReview} from '../src/coinbase-stock-review.mjs';
 import {isBaseSwapSettler} from '../src/base-swap-settler.mjs';
@@ -19,7 +19,17 @@ export function netTransfer(receipt, token, account) {
   return net;
 }
 
-export async function executeStockSale({pool, quote, step, expiresAt}, {provider, current, onSubmitted, sendTransaction, signTypedData}) {
+export async function executeStockSale(review, options) {
+  try{return await submitStockSale(review,options);}
+  catch(error){
+    for(let cause=error;cause;cause=cause.cause){
+      if(/insufficient funds for gas|insufficient funds for (?:intrinsic|gas \* price)|insufficient ETH for gas/i.test(cause.message||''))throw Error('Add ETH to your wallet on Base to cover the network fee, then review the swap again.');
+      if(cause===cause.cause)break;
+    }
+    throw error;
+  }
+}
+async function submitStockSale({pool, quote, step, expiresAt, allowanceFeeEth,display}, {provider, current, onSubmitted, sendTransaction, signTypedData}) {
   if (!['allowance','sale'].includes(step) || !Number.isFinite(expiresAt) ||
       !quote || ![pool?.asset,pool?.outputAsset].every(asset=>Number.isInteger(asset?.decimals) && asset.decimals>=0 && asset.decimals<=255) ||
       !isSupportedSale({chainId:8453,asset:pool.asset.address,outputAsset:pool.outputAsset.address},pool.amountRaw)) throw Error('Request a fresh sale review.');
@@ -40,6 +50,11 @@ export async function executeStockSale({pool, quote, step, expiresAt}, {provider
         !await isBaseSwapSettler(client,quote.transaction.to)) throw Error('Request a fresh swap review.');
   };
   await assertWallet();
+  const fee=step==='allowance'?allowanceFeeEth:display?.networkFee;
+  if(typeof fee==='string'&&/^\d+(?:\.\d{1,18})?$/.test(fee)){
+    const balance=await client.getBalance({address:pool.account,blockTag:'pending'});
+    if(balance<parseEther(fee))throw Error('Add ETH on Base for the network fee. Your wallet has '+formatUnits(balance,18)+' ETH and this step needs about '+fee+' ETH.');
+  }
   const nativeOut=same(pool.outputAsset.address,coinbaseNativeEth);
   const decimals = await Promise.all([pool.asset,pool.outputAsset].map(asset=>same(asset.address,coinbaseNativeEth)?18:client.readContract({address:asset.address,abi:erc20Abi,functionName:'decimals'})));
   if (decimals[0] !== pool.asset.decimals || decimals[1] !== pool.outputAsset.decimals) throw Error('Token units changed. Request a fresh sale review.');

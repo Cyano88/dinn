@@ -1,3 +1,4 @@
+import {changedStockTerms} from '../public/trade-replies.js';
 import {exceedsBalance,mountSwapChoices,stockSwapOrder} from './base-swap-picker.js';
 import {imageSource} from '../public/dinn-launches.js';
 import {usdNote,usdValue,estimatedEthFee,displayAmount,formatFeeAmount} from '../src/usd-display.mjs';
@@ -241,8 +242,9 @@ export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOr
   operation.addEventListener('balances',function refreshPicker(){if(form.isConnected){swapChoice.refreshBalances();updateEstimate();}else operation.removeEventListener('balances',refreshPicker);});
   amount.addEventListener('input',updateEstimate);from.addEventListener('change',updateEstimate);out.addEventListener('change',updateEstimate);
  }
- async function showStockReview(order){
-  const result=typeof order==='object'?await launchSale(order,account,true):await reviewStockOrder(order,account,current);
+ const fetchStockReview=order=>typeof order==='object'?launchSale(order,account,true):reviewStockOrder(order,account,current);
+ async function showStockReview(order,result,notice){
+  result??=await fetchStockReview(order);
   if(!current()||!result)return;
   const review=result.actions?.find(a=>a.id==='coinbase_stock_review');
   if(!review){operation.replaceChildren(heading,form);error.textContent=result.message;reviewButton.disabled=!!balanceWarning();return;}
@@ -252,6 +254,7 @@ export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOr
   if(!terms)throw Error('Refresh Wallet to get the latest swap details.');
   const spend=displayAmount(amount.value.trim())+' '+review.pool.asset.symbol,receive=review.pool.outputAsset.symbol;
   operation.replaceChildren(node('h2',permission?'Allow '+spend:'Review swap'));
+  if(notice)message(notice);
   if(permission)message('Give your wallet permission to use this amount. You confirm the swap next.');
   const rows=node('dl');rows.className='swap-review-rows';operation.append(rows);
   const row=(host,label,value)=>host.append(node('dt',label),node('dd',value));
@@ -272,15 +275,31 @@ export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOr
    e.currentTarget.replaceWith(progress);
    let submitted=false;
    try{
-    if(review.expiresAt<=Date.now()){progress.textContent='Refreshing swap price…';await showStockReview(order);return;}
-    const note=await executeStockOrder(review,current,h=>{submitted=true;if(current()){progress.textContent=permission?'Confirming approval on Base…':'Confirming swap on Base…';link(h,8453);}});
+    const submit=active=>executeStockOrder(active,current,h=>{submitted=h;if(current()){progress.textContent=permission?'Confirming approval on Base…':'Confirming swap on Base…';link(h,8453);}});
+    let note;
+    try{
+     if(review.expiresAt<=Date.now())throw Object.assign(Error(),{code:'DINN_STOCK_REVIEW_EXPIRED'});
+     note=await submit(review);
+    }catch(err){
+     if(submitted||err.code!=='DINN_STOCK_REVIEW_EXPIRED')throw err;
+     progress.textContent='Refreshing swap price…';
+     const fresh=await fetchStockReview(order);
+     if(!current()||!fresh)return;
+     const next=fresh.actions?.find(a=>a.id==='coinbase_stock_review');
+     const change=changedStockTerms(review,next);
+     if(change){await showStockReview(order,fresh,change+' Confirm the updated terms to continue.');return;}
+     note=await submit(next);
+    }
     if(!current())return;
     if(note==='Spending permission confirmed.'){
      progress.textContent='Approved. Getting your swap price…';await showStockReview(order);
+    }else if(submitted&&(note.startsWith('✓')||note.startsWith('Swap confirmed on Base.'))){
+     operation.replaceChildren(node('h2','Swap complete'));
+     message(note,true);link(submitted,8453);
     }else{progress.remove();message(note);}
     void refresh();
    }catch(e){if(current()){
-    if(!submitted&&e.code==='DINN_STOCK_REVIEW_EXPIRED'){await showStockReview(order).catch(err=>message(err.message));}
+    if(!submitted&&e.code==='DINN_STOCK_REVIEW_EXPIRED'){await showStockReview(order,undefined,'The price expired. Review this fresh quote.').catch(err=>message(err.message));}
     else{message(e.message);if(!submitted)button('Review again',()=>showStockReview(order).catch(err=>message(err.message)));}
    }}
    finally{progress.remove();busy=false;}
