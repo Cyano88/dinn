@@ -260,7 +260,7 @@ export function createCreatorPages({env=process.env,db,verify,fetcher=fetch}={})
    throw Object.assign(fail(503,'Dinn could not prepare this preview. Please try again.'),{retryPreview:true});
   }
   await db.query('UPDATE dinn_creator_pages SET copy=$2 WHERE id=$1',[id,JSON.stringify(copy)]);
-  return {id,url:origin+'/t/'+await reserveAlias(db,{id,copy}),html:renderCreatorPage({copy}),headline:copy.headline,story:copy.story};
+  return {id,url:origin+'/t/'+await reserveAlias(db,{id,copy}),html:renderCreatorPage({copy}),idea:copy.interaction?[copy.interaction.title,copy.interaction.prompt].join(' — '):copy.story,headline:copy.headline,story:copy.story};
  }
  async function published(slug){
   const db=await store(),page=(await db.query('SELECT p.owner,p.copy,p.slug,a.alias FROM dinn_creator_pages p LEFT JOIN dinn_creator_aliases a ON a.page_id=p.id WHERE (p.slug=$1 OR a.alias=$1) AND p.published=true',[slug])).rows[0];

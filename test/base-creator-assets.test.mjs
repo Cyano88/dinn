@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {createBaseAssets,assetCommand} from '../public/base-creator-assets.js';
 import {publishProjectMetadata} from '../src/bankr-project-metadata.mjs';
 
-function harness(){
+function harness(websiteRequest){
  const rows=new Map(),messages=[];
  const records={getItem:k=>rows.get(k),setItem:async(k,v)=>rows.set(k,v)};
- const flow=createBaseAssets({records,context:()=>({owner:'tester',epoch:1}),say:t=>messages.push(t),reply:(q,t)=>messages.push(t)});
+ const flow=createBaseAssets({records,websiteRequest,context:()=>({owner:'tester',epoch:1}),say:t=>messages.push(t),reply:(q,t)=>messages.push(t)});
  const project={owner:'tester',epoch:1,ticker:'NFLX',name:'Test token',symbol:'TEST',source:'https://news.example/story',description:'A test launch.'};
  flow.bind(project);return {flow,messages,project};
 }
@@ -54,4 +54,27 @@ test('Bankr plan receives the published metadata URI for this token',async()=>{
   publishMetadata:async fields=>{assert.equal(fields.image,assets.image);assert.equal(fields.website,assets.website);return {metadataUri:uri,doc:{image:fields.image,external_url:fields.website}};}
  });
  assert.ok(result.message.includes(assets.image));assert.ok(result.message.includes(assets.website));
+});
+
+test('a website idea is private and the creator can replace it with their own brief',async()=>{
+ const calls=[];
+ const {flow,messages}=harness(async(action,payload)=>{
+  calls.push({action,payload});
+  if(calls.length===1)return {id:'private-preview',idea:'Which festival poster tells the story?'};
+  throw Object.assign(Error('Send artwork'),{needsArtwork:true});
+ });
+ await flow.handle('Bankr',true);
+ await flow.handle('skip logo',false);
+ await flow.handle('create a website',false);
+ assert.equal(messages.at(-1),'Which festival poster tells the story?');
+ assert.equal(flow.assets().website,'');
+ await flow.handle('Describe my own',false);
+ await flow.handle('a gallery for our fan posters',false);
+ assert.deepEqual(calls.map(call=>call.action),['preview','preview']);
+ assert.equal(calls[1].payload.designBrief,'a gallery for our fan posters');
+ assert.equal(messages.at(-1),'Send artwork');
+});
+test('explicit website direction and delegated design skip the suggestion step',()=>{
+ assert.equal(assetCommand('website','build a gallery for our posters').style,'build a gallery for our posters');
+ assert.equal(assetCommand('website','surprise me').style,'Design it around my launch');
 });

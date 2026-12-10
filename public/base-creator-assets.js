@@ -16,6 +16,8 @@ export function assetCommand(step,text){
  }else{
   if(/^(?:use|publish) (?:this |the |my )?(?:site|website|page)[.!]?$/i.test(t))return {kind:'publish'};
   if(/^show (?:my |the )?preview[.!]?$/i.test(t))return {kind:'saved'};
+  if(/^(?:surprise me|design it around my launch)[.!]?$/i.test(t))return {kind:'preview',style:'Design it around my launch'};
+  if(/^(?:build|make|create) (?:me )?(?:a |an |my )?(?:gallery|guide|quiz|game|dating site|matching game|checklist|timeline)\b/i.test(t))return {kind:'preview',style:t};
   const m=t.match(/^(?:build|create|make) (?:a |my )?(?:website|site|web page)\b[ :,-]*(.*)$/i);
   if(m)return {kind:'preview',style:m[1]};
   const rev=t.match(/^revise (?:site|website|page):\s*(.+)$/i);
@@ -24,7 +26,7 @@ export function assetCommand(step,text){
  return null;
 }
 
-export function createBaseAssets({say,reply,records,context,websiteRequest}){
+export function createBaseAssets({say,reply,records,context,websiteRequest,onChoice}){
  let project,key,logo,busy=false,generation=0;
  const active=()=>project&&context().owner===project.owner&&context().epoch===project.epoch;
  const load=()=>JSON.parse(records.getItem(key)||'{"step":"logo","image":"","website":""}');
@@ -47,11 +49,19 @@ export function createBaseAssets({say,reply,records,context,websiteRequest}){
    else{await save({...state,website:url,step:'ready'});if(current())say('Your project details are ready. Say “check Base launch terms” to review the launch.');}
   };
   let cmd=assetCommand(state.step,text);
+  if(state.step==='website'&&state.suggestion){
+   if(/^(?:preview this idea|build it|yes|show preview)[.!]?$/i.test(text.trim()))cmd={kind:'saved'};
+   if(/^describe my own[.!]?$/i.test(text.trim())){
+    await save({...state,suggestion:false,direction:true,preview:null});
+    reply(text,'What would you like visitors to do on your site?');return true;
+   }
+  }
   if(state.artwork&&(!cmd||cmd.kind==='url'))cmd={kind:state.artwork.kind,style:state.artwork.style,artwork:text};
+  if(!cmd&&state.step==='website'&&/^(?:i(?:’d| would) like|i want|make it|let visitors|visitors (?:can|should))\b/i.test(text.trim()))cmd={kind:'preview',style:text};
   if(!cmd&&state.direction)cmd={kind:'preview',style:text};
   if(!cmd){if(start)reply(text,state.step==='logo'?logoPrompt:sitePrompt);return Boolean(start);}
   if(busy){say('Your preview is still being prepared.');return true;}
-  if(cmd.kind==='pause'){await save({...state,started:false,direction:false});reply(text,'Project setup paused.');return true;}
+  if(cmd.kind==='pause'){await save({...state,started:false,direction:false,suggestion:false});reply(text,'Project setup paused.');return true;}
   if(cmd.kind==='invalid'){reply(text,'Paste a public HTTPS or IPFS link.');return true;}
   if(cmd.kind==='skip'||cmd.kind==='url'){reply(text,cmd.kind==='skip'?'Skipped.':'Link selected.');logo?.reset();logo=null;await advance(cmd.url||'');return true;}
   if(state.step==='logo'){
@@ -61,16 +71,27 @@ export function createBaseAssets({say,reply,records,context,websiteRequest}){
    else if(logo.hasUnselected())logo.accept();else say('Create a logo preview first, paste a link, or skip.');
    return true;
   }
-  if(cmd.kind==='preview'&&!cmd.style){await save({...state,direction:true});reply(text,'What should visitors be able to do here? Describe your idea, or say “design it around my launch”.');return true;}
+  const suggest=cmd.kind==='preview'&&!cmd.style;
+  if(suggest&&state.suggestion)cmd={kind:'saved'};
+  else if(suggest)cmd.style='Design it around my launch. Give visitors one specific thing to try tied to this project.';
   if(cmd.kind!=='preview'&&!state.preview){reply(text,'Create a website preview first, paste a link, or skip.');return true;}
   busy=true;
   try{
    const action=cmd.kind==='revise'?'preview':cmd.kind;
    const payload=['publish','saved'].includes(action)?{id:state.preview}:{name:project.name,symbol:project.symbol,description:project.description,headline:project.headline,source:project.source,logo:state.image,artwork:cmd.artwork||'',designBrief:cmd.style,previous:cmd.kind==='revise'?state.preview:undefined,instruction:cmd.kind==='revise'?cmd.style:undefined};
-   reply(text,action==='publish'?'Publishing your website...':action==='saved'?'Opening your preview...':cmd.kind==='revise'?'Revising your website preview...':'Creating your website preview...');
+   reply(text,suggest&&action==='preview'?'Finding a website idea for your launch…':action==='publish'?'Publishing your website...':action==='saved'?'Opening your preview...':cmd.kind==='revise'?'Revising your website preview...':'Creating your website preview...');
    const result=await websiteRequest(action,payload);if(!current())return true;
    if(action==='publish'){await advance(result.url);return true;}
-   await save({...state,direction:false,artwork:null,preview:result.id});if(!current())return true;
+   if(suggest&&action==='preview'){
+    await save({...state,direction:true,suggestion:true,artwork:null,preview:result.id});if(!current())return true;
+    const body=say(result.idea||result.story);
+    if(onChoice){for(const label of ['Preview this idea','Describe my own']){
+     const button=document.createElement('button');button.type='button';button.className='subtle';button.textContent=label;
+     button.onclick=()=>{if(current()&&load().suggestion&&load().preview===result.id)onChoice(label);};body.append(button);
+    }}
+    return true;
+   }
+   await save({...state,direction:false,suggestion:false,artwork:null,preview:result.id});if(!current())return true;
    const body=say('Your private website preview is ready. Say “use this website”, “revise website: your change”, or “skip website”.');
    const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([result.html],{type:'text/html;charset=utf-8'}));link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open private preview';body.append(link);
   }catch(error){if(current()){if(error.needsArtwork||error.needsDirection)await save({...state,artwork:error.needsArtwork?{kind:cmd.kind,style:cmd.style}:null,direction:!!error.needsDirection});say(error.message);}}

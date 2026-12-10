@@ -198,7 +198,7 @@ async function feedbackChat(body,token){
  if(!response.ok)throw Error('Feedback unavailable.');return response.json();
 }
 const actionHistoryText=new WeakMap();
-const baseAssets=createBaseAssets({say,reply:recordSetupReply,records:accountRecords,context:()=>({owner:user,epoch}),websiteRequest:async(action,payload)=>{
+const baseAssets=createBaseAssets({say,onChoice:label=>submitChoice(label),reply:recordSetupReply,records:accountRecords,context:()=>({owner:user,epoch}),websiteRequest:async(action,payload)=>{
  const {getAccessToken}=await import('/auth/entry.js');
  const token=await getAccessToken();if(!token)throw Error('Sign in again to continue.');
  const response=await fetch('/api/creator-pages/'+action,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(65000)});
