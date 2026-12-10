@@ -38,4 +38,5 @@ export {openingFundingBalances,stockBudget,stockQuote,sendStockBuy,stockReceipt}
 
 export {checkBaseMessageSigning} from './base-message-check.js';
 
+export {executeBaseFeeClaim} from './base-fee-claim.js';
 export {executeStockSale} from './coinbase-stock-sale.js';

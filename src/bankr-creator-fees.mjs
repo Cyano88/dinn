@@ -1,5 +1,5 @@
 import {BANKR_V4_LAUNCH_ADDRESSES,createLaunchClient} from '@bankr/launch-sdk';
-import {createPublicClient,erc20Abi,formatUnits,http,toFunctionSelector} from 'viem';
+import {createPublicClient,erc20Abi,formatUnits,http,encodeFunctionData,parseAbi,toFunctionSelector} from 'viem';
 import {serverRpcUrl} from './rpc-config.mjs';
 import {walletUsdPrice} from './robinhood-wallet.mjs';
 import {estimatedEthFee,usdValue} from './usd-display.mjs';
@@ -24,9 +24,9 @@ export async function readBankrCreatorFees(input,{env=process.env,fetchImpl=fetc
   ]);
   if(!Number.isInteger(decimals)||decimals<0||decimals>36||typeof raw!=='bigint'||raw<0n)throw Error('Fee amounts could not be verified.');
   const amount=formatUnits(raw,decimals);
-  return {address,symbol:String(symbol).slice(0,24),amount,usd:usdValue(amount,price)};
+  return {address,symbol:String(symbol).slice(0,24),amount,decimals,usd:usdValue(amount,price)};
  }));
- return {chainId:8453,token,account,poolId,pairToken,eligible:state.creator.sharesWad>0n,available:amounts.some(row=>/[1-9]/.test(row.amount)),amounts,checkedAt:new Date().toISOString()};
+ return {chainId:8453,token,account,poolId,pairToken,bucketIds:[state.creator,state.decay].filter(bucket=>bucket?.sharesWad>0n).map(bucket=>bucket.bucketId),eligible:state.creator.sharesWad>0n,available:amounts.some(row=>/[1-9]/.test(row.amount)),amounts,checkedAt:new Date().toISOString()};
 }
 
 // Prepares the Bankr fee-claim review for one launch and one creator wallet. The returned
@@ -51,6 +51,10 @@ export async function buildBankrCreatorFeeClaim(input,{env=process.env,fetchImpl
  if(typeof tx.data!=='string'||tx.data.length<10)throw Error('Claim calldata is missing.');
  const selector=tx.data.slice(0,10).toLowerCase();
  if(![COLLECT_FEES,COLLECT_FEES_MANY].includes(selector))throw Error('Claim calldata is not a Bankr fee collection call.');
+ const ids=state.bucketIds;
+ const abi=parseAbi(['function collectFees(bytes32)','function collectFeesMany(bytes32[])']);
+ const expected=ids.length===1?encodeFunctionData({abi,functionName:'collectFees',args:[ids[0]]}):encodeFunctionData({abi,functionName:'collectFeesMany',args:[ids]});
+ if(!same(tx.data,expected))throw Error('The fee collection does not match the reviewed launch.');
  let gas,gasPrice;
  try{
   gas=await client.estimateGas({account:input.account,to:tx.to,data:tx.data,value:0n});

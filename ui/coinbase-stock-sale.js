@@ -6,7 +6,7 @@ import {same} from '../src/robinhood-wallet-call.mjs';
 
 const permit2 = '0x000000000022d473030f116ddee9f6b43ac78ba3';
 
-function netTransfer(receipt, token, account) {
+export function netTransfer(receipt, token, account) {
   let net = 0n;
   for (const log of receipt.logs) {
     if (!same(log.address, token)) continue;

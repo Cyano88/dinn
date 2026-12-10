@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import {readBankrCreatorFees,buildBankrCreatorFeeClaim} from '../src/bankr-creator-fees.mjs';
 import {createPonsLaunchService} from '../src/pons-launch-service.mjs';
 import {directProductIntent,executeProductTool} from '../src/product-tools.mjs';
-import {toFunctionSelector} from 'viem';
+import {verifyFeePayout} from '../ui/base-fee-claim.js';
+import {encodeEventTopics, erc20Abi, toHex, toFunctionSelector} from 'viem';
 const token='0x'+'1'.repeat(40),account='0x'+'2'.repeat(40),pairToken='0x'+'3'.repeat(40),poolId='0x'+'4'.repeat(64);
 const bankrLedger='0x7c836e937831cd5931a1acbb9117df9714d7d1f7';
 const input={token,account,pairToken,poolId};
-const state={token,account,quote:pairToken,poolId,creator:{sharesWad:1n},claimableToken:0n,claimableQuote:62591n};
+const state={token,account,quote:pairToken,poolId,creator:{sharesWad:1n,bucketId:poolId},claimableToken:0n,claimableQuote:62591n};
 const client={getChainId:async()=>8453,readContract:async({address,functionName})=>functionName==='decimals'?8:address===token?'STACK':'GOOGLc'};
 const deps={client,feesClient:{get:async()=>state},fetchImpl:async()=>new Response(JSON.stringify({price:'280'}))};
 test('creator fees use onchain amounts and separately price the correct fee assets',async()=>{
@@ -55,6 +56,12 @@ test('buildClaim refuses mismatched ledger, chain, sender, non-zero value, and u
  }
 });
 
+test('claim must collect the exact reviewed buckets',async()=>{
+ const d=claimDeps();
+ d.feesClient.buildClaim=async()=>[{...claimTx,data:feeSelector+'9'.repeat(64)}];
+ await assert.rejects(buildBankrCreatorFeeClaim(input,d),/does not match the reviewed launch/);
+});
+
 test('buildClaim refuses multi-transaction claims so Dinn Chat does not sign partial withdraws',async()=>{
  const deps=claimDeps();deps.feesClient={get:async()=>state,buildClaim:async()=>[claimTx,claimTx]};
  await assert.rejects(buildBankrCreatorFeeClaim(input,deps),/multi-transaction/i);
@@ -83,8 +90,8 @@ test('base_fee_claim surfaces the amounts, destination, gas, and Bankr-ledger un
  assert.match(result.message,/0\.00062591 GOOGLc/);
  assert.match(result.message,new RegExp('Payout destination: '+account));
  assert.match(result.message,/Estimated network fee/);
- assert.match(result.message,/settled ledger balances/);
- assert.match(result.message,new RegExp('bankr\\.bot/trade/'+token.toLowerCase()));
+ assert.match(result.message,/this launch only/);
+ assert.match(result.message,/Reply approve to claim/);
  const action=result.actions[0];
  assert.equal(action.id,'base_fee_claim_review');
  assert.equal(action.pool.account,account);
@@ -115,4 +122,16 @@ test('fee route authenticates, validates inputs and caches each wallet independe
  assert.equal(calls,1);
  await service.handle(request,path,{...input,account:token});
  assert.equal(calls,2);
+});
+
+test('claim confirmation reports the amount received by the reviewed wallet',async()=>{
+ const hash='0x'+'a'.repeat(64),blockHash='0x'+'b'.repeat(64);
+ const client={getTransaction:async()=>({from:account,to:bankrLedger,input:claimTx.data,value:0n}),getBlock:async()=>({hash:blockHash})};
+ const review={pool:{account,amounts:[{address:pairToken,symbol:'GOOGLc',decimals:8}]},quote:{transaction:claimTx}};
+ const receipt={status:'success',blockNumber:11n,blockHash,transactionHash:hash,logs:[]};
+ assert.match(await verifyFeePayout(client,review,hash,null),/pending|waiting/i);
+ assert.match(await verifyFeePayout(client,review,hash,receipt),/could not verify a token payout/);
+ receipt.logs.push({address:pairToken,topics:encodeEventTopics({abi:erc20Abi,eventName:'Transfer',args:{from:bankrLedger,to:account}}),data:toHex(62643n,{size:32})});
+ assert.equal(await verifyFeePayout(client,review,hash,receipt),'Received 0.00062643 GOOGLc in your wallet on Base.');
+ await assert.rejects(verifyFeePayout(client,review,hash,{...receipt,blockHash:hash}),/could not verify/i);
 });

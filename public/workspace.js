@@ -1388,6 +1388,28 @@ function armStockSaleReview(review){
  }
  chatPendingApproval={label:'stock sale',refresh,cancelMessage:cancelStockReviewMessage(review.step),prompt:'Checking the price...',run:reply=>execute(reply,review,true)};
 }
+function armBaseFeeClaim(review) {
+ const wallet=account,connected=provider,generation=epoch,viewer=user;
+ const current=()=>account===wallet && provider===connected && epoch===generation && user===viewer;
+ chatPendingApproval={label:'fee claim',prompt:'Checking your creator fees...',run:async reply=>{
+  if(!connected || !wallet || wallet.toLowerCase()!==review.pool.account.toLowerCase() || !current() ||
+     (walletSource==='embedded' && !walletSendTransaction))throw Error('Reconnect the wallet shown in the review.');
+  const result=await requestStockSaleReview('Claim fees on '+review.pool.token+' on Base',wallet,current);
+  if(!current() || !result)return;
+  const fresh=result.actions?.find(action=>action.id==='base_fee_claim_review');
+  if(!fresh){appendChatActionNote(reply,result.message);return;}
+  const terms=r=>JSON.stringify([r.pool.token,r.pool.account,r.pool.poolId,r.pool.pairToken,r.pool.destination,r.quote.transaction,
+    r.pool.amounts.map(row=>[row.address,row.amount,row.decimals])]);
+  if(terms(fresh)!==terms(review) || Number(fresh.quote.estimatedGasEth)>Number(review.quote.estimatedGasEth)){
+   appendChatActionNote(reply,'The terms changed. '+result.message);
+   armBaseFeeClaim(fresh);return;
+  }
+  const {executeBaseFeeClaim}=await import('/pons/entry.js');
+  const message=await executeBaseFeeClaim(fresh,{provider:connected,current,sendTransaction:walletSource==='embedded'?walletSendTransaction:null,
+   onSubmitted:hash=>{if(current())appendChatActionNote(reply,'Fee claim submitted on Base.',{hash,chainId:8453});}});
+  if(current()){appendChatActionNote(reply,message);launchesView?.walletChanged();void walletUI?.refresh();}
+ }};
+}
 function renderToolResult(body,result){
 
  renderAssistantText(body,result.message||'');
@@ -1398,6 +1420,8 @@ function renderToolResult(body,result){
 
  const stockReview=result.actions?.find(action=>action.id==='coinbase_stock_review');
  if(stockReview&&!result.restored)armStockSaleReview(stockReview);
+ const claimReview=result.actions?.find(action=>action.id==='base_fee_claim_review');
+ if(claimReview&&!result.restored)armBaseFeeClaim(claimReview);
  for(const a of result.actions||[]){if(a.id==='wallet_approve'){if(result.restored){const note=document.createElement('p');note.className='research-transcript';note.textContent='This wallet review expired when the chat was reopened. Ask Dinn to check the current terms again before approving.';body.append(note);continue;}const kind=a.review?.kind||'wallet',label=({send:'transfer',bridge:'bridge',swap:'swap',burn:'burn','pons-approval':'token approval','pons-buy':'token buy','pons-sell':'token sell'}[kind]||'wallet action');chatPendingApproval={label,action:a,run:body=>approveWalletFromChat(a,body)};continue;}if(a.id==='claim'){if(!result.restored)void openFeeClaim(a.address);continue;}if(a.id==='pinklock'){const link=document.createElement('a');link.className='inline-link';link.href='https://www.pinksale.finance/pinklock/create';link.target='_blank';link.rel='noopener noreferrer';link.textContent='Create a lock or vesting schedule on PinkSale';body.append(document.createTextNode(' '),link);continue;}if(a.id==='dex'&&a.address){try{const link=document.createElement('a');link.className='inline-link';link.href=dexCheckoutFor(a.address);link.target='_blank';link.rel='noopener noreferrer';link.textContent='Pay for a DEX Screener profile';body.append(document.createTextNode(' '),link);if(a.preparation?.profile){const content=profileText(a.preparation.profile);const pre=document.createElement('pre');pre.className='research-transcript';pre.textContent=content;body.append(pre);}}catch{}}}
  if(!result.restored&&(result.actions||[]).some(a=>a.id==='review')&&$('chat-review').disabled){view('assistant');queueMicrotask(()=>submitChoice('resume setup'));}
  if(!result.restored&&(result.actions||[]).some(a=>['new_setup','resume_setup'].includes(a.id))){view('assistant');launchReturnPending=true;return;}

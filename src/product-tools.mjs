@@ -357,7 +357,7 @@ async function baseFeeClaimAction(args,context,dependencies={}){
   const message=/no creator share/i.test(error.message)?'Your connected wallet is not a creator for this launch, so there are no fees to claim here.':/no creator fees/i.test(error.message)?'No creator fees are claimable for this wallet on this launch right now.':/multi.transaction/i.test(error.message)?'This launch needs a multi-step claim that Dinn Chat does not prepare yet. Open the launch on Bankr to complete it.':/not match/i.test(error.message)?'The onchain fee record did not match this launch. Try again shortly.':/could not be simulated/i.test(error.message)?'The claim did not pass the Base simulation for this wallet. Try again shortly.':'Base creator-fee preparation is temporarily unavailable. Try again shortly.';
   return {message,actions:[]};
  }
- const tokenSymbol=report.launch.symbol||'this token',pairSymbol=report.stock.symbol||'the pair',claimable=review.amounts.filter(row=>/[1-9]/.test(row.amount));
+ const tokenSymbol=report.launch.symbol||'this token',claimable=review.amounts.filter(row=>/[1-9]/.test(row.amount));
  const amountsLine=claimable.map(row=>displayAmount(row.amount)+' '+row.symbol+(row.usd?' ('+row.usd+')':'')).join(' + ');
  const message=[
   `Ready to claim creator fees for ${tokenSymbol} on Base.`,
@@ -365,9 +365,9 @@ async function baseFeeClaimAction(args,context,dependencies={}){
   `Amounts: ${amountsLine}.`,
   `Payout destination: ${review.destination} (your connected wallet).`,
   `Estimated network fee: ${review.estimatedGasFee}.`,
-  `Only fees attributable to this ${tokenSymbol}/${pairSymbol} launch are included; settled ledger balances from other launches or referral slices are claimed separately.`,
+  'This claim covers this launch only.',
   '',
-  `In-chat claim submission ships in the next update. For now, [open this launch on Bankr](https://bankr.bot/trade/${address}) to complete the claim against ${review.ledger}. The unsigned call is ${review.transaction.data.slice(0,10)} to the Bankr fee ledger from your wallet.`
+  'Reply approve to claim these fees, or cancel.'
  ].join('\n');
  return {message,actions:[{id:'base_fee_claim_review',step:'claim',order:`Claim ${tokenSymbol} creator fees on Base ${address}`,pool:{kind:'claim',account:context.walletAccount,token:address,pairToken,poolId,ledger:review.ledger,amounts:review.amounts,destination:review.destination},quote:{transaction:review.transaction,gas:review.gas,estimatedGasEth:review.estimatedGasEth},expiresAt:review.expiresAt}]};
 }
