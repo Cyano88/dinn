@@ -75,12 +75,8 @@ export async function communityRequest(action,data,req,{db=database,verify=async
  if(!rows.length)throw fail(404,'Profile unavailable.');
  return {me,profile:rows[0]};
 }
-export async function publicMemberPage(id,db=database){
+export async function publicMemberUrl(id,db=database){
  if(!uuid.test(id))return null;
- const {rows}=await (await db()).query(`select p.name,p.handle,p.avatar,
- (select count(*)::int from dinn_community_follows f where f.target=p.id) as followers
- from dinn_community_profiles p where p.id=$1`,[id]);
- if(!rows.length)return null;
- const member=rows[0],escape=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
- return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(member.name)} | Dinn Community</title><link rel="stylesheet" href="/docs.css"><link rel="icon" href="/favicon.svg"></head><body><header><div class="bar"><a class="brand" href="/"><img src="/brand/dinn-mark-dark.svg" width="30" height="30" alt="">Dinn</a></div></header><div class="bar member-public"><main>${member.avatar?'<img class="public-avatar" src="'+escape(member.avatar)+'" alt="" referrerpolicy="no-referrer">':''}<h1>${escape(member.name)}</h1><a href="https://x.com/${encodeURIComponent(member.handle)}">@${escape(member.handle)}</a><p>${member.followers} ${member.followers===1?'follower':'followers'} on Dinn</p><a class="open" href="/?member=${id}">Open profile in Dinn</a></main></div></body></html>`;
+ const {rows}=await (await db()).query('select handle from dinn_community_profiles where id=$1',[id]);
+ return rows.length?'https://x.com/'+encodeURIComponent(rows[0].handle):null;
 }

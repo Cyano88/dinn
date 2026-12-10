@@ -16,16 +16,21 @@ export function mountCommunity(root,getOwner,onLocation){
  const current=id=>visible&&run===id&&viewer===getOwner();
  function profileRow(p,detail){
   const row=node('div',undefined,'member-row');
-  const identity=node(detail?'div':'button',undefined,'member-identity');
-  if(!detail){identity.type='button';identity.onclick=()=>{selected=p.id;load();};}
+  const xLink=(text,cls)=>{
+   const link=node('a',text,cls);
+   link.href='https://x.com/'+encodeURIComponent(p.handle);
+   link.target='_blank';link.rel='noopener noreferrer';
+   return link;
+  };
+  const identity=xLink(undefined,'member-identity');
   const avatar=node('span',p.name.slice(0,1),'member-avatar');
   if(p.avatar){const img=node('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=p.avatar;img.onerror=()=>img.remove();avatar.append(img);}
   const title=node('strong',p.name);identity.append(avatar,title);
   const info=node('div',undefined,'member-info');
-  const handle=node('a','@'+p.handle);handle.href='https://x.com/'+encodeURIComponent(p.handle);handle.target='_blank';handle.rel='noopener noreferrer';
+  const handle=xLink('@'+p.handle);
   info.append(handle,node('span',p.followers+' '+(p.followers===1?'follower':'followers')+' on Dinn'+(detail?' · '+p.following+' following':'')));
   row.append(identity,info);
-  if(detail){const link=node('a','Public profile');link.href='/community/'+p.id;info.append(link);}
+  if(detail)info.append(xLink('Public profile'));
   if(me&&me!==p.id){
    const btn=node('button',p.followed?'Following':'Follow','member-follow');btn.type='button';btn.setAttribute('aria-pressed',String(p.followed));
    btn.setAttribute('aria-label',(p.followed?'Unfollow ':'Follow ')+p.name);

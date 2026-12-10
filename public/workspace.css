@@ -350,7 +350,7 @@ article.agent-market-card{cursor:default}
 #community-view [hidden] { display:none }
 #community-view [data-notice]:empty { margin:0 }
 .member-row { display:grid; grid-template-columns:minmax(0,1fr) auto; padding:15px 0; border-bottom:1px solid #e3e9e4; align-items:center }
-.member-identity { grid-column:1; padding:0; min-width:0 }
+.member-identity { text-decoration:none; grid-column:1; padding:0; min-width:0 }
 .member-identity strong { overflow-wrap:anywhere }
 .member-avatar { position:relative; display:grid; place-items:center; flex:none; width:38px; height:38px; border-radius:50%; overflow:hidden; background:#e7eee8; color:#31503b }
 .member-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }

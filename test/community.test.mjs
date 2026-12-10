@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
-import {communitySchema,communityRequest,publicMemberPage} from '../src/community.mjs';
+import {communitySchema,communityRequest,publicMemberUrl} from '../src/community.mjs';
 test('Community verifies identity, searches real profiles and counts follows once',async t=>{
  const sql=new PGlite();t.after(()=>sql.close());await sql.exec(communitySchema);
  const opts={db:async()=>sql,verify:async id=>id,lookup:async owner=>({linked_accounts:[{type:'twitter_oauth',subject:owner,username:owner,name:owner,profile_picture_url:'https://pbs.twimg.com/profile_images/1/a.jpg'}]})};
@@ -17,8 +17,8 @@ test('Community verifies identity, searches real profiles and counts follows onc
  await assert.rejects(call('alice','follow',{id:a,follow:true}),e=>e.status===400);
  assert.equal((await call('alice','follow',{id:b,follow:false})).profile.followers,0);
  assert.equal((await call('alice','list',{tab:'following'})).profiles.length,0);
- const page=await publicMemberPage(b,opts.db);
- assert.match(page,/https:\/\/x\.com\/bravo/);assert.match(page,/0 followers on Dinn/);
- assert.equal(await publicMemberPage('invalid',opts.db),null);
+ const page=await publicMemberUrl(b,opts.db);
+ assert.equal(page,'https://x.com/bravo');
+ assert.equal(await publicMemberUrl('invalid',opts.db),null);
  await assert.rejects(call('guest','follow',{id:b,follow:true}),e=>e.status===403);
 });

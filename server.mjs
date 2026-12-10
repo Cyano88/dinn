@@ -4,7 +4,7 @@ import {createHash,randomUUID as chatUUID} from 'node:crypto';
 import {createChatAllowanceStore,chatLimit} from './src/chat-allowance.mjs';
 import {createCreatorPages} from './src/creator-pages.mjs';
 import {discoverStockPairs} from './src/base-stock-paired-research.mjs';
-import {communityRequest,publicMemberPage} from './src/community.mjs';
+import {communityRequest,publicMemberUrl} from './src/community.mjs';
 import {feedbackFeed,feedbackRequest} from './src/research-feedback.mjs';
 import {createNearMarketClient} from './src/near-market-client.mjs';
 import {createNearWorkerStore} from './src/near-worker-store.mjs';
@@ -114,9 +114,9 @@ const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(req.method==='GET'&&path.startsWith('/community/')){
    let page;
-   try{page=await publicMemberPage(path.slice('/community/'.length));}catch{return json(res,503,{error:'Community is unavailable. Try again.'});}
+   try{page=await publicMemberUrl(path.slice('/community/'.length));}catch{return json(res,503,{error:'Community is unavailable. Try again.'});}
    if(!page)return json(res,404,{error:'Profile unavailable.'});
-   res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'});return res.end(page);
+   res.writeHead(302,{location:page,'cache-control':'no-cache'});return res.end();
   }
   const metadataPath=path.match(/^\/media\/token-metadata\/([0-9a-f]{64})\.json$/);
   if(req.method==='GET'&&metadataPath){
