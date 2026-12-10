@@ -1,13 +1,7 @@
-﻿@font-face {
-  font-family:"DM Sans";
-  src:url("/fonts/dm-sans-latin-wght-normal.woff2") format("woff2");
-  font-style:normal;
-  font-weight:100 1000;
-  font-display:swap;
-}
+﻿@import url("/typography.css");
 * { box-sizing: border-box }
 :root { --ink:#14241d; --muted:#506158; --line:#dae3dc; --paper:#f3f7f3; color-scheme:light }
-body { margin:0; color:var(--ink); background:white; font:16px/1.65 "DM Sans","Segoe UI",sans-serif }
+body { margin:0; color:var(--ink); background:white; font:16px/1.65 var(--dinn-font) }
 a { color:#205e42; text-underline-offset:3px }
 a:focus-visible,summary:focus-visible { outline:3px solid #297d54; outline-offset:3px }
 .skip { position:fixed; top:-5rem; z-index:5; background:white; padding:.6rem }
