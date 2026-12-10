@@ -1,6 +1,13 @@
-﻿* { box-sizing: border-box }
+﻿@font-face {
+  font-family:"DM Sans";
+  src:url("/fonts/dm-sans-latin-wght-normal.woff2") format("woff2");
+  font-style:normal;
+  font-weight:100 1000;
+  font-display:swap;
+}
+* { box-sizing: border-box }
 :root { --ink:#14241d; --muted:#506158; --line:#dae3dc; --paper:#f3f7f3; color-scheme:light }
-body { margin:0; color:var(--ink); background:white; font:16px/1.65 Inter,"Segoe UI",sans-serif }
+body { margin:0; color:var(--ink); background:white; font:16px/1.65 "DM Sans","Segoe UI",sans-serif }
 a { color:#205e42; text-underline-offset:3px }
 a:focus-visible,summary:focus-visible { outline:3px solid #297d54; outline-offset:3px }
 .skip { position:fixed; top:-5rem; z-index:5; background:white; padding:.6rem }
@@ -22,7 +29,7 @@ nav a:hover,nav a[aria-current],.paths a:hover { color:#163c27; background:#eaf2
 main { min-width:0; padding:clamp(32px,5vw,72px) 0 72px; max-width:740px }
 main [id],main { scroll-margin-top:85px }
 h1,h2 { line-height:1.18; letter-spacing:-.035em }
-h1 { margin:0; font-size:clamp(35px,4.5vw,60px); font-weight:620 }
+h1 { margin:0; font-size:clamp(35px,4.5vw,60px); font-weight:650 }
 main h2 { font-size:26px; margin:42px 0 12px }
 .lead { font-size:20px; color:var(--muted); line-height:1.5; margin:18px 0 24px }
 blockquote,pre,figure,.split { background:var(--paper); border-radius:12px; padding:17px 21px; margin:16px 0 }
@@ -47,3 +54,8 @@ summary { cursor:pointer; font-weight:600; padding:9px 0 }
   .mobile nav { padding:12px 0 } nav a { padding:10px } main { padding-top:28px }
   figure { flex-direction:column; align-items:flex-start; gap:16px }
 }
+
+main article { max-width:68ch }
+main article h1 { margin-bottom:22px }
+main article p { line-height:1.75 }
+.policy-status { margin:0 0 10px; color:var(--muted); font-size:14px; font-weight:600 }
