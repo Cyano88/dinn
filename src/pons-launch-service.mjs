@@ -22,6 +22,7 @@ import {usdProduct} from './agent-access.mjs';
 import {createPonsLaunchStore} from './pons-launch-store.mjs';
 
 import {registry as baseStocks} from './base-wallet-holdings.mjs';
+import {walletClient} from './robinhood-wallet.mjs';
 import {recentBaseActivity} from './base-wallet-activity.mjs';
 const PATHS=new Set(['/api/dinn/launches/swap-sale','/api/dinn/launches/swap-assets','/api/dinn/launches/wallet-activity','/api/dinn/launches/list','/api/dinn/launches/register','/api/dinn/launches/fees']);
 const validAddress=value=>typeof value==='string'&&/^0x[0-9a-f]{40}$/i.test(value);
@@ -51,6 +52,23 @@ async function registeredCandidates(addresses,env){
 
 export function createPonsLaunchService({env=process.env,verify,storeFactory=createPonsLaunchStore,verifyReceipt=ponsReceipt,readMetrics=ponsTokenState,searchExplorer=blockscoutRead,findRegistered=registeredCandidates,fetchImpl=fetch,now=Date.now,readCreatorFees=readBankrCreatorFees}={}){
  let client,storePromise;const activityCache=new Map();const metricsCache=new Map(),feeCache=new Map();
+ let senderBackfill,nextSenderCheck=0;
+ async function walletLaunches(account){
+  const store=await getStore();
+  if(now()>=nextSenderCheck){
+   nextSenderCheck=now()+60000;
+   senderBackfill=(async()=>{
+    const missing=await store.unassignedLaunches();
+    if(!missing.length){nextSenderCheck=Infinity;return;}
+    const base=walletClient(8453,{env});
+    for(const row of missing){
+     const tx=await base.getTransaction({hash:row.hash});
+     if(tx.hash.toLowerCase()===row.hash&&tx.blockNumber===BigInt(row.block)&&tx.chainId===8453&&validAddress(tx.from))await store.setLaunchSender(row.hash,tx.from);
+    }
+   })().catch(()=>{}).finally(()=>{senderBackfill=null;});
+  }
+  await senderBackfill;return store.walletLaunches(account);
+ }
  let pairIcons=new Map(),refreshIcons=null,nextIconCheck=0;
  async function stockPairIcons(){
   if(now()>=nextIconCheck){
@@ -90,7 +108,7 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
    if(entry&&(entry.pending||entry.until>now()))return {status:200,body:{account,rows:await entry.promise}};
    if(activityCache.size>=250)activityCache.delete(activityCache.keys().next().value);
    const item={pending:true};
-   item.promise=recentBaseActivity(account,{key:env.GOLDRUSH_API_KEY,fetchImpl,listLaunches:async()=>(await getStore()).baseLaunchAddresses()})
+   item.promise=recentBaseActivity(account,{key:env.GOLDRUSH_API_KEY,fetchImpl,walletLaunches:()=>walletLaunches(account),listLaunches:async()=>(await getStore()).baseLaunchAddresses()})
     .then(rows=>{item.until=now()+60000;return rows;},error=>{item.until=now()+15000;throw error;}).finally(()=>{item.pending=false;});
    activityCache.set(account,item);return {status:200,body:{account,rows:await item.promise}};
   }

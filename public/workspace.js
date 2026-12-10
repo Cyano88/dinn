@@ -1598,10 +1598,26 @@ void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');wall
   const {executeStockSale}=await import('/pons/entry.js');
   return executeStockSale(review,{provider,current,onSubmitted,sendTransaction:walletSendTransaction,signTypedData:walletSignTypedData});
  },getActivity:async account=>{
+ const storage=accountRecords.scope(),key='dinn.multi.base-activity.v1:'+account.toLowerCase();
+ const previous=storage.getItem(key);
+ let saved=[];try{const value=JSON.parse(previous||'[]');if(Array.isArray(value))saved=value;}catch{}
  const {getAccessToken}=await import('/auth/entry.js');
- const token=await getAccessToken();
- const response=await fetch('/api/dinn/launches/wallet-activity',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({account}),signal:AbortSignal.timeout(20000)});
- if(!response.ok)throw Error();const result=await response.json();if(result.account!==account.toLowerCase()||!Array.isArray(result.rows))throw Error();return result.rows;
+ try{
+  const token=await getAccessToken();
+  const response=await fetch('/api/dinn/launches/wallet-activity',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({account}),signal:AbortSignal.timeout(20000)});
+  if(!response.ok)throw Error();const result=await response.json();if(result.account!==account.toLowerCase()||!Array.isArray(result.rows))throw Error();
+  const byHash=new Map(saved.map(row=>[row.hash,row]));
+  for(const row of result.rows){
+   const prior=byHash.get(row.hash);
+   if(prior&&row.label==='Contract interaction'&&prior.label!==row.label)continue;
+   byHash.set(row.hash,{...row,detail:row.detail||prior?.detail||''});
+  }
+  const rows=[...byHash.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,50);
+  const value=JSON.stringify(rows.filter(r=>['Confirmed','Failed'].includes(r.status)));
+  if(value!==previous)await storage.setItem(key,value).catch(()=>{});
+  return rows;
+ }catch(error){if(saved.length)return saved;throw error;}
+
  },getAccount:()=>account,getProvider:()=>provider,getSendTransaction:()=>walletSource==='embedded'?walletSendTransaction:null,getWalletSource:()=>walletSource,getEpoch:()=>epoch,onSwitch:walletNetworkSwitch});if(account)walletUI.changed('',false);})().catch(()=>{$('wallet-status').textContent='Wallet tools could not load. Reload to try again.';});
 }
 

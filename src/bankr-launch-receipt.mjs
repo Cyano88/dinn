@@ -20,6 +20,6 @@ export async function checkBankrReceipt(review,env){
  if(launch.poolId!==poolId||launch.launcher.toLowerCase()!==launcher.toLowerCase()||launch.quote.toLowerCase()!==quote.toLowerCase()||String(launch.launchpadId)!==env.DINN_BANKR_BASE_LAUNCHPAD_ID)throw Error('Launch mismatch');
  const read=(address,functionName)=>readContract(client,{address,abi:erc20Abi,functionName,blockNumber:receipt.blockNumber});
  const [name,symbol,pairSymbol]=await Promise.all([read(launch.token,'name'),read(launch.token,'symbol'),read(launch.quote,'symbol')]);
- return {state:'verified',token:launch.token,hash,item:{hash,token:launch.token,poolId:launch.poolId,name,symbol,pairToken:launch.quote,pairSymbol,metadataUri:launch.metadataUri,blockNumber:String(receipt.blockNumber),launchedAtSeconds:Number(block.timestamp)}};
+ return {state:'verified',token:launch.token,hash,item:{hash,launcher:tx.from,token:launch.token,poolId:launch.poolId,name,symbol,pairToken:launch.quote,pairSymbol,metadataUri:launch.metadataUri,blockNumber:String(receipt.blockNumber),launchedAtSeconds:Number(block.timestamp)}};
 
 }

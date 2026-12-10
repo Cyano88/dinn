@@ -47,8 +47,8 @@ async function explorerActivity(account,fetchImpl){
 }
 export async function recentBaseActivity(account,options){
  const launches=Promise.resolve().then(()=>options.listLaunches?.()||[]).catch(()=>[]);
- const [explorer,classified]=await Promise.allSettled([explorerActivity(account,options.fetchImpl||fetch),classifiedActivity(account,{...options,listLaunches:()=>launches})]);
- if(explorer.status==='rejected'&&classified.status==='rejected')throw Error('Activity could not be loaded.');
+ const [explorer,classified,stored]=await Promise.allSettled([explorerActivity(account,options.fetchImpl||fetch),classifiedActivity(account,{...options,listLaunches:()=>launches}),Promise.resolve().then(()=>options.walletLaunches?.()||[])]);
+ if(explorer.status==='rejected'&&classified.status==='rejected'&&!stored.value?.length)throw Error('Activity could not be loaded.');
  const rows=new Map((explorer.value||[]).map(row=>[row.hash,row]));
  for(const row of classified.value||[]){
   if(['Fee claim','Spending approval'].includes(rows.get(row.hash)?.label))rows.set(row.hash,{...row,label:rows.get(row.hash).label});
@@ -58,5 +58,6 @@ export async function recentBaseActivity(account,options){
   const row=rows.get(launch.launchHash?.toLowerCase());
   if(row){row.label='Token launch';row.detail=launch.symbol;}
  }
+ for(const row of stored.value||[])rows.set(row.hash,row);
  return [...rows.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,50);
 }
