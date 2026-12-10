@@ -55,18 +55,18 @@ export function createBaseAssets({say,reply,records,context,websiteRequest}){
   if(cmd.kind==='invalid'){reply(text,'Paste a public HTTPS or IPFS link.');return true;}
   if(cmd.kind==='skip'||cmd.kind==='url'){reply(text,cmd.kind==='skip'?'Skipped.':'Link selected.');logo?.reset();logo=null;await advance(cmd.url||'');return true;}
   if(state.step==='logo'){
-   if(!logo){logo=mountLogoCreator({host:document.createElement('div'),getContext:()=>({user:active()?project.owner:null,name:project?.name||'',symbol:project?.symbol||'',description:project?.description||'',network:'base'}),onDiscard:()=>{},onStatus:msg=>{if(current()&&/unavailable|failed|could not|needs a public|no logo has been replaced/i.test(msg))say(msg);},onPreview:result=>{if(!current()||!result.preview||result.accepted)return;const body=say('Logo preview ready. Say “use this logo”, ask for another, or skip.');const img=document.createElement('img');img.src=result.preview;img.alt='Token logo preview';img.width=192;img.height=192;body.append(img);},onAccept:async result=>{if(!result.url){say('This logo needs a public URL. Paste an image link or skip.');return;}await advance(result.url);}});await logo.open();}
+   if(!logo){logo=mountLogoCreator({host:document.createElement('div'),getContext:()=>({user:active()?project.owner:null,name:project?.name||'',symbol:project?.symbol||'',description:[project?.description,project?.headline].filter(Boolean).join(' — ').slice(0,500),network:'base'}),onDiscard:()=>{},onStatus:msg=>{if(current()&&/unavailable|failed|could not|needs a public|no logo has been replaced/i.test(msg))say(msg);},onPreview:result=>{if(!current()||!result.preview||result.accepted)return;const body=say('Logo preview ready. Say “use this logo”, ask for another, or skip.');const img=document.createElement('img');img.src=result.preview;img.alt='Token logo preview';img.width=192;img.height=192;const icon=img.cloneNode();icon.alt='Wallet icon preview';icon.width=32;icon.height=32;icon.style.cssText='width:32px;height:32px;border-radius:50%;object-fit:cover;margin:0 12px';body.append(img,icon);},onAccept:async result=>{if(!result.url){say('This logo needs a public URL. Paste an image link or skip.');return;}await advance(result.url);}});await logo.open();}
    if(!current())return true;
    if(cmd.kind==='generate'){reply(text,'Creating your logo preview...');logo.create(cmd.style);}
    else if(logo.hasUnselected())logo.accept();else say('Create a logo preview first, paste a link, or skip.');
    return true;
   }
-  if(cmd.kind==='preview'&&!cmd.style){await save({...state,direction:true});reply(text,'What should visitors see or do? Describe the style, a game, or a gallery.');return true;}
+  if(cmd.kind==='preview'&&!cmd.style){await save({...state,direction:true});reply(text,'What should visitors be able to do here? Describe your idea, or say “design it around my launch”.');return true;}
   if(cmd.kind!=='preview'&&!state.preview){reply(text,'Create a website preview first, paste a link, or skip.');return true;}
   busy=true;
   try{
    const action=cmd.kind==='revise'?'preview':cmd.kind;
-   const payload=['publish','saved'].includes(action)?{id:state.preview}:{name:project.name,symbol:project.symbol,description:project.description,logo:state.image,artwork:cmd.artwork||'',designBrief:cmd.style,previous:cmd.kind==='revise'?state.preview:undefined,instruction:cmd.kind==='revise'?cmd.style:undefined};
+   const payload=['publish','saved'].includes(action)?{id:state.preview}:{name:project.name,symbol:project.symbol,description:project.description,headline:project.headline,source:project.source,logo:state.image,artwork:cmd.artwork||'',designBrief:cmd.style,previous:cmd.kind==='revise'?state.preview:undefined,instruction:cmd.kind==='revise'?cmd.style:undefined};
    reply(text,action==='publish'?'Publishing your website...':action==='saved'?'Opening your preview...':cmd.kind==='revise'?'Revising your website preview...':'Creating your website preview...');
    const result=await websiteRequest(action,payload);if(!current())return true;
    if(action==='publish'){await advance(result.url);return true;}

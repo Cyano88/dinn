@@ -1,3 +1,4 @@
+import {logoOrigin} from './logo-service.mjs';
 import {accountPolicy} from './policy-release.mjs';
 import {currentLogoUrl} from '../public/launch-metadata.js';
 import {openBrief} from './agent-launch-idea.mjs';
@@ -56,9 +57,9 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
    if(item){
     try{
      const id=item.metadataUri?.match(/\/media\/token-metadata\/([a-f0-9]{64})\.json$/)?.[1];
-     let logo='';
-     if(id){pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});logo=(await (await pending).metadata(id))?.image||'';}
-     await recordBankr({...item,logo:currentLogoUrl(logo)});
+     let logo='',website='';
+     if(id&&item.metadataUri===logoOrigin(env)+'/media/token-metadata/'+id+'.json'){pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});const metadata=await (await pending).metadata(id);logo=metadata?.image||'';website=metadata?.external_url||'';}
+     await recordBankr({...item,pageOwner:website?owner:null,website,logo:currentLogoUrl(logo)});
     }catch{return {status:503,body:{error:'Base confirmed your token. Check Base launch again to finish adding it to Launches.'}};}
    }
    return {status:200,body:receipt};

@@ -51,12 +51,13 @@ test('a creator can privately revise, approve and attach a site to their own ver
   const token='0x'+'1'.repeat(40);
   const row={hash:'0x'+'a'.repeat(64),token,curve:token,account:token,name:'Example',symbol:'EX',logo:'',pairToken:token,pairSymbol:'ETH',blockNumber:1,launchedAtSeconds:10000,website:url};
   await store.put('bob',row);assert.doesNotMatch(await pages.published(slug),/pending|Open on Pons/i);
-  await store.put('alice',row);const html=await pages.published(slug);
+  await store.put('alice',row);assert.doesNotMatch(await pages.published(slug),/Research in Dinn|Trade on Pons/);
+  await store.putBankr({...row,poolId:row.hash,pageOwner:'alice',launcher:token});const html=await pages.published(slug);
   checkLinks(html);
   assert.ok(html.includes('/?research='+token));assert.ok(!html.includes('<script>'));
   assert.equal((await pages.handle(owner,'publish',{id:second.id})).url,url);assert.equal(runs,2);
   // Simulate a published project whose launch stored the URL from before aliases existed.
-  await pg.query('UPDATE dinn_pons_launches SET website=$1 WHERE owner=$2',['https://dinnlabs.com/t/'+legacy,'alice']);
+  await pg.query('UPDATE dinn_bankr_launches SET website=$1 WHERE page_owner=$2',['https://dinnlabs.com/t/'+legacy,'alice']);
   await pg.query('DELETE FROM dinn_creator_aliases');
   const migrated=createCreatorPages({env,db,verify:async x=>x});
   const migratedPage=await migrated.published('example');

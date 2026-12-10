@@ -15,6 +15,8 @@ test('HTTP preview rejects mutation and preserves draft-only boundaries',async()
   const head=await fetch(root,{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');
   const page=await fetch(root);assert.equal(page.status,200);const html=await page.text();assert.match(html,/id="workspace" hidden inert/);assert.match(html,/Continue with Google/);assert.match(html,/id="launches-view"/);assert.match(html,/Explore launches/);assert.match(html,/paste a Bankr token address/);
   const post=(path,data,headers={})=>fetch(root+path,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(data)});
+  assert.equal((await post('/api/dinn/launches/register',{})).status,410);
+  assert.equal((await post('/api/dinn/launches/list',{chainId:4663})).status,400);
   const launchList=await post('/api/dinn/launches/list',{});assert.ok([401,503].includes(launchList.status),`${launchList.status}: ${await launchList.text()}`);
   const plan=await(await post('/api/plan',{message:'launch token and burn supply'})).json();assert.equal(plan.actions.length,0);assert.equal(plan.mode,'tool');
   assert.equal((await post('/api/plan',{message:'launch'},{origin:'https://evil.example'})).status,403);
