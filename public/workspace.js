@@ -116,9 +116,12 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 async function api(path,data,signal){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),signal});const v=await r.json();if(!r.ok)throw Error(v.error||'Could not complete the request.');return v;}
 
-const showCommunity=mountCommunity($('community-view'),()=>user);
+const showCommunity=mountCommunity($('community-view'),()=>user,community=>savePage('community',community));
 window.addEventListener('dinn:open-my-profile',()=>{if(user)view('community','self');});
-function view(name,member){showCommunity(name==='community',member);if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','tools','agent-access','integrate','community','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='feedback-feed'?'Feedback feed':name==='tools'?'Dinn tools':name==='agent-access'?'Agent access':name==='integrate'?'Integrate Dinn':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh();if(name==='launches'){launchesView?.activate();}else launchesView?.deactivate();}
+function savePage(name,community=null){
+ if(user)window.history.replaceState({...window.history.state,dinnPage:{name,community,owner:user}},'');
+}
+function view(name,member){savePage(name,name==='community'?member:null);showCommunity(name==='community',member);if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','tools','agent-access','integrate','community','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='feedback-feed'?'Feedback feed':name==='tools'?'Dinn tools':name==='agent-access'?'Agent access':name==='integrate'?'Integrate Dinn':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh();if(name==='launches'){launchesView?.activate();}else launchesView?.deactivate();}
 
 function scrollChat(){requestAnimationFrame(()=>$('chat-thread').scrollTop=$('chat-thread').scrollHeight);}
 
@@ -1651,6 +1654,17 @@ window.addEventListener('launchflow:auth',event=>{if(linkedMember&&event.detail?
  if(user&&linkedMember){const member=linkedMember;linkedMember=null;view('community',member);}
 });});
 let launchesOwner=user;window.addEventListener('launchflow:auth',event=>{const detail=event.detail||{},next=detail.authenticated?(detail.userId||detail.address):null;if(next!==launchesOwner){launchesView?.reset();if(!$('community-view').hidden)view('assistant');launchesOwner=next;}});
+
+let restoredPageOwner=null;
+window.addEventListener('launchflow:auth',()=>{
+ if(!user){restoredPageOwner=null;return;}
+ if(restoredPageOwner===user)return;
+ restoredPageOwner=user;
+ const page=window.history.state?.dinnPage;
+ if(page?.owner===user&&Array.from(document.querySelectorAll('[data-view]')).some(b=>b.dataset.view===page.name)&&!linkedMember&&!marketplaceIdeaTarget()){
+  view(page.name,page.community);
+ }
+});
 
 function marketplaceIdeaTarget(){
  const id=new URLSearchParams(location.hash.slice(1)).get('idea');

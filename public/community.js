@@ -1,4 +1,4 @@
-export function mountCommunity(root,getOwner){
+export function mountCommunity(root,getOwner,onLocation){
  const find=s=>root.querySelector(s),results=find('[data-results]'),notice=find('[data-notice]'),search=find('input');
  const tabs=find('[data-tabs]'),links=find('[data-account-links]'),pages=find('[data-pages]');
  let visible=false,run=0,timer,tab='discover',offset=0,selected=null,me=null,viewer=null,profileCheck=null,own=false;
@@ -39,6 +39,7 @@ export function mountCommunity(root,getOwner){
   return row;
  }
  async function load(){
+  onLocation({tab,offset,selected:own?null:selected,own,query:search.value});
   const id=++run;clearTimeout(timer);notice.textContent='';pages.hidden=true;
   const detail=own||!!selected;
   links.hidden=true;root.querySelector('[data-back]').hidden=!detail;tabs.hidden=detail;search.hidden=detail;
@@ -84,7 +85,9 @@ export function mountCommunity(root,getOwner){
  return (active,member)=>{
   visible=active;clearTimeout(timer);run++;
   if(viewer!==getOwner()){viewer=getOwner();tab='discover';own=false;selected=null;offset=0;search.value='';me=null;}
-  if(active){own=member==='self';selected=own?me:member||null;}
+  if(active&&member&&typeof member==='object'){
+   tab=member.tab==='following'?'following':'discover';offset=member.offset||0;own=!!member.own;selected=own?me:member.selected;search.value=member.query||'';
+  }else if(active){own=member==='self';selected=own?me:member||null;}
   if(active){profileCheck=null;links.hidden=true;load();}
  };
 }
