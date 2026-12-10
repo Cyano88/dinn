@@ -1,7 +1,7 @@
 export function mountCommunity(root,getOwner){
  const find=s=>root.querySelector(s),results=find('[data-results]'),notice=find('[data-notice]'),search=find('input');
  const tabs=find('[data-tabs]'),join=find('[data-join]'),mine=find('[data-mine]'),pages=find('[data-pages]');
- let visible=false,run=0,timer,tab='discover',offset=0,selected=null,me=null,viewer=null;
+ let visible=false,run=0,timer,tab='discover',offset=0,selected=null,me=null,viewer=null,profileCheck=null;
  const node=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;};
  async function request(action,data){
   const owner=getOwner();
@@ -10,7 +10,7 @@ export function mountCommunity(root,getOwner){
   if(!token||owner!==getOwner())throw Error('Sign in to open Community.');
   const res=await fetch('/api/community/'+action,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)});
   const payload=await res.json();
-  if(!res.ok)throw Error(payload.error||'Community is unavailable. Try again.');
+  if(!res.ok)throw Object.assign(Error(payload.error||'Community is unavailable. Try again.'),{status:res.status});
   return payload;
  }
  const current=id=>visible&&run===id&&viewer===getOwner();
@@ -44,7 +44,19 @@ export function mountCommunity(root,getOwner){
   for(const btn of tabs.children)btn.setAttribute('aria-pressed',String(btn.dataset.tab===tab));
   results.setAttribute('aria-busy','true');results.replaceChildren(...Array.from({length:3},()=>node('div',undefined,'member-shimmer')));
   try{
-   const r=selected?await request('profile',{id:selected}):await request('list',{tab,q:search.value,offset});
+   const read=()=>selected?request('profile',{id:selected}):request('list',{tab,q:search.value,offset});
+   let r=await read();
+   if(!current(id))return;
+   if(!r.me){
+    profileCheck??=request('join',{}).catch(error=>{
+     if(error.status===422)return null;
+     throw error;
+    });
+    let joined;
+    try{joined=await profileCheck;}catch(error){if(current(id))profileCheck=null;throw error;}
+    if(!current(id))return;
+    if(joined)r=await read();
+   }
    if(!current(id))return;
    me=r.me;mine.hidden=!me||selected===me;join.hidden=!!me;results.replaceChildren();
    if(selected)results.append(profileRow(r.profile,true));
@@ -62,15 +74,10 @@ export function mountCommunity(root,getOwner){
  pages.children[0].onclick=()=>{offset=Math.max(0,offset-20);load();};
  pages.children[1].onclick=()=>{offset+=20;load();};
  search.oninput=()=>{++run;clearTimeout(timer);offset=0;timer=setTimeout(load,250);};
- join.querySelector('button').onclick=async e=>{
-  const btn=e.currentTarget,id=run;btn.disabled=true;
-  try{await request('join',{});if(current(id))await load();}
-  catch(error){if(current(id))notice.textContent=error.message;}finally{btn.disabled=false;}
- };
  return (active,member)=>{
   visible=active;clearTimeout(timer);run++;
   if(viewer!==getOwner()){viewer=getOwner();tab='discover';selected=null;offset=0;search.value='';me=null;}
   if(member)selected=member;
-  if(active){mine.hidden=true;join.hidden=true;load();}
+  if(active){profileCheck=null;mine.hidden=true;join.hidden=true;load();}
  };
 }
