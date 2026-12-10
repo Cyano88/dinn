@@ -17,7 +17,7 @@ function formatUsd(value){const number=typeof value==='string'?Number(value):NaN
 function ago(value){if(!value)return 'Launch date unavailable';const date=new Date(value);if(!Number.isFinite(date.getTime()))return 'Launch date unavailable';const seconds=Math.max(0,Math.floor((Date.now()-date.getTime())/1000));if(seconds<60)return 'just launched';if(seconds<3600)return `${Math.floor(seconds/60)}m ago`;if(seconds<86400)return `${Math.floor(seconds/3600)}h ago`;const days=Math.floor(seconds/86400);return days<30?`${days}d ago`:`${Math.floor(days/30)}mo ago`;}
 function inPool(item){return Number(item.chainId)===8453?Boolean(item.curve):item.metrics?.phase===2;}
 
-export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessToken,getAccount=()=>null,onStart=()=>{},onResearch=()=>{},onTrade=()=>{},onClaim=()=>{},interval=120000,doc=document}){
+export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessToken,getAccount=()=>null,onStart=()=>{},onResearch=()=>{},onTrade=()=>{},onClaim=()=>{},onGift=()=>{},getGift=async()=>null,interval=120000,doc=document}){
  const $=id=>doc.getElementById(id),list=$('dinn-launch-list'),search=$('dinn-launch-search'),status=$('dinn-launch-status'),pager=$('launch-pager'),previous=$('launch-previous'),next=$('launch-next'),pageNumber=$('launch-page-number'),filters=[...doc.querySelectorAll('[data-launch-filter]')];
  let active=false,ownerEpoch=0,controller=null,timer=null,debounce=null,query='',offset=0,total=0,items=[],filter='all';
  const node=(tag,cls,text)=>{const element=doc.createElement(tag);if(cls)element.className=cls;if(text!==undefined)element.textContent=text;return element;};
@@ -79,13 +79,22 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
    if(!response.ok)throw Error();
    if(fees.account?.toLowerCase()!==account.toLowerCase()||fees.token?.toLowerCase()!==item.token.toLowerCase()||fees.poolId?.toLowerCase()!==item.curve.toLowerCase()||fees.pairToken?.toLowerCase()!==item.pairToken.toLowerCase())throw Error();
    if(!fees.eligible)return;
+   const stock=fees.amounts.find(a=>a.address.toLowerCase()===item.pairToken.toLowerCase());
+   const addGift=resume=>{
+    const gift=node('button','subtle launch-fee-claim',resume?'Resume gift':'Gift fees');gift.type='button';
+    gift.onclick=()=>onGift(item,stock);links.append(gift);
+   };
    const amounts=fees.amounts.filter(row=>/^\d+(?:\.\d+)?$/.test(row.amount)&&/[1-9]/.test(row.amount));
    if(!amounts.length){
     links.prepend(node('span','launch-fee-summary muted','No fees to claim'));
+    if(stock&&await getGift(item).catch(()=>null)&&stillCurrent())addGift(true);
     return;
    }
    const claim=node('button','primary launch-fee-claim','Claim fees');claim.type='button';claim.onclick=()=>onClaim(item,pair);
    links.append(claim);
+   if(stock&&Number(stock.amount)>0&&item.pairToken.toLowerCase()!=='0x4200000000000000000000000000000000000006')addGift(false);
+   else if(stock&&await getGift(item).catch(()=>null)&&stillCurrent())addGift(true);
+   if(!stillCurrent())return;
    links.prepend(node('span','launch-fee-summary','Claimable: '+amounts.map(row=>row.amount+' '+row.symbol+(row.usd?' ('+row.usd+')':'')).join(' + ')));
    const notice=node('button','launch-fee-notice','Fees ready to claim');notice.type='button';
    notice.onclick=()=>{details.open=true;body.querySelector('.launch-fee-summary')?.scrollIntoView({block:'nearest',behavior:'smooth'});};

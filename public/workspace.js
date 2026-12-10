@@ -2,6 +2,7 @@ import {policyLink} from './policy-link.js';
 import {approvesReview,requestsFreshQuote,changedStockTerms,cancelsReview,cancelStockReviewMessage} from './trade-replies.js';
 import {createBaseAssets} from './base-creator-assets.js';
 import {fundingDeposit,stockFundingReply,readOpeningPurchase,submitBankrPermission,bankrRecordKey,submitBankrLaunch,refreshBankrLaunch} from './bankr-launch-action.js';
+import {openFeeGift,giftRequest} from './fee-gifts.js';
 import {accountRecords} from './account-records.js';
 import {loadAuthConfig} from './auth-boot.js';
 import {setupInvite,launchStory,ideaDescription,ideaInvite,ideaChoice,ideaReply,bankrBrief,awaitingValuation,valuationQuestion,launchAngle,selectLaunchStory,asksForLaunchIdeas,watchIntent,snapshot,watchReply,launchCandidate,researchDescription} from './stock-watch.js';
@@ -1603,6 +1604,7 @@ void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');wall
   return executeStockSale(review,{provider,current,onSubmitted,sendTransaction:walletSendTransaction,signTypedData:walletSignTypedData});
  },getActivity:async (account,cursor)=>{
  const storage=accountRecords.scope(),key='dinn.multi.base-activity.v1:'+account.toLowerCase();
+ const gifts=cursor?Promise.resolve({rows:[]}):giftRequest('gift-history',{wallet:account}).catch(()=>({rows:[]}));
  const previous=storage.getItem(key);
  let saved=[];try{const value=JSON.parse(previous||'[]');if(Array.isArray(value))saved=value;}catch{}
  const {getAccessToken}=await import('/auth/entry.js');
@@ -1617,11 +1619,12 @@ void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');wall
    if(prior&&row.label==='Contract interaction'&&prior.label!==row.label)continue;
    byHash.set(row.hash,{...row,detail:row.detail||prior?.detail||''});
   }
+  for(const gift of (await gifts).rows)byHash.set(gift.hash,gift);
   const rows=[...byHash.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
   const value=JSON.stringify(rows.filter(r=>['Confirmed','Failed'].includes(r.status)).slice(0,50));
   if(value!==previous)await storage.setItem(key,value).catch(()=>{});
   return {...result,rows};
- }catch(error){if(!cursor&&saved.length)return {rows:saved,next:null};throw error;}
+ }catch(error){if(!cursor){const rows=new Map(saved.map(r=>[r.hash,r]));for(const gift of (await gifts).rows)rows.set(gift.hash,gift);if(rows.size)return {rows:[...rows.values()],next:null};}throw error;}
 
  },getAccount:()=>account,getProvider:()=>provider,getSendTransaction:()=>walletSource==='embedded'?walletSendTransaction:null,getWalletSource:()=>walletSource,getEpoch:()=>epoch,onSwitch:walletNetworkSwitch});if(account)walletUI.changed('',false);})().catch(()=>{$('wallet-status').textContent='Wallet tools could not load. Reload to try again.';});
 }
@@ -1633,7 +1636,10 @@ function researchLaunch(address,chainId){
  view('assistant');
  submitChoice(chainId===8453?'Research the Bankr stock-paired token '+address+' on Base':'Research '+address+' on Robinhood Chain');
 }
-launchesView=mountDinnLaunches({host:$('launches-view'),getAccount:()=>account,getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch,onClaim:item=>{view('assistant');submitChoice('Claim fees on '+item.token+' on Base');},onTrade:(item,pair)=>{
+launchesView=mountDinnLaunches({host:$('launches-view'),getAccount:()=>account,getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch,getGift:async item=>(await giftRequest('gift-active',{wallet:account,token:item.token})).gift,onGift:(item,stock)=>{
+ const wallet=account,viewer=user;
+ openFeeGift({item,stock,wallet,current:()=>user===viewer&&account===wallet&&walletSource==='embedded',provider,sendTransaction:walletSendTransaction,send:review=>walletUI.approveChat(review),refresh:()=>{launchesView?.walletChanged();void walletUI?.refresh();}});
+},onClaim:item=>{view('assistant');submitChoice('Claim fees on '+item.token+' on Base');},onTrade:(item,pair)=>{
  selectedToken=item.token;
  view('assistant');
  const body=message('assistant','Would you like to buy or sell '+(item.symbol||'this token')+' on Base?');

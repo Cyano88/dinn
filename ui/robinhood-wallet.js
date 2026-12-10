@@ -46,6 +46,7 @@ export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOr
     void saveBaseAction(storage,account,id,kind,prior.status==='Confirmed'?'confirmed':'reverted',action.detail||prior.detail,action).catch(()=>{});
    }
    const label=({swap:'Swap',bridge:'Bridge',send:'Sent',burn:'Burn',launch:'Token launch',approval:'Spending approval','fee-claim':'Fee claim'})[kind]||'Wallet action';
+   if(prior?.label==='Gift sent'||prior?.label==='Gift received')continue;
    rows.set(id,{hash:id,at:prior?.at||action.archivedAt||null,label,detail:action.detail||prior?.detail||[action.review.amount,action.review.asset?.symbol].filter(Boolean).join(' '),status:['verified','confirmed'].includes(action.state)?'Confirmed':['reverted','rejected'].includes(action.state)?'Failed':prior?.status||'Submitted'});
   }
   status.removeAttribute('aria-label');status.textContent=failed?(rows.size?'Showing saved transactions.':'Recent transactions could not load.'):rows.size?'':'No recent transactions.';

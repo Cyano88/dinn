@@ -1,0 +1,152 @@
+import {randomUUID} from 'node:crypto';
+import {createPublicClient,decodeEventLog,http} from 'viem';
+import {baseStockLookup} from './base-stock-data.mjs';
+import {buildBankrCreatorFeeClaim} from './bankr-creator-fees.mjs';
+import {address,hash,same,erc20,units} from './robinhood-wallet-call.mjs';
+import {prepareRobinhoodSend,walletSourceReceipt} from './robinhood-wallet.mjs';
+import {serverRpcUrl} from './rpc-config.mjs';
+
+export const giftSchema=`
+ create table if not exists dinn_fee_gifts (
+ id uuid primary key, owner text not null, launch text not null, wallet text not null,
+ recipient uuid not null references dinn_community_profiles(id), state text not null,
+ terms jsonb not null, claim_hash text unique, send_hash text unique, updated_at timestamptz not null default now()
+ );
+ create unique index if not exists dinn_one_active_gift on dinn_fee_gifts(owner,launch,wallet)
+ where state not in ('done','cancelled');`;
+const fail=(message,status=409)=>Object.assign(new Error(message),{status});
+export function giftWallet(account){
+ const wallets=(account?.linked_accounts||[]).filter(a=>a.type==='wallet'&&a.chain_type==='ethereum'&&a.wallet_client_type==='privy'&&address(a.address));
+ const primary=wallets.filter(a=>a.wallet_index===0);
+ const choices=primary.length?primary:wallets;
+ return choices.length===1?choices[0].address:null;
+}
+export async function giftRecipient(sql,id,lookup){
+ const {rows:[p]}=await sql.query('select owner,x_id,handle,name,avatar from dinn_community_profiles where id=$1',[id]);
+ if(!p)throw fail('This Dinn profile is unavailable.');
+ const account=await lookup(p.owner);
+ const x=account?.linked_accounts?.find(a=>a.type==='twitter_oauth'&&a.subject===p.x_id);
+ const wallet=giftWallet(account);
+ if(!wallet||!x?.username||x.username.toLowerCase()!==p.handle.toLowerCase())throw fail('This person needs a current linked X account and Dinn wallet to receive a gift.');
+ return {wallet,handle:x.username,name:p.name,avatar:p.avatar};
+}
+function visible(row){
+ if(!row)return null;
+ const {id,state,terms,claim_hash:claimHash,send_hash:sendHash}=row;
+ return {id,state,terms,claimHash,sendHash};
+}
+async function claimPaid(row){
+ const client=createPublicClient({transport:http(serverRpcUrl(8453,process.env))});
+ if(await client.getChainId()!==8453)throw fail('Base is unavailable.');
+ const receipt=await client.getTransactionReceipt({hash:row.claim_hash}).catch(e=>{if(e.name==='TransactionReceiptNotFoundError')return null;throw e;});
+ if(!receipt)return false;
+ const tx=await client.getTransaction({hash:row.claim_hash});
+ const claim=row.terms.claim;
+ if(!same(tx.from,row.wallet)||!same(tx.to,claim.transaction.to)||!same(tx.input,claim.transaction.data)||tx.value!==0n||!same(tx.blockHash,receipt.blockHash))throw fail('The transaction does not match this fee claim.');
+ if(receipt.status!=='success')return 'reverted';
+ const block=await client.getBlock({blockNumber:receipt.blockNumber});
+ if(!same(block.hash,receipt.blockHash)||await client.getBlockNumber()<=receipt.blockNumber)return false;
+ if(Number(block.timestamp)*1000+1000<row.terms.createdAt)throw fail('This claim predates the gift review.');
+ let paid=0n;
+ for(const log of receipt.logs){
+  if(log.removed||!same(log.address,row.terms.asset.address))continue;
+  try{const e=decodeEventLog({abi:erc20,topics:log.topics,data:log.data});
+   if(e.eventName==='Transfer'){if(same(e.args.to,row.wallet))paid+=e.args.value;if(same(e.args.from,row.wallet))paid-=e.args.value;}
+  }catch{}
+ }
+ if(paid<units(row.terms.amount,row.terms.asset.decimals))return 'short';
+ return true;
+}
+async function confirmGiftSend({hash,review,claimHash}){
+ const result=await walletSourceReceipt({hash,review});
+ if(result.state!=='verified')return result;
+ const client=createPublicClient({transport:http(serverRpcUrl(8453,process.env))});
+ const [claim,send]=await Promise.all([claimHash,hash].map(hash=>client.getTransactionReceipt({hash})));
+ if(send.blockNumber<claim.blockNumber||send.blockNumber===claim.blockNumber&&send.transactionIndex<=claim.transactionIndex)throw fail('This transfer predates the fee claim.');
+ return result;
+}
+export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStockLookup,buildClaim=buildBankrCreatorFeeClaim,checkClaim=claimPaid,prepareSend=prepareRobinhoodSend,checkSend=confirmGiftSend}){
+ if(!['gift-recipient','gift-history','gift-active','gift-create','gift-cancel','gift-claim','gift-send','gift-submitted','gift-recover','gift-rejected','gift-check','gift-review-send'].includes(action))throw fail('Unknown gift action.',404);
+ if(action==='gift-recipient')return giftRecipient(sql,data.id,lookup);
+ if(action==='gift-history'){
+  const {rows:pending}=await sql.query(`select g.id,g.claim_hash,g.send_hash,g.terms from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient where g.state='send-pending' and ((g.owner=$1 and g.wallet=$2) or (p.owner=$1 and lower(g.terms->'to'->>'wallet')=$2)) order by g.updated_at limit 4`,[owner,String(data.wallet).toLowerCase()]);
+  await Promise.allSettled(pending.map(async g=>{
+   const receipt=await checkSend({hash:g.send_hash,review:g.terms.send,claimHash:g.claim_hash});
+   if(receipt.state==='verified')await sql.query("update dinn_fee_gifts set state='done',updated_at=now() where id=$1 and state='send-pending'",[g.id]);
+  }));
+  const {rows}=await sql.query(`select g.send_hash as hash,g.updated_at as at,g.terms,g.wallet from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient where g.state='done' and (g.owner=$1 or p.owner=$1) order by g.updated_at desc limit 100`,[owner]);
+  return {rows:rows.filter(r=>same(data.wallet,r.wallet)||same(data.wallet,r.terms.to.wallet)).map(r=>({hash:r.hash,at:r.at,label:same(data.wallet,r.wallet)?'Gift sent':'Gift received',detail:r.terms.amount+' '+r.terms.asset.symbol,status:'Confirmed'}))};
+ }
+ if(!address(data.token)||!address(data.wallet))throw fail('Select your Base launch and wallet.',400);
+ const launch=data.token.toLowerCase(),wallet=data.wallet.toLowerCase();
+ const {rows:[row]}=await sql.query("select * from dinn_fee_gifts where owner=$1 and launch=$2 and wallet=$3 and state not in ('done','cancelled')",[owner,launch,wallet]);
+ if(action==='gift-active')return {gift:visible(row)};
+ if(!same(giftWallet(await lookup(owner)),wallet))throw fail('Choose your Dinn wallet to gift creator fees.');
+ if(action==='gift-create'){
+  if(row)throw fail('Resume your existing gift first.');
+  const to=await giftRecipient(sql,data.id,lookup);
+  if(same(to.wallet,wallet))throw fail('Choose another Dinn member.');
+  if(!address(data.pairToken)||!hash(data.poolId))throw fail('This stock pair could not be verified.');
+  const stock=(await stockLookup({address:data.pairToken})).stocks.find(s=>same(s.address,data.pairToken));
+  if(!stock)throw fail('This launch needs a verified Base stock pair.');
+  const claim=await buildClaim({token:launch,account:wallet,pairToken:data.pairToken,poolId:data.poolId});
+  const asset=claim.amounts.find(a=>same(a.address,stock.address));
+  if(!asset||!Number(asset.amount))throw fail('There are no stock fees available to gift.');
+  let raw;try{raw=units(data.amount,asset.decimals);}catch{throw fail('Enter a positive amount within the stock token precision.');}
+  if(raw>units(asset.amount,asset.decimals))throw fail('This amount exceeds your claimable stock fees.');
+  const terms={to,amount:data.amount,asset,claim,createdAt:Date.now()};
+  const {rows:[created]}=await sql.query("insert into dinn_fee_gifts(id,owner,launch,wallet,recipient,state,terms) values($1,$2,$3,$4,$5,'review',$6) on conflict do nothing returning *",[randomUUID(),owner,launch,wallet,data.id,JSON.stringify(terms)]);
+  if(!created)throw fail('Another gift is already open. Resume it first.');
+  return {gift:visible(created)};
+ }
+ if(!row&&action==='gift-check'){
+  const {rows:[done]}=await sql.query("select * from dinn_fee_gifts where owner=$1 and launch=$2 and wallet=$3 and id=$4 and state='done'",[owner,launch,wallet,data.giftId]);
+  if(done)return {gift:visible(done)};
+ }
+ if(!row||row.id!==data.giftId)throw fail('Reopen this launch to check the latest gift.');
+ const transition=async(state,extra='',args=[])=>{
+  const {rows:[next]}=await sql.query('update dinn_fee_gifts set state=$3,updated_at=now()'+extra+' where id=$1 and state=$2 and terms=$'+(args.length+4)+'::jsonb returning *',[row.id,row.state,state,...args,JSON.stringify(row.terms)]);
+  if(!next)throw fail('This gift changed in another tab. Reopen it.');
+  return {gift:visible(next)};
+ };
+ if(action==='gift-cancel'&&['review','claimed'].includes(row.state))return transition('cancelled');
+ if(action==='gift-claim'&&row.state==='review'){
+  if(row.terms.claim.expiresAt<=Date.now())throw fail('This fee review expired. Cancel and review again.');
+  return transition('claim-signing');
+ }
+ if(['gift-submitted','gift-recover'].includes(action)&&['claim-signing','send-signing'].includes(row.state)&&hash(data.hash)){
+  if(action==='gift-recover'){
+   if(row.state==='claim-signing'){
+    if(!await checkClaim({...row,claim_hash:data.hash}))throw fail('Base has not confirmed this transaction yet.');
+   }else{
+    const receipt=await checkSend({hash:data.hash,review:row.terms.send,claimHash:row.claim_hash});
+    if(!['verified','reverted'].includes(receipt.state))throw fail('Base has not confirmed this transfer yet.');
+   }
+  }
+  return row.state==='claim-signing'?transition('claim-pending',',claim_hash=$4',[data.hash.toLowerCase()]):transition('send-pending',',send_hash=$4',[data.hash.toLowerCase()]);
+ }
+ if(action==='gift-rejected'&&['claim-signing','send-signing'].includes(row.state))return transition(row.state==='claim-signing'?'review':'claimed');
+ if(action==='gift-check'&&row.state==='claim-pending'){
+  const paid=await checkClaim(row);
+  if(paid==='reverted'||paid==='short')return transition('cancelled');
+  return paid===true?transition('claimed'):{gift:visible(row)};
+ }
+ if(action==='gift-review-send'&&row.state==='claimed'){
+  const to=await giftRecipient(sql,row.recipient,lookup);
+  if(!same(to.wallet,row.terms.to.wallet)||to.handle!==row.terms.to.handle)throw fail('The recipient account changed. Cancel this gift and keep the claimed tokens in your wallet.');
+  const review=await prepareSend({chainId:8453,account:wallet,recipient:to.wallet,asset:row.terms.asset.address,amount:row.terms.amount});
+  return transition('claimed',',terms=$4',[JSON.stringify({...row.terms,send:review})]);
+ }
+ if(action==='gift-send'&&row.state==='claimed'){
+  const to=await giftRecipient(sql,row.recipient,lookup);
+  if(!same(to.wallet,row.terms.to.wallet)||to.handle!==row.terms.to.handle)throw fail('The recipient account changed. Review the gift again.');
+  if(!row.terms.send||row.terms.send.expiresAt!==data.expiresAt||data.expiresAt<=Date.now())throw fail('Refresh the send review.');
+  return transition('send-signing');
+ }
+ if(action==='gift-check'&&row.state==='send-pending'){
+  const receipt=await checkSend({hash:row.send_hash,review:row.terms.send,claimHash:row.claim_hash});
+  if(receipt.state==='reverted')return transition('claimed',',send_hash=null');
+  return receipt.state==='verified'?transition('done'):{gift:visible(row)};
+ }
+ throw fail('Reopen this gift to see its current step.');
+}

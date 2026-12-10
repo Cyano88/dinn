@@ -1,0 +1,105 @@
+export async function giftRequest(action,data){
+ const {getAccessToken}=await import('/auth/entry.js');
+ const token=await getAccessToken();
+ if(!token)throw Error('Sign in to continue.');
+ const response=await fetch('/api/community/'+action,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(45000)});
+ const value=await response.json();if(!response.ok)throw Error(value.error||'The gift could not be checked.');return value;
+}
+
+export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,send,refresh}){
+ const dialog=document.createElement('dialog');dialog.className='fee-gift';
+ const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
+ const heading=make('h2','Gift creator fees'),body=make('div',''),status=make('p',''),close=make('button','Close');
+ close.className='subtle';status.setAttribute('role','status');dialog.setAttribute('aria-label','Gift creator fees');
+ dialog.append(heading,body,status,close);document.body.append(dialog);dialog.showModal();
+ let gift,busy=false,timer,searchRun=0;
+ close.onclick=()=>dialog.close();dialog.onclose=()=>{clearTimeout(timer);dialog.remove();refresh();};
+ const check=()=>{if(!dialog.open||!current())throw Error('Open this gift with the creator’s Dinn wallet.');};
+ const call=(action,extra={})=>{check();return giftRequest(action,{token:item.token,wallet,giftId:gift?.id,...extra});};
+ const sync=async()=>{gift=(await call('gift-active')).gift;};
+ async function run(fn){
+  if(busy)return;busy=true;close.disabled=true;body.inert=true;status.textContent='Checking…';
+  try{check();await fn();}catch(e){
+   if(gift&&dialog.open&&current()){try{await sync();if(gift)await render();}catch{}}
+   status.textContent=e.message||'Reopen your gift to check its status.';
+  }
+  finally{busy=false;close.disabled=false;body.inert=false;}
+ }
+ dialog.oncancel=e=>{if(busy)e.preventDefault();};
+ function button(label,fn,primary=false){const b=make('button',label);b.type='button';b.className=primary?'primary':'subtle';b.onclick=()=>run(fn);body.append(b);return b;}
+ function link(hash){if(!hash)return;const a=make('a','View Base receipt');a.href='https://basescan.org/tx/'+hash;a.target='_blank';a.rel='noopener noreferrer';body.append(a);}
+ function line(text){body.append(make('p',text));}
+ function identity(p){
+  const el=make('span','');el.className='gift-person';
+  if(p.avatar){const img=document.createElement('img');img.src=p.avatar;img.alt='';img.referrerPolicy='no-referrer';img.onerror=()=>img.remove();el.append(img);}
+  el.append(make('strong','@'+p.handle));return el;
+ }
+ function cleared(){clearTimeout(timer);body.replaceChildren();status.textContent='';}
+ async function choose(){
+  cleared();line('Choose a follower or search for someone on Dinn.');
+  const search=make('input','');search.placeholder='Search name or @handle';search.setAttribute('aria-label',search.placeholder);
+  const list=make('div','');body.append(search,list);
+  async function load(){
+   const id=++searchRun,q=search.value.trim();list.replaceChildren();
+   const shimmer=make('div','');shimmer.className='member-shimmer';list.append(shimmer);
+   try{const r=await call('list',{q,tab:q?'discover':'followers'});if(id!==searchRun||!list.isConnected)return;list.replaceChildren();
+    for(const p of r.profiles.filter(p=>p.id!==r.me)){
+     const b=make('button','');b.className='subtle';b.append(identity(p));b.onclick=()=>run(()=>pick(p));list.append(b);
+    }
+    if(!list.children.length)list.append(make('p',q?'No matching members.':'Search by @handle to find a recipient.'));
+   }catch(e){if(id===searchRun)list.textContent=e.message;}
+  }
+  search.oninput=()=>{searchRun++;list.replaceChildren();clearTimeout(timer);timer=setTimeout(load,250);};await load();
+ }
+ async function pick(p){
+  const to=await call('gift-recipient',{id:p.id});check();cleared();body.append(identity(to));line('Base wallet '+to.wallet);
+  line('Available to gift: '+stock.amount+' '+stock.symbol+(stock.usd?' ('+stock.usd+')':''));
+  const label=make('label','Gift amount in '+stock.symbol),amount=make('input','');amount.inputMode='decimal';amount.value=stock.amount;label.append(amount);body.append(label);
+  button('Review gift',async()=>{gift=(await call('gift-create',{id:p.id,amount:amount.value.trim(),poolId:item.curve,pairToken:item.pairToken})).gift;await render();},true);
+  button('Choose someone else',choose);
+ }
+ async function render(){
+  check();cleared();if(!gift)return choose();
+  const {state,terms,claimHash,sendHash}=gift,{to,amount,asset,claim}=terms;
+  body.append(identity(to));const totalUsd=Number(String(asset.usd||'').replace(/[^0-9.]/g,''));
+  const dollars=totalUsd>0&&Number(asset.amount)>0?(totalUsd*Number(amount)/Number(asset.amount)).toLocaleString('en-US',{style:'currency',currency:'USD'}):null;
+  line(amount+' '+asset.symbol+(dollars?' (about '+dollars+')':'')+' to '+to.wallet+' on Base.');
+  async function step(action,data){gift=(await call(action,data)).gift;await render();}
+  function cancel(){button('Cancel gift',async()=>{await call('gift-cancel');dialog.close();});}
+  if(state==='review'){
+   line('First, claim '+claim.amounts.filter(a=>Number(a.amount)>0).map(a=>a.amount+' '+a.symbol).join(' and ')+' to your wallet. Then approve the gift.');
+   line('Estimated claim cost: '+claim.estimatedGasFee);
+   button('Claim fees to my wallet',async()=>{
+    const {executeBaseFeeClaim}=await import('/pons/entry.js');
+    let saved,armed=false;
+    const review={pool:claim,quote:{transaction:claim.transaction},expiresAt:claim.expiresAt};
+    try{await executeBaseFeeClaim(review,{provider,current,sendTransaction,beforeSubmit:async()=>{await call('gift-claim');armed=true;},onSubmitted:hash=>{saved=call('gift-submitted',{hash});saved.catch(()=>{});status.textContent='Claim submitted. Checking Base…';}});}
+    catch(e){if(armed&&!saved&&(e.code===4001||e.code==='ACTION_REJECTED'))await call('gift-rejected');throw e;}
+    await saved;await sync();await render();
+   },true);cancel();return;
+  }
+  if(state==='claim-signing'||state==='send-signing'){
+   line('Check your wallet activity for this approval. Enter the transaction ID to resume.');
+   const input=make('input','');input.placeholder='Base transaction ID';body.append(input);button('Check transaction',()=>step('gift-recover',{hash:input.value.trim()}));return;
+  }
+  if(state==='claim-pending'||state==='send-pending'){
+   line('Waiting for Base confirmation.');link(sendHash||claimHash);
+   const checkReceipt=async()=>{gift=(await call('gift-check')).gift;await render();};
+   button('Check status',checkReceipt);timer=setTimeout(()=>run(checkReceipt),5000);return;
+  }
+  if(state==='claimed'){
+   const review=terms.send;
+   if(!review||review.expiresAt<=Date.now()){line('Fees are in your wallet. Review the network cost before sending.');button('Review gift transfer',()=>step('gift-review-send'),true);cancel();return;}
+   line('Estimated send cost: '+review.networkFee+' ETH.');
+   button('Send gift',async()=>{
+    await call('gift-send',{expiresAt:review.expiresAt});
+    const result=await send(review);if(result.state==='rejected'){await call('gift-rejected');await sync();return render();}
+    if(!result.hash)throw Error('Check your wallet activity before resuming.');
+    await step('gift-submitted',{hash:result.hash});
+   },true);cancel();return;
+  }
+  if(state==='done'){line('Gift received on Base.');link(sendHash);refresh();return;}
+  if(state==='cancelled'){line('The claim did not cover this gift. No gift was sent.');link(claimHash);return;}
+ }
+ run(async()=>{await sync();await render();});
+}

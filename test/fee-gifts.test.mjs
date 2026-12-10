@@ -1,0 +1,40 @@
+﻿import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {PGlite} from '@electric-sql/pglite';
+import {communitySchema} from '../src/community.mjs';
+import {feeGift,giftWallet} from '../src/fee-gifts.mjs';
+
+const addr=n=>'0x'+String(n).padStart(40,'0');
+const hash=n=>'0x'+String(n).padStart(64,'0');
+const wallet=n=>({type:'wallet',chain_type:'ethereum',wallet_client_type:'privy',wallet_index:0,address:addr(n)});
+test('gift recipient uses only an unambiguous primary embedded EVM wallet',()=>{
+ assert.equal(giftWallet({linked_accounts:[{...wallet(1),wallet_client_type:'external'}]}),null);
+ assert.equal(giftWallet({linked_accounts:[wallet(1),wallet(2)]}),null);
+ assert.equal(giftWallet({linked_accounts:[{...wallet(2),wallet_index:1},wallet(1)]}),addr(1));
+});
+test('two separate gift approvals, current verified recipient and one confirmed receipt in each history',async t=>{
+ const sql=new PGlite();t.after(()=>sql.close());await sql.exec(communitySchema);
+ const id='11111111-2222-4333-8444-555555555555';
+ await sql.query("insert into dinn_community_profiles(id,owner,x_id,handle,name) values($1,'bob','x-bob','bob','Bob')",[id]);
+ const asset={address:addr(4),symbol:'GOOGLc',decimals:8,amount:'0.25',usd:'$70.00'};
+ let target=2,confirmed=false;
+ const env={sql,owner:'alice',lookup:async owner=>({linked_accounts:[wallet(owner==='alice'?1:target),{type:'twitter_oauth',subject:'x-'+owner,username:owner}]}),
+  stockLookup:async()=>({stocks:[asset]}),buildClaim:async()=>({amounts:[asset],expiresAt:Date.now()+60000}),checkClaim:async()=>true,
+  prepareSend:async q=>({...q,expiresAt:Date.now()+60000}),checkSend:async()=>({state:confirmed?'verified':'pending'})};
+ const data={wallet:addr(1),token:addr(3),pairToken:addr(4),poolId:hash(1),id,amount:'0.2'};
+ const step=(action,extra={})=>feeGift('gift-'+action,{...data,...extra},env);
+ await assert.rejects(step('create',{amount:'0.25000001'}),/exceeds/);
+ data.giftId=(await step('create')).gift.id;
+ await assert.rejects(step('create'),/existing/);
+ await assert.rejects(step('send'),/current step/);
+ await step('claim');await step('rejected');await step('claim');await step('submitted',{hash:hash(2)});await step('check');
+ const review=(await step('review-send')).gift.terms.send;
+ target=5;await assert.rejects(step('send',{expiresAt:review.expiresAt}),/recipient account changed/i);target=2;
+ await step('send',{expiresAt:review.expiresAt});await assert.rejects(step('send',{expiresAt:review.expiresAt}),/current step/);
+ await step('submitted',{hash:hash(3)});assert.equal((await step('check')).gift.state,'send-pending');
+ confirmed=true;
+ const received=await feeGift('gift-history',{wallet:addr(2)},{...env,owner:'bob'});
+ assert.equal(received.rows.length,1);assert.equal(received.rows[0].label,'Gift received');
+ assert.equal((await step('check')).gift.state,'done');assert.equal((await step('history')).rows[0].label,'Gift sent');
+ assert.equal((await step('active')).gift,null);
+});

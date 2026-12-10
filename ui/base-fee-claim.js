@@ -3,7 +3,7 @@ import {base} from 'viem/chains';
 import {same} from '../src/robinhood-wallet-call.mjs';
 import {netTransfer} from './coinbase-stock-sale.js';
 
-export async function executeBaseFeeClaim(review,{provider,sendTransaction,current,onSubmitted}) {
+export async function executeBaseFeeClaim(review,{provider,sendTransaction,current,onSubmitted,beforeSubmit}) {
   const {pool,quote,expiresAt}=review;
   const tx=quote.transaction;
   const ledger='0x7c836e937831cd5931a1acbb9117df9714d7d1f7';
@@ -16,6 +16,7 @@ export async function executeBaseFeeClaim(review,{provider,sendTransaction,curre
   const addresses=await provider.request({method:'eth_accounts'});
   if (await client.getChainId()!==8453 || !same(addresses[0],pool.account) || !current() ||
       !Number.isFinite(expiresAt) || expiresAt<=Date.now()) throw Error('Your wallet or review changed. Review the claim again.');
+  if(beforeSubmit){await beforeSubmit();if(!current()||expiresAt<=Date.now())throw Object.assign(Error('Refresh your claim review.'),{code:'ACTION_REJECTED'});}
   const hash=sendTransaction
     ? (await sendTransaction({from:pool.account,to:ledger,data:tx.data,value:0n,chainId:8453},{address:pool.account,uiOptions:{showWalletUIs:false}})).hash
     : await provider.request({method:'eth_sendTransaction',params:[{from:pool.account,to:ledger,data:tx.data,value:'0x0',chainId:'0x2105'}]});

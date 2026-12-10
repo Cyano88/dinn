@@ -1,4 +1,5 @@
-﻿import {Pool} from 'pg';
+﻿import {feeGift,giftSchema} from './fee-gifts.mjs';
+import {Pool} from 'pg';
 import {PrivyClient} from '@privy-io/node';
 import {randomUUID} from 'node:crypto';
 
@@ -13,6 +14,7 @@ export const communitySchema = `
   PRIMARY KEY (follower,target), CHECK (follower <> target)
  );
  CREATE INDEX IF NOT EXISTS dinn_community_follow_target ON dinn_community_follows(target);
+ ${giftSchema}
 `;
 let pool, ready, privy;
 async function database(){
@@ -32,7 +34,7 @@ const fields=`p.id,p.handle,p.name,p.avatar,
  (select count(*)::int from dinn_community_follows f where f.follower=p.id) as following,
  exists(select 1 from dinn_community_follows f where f.target=p.id and f.follower=$1) as followed`;
 export async function communityRequest(action,data,req,{db=database,verify=async token=>(await identity().utils().auth().verifyAccessToken(token)).user_id,lookup=id=>identity().users()._get(id)}={}){
- if(!['list','profile','join','follow'].includes(action))throw fail(404,'Unknown Community action.');
+ if(!action.startsWith('gift-')&&!['list','profile','join','follow'].includes(action))throw fail(404,'Unknown Community action.');
  const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
  if(!token||token.length>12000)throw fail(401,'Sign in to open Community.');
  let owner;
@@ -53,14 +55,18 @@ export async function communityRequest(action,data,req,{db=database,verify=async
    return {id:rows[0].id};
   }catch(e){if(e.code==='23505')throw fail(409,'This X account already has a Community profile.');throw e;}
  }
+ if(action.startsWith('gift-')){
+  if(['gift-recipient','gift-create'].includes(action)&&!uuid.test(String(data.id)))throw fail(400,'Choose a Community member.');
+  return feeGift(action,data,{sql,owner,lookup});
+ }
  const me=await self();
  if(action==='list'){
   const {tab='discover',q='',offset=0}=data;
-  if(!['discover','following'].includes(tab)||typeof q!=='string'||q.length>80||!Number.isSafeInteger(offset)||offset<0||offset>100000)throw fail(400,'Invalid search.');
+  if(!['discover','following','followers'].includes(tab)||typeof q!=='string'||q.length>80||!Number.isSafeInteger(offset)||offset<0||offset>100000)throw fail(400,'Invalid search.');
   const term=q.trim().replace(/^@/,'');
   const {rows}=await sql.query(`select ${fields} from dinn_community_profiles p
    where (strpos(lower(p.handle),lower($2))>0 or strpos(lower(p.name),lower($2))>0)
-   and ($3='discover' or exists(select 1 from dinn_community_follows f where f.follower=$1 and f.target=p.id))
+   and ($3='discover' or ($3='following' and exists(select 1 from dinn_community_follows f where f.follower=$1 and f.target=p.id)) or ($3='followers' and exists(select 1 from dinn_community_follows f where f.target=$1 and f.follower=p.id)))
    order by p.joined_at desc,p.id limit 21 offset $4`,[me,term,tab,offset]);
   return {me,profiles:rows.slice(0,20),more:rows.length>20};
  }
