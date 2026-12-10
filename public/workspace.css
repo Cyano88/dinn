@@ -323,3 +323,5 @@ article.agent-market-card{cursor:default}
 
 .swap-receive-estimate .swap-estimate-shimmer:last-child{display:inline-block;width:12rem;max-width:80%;height:.8rem;border-radius:4px}
 .wallet-swap-progress{display:table;margin:.75rem 0;font-weight:600}
+
+.wallet-history-skeleton{display:block;width:min(72%,20rem);height:.85rem;margin:1.25rem 0;border-radius:4px;background:#edf1ed}.wallet-history-skeleton:nth-child(2){width:min(52%,14rem)}

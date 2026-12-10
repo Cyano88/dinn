@@ -28,21 +28,22 @@ export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOr
   delete operation.dataset.kind;
   if(restoreFocus)trigger?.focus();
  }
- let historyRun=0;
+ let historyRun=0;const receiptChecks=new Map();
  async function transactions(){
   const account=getAccount(),run=++historyRun;if(!account)return;
   operation.dataset.kind='transactions';operation.hidden=false;operation.replaceChildren(node('h2','Transactions'));
-  const status=node('p','Loading recent activity...');status.setAttribute('role','status');operation.append(status);
+  const status=node('div');status.setAttribute('role','status');status.setAttribute('aria-label','Loading recent transactions');
+  for(let i=0;i<3;i++){const bar=node('span');bar.className='shimmer wallet-history-skeleton';bar.setAttribute('aria-hidden','true');status.append(bar);}operation.append(status);
   let indexed=[],failed=false;try{indexed=await getActivity(account);}catch{failed=true;}
   if(run!==historyRun||operation.hidden||operation.dataset.kind!=='transactions'||!same(account,getAccount()))return;
   const rows=new Map(indexed.map(row=>[row.hash,row]));
   for(const action of [...readWalletActionHistory(accountRecords.scope(),account,8453),readRecord(8453)]){
    if(!action||!hash(action.hash)||!same(action.review?.account,account))continue;
    const id=action.hash.toLowerCase(),prior=rows.get(id),kind=action.review.kind;
-   const label=({swap:'Swap',bridge:'Bridge',send:'Sent',burn:'Burn'})[kind]||'Wallet action';
-   rows.set(id,{hash:id,at:prior?.at||action.archivedAt||null,label,detail:prior?.detail||[action.review.amount,action.review.asset?.symbol].filter(Boolean).join(' '),status:prior?.status||(['verified','confirmed'].includes(action.state)?'Confirmed':['reverted','rejected'].includes(action.state)?'Failed':'Submitted')});
+   const label=({swap:'Swap',bridge:'Bridge',send:'Sent',burn:'Burn','fee-claim':'Fee claim'})[kind]||'Wallet action';
+   rows.set(id,{hash:id,at:prior?.at||action.archivedAt||null,label,detail:action.detail||prior?.detail||[action.review.amount,action.review.asset?.symbol].filter(Boolean).join(' '),status:prior?.status||(['verified','confirmed'].includes(action.state)?'Confirmed':['reverted','rejected'].includes(action.state)?'Failed':'Submitted')});
   }
-  status.textContent=failed?'Network history is unavailable right now.':rows.size?'':'No recent transactions.';
+  status.removeAttribute('aria-label');status.textContent=failed?(rows.size?'Showing saved transactions.':'Recent transactions could not load.'):rows.size?'':'No recent transactions.';
   status.hidden=!status.textContent;
   const list=node('ul');list.className='wallet-history';
   for(const row of [...rows.values()].sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0)).slice(0,30)){
@@ -52,14 +53,23 @@ export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOr
   }
   operation.append(list);
   // Old submissions may have settled outside the indexer's latest page.
-  const provider=getProvider(),unsettled=[...rows.values()].filter(row=>row.status==='Submitted');
-  if(provider&&unsettled.length)void (async()=>{
+  const provider=getProvider(),pending=[...list.querySelectorAll('a')].map(a=>rows.get(a.href.split('/').pop())).filter(row=>row?.status==='Submitted');
+  const renderStatus=(row,state)=>{const line=list.querySelector('a[href$="'+row.hash+'"] small');if(line)line.textContent=[row.detail,state].filter(Boolean).join(' · ');};
+  const unchecked=[];
+  for(const row of pending){
+   const cached=receiptChecks.get(row.hash);
+   if(cached?.status)renderStatus(row,cached.status);
+   else if(!cached||cached.until<=Date.now())unchecked.push(row);
+  }
+  if(provider&&unchecked.length)void (async()=>{
+   const batch=unchecked.slice(0,4);
+   for(const row of batch){if(receiptChecks.size>=100)receiptChecks.delete(receiptChecks.keys().next().value);receiptChecks.set(row.hash,{until:Date.now()+60000});}
    if(BigInt(await provider.request({method:'eth_chainId'}))!==8453n)return;
-   for(let i=0;i<unsettled.length;i+=4)await Promise.allSettled(unsettled.slice(i,i+4).map(async row=>{
+   await Promise.allSettled(batch.map(async row=>{
     const receipt=await provider.request({method:'eth_getTransactionReceipt',params:[row.hash]});
-    if(!receipt||!same(receipt.from,account)||!same(receipt.transactionHash,row.hash)||!same(account,getAccount())||run!==historyRun||!list.isConnected)return;
-    const line=list.querySelector('a[href$="'+row.hash+'"] small');
-    if(line&&['0x0','0x1'].includes(receipt.status))line.textContent=[row.detail,receipt.status==='0x1'?'Confirmed':'Failed'].filter(Boolean).join(' \u00b7 ');
+    if(!receipt||!same(receipt.from,account)||!same(receipt.transactionHash,row.hash)||!['0x0','0x1'].includes(receipt.status))return;
+    const state=receipt.status==='0x1'?'Confirmed':'Failed';receiptChecks.set(row.hash,{status:state});
+    if(run===historyRun&&list.isConnected&&same(account,getAccount()))renderStatus(row,state);
    }));
   })().catch(()=>{});
 
@@ -317,6 +327,6 @@ export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOr
  }
 async function approveChat(review){changed();validatedWalletReview(review);if(!owner||!same(owner,review.account))throw Error('Your connected wallet changed. Ask Dinn to prepare a fresh review.');if(!getProvider())throw Error('Your account is signed in, but the wallet connection is not ready. Reconnect from the account menu.');const walletSource=getWalletSource();if(!['embedded','external'].includes(walletSource))throw Error('This wallet is unavailable. Reconnect it and review the action again.');if(walletSource==='embedded'&&!getSendTransaction())throw Error('Dinn wallet is not ready to approve this action. Reconnect it and review again.');if(busy)throw Error('Another wallet request is already open. Finish it before continuing.');busy=true;const v=generation,epoch=getEpoch(),account=owner;try{if(review.kind==='burn'){const verified=await api('/api/pons/burn/validate',{review});if(verified.valid!==true)throw Error('Burn review could not be revalidated. Ask Dinn to prepare it again.');}const submitted=await submitRobinhoodWallet({review,provider:getProvider(),sendTransaction:getSendTransaction(),address:account,walletSource,storage:accountRecords.scope(),key:key(review.chainId),isCurrent:()=>v===generation&&epoch===getEpoch()&&same(account,getAccount()),lock:navigator.locks?fn=>navigator.locks.request('dinn-wallet:'+account.toLowerCase(),fn):null,onSwitch});if(v!==generation||epoch!==getEpoch())throw Error('Wallet changed before the result could be saved. Check wallet activity.');record=submitted;$('wallet-recover').hidden=false;return record;}finally{if(v===generation)busy=false;}}
  $('refresh-balance')?.remove();$('wallet-network').value='8453';$('wallet-bridge').hidden=true;$('wallet-network').onchange=()=>{networkSelect.value='8453';renderNetworkAssets();void refresh(true);if(!operation.hidden&&operation.dataset.kind&&!busy)void open(operation.dataset.kind);};$('wallet-send').onclick=()=>open('send');$('wallet-swap').onclick=()=>open('swap');$('wallet-recover').onclick=recover;
- const visibility=()=>{if(!doc.hidden&&!$('wallet-view').hidden)void refresh();};doc.addEventListener('visibilitychange',visibility);doc.defaultView?.addEventListener('focus',visibility);const autoRefresh=setInterval(()=>{if(!doc.hidden&&!$('wallet-view').hidden)void refresh();},45000);
+ const visibility=()=>{if(!doc.hidden&&!$('wallet-view').hidden&&(operation.hidden||operation.dataset.kind!=='transactions'))void refresh();};doc.addEventListener('visibilitychange',visibility);doc.defaultView?.addEventListener('focus',visibility);const autoRefresh=setInterval(visibility,45000);
  return {changed,switching,refresh,open,approveChat,leaveAction,openRecovery(chainId){if([4663,8453].includes(Number(chainId)))networkSelect.value=String(chainId);renderNetworkAssets();record=readRecord(Number(networkSelect.value));$('wallet-recover').hidden=!record;if(record)$('wallet-recover').textContent=recoveryLabel();operation.hidden=false;recover();},reset(){generation++;balanceRun++;clearTimeout(timer);operation.hidden=true;}};
 }

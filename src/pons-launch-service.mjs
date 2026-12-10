@@ -87,10 +87,12 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
    try{await ownerFrom(req);}catch(error){return {status:error.status||401,body:{error:error.message}};}
    if(!validAddress(data.account))return {status:400,body:{error:'Invalid wallet address.'}};
    const account=data.account.toLowerCase(),entry=activityCache.get(account);
-   if(entry&&entry.until>now())return {status:200,body:{account,rows:entry.rows}};
-   const rows=await recentBaseActivity(account,{key:env.GOLDRUSH_API_KEY,fetchImpl,listLaunches:async()=>(await getStore()).baseLaunchAddresses()});
+   if(entry&&(entry.pending||entry.until>now()))return {status:200,body:{account,rows:await entry.promise}};
    if(activityCache.size>=250)activityCache.delete(activityCache.keys().next().value);
-   activityCache.set(account,{rows,until:now()+60000});return {status:200,body:{account,rows}};
+   const item={pending:true};
+   item.promise=recentBaseActivity(account,{key:env.GOLDRUSH_API_KEY,fetchImpl,listLaunches:async()=>(await getStore()).baseLaunchAddresses()})
+    .then(rows=>{item.until=now()+60000;return rows;},error=>{item.until=now()+15000;throw error;}).finally(()=>{item.pending=false;});
+   activityCache.set(account,item);return {status:200,body:{account,rows:await item.promise}};
   }
   if(path.endsWith('/fees')){
    try{await ownerFrom(req);}catch(error){return {status:error.status||401,body:{error:error.message}};}

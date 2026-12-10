@@ -18,3 +18,19 @@ test('zero-value transfer logs cannot appear as a wallet send from a third-party
  const incoming={...tx,from_address:asset,classification:{type:'send_token',sent:[{...leg,amount:'0.0000'}]}};
  assert.deepEqual(summarizeActivity([incoming],wallet,new Set([asset])),[]);
 });
+
+test('recovers a creator claim from its ledger and selector during a provider outage',async()=>{
+ const {recentBaseActivity}=await import('../src/base-wallet-activity.mjs');
+ const ledger='0x7c836e937831cd5931a1acbb9117df9714d7d1f7';
+ const item={hash,timestamp:tx.block_signed_at,status:'ok',from:{hash:wallet},to:{hash:ledger},raw_input:'0x817db73b'+'0'.repeat(64),value:'0'};
+ const rows=await recentBaseActivity(wallet,{fetchImpl:async()=>Response.json({items:[item,{...item,hash:'0x'+'4'.repeat(64),raw_input:'0x12345678'}]})});
+ assert.deepEqual(rows.map(r=>[r.label,r.status]),[['Fee claim','Confirmed'],['Contract interaction','Confirmed']]);
+});
+test('claim submission and confirmation share one account history entry',async()=>{
+ const {saveBaseClaim,readWalletActionHistory}=await import('../public/chat-state.js');
+ const data=new Map(),store={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+ await saveBaseClaim(store,wallet,hash,'submitted');
+ await saveBaseClaim(store,wallet,hash,'confirmed','1 GOOGLc');
+ const rows=readWalletActionHistory(store,wallet,8453);
+ assert.equal(rows.length,1);assert.equal(rows[0].detail,'1 GOOGLc');assert.equal(rows[0].state,'confirmed');
+});

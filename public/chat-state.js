@@ -56,6 +56,13 @@ export function archiveWalletAction(storage,account,chainId,record){
  rows.push({...record,archiveId:record.archiveId||Math.random().toString(36).slice(2),archivedAt:new Date().toISOString()});
  storage.setItem(key,JSON.stringify(rows.slice(-25)));
 }
+export async function saveBaseClaim(storage,account,txHash,state,detail=''){
+ if(!hash(txHash))return;
+ const rows=readWalletActionHistory(storage,account,8453),id=txHash.toLowerCase();
+ const existing=rows.find(row=>row.hash?.toLowerCase()===id);
+ const record={...existing,hash:id,archiveId:id,archivedAt:existing?.archivedAt||new Date().toISOString(),state,detail,review:{account,chainId:8453,kind:'fee-claim'}};
+ await storage.setItem(walletActionHistoryKey(account,8453),JSON.stringify([...rows.filter(row=>row!==existing),record].slice(-25)));
+}
 export function readWalletActionHistory(storage,account,chainId){try{const rows=JSON.parse(storage.getItem(walletActionHistoryKey(account,chainId))||'[]');return Array.isArray(rows)?rows.filter(row=>row?.review?.account?.toLowerCase()===account.toLowerCase()&&row.review.chainId===Number(chainId)).slice(-25):[];}catch{return[];}}
 export function updateWalletActionHistory(storage,account,chainId,record){if(!record?.archiveId)return false;const rows=readWalletActionHistory(storage,account,chainId),index=rows.findIndex(row=>row.archiveId===record.archiveId);if(index<0)return false;rows[index]=record;storage.setItem(walletActionHistoryKey(account,chainId),JSON.stringify(rows));return true;}
 export function readWalletAction(storage,account,chainId){

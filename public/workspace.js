@@ -21,7 +21,7 @@ import {mountDinnLaunches} from './dinn-launches.js';
 
 import {renderInspection} from './token-report.js';
 
-import {savedChatResult,appendChatState,restoreChatState,isSwapStatusQuestion,savedSwap,swapReceipt,walletActionKey,walletActionConfirmed} from './chat-state.js';
+import {saveBaseClaim,savedChatResult,appendChatState,restoreChatState,isSwapStatusQuestion,savedSwap,swapReceipt,walletActionKey,walletActionConfirmed} from './chat-state.js';
 
 import {dexCheckoutFor,profileText} from './dex-profile.js';
 
@@ -1405,8 +1405,14 @@ function armBaseFeeClaim(review) {
    armBaseFeeClaim(fresh);return;
   }
   const {executeBaseFeeClaim}=await import('/pons/entry.js');
+  const storage=accountRecords.scope();let submitted,savePending;
   const message=await executeBaseFeeClaim(fresh,{provider:connected,current,sendTransaction:walletSource==='embedded'?walletSendTransaction:null,
-   onSubmitted:hash=>{if(current())appendChatActionNote(reply,'Fee claim submitted on Base.',{hash,chainId:8453});}});
+   onSubmitted:hash=>{submitted=hash;savePending=saveBaseClaim(storage,wallet,hash,'submitted').catch(()=>{});if(current())appendChatActionNote(reply,'Fee claim submitted on Base.',{hash,chainId:8453});}});
+  await savePending;
+  if(submitted&&current()&&!message.startsWith('Still waiting')){
+   const detail=message.match(/^Received (.+) in your wallet on Base\.$/)?.[1]||'';
+   await saveBaseClaim(storage,wallet,submitted,message.includes('reverted')?'reverted':'confirmed',detail).catch(()=>{});
+  }
   if(current()){appendChatActionNote(reply,message);launchesView?.walletChanged();void walletUI?.refresh();}
  }};
 }
