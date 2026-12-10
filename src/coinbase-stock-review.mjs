@@ -1,6 +1,8 @@
 import {decodeAbiParameters, hashTypedData, maxUint256, parseAbiParameters} from 'viem';
 import {address, same} from './robinhood-wallet-call.mjs';
 
+export const coinbaseNativeEth='0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+
 export function matchesReview(price, pool, now = Date.now()) {
   const tx = price.transaction;
   const typed = price.permit2?.eip712;

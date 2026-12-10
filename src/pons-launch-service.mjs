@@ -23,7 +23,7 @@ import {createPonsLaunchStore} from './pons-launch-store.mjs';
 
 import {registry as baseStocks} from './base-wallet-holdings.mjs';
 import {recentBaseActivity} from './base-wallet-activity.mjs';
-const PATHS=new Set(['/api/dinn/launches/swap-assets','/api/dinn/launches/wallet-activity','/api/dinn/launches/list','/api/dinn/launches/register','/api/dinn/launches/fees']);
+const PATHS=new Set(['/api/dinn/launches/swap-sale','/api/dinn/launches/swap-assets','/api/dinn/launches/wallet-activity','/api/dinn/launches/list','/api/dinn/launches/register','/api/dinn/launches/fees']);
 const validAddress=value=>typeof value==='string'&&/^0x[0-9a-f]{40}$/i.test(value);
 const publicLaunch=item=>Object.fromEntries(['hash','token','curve','name','symbol','logo','pairToken','pairSymbol','blockNumber','launchedAt'].filter(key=>item[key]!==undefined).map(key=>[key,item[key]]));
 function publicMetrics(state){
@@ -70,6 +70,14 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
   if(!PATHS.has(path))return {status:404,body:{error:'Unknown launch history action.'}};
   if(!enabled())return {status:503,body:{error:'Dinn launch history is unavailable.'}};
   if(!data||typeof data!=='object'||Array.isArray(data))return {status:400,body:{error:'Invalid launch history request.'}};
+  if(path.endsWith('/swap-sale')){
+   try{
+    await ownerFrom(req);
+    const {launchSale}=await import('./launch-sale.mjs');
+    const body=await launchSale(data,{env,fetchImpl,launches:await (await getStore()).baseLaunchAddresses()});
+    return {status:200,body};
+   }catch(error){return {status:error.status||400,body:{error:error.publicMessage||'A swap quote is unavailable for this amount. Try again shortly.'}};}
+  }
   if(path.endsWith('/swap-assets')){
    const [stocks,launches]=await Promise.allSettled([baseStocks(),getStore().then(s=>s.baseLaunchAddresses())]);
    const assets=[stocks,launches].flatMap((result,index)=>result.status==='fulfilled'?result.value.filter(row=>validAddress(row.address)&&row.symbol).map(row=>({...row,kind:index?'launch':'stock'})):[]);

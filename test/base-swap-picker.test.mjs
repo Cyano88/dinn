@@ -10,10 +10,10 @@ test('swap selections preserve address, amount and direction in stock reviews',(
  assert.throws(()=>stockSwapOrder(eth,stock,'1'),/Choose USDC/);
 });
 
-test('STACK can only receive its verified stock pair when the previous selection was USDC',()=>{
+test('STACK can be sold into core assets and its verified stock pair',()=>{
  const cash={...usdc,address:'0x'+'3'.repeat(40)},other={...stock,address:'0x'+'4'.repeat(40)};
- assert.deepEqual(receiveChoices(launch,[launch,cash,other,stock]),[stock]);
- assert.deepEqual(receiveChoices(launch,[launch,cash,other]),[]);
+ assert.deepEqual(receiveChoices(launch,[launch,cash,other,stock]),[cash,stock]);
+ assert.deepEqual(receiveChoices(launch,[launch,cash,other]),[cash]);
  assert.deepEqual(receiveChoices(stock,[launch,cash,stock]),[launch,cash]);
 });
 
@@ -23,4 +23,11 @@ test('insufficient balance detection preserves exact units and unknown balances'
  assert.equal(exceedsBalance('1000000000000000.000000000000000001','1000000000000000'),true);
  assert.equal(exceedsBalance('1',null),false);
  assert.equal(exceedsBalance('0.00000001','0'),true);
+});
+
+test('launch sales bind the chosen core asset and exact typed amount',()=>{
+ for(const [i,symbol] of ['ETH','USDC','USDT','WETH'].entries()){
+  const address='0x'+String(i).repeat(40);
+  assert.deepEqual(stockSwapOrder(launch,{address,symbol},'10000'),{asset:launch.address,outputAsset:address,amount:'10000'});
+ }
 });

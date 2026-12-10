@@ -12,6 +12,7 @@ export function stockSwapOrder(pay,receive,amount){
  if(!pay||!receive)throw Error('Choose both swap assets.');
  if(!pay.kind&&!receive.kind)return null;
  if(!/^\d+(?:\.\d+)?$/.test(amount)||!/[1-9]/.test(amount))throw Error('Enter a positive amount.');
+ if(pay.kind==='launch'&&!receive.kind&&['ETH','USDC','USDT','WETH'].includes(receive.symbol))return {asset:pay.address,outputAsset:receive.address,amount};
  if(pay.kind==='stock'&&!receive.kind&&receive.symbol==='USDC')return 'Sell '+amount+' '+pay.symbol+' for USDC on Base '+pay.address;
  if(receive.kind==='stock'&&!pay.kind&&pay.symbol==='USDC')return 'Buy '+receive.symbol+' with '+amount+' USDC on Base '+receive.address;
  const launch=[pay,receive].find(a=>a.kind==='launch'),stock=[pay,receive].find(a=>a.kind==='stock');

@@ -1,6 +1,6 @@
 ﻿import {concat, createPublicClient, custom, decodeEventLog, encodeFunctionData, erc20Abi, formatUnits, numberToHex, recoverTypedDataAddress, size} from 'viem';
 import {base} from 'viem/chains';
-import {isSupportedSale, matchesReview} from '../src/coinbase-stock-review.mjs';
+import {coinbaseNativeEth,isSupportedSale, matchesReview} from '../src/coinbase-stock-review.mjs';
 import {isBaseSwapSettler} from '../src/base-swap-settler.mjs';
 import {same} from '../src/robinhood-wallet-call.mjs';
 
@@ -40,7 +40,8 @@ export async function executeStockSale({pool, quote, step, expiresAt}, {provider
         !await isBaseSwapSettler(client,quote.transaction.to)) throw Error('Request a fresh swap review.');
   };
   await assertWallet();
-  const decimals = await Promise.all([pool.asset,pool.outputAsset].map(asset=>client.readContract({address:asset.address,abi:erc20Abi,functionName:'decimals'})));
+  const nativeOut=same(pool.outputAsset.address,coinbaseNativeEth);
+  const decimals = await Promise.all([pool.asset,pool.outputAsset].map(asset=>same(asset.address,coinbaseNativeEth)?18:client.readContract({address:asset.address,abi:erc20Abi,functionName:'decimals'})));
   if (decimals[0] !== pool.asset.decimals || decimals[1] !== pool.outputAsset.decimals) throw Error('Token units changed. Request a fresh sale review.');
   if (typeof sendTransaction !== 'function' || (step === 'sale' && typeof signTypedData !== 'function')) {
     throw Error('Reconnect your Dinn wallet before approving this review.');
@@ -74,6 +75,11 @@ export async function executeStockSale({pool, quote, step, expiresAt}, {provider
   if (step==='allowance') {
     if (await allowance() !== amount) throw Error('The approved amount could not be verified.');
     return 'Spending permission confirmed.';
+  }
+  if(nativeOut){
+    const tx=await client.getTransaction({hash});
+    if(!same(tx.to,to)||!same(tx.from,pool.account)||!same(tx.input,data)||tx.value!==0n||netTransfer(receipt,pool.asset.address,pool.account)!==-amount)throw Error('Could not verify the ETH swap.');
+    return 'Swap confirmed on Base. Sold '+formatUnits(amount,pool.asset.decimals)+' '+pool.asset.symbol+' for ETH.';
   }
   const received = netTransfer(receipt,pool.outputAsset.address,pool.account);
   if (netTransfer(receipt,pool.asset.address,pool.account)!==-amount || received<BigInt(quote.minToAmount)) throw Error('Could not verify the token amounts.');

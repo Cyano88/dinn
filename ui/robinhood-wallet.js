@@ -16,7 +16,7 @@ export async function submitRobinhoodWallet({review,provider,sendTransaction,add
  }finally{if(switching)onSwitch(false,false);}});
 }
 const compact=v=>Number(v).toLocaleString('en',{maximumSignificantDigits:7});
-export function mountRobinhoodWallet({api,getSwapAssets,reviewStockOrder,executeStockOrder,getActivity,getAccount,getProvider,getSendTransaction=()=>null,getWalletSource=()=>null,getEpoch,onSwitch,doc=document}){
+export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOrder,executeStockOrder,getActivity,getAccount,getProvider,getSendTransaction=()=>null,getWalletSource=()=>null,getEpoch,onSwitch,doc=document}){
  const $=id=>doc.getElementById(id),node=(tag,text)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;return e;};let generation=0,owner=null,timer,record=null,busy=false,known=[],knownChain=null,balanceRun=0,attempts=0;
  const operation=$('wallet-operation');operation.hidden=true;
  function leaveAction(restoreFocus=false){
@@ -212,33 +212,35 @@ export function mountRobinhoodWallet({api,getSwapAssets,reviewStockOrder,execute
   const updateEstimate=()=>{
    clearTimeout(delay);controller?.abort();
    const version=++sequence,value=amount.value.trim();
-   estimate.textContent='';if(validateBalance())return;
+   estimate.removeAttribute('aria-label');estimate.textContent='';if(validateBalance())return;
    if(!/^\d+(?:\.\d+)?$/.test(value)||!/[1-9]/.test(value))return;
    const pay=swapChoice.asset(from.value),receive=swapChoice.asset(out.value);
    try{if(!receive)throw Error('No supported pair is available for this token.');if(same(pay.address,receive.address))throw Error('Choose two different assets.');stockSwapOrder(pay,receive,value);}
    catch(e){estimate.textContent=e.message;return;}
-   estimate.textContent='Checking price...';
+   const shimmer=node('span');shimmer.className='launch-skeleton-value swap-estimate-shimmer';shimmer.setAttribute('aria-hidden','true');
+   estimate.setAttribute('aria-label','Getting swap estimate');estimate.replaceChildren(shimmer);
    delay=setTimeout(async()=>{
     if(!current()||!form.isConnected)return;
     controller=new AbortController();
     try{
-     const q=await api('/api/robinhood/route/estimate',{kind:'swap',chainId:8453,account,asset:pay.address,outputAsset:receive.address,amount:value},controller.signal);
+     const order=stockSwapOrder(pay,receive,value);
+     const q=order&&typeof order==='object'?await launchSale(order,account,false,controller.signal):await api('/api/robinhood/route/estimate',{kind:'swap',chainId:8453,account,asset:pay.address,outputAsset:receive.address,amount:value},controller.signal);
      if(version!==sequence||!current()||!form.isConnected)return;
      if(!(Number(q.expectedAmount)>0)||!(q.expiresAt>Date.now()))throw Error();
-     estimate.textContent='Estimated receive: '+compact(q.expectedAmount)+' '+receive.symbol+walletUsd(q.expectedAmount,8453,receive.address);
+     estimate.removeAttribute('aria-label');estimate.textContent='Estimated receive: '+compact(q.expectedAmount)+' '+receive.symbol+walletUsd(q.expectedAmount,8453,receive.address);
      delay=setTimeout(()=>{if(version===sequence&&form.isConnected)estimate.textContent='Estimate expired. Review swap for a fresh price.';},q.expiresAt-Date.now());
-    }catch{if(version===sequence&&current()&&form.isConnected)estimate.textContent='No current estimate for this amount.';}
+    }catch{if(version===sequence&&current()&&form.isConnected){estimate.removeAttribute('aria-label');estimate.textContent='No current estimate for this amount.';}}
    },600);
   };
   operation.addEventListener('balances',function refreshPicker(){if(form.isConnected){swapChoice.refreshBalances();updateEstimate();}else operation.removeEventListener('balances',refreshPicker);});
   amount.addEventListener('input',updateEstimate);from.addEventListener('change',updateEstimate);out.addEventListener('change',updateEstimate);
  }
  async function showStockReview(order){
-  const result=await reviewStockOrder(order,account,current);
+  const result=typeof order==='object'?await launchSale(order,account,true):await reviewStockOrder(order,account,current);
   if(!current()||!result)return;
   const review=result.actions?.find(a=>a.id==='coinbase_stock_review');
   if(!review){operation.replaceChildren(heading,form);error.textContent=result.message;reviewButton.disabled=!!balanceWarning();return;}
-  if(!same(review.pool?.account,account)||!same(review.pool.asset.address,from.value)||!same(review.pool.outputAsset.address,out.value)||unitsMismatch())throw Error('Swap details changed. Review again.');
+  if(!same(review.pool?.account,account)||!same(review.pool.asset.address,from.value)||!same(review.pool.outputAsset.address,same(out.value,ZERO)?'0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee':out.value)||unitsMismatch())throw Error('Swap details changed. Review again.');
   function unitsMismatch(){const [whole,fraction='']=amount.value.trim().split('.');const digits=review.pool.asset.decimals;return fraction.length>digits||BigInt(whole+fraction.padEnd(digits,'0'))!==BigInt(review.pool.amountRaw);}
   const permission=review.step==='allowance',terms=review.display;
   if(!terms)throw Error('Refresh Wallet to get the latest swap details.');
@@ -248,7 +250,7 @@ export function mountRobinhoodWallet({api,getSwapAssets,reviewStockOrder,execute
   const rows=node('dl');rows.className='swap-review-rows';operation.append(rows);
   const row=(host,label,value)=>host.append(node('dt',label),node('dd',value));
   row(rows,'You pay',spend);
-  row(rows,'Estimated receive',displayAmount(terms.expected)+' '+receive+walletUsd(terms.expected,8453,review.pool.outputAsset.address));
+  row(rows,'Estimated receive',displayAmount(terms.expected)+' '+receive+walletUsd(terms.expected,8453,out.value));
   const fee=permission?review.allowanceFeeEth:terms.networkFee;
   row(rows,permission?'Approval cost (est.)':'Network cost (est.)',usdValue(fee,terms.ethUsd)||estimatedEthFee(fee,terms.ethUsd));
   const more=node('details'),breakdown=node('dl');breakdown.className='swap-review-rows';

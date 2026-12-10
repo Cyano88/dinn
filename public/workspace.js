@@ -1583,6 +1583,11 @@ void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');wall
  const token=await getAccessToken();
  const response=await fetch('/api/dinn/launches/swap-assets',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:'{}',signal:AbortSignal.timeout(15000)});
  if(!response.ok)throw Error('Swap assets unavailable.');return response.json();
+ },launchSale:async(order,account,review,signal)=>{
+  const {getAccessToken}=await import('/auth/entry.js');
+  const token=await getAccessToken();
+  const response=await fetch('/api/dinn/launches/swap-sale',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({...order,account,review}),signal:signal||AbortSignal.timeout(45000)});
+  const result=await response.json();if(!response.ok)throw Error(result.error||'Swap quote unavailable.');return result;
  },reviewStockOrder:requestStockSaleReview,executeStockOrder:async(review,current,onSubmitted)=>{
   const {executeStockSale}=await import('/pons/entry.js');
   return executeStockSale(review,{provider,current,onSubmitted,sendTransaction:walletSendTransaction,signTypedData:walletSignTypedData});

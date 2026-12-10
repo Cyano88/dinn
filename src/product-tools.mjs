@@ -329,7 +329,7 @@ async function baseStockTradeAction(args,context,dependencies={}){
  }
  return {message:`${verb} ${spend}${kind==='buy'?usd:''} would get you about **${expectedDisplay} ${receive}**${kind==='sell'?usd:''}.\n\nIf the price moves 1% against you, that drops to about ${minimumDisplay} ${receive}${minimumUsd}.\n\nThis is a pool estimate. Coinbase did not return executable terms for this amount.`,actions:[]};
 }
-async function stockReviewMessage(quote,providerPrice,kind,order,usd,dependencies,extras={}){
+export async function stockReviewMessage(quote,providerPrice,kind,order,usd,dependencies,extras={}){
  const spend=displayAmount(quote.amount)+' '+quote.asset.symbol;
  const receive=quote.outputAsset.symbol;
    const step=providerPrice.needsAllowance?'allowance':'sale';
