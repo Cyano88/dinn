@@ -1,3 +1,4 @@
+import {policyLink} from '../public/policy-link.js';
 import React,{useEffect,useState} from 'react';
 import {getAccessToken,usePrivy} from '@privy-io/react-auth';
 
@@ -46,9 +47,9 @@ function PolicyReview({owner,policy,children}){
    <label className="policy-consent">
      <input type="checkbox" checked={checked} disabled={state==='saving'} onChange={e=>setChecked(e.target.checked)}/>
      <span>{policy.preview?'I acknowledge the ': 'I agree to the '}
-       <a href={policy.terms} target="_blank" rel="noopener noreferrer">Terms of Service</a>
+       <a href={policyLink(policy.terms,location.origin)}>Terms of Service</a>
        {policy.preview?' and have read the ':' and acknowledge the '}
-       <a href={policy.privacy} target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+       <a href={policyLink(policy.privacy,location.origin)}>Privacy Policy</a>.
      </span>
    </label>
    <button type="button" className="social-login policy-primary" disabled={!checked||state==='saving'} onClick={accept}>

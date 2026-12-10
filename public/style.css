@@ -125,3 +125,6 @@ img.brandmark{background:none;border-radius:0;object-fit:contain}img.signin-symb
 .policy-review .policy-primary:hover:not(:disabled) { background:#24543d; color:#fff; border-color:#24543d }
 .policy-review .policy-primary:focus-visible { outline:2px solid #286b4b; outline-offset:3px }
 .policy-review .policy-primary:active:not(:disabled) { background:#102f21; border-color:#102f21 }
+
+.policy-consent a { color:#205e42; text-decoration:underline; text-underline-offset:3px }
+.policy-consent a:hover,.policy-consent a:focus-visible { color:#102f21 }
