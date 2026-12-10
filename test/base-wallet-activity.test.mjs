@@ -13,3 +13,8 @@ test('unsupported airdrops are excluded while supported incoming tokens appear',
  assert.deepEqual(summarizeActivity([incoming],wallet,new Set()),[]);
  assert.equal(summarizeActivity([incoming],wallet,new Set([asset]))[0].label,'Received');
 });
+
+test('zero-value transfer logs cannot appear as a wallet send from a third-party transaction',()=>{
+ const incoming={...tx,from_address:asset,classification:{type:'send_token',sent:[{...leg,amount:'0.0000'}]}};
+ assert.deepEqual(summarizeActivity([incoming],wallet,new Set([asset])),[]);
+});

@@ -38,7 +38,7 @@ export function mountRobinhoodWallet({api,getActivity,getAccount,getProvider,get
    if(!action||!hash(action.hash)||!same(action.review?.account,account))continue;
    const id=action.hash.toLowerCase(),prior=rows.get(id),kind=action.review.kind;
    const label=({swap:'Swap',bridge:'Bridge',send:'Sent',burn:'Burn'})[kind]||'Wallet action';
-   rows.set(id,{hash:id,at:prior?.at||action.archivedAt||null,label,detail:prior?.detail||[action.review.amount,action.review.asset?.symbol].filter(Boolean).join(' '),status:prior?.status||(['verified','confirmed'].includes(action.state)?'Confirmed':['reverted','rejected'].includes(action.state)?'Failed':'Pending')});
+   rows.set(id,{hash:id,at:prior?.at||action.archivedAt||null,label,detail:prior?.detail||[action.review.amount,action.review.asset?.symbol].filter(Boolean).join(' '),status:prior?.status||(['verified','confirmed'].includes(action.state)?'Confirmed':['reverted','rejected'].includes(action.state)?'Failed':'Submitted')});
   }
   status.textContent=failed?'Network history is unavailable right now.':rows.size?'':'No recent transactions.';
   status.hidden=!status.textContent;
@@ -49,6 +49,18 @@ export function mountRobinhoodWallet({api,getActivity,getAccount,getProvider,get
    a.append(info,node('time',row.at?new Date(row.at).toLocaleDateString(undefined,{month:'short',day:'numeric'}):''));li.append(a);list.append(li);
   }
   operation.append(list);
+  // Old submissions may have settled outside the indexer's latest page.
+  const provider=getProvider(),unsettled=[...rows.values()].filter(row=>row.status==='Submitted');
+  if(provider&&unsettled.length)void (async()=>{
+   if(BigInt(await provider.request({method:'eth_chainId'}))!==8453n)return;
+   for(let i=0;i<unsettled.length;i+=4)await Promise.allSettled(unsettled.slice(i,i+4).map(async row=>{
+    const receipt=await provider.request({method:'eth_getTransactionReceipt',params:[row.hash]});
+    if(!receipt||!same(receipt.from,account)||!same(receipt.transactionHash,row.hash)||!same(account,getAccount())||run!==historyRun||!list.isConnected)return;
+    const line=list.querySelector('a[href$="'+row.hash+'"] small');
+    if(line&&['0x0','0x1'].includes(receipt.status))line.textContent=[row.detail,receipt.status==='0x1'?'Confirmed':'Failed'].filter(Boolean).join(' \u00b7 ');
+   }));
+  })().catch(()=>{});
+
   const unresolved=readRecord(8453);
   if(unresolved&&!unresolved.hash&&!terminal.includes(unresolved.state)){
    const pending=node('button','Review pending wallet request');pending.type='button';pending.className='subtle';pending.onclick=()=>{record=unresolved;recover();};operation.append(pending);

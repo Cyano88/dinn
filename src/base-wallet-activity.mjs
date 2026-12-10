@@ -19,7 +19,7 @@ export function summarizeActivity(items,account,supported){
   const hash=tx.tx_hash?.toLowerCase(),at=tx.block_signed_at;
   if(!/^0x[0-9a-f]{64}$/.test(hash)||seen.has(hash)||!Number.isFinite(Date.parse(at)))continue;
   const c=tx.classification||{},out=tx.from_address?.toLowerCase()===account.toLowerCase(),incoming=tx.to_address?.toLowerCase()===account.toLowerCase();
-  const legs=key=>(Array.isArray(c[key])?c[key]:[]).filter(leg=>supported.has(leg.token?.contract_address?.toLowerCase()));
+  const legs=key=>(Array.isArray(c[key])?c[key]:[]).filter(leg=>supported.has(leg.token?.contract_address?.toLowerCase())&&Number(leg.amount)>0&&Number.isFinite(Number(leg.amount)));
   const sent=legs('sent'),received=legs('received');
   if(!sent.length&&!received.length&&!out&&!(incoming&&/^0*[1-9]\d*$/.test(String(tx.value))))continue;
   const fmt=leg=>Number(leg.amount).toLocaleString('en-US',{maximumSignificantDigits:6})+' '+String(leg.token.contract_ticker_symbol||'tokens').slice(0,20);
