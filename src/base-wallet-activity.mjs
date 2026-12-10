@@ -31,12 +31,20 @@ export function summarizeActivity(items,account,supported){
  return rows;
 }
 
-async function explorerActivity(account,fetchImpl){
- const response=await fetchImpl('https://base.blockscout.com/api/v2/addresses/'+account+'/transactions',{signal:AbortSignal.timeout(8000),redirect:'error'});
+export function validActivityCursor(value){
+ if(!value||typeof value!=='object'||!Number.isSafeInteger(value.block_number)||value.block_number<0||!Number.isSafeInteger(value.index)||value.index<0)return false;
+ return Object.entries(value).every(([key,v])=>{
+  if(['block_number','index','items_count','fee','value'].includes(key))return /^\d{1,80}$/.test(String(v));
+  if(key==='hash')return /^0x[0-9a-f]{64}$/i.test(v);
+  return key==='inserted_at'&&typeof v==='string'&&v.length<=40&&Number.isFinite(Date.parse(v));
+ });
+}
+async function explorerActivity(account,fetchImpl,cursor){
+ const response=await fetchImpl('https://base.blockscout.com/api/v2/addresses/'+account+'/transactions'+(cursor?'?'+new URLSearchParams(cursor):''),{signal:AbortSignal.timeout(8000),redirect:'error'});
  if(!response.ok)throw Error('Explorer unavailable.');
- const {items}=await response.json();
+ const {items,next_page_params}=await response.json();
  if(!Array.isArray(items))throw Error('Invalid explorer response.');
- return items.flatMap(tx=>{
+ const rows=items.flatMap(tx=>{
   const hash=tx.hash?.toLowerCase(),out=tx.from?.hash?.toLowerCase()===account.toLowerCase();
   if(!/^0x[0-9a-f]{64}$/.test(hash)||!Number.isFinite(Date.parse(tx.timestamp))||(!out&&tx.to?.hash?.toLowerCase()!==account.toLowerCase()))return [];
   const claim=out&&tx.to?.hash?.toLowerCase()==='0x7c836e937831cd5931a1acbb9117df9714d7d1f7'&&['0x817db73b','0x865032c4'].includes(tx.raw_input?.slice(0,10)?.toLowerCase());
@@ -44,12 +52,15 @@ async function explorerActivity(account,fetchImpl){
   const value=Number(tx.value)/1e18;
   return [{hash,at:tx.timestamp,label:claim?'Fee claim':approval?'Spending approval':value>0?(out?'Sent':'Received'):'Contract interaction',detail:value>0?value.toLocaleString('en-US',{maximumSignificantDigits:6})+' ETH':'',status:tx.status==='ok'?'Confirmed':tx.status==='error'?'Failed':'Indexed'}];
  });
+ const next=validActivityCursor(next_page_params)?next_page_params:null;
+ return {rows,next,before:next?items.at(-1)?.timestamp:null};
 }
-export async function recentBaseActivity(account,options){
+export async function activityPage(account,options){
  const launches=Promise.resolve().then(()=>options.listLaunches?.()||[]).catch(()=>[]);
- const [explorer,classified,stored]=await Promise.allSettled([explorerActivity(account,options.fetchImpl||fetch),classifiedActivity(account,{...options,listLaunches:()=>launches}),Promise.resolve().then(()=>options.walletLaunches?.()||[])]);
+ const [explorer,classified,stored]=await Promise.allSettled([explorerActivity(account,options.fetchImpl||fetch,options.cursor),options.cursor?[]:classifiedActivity(account,{...options,listLaunches:()=>launches}),options.cursor?[]:Promise.resolve().then(()=>options.walletLaunches?.()||[])]);
+ if(options.cursor&&explorer.status==='rejected')throw explorer.reason;
  if(explorer.status==='rejected'&&classified.status==='rejected'&&!stored.value?.length)throw Error('Activity could not be loaded.');
- const rows=new Map((explorer.value||[]).map(row=>[row.hash,row]));
+ const rows=new Map((explorer.value?.rows||[]).map(row=>[row.hash,row]));
  for(const row of classified.value||[]){
   if(['Fee claim','Spending approval'].includes(rows.get(row.hash)?.label))rows.set(row.hash,{...row,label:rows.get(row.hash).label});
   else rows.set(row.hash,row);
@@ -59,5 +70,7 @@ export async function recentBaseActivity(account,options){
   if(row){row.label='Token launch';row.detail=launch.symbol;}
  }
  for(const row of stored.value||[])rows.set(row.hash,row);
- return [...rows.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,50);
+ return {rows:[...rows.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)),next:explorer.value?.next||null,before:explorer.value?.before||null};
 }
+
+export async function recentBaseActivity(account,options){return (await activityPage(account,options)).rows;}

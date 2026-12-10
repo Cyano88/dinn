@@ -325,3 +325,5 @@ article.agent-market-card{cursor:default}
 .wallet-swap-progress{display:table;margin:.75rem 0;font-weight:600}
 
 .wallet-history-skeleton{display:block;width:min(72%,20rem);height:.85rem;margin:1.25rem 0;border-radius:4px;background:#edf1ed}.wallet-history-skeleton:nth-child(2){width:min(52%,14rem)}
+
+.wallet-history-pager[hidden]{display:none}.wallet-history-pager button:first-child::after{transform:rotate(135deg)}

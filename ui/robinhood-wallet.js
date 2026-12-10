@@ -34,7 +34,7 @@ export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOr
   operation.dataset.kind='transactions';operation.hidden=false;operation.replaceChildren(node('h2','Transactions'));
   const status=node('div');status.setAttribute('role','status');status.setAttribute('aria-label','Loading recent transactions');
   for(let i=0;i<3;i++){const bar=node('span');bar.className='shimmer wallet-history-skeleton';bar.setAttribute('aria-hidden','true');status.append(bar);}operation.append(status);
-  let indexed=[],failed=false;try{indexed=await getActivity(account);}catch{failed=true;}
+  let indexed=[],cursor=null,before=null,failed=false;try{const result=await getActivity(account);indexed=result.rows;cursor=result.next;before=result.before;}catch{failed=true;}
   if(run!==historyRun||operation.hidden||operation.dataset.kind!=='transactions'||!same(account,getAccount()))return;
   const rows=new Map(indexed.map(row=>[row.hash,row])),savedActions=new Map(),storage=accountRecords.scope();
   for(const action of [...readWalletActionHistory(accountRecords.scope(),account,8453),readRecord(8453)]){
@@ -51,12 +51,41 @@ export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOr
   status.removeAttribute('aria-label');status.textContent=failed?(rows.size?'Showing saved transactions.':'Recent transactions could not load.'):rows.size?'':'No recent transactions.';
   status.hidden=!status.textContent;
   const list=node('ul');list.className='wallet-history';
-  for(const row of [...rows.values()].sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0)).slice(0,30)){
+  const pager=node('nav'),prev=node('button'),next=node('button'),pageNumber=node('span');
+  pager.className='launch-pager wallet-history-pager';pager.setAttribute('aria-label','Transaction pages');
+  for(const [button,label] of [[prev,'Previous page'],[next,'Next page']]){button.type='button';button.title=label;button.setAttribute('aria-label',label);}
+  pageNumber.setAttribute('aria-live','polite');pager.append(prev,pageNumber,next);operation.append(list,pager);
+  let page=0,loading=false;
+  const ordered=()=>[...rows.values()].sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));
+  const current=()=>run===historyRun&&list.isConnected&&!operation.hidden&&operation.dataset.kind==='transactions'&&same(account,getAccount());
+  prev.onclick=()=>{if(!loading&&page>0){page--;render();}};
+  next.onclick=async()=>{
+   if(loading)return;
+   const start=(page+1)*10;
+   loading=true;prev.disabled=true;next.disabled=true;
+   try{
+    while(cursor){
+     const sorted=ordered();
+     if(sorted.length>=start+10&&Date.parse(sorted[start+9].at)>=Date.parse(before))break;
+     const result=await getActivity(account,cursor);if(!current())return;
+     if(result.next&&JSON.stringify(result.next)===JSON.stringify(cursor))throw Error('Repeated history page.');
+     for(const row of result.rows)if(!rows.has(row.hash))rows.set(row.hash,row);
+     cursor=result.next;before=result.before;
+    }
+    if(rows.size>start)page++;
+    if(!failed){status.hidden=true;status.textContent='';}
+   }catch{if(current()){status.hidden=false;status.textContent='Older transactions could not load. Try Next again.';}}
+   finally{loading=false;if(current())render();}
+  };
+  function render(){
+   list.replaceChildren();
+   pager.hidden=rows.size<=10&&!cursor;prev.disabled=page===0;next.disabled=(page+1)*10>=rows.size&&!cursor;
+   pageNumber.textContent='Page '+(page+1);
+   for(const row of ordered().slice(page*10,(page+1)*10)){
    const li=node('li'),a=node('a'),info=node('span');a.href='https://basescan.org/tx/'+row.hash;a.target='_blank';a.rel='noopener noreferrer';
    info.append(node('strong',row.label),node('small',[row.detail,row.status].filter(Boolean).join(' \u00b7 ')));
    a.append(info,node('time',row.at?new Date(row.at).toLocaleDateString(undefined,{month:'short',day:'numeric'}):''));li.append(a);list.append(li);
   }
-  operation.append(list);
   // Old submissions may have settled outside the indexer's latest page.
   const provider=getProvider(),pending=[...list.querySelectorAll('a')].map(a=>rows.get(a.href.split('/').pop())).filter(row=>row?.status==='Submitted');
   const renderStatus=(row,state)=>{const line=list.querySelector('a[href$="'+row.hash+'"] small');if(line)line.textContent=[row.detail,state].filter(Boolean).join(' · ');};
@@ -82,6 +111,8 @@ export function mountRobinhoodWallet({api,getSwapAssets,launchSale,reviewStockOr
    }));
   })().catch(()=>{});
 
+  }
+  render();
   const unresolved=readRecord(8453);
   if(unresolved&&!unresolved.hash&&!terminal.includes(unresolved.state)){
    const pending=node('button','Review pending wallet request');pending.type='button';pending.className='subtle';pending.onclick=()=>{record=unresolved;recover();};operation.append(pending);

@@ -43,3 +43,17 @@ test('concurrent receipt updates survive reopening history, and a late submissio
  const rows=readWalletActionHistory(storage,wallet,8453);
  assert.deepEqual(rows.map(row=>[row.review.kind,row.state]).sort(),[['approval','confirmed'],['swap','confirmed']]);
 });
+
+test('older transaction pages use the explorer cursor without repeating activity enrichment',async()=>{
+ const {activityPage,validActivityCursor}=await import('../src/base-wallet-activity.mjs');
+ const next={block_number:100,index:4,items_count:50},urls=[];
+ const tx={hash,timestamp:'2026-12-09T09:00:00Z',status:'ok',from:{hash:wallet},to:{hash:asset},value:'1'};
+ const options={fetchImpl:async url=>{urls.push(url);return Response.json(url.includes('?')?{items:[{...tx,hash:'0x'+'5'.repeat(64)}]}:{items:[tx],next_page_params:next});}};
+ const first=await activityPage(wallet,options);
+ assert.deepEqual(first.next,next);
+ const second=await activityPage(wallet,{...options,cursor:first.next});
+ assert.equal(second.next,null);
+ assert.notEqual(first.rows[0].hash,second.rows[0].hash);
+ assert.match(urls[1],/block_number=100/);
+ assert.equal(validActivityCursor({...next,url:'https://example.com'}),false);
+});

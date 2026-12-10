@@ -23,7 +23,7 @@ import {createPonsLaunchStore} from './pons-launch-store.mjs';
 
 import {registry as baseStocks} from './base-wallet-holdings.mjs';
 import {walletClient} from './robinhood-wallet.mjs';
-import {recentBaseActivity} from './base-wallet-activity.mjs';
+import {activityPage,validActivityCursor} from './base-wallet-activity.mjs';
 const PATHS=new Set(['/api/dinn/launches/swap-sale','/api/dinn/launches/swap-assets','/api/dinn/launches/wallet-activity','/api/dinn/launches/list','/api/dinn/launches/register','/api/dinn/launches/fees']);
 const validAddress=value=>typeof value==='string'&&/^0x[0-9a-f]{40}$/i.test(value);
 const publicLaunch=item=>Object.fromEntries(['hash','token','curve','name','symbol','logo','pairToken','pairSymbol','blockNumber','launchedAt'].filter(key=>item[key]!==undefined).map(key=>[key,item[key]]));
@@ -104,13 +104,14 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
   if(path.endsWith('/wallet-activity')){
    try{await ownerFrom(req);}catch(error){return {status:error.status||401,body:{error:error.message}};}
    if(!validAddress(data.account))return {status:400,body:{error:'Invalid wallet address.'}};
-   const account=data.account.toLowerCase(),entry=activityCache.get(account);
-   if(entry&&(entry.pending||entry.until>now()))return {status:200,body:{account,rows:await entry.promise}};
+   if(data.cursor!=null&&!validActivityCursor(data.cursor))return {status:400,body:{error:'Invalid history page.'}};
+   const account=data.account.toLowerCase(),key=account+JSON.stringify(data.cursor||null),entry=activityCache.get(key);
+   if(entry&&(entry.pending||entry.until>now()))return {status:200,body:{account,...await entry.promise}};
    if(activityCache.size>=250)activityCache.delete(activityCache.keys().next().value);
    const item={pending:true};
-   item.promise=recentBaseActivity(account,{key:env.GOLDRUSH_API_KEY,fetchImpl,walletLaunches:()=>walletLaunches(account),listLaunches:async()=>(await getStore()).baseLaunchAddresses()})
+   item.promise=activityPage(account,{cursor:data.cursor,key:env.GOLDRUSH_API_KEY,fetchImpl,walletLaunches:()=>walletLaunches(account),listLaunches:async()=>(await getStore()).baseLaunchAddresses()})
     .then(rows=>{item.until=now()+60000;return rows;},error=>{item.until=now()+15000;throw error;}).finally(()=>{item.pending=false;});
-   activityCache.set(account,item);return {status:200,body:{account,rows:await item.promise}};
+   activityCache.set(key,item);return {status:200,body:{account,...await item.promise}};
   }
   if(path.endsWith('/fees')){
    try{await ownerFrom(req);}catch(error){return {status:error.status||401,body:{error:error.message}};}
