@@ -10,10 +10,12 @@ test('a creator can privately revise, approve and attach a site to their own ver
  db.connect=async()=>({...db,release(){}});
  const owner={headers:{authorization:'Bearer alice'}},other={headers:{authorization:'Bearer bob'}};
  const env={OG_API_KEY:'test',OG_MODEL:'test'};
- let runs=0,providerOffline=false;
+ let runs=0,providerOffline=false,injectedGuarantee=false;
  const pages=createCreatorPages({env,db,verify:async x=>x,fetcher:async(url,opts)=>{
   if(providerOffline)return {ok:false,status:503};
   const request=JSON.parse(opts.body);assert.match(request.messages[0].content,/framer\.com\/marketplace\/templates\/buildinaday/);
+  if(!injectedGuarantee){injectedGuarantee=true;return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({supported:true,headline:'Lamp',story:'Compare two beams.',interaction:{title:'Compare',prompt:'Choose a beam',choices:[{label:'Wide',result:'Light the path, ensuring visibility.'},{label:'Narrow',result:'Explore the center of the beam.'}]},design:{background:'#151515',accent:'#ffe800',layout:'split',font:'mono',logo:'hero',order:['links','headline','story'],primaryLink:'Telegram'}})}}]})};}
+  if(!runs)assert.match(request.messages[0].content,/Rewrite the unsupported outcome guarantee/);
   runs++;return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({supported:runs!==1,headline:'Project '+runs,story:'Hello <script>alert(1)</script>',design:{background:'#151515',accent:'#ffe800',layout:'split',font:'mono',logo:'hero',order:['links','headline','story'],primaryLink:'Telegram'}})}}]})};
  }});
  try{
