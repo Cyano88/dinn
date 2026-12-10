@@ -55,3 +55,6 @@ main article p { line-height:1.75 }
 .policy-status { margin:0 0 10px; color:var(--muted); font-size:14px; font-weight:600 }
 
 .nav-status { margin-left:5px; color:var(--muted); font-size:11px; font-weight:500 }
+
+.member-public { display:block; height:auto }
+.public-avatar { border-radius:50%; width:72px; height:72px; margin-bottom:16px; object-fit:cover }

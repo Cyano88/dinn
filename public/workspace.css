@@ -337,3 +337,27 @@ article.agent-market-card{cursor:default}
 .launch-pick-links{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px}
 .launch-pick-links a{margin:0;padding:4px 0;white-space:nowrap;text-underline-offset:3px}
 @media(max-width:740px){.launch-pick-note{align-items:flex-start;flex-direction:column;gap:4px;padding:10px 8px 2px}.launch-pick-links a{min-height:24px}}
+#community-view { width:100%; max-width:860px; margin:0 auto }
+.community-heading,.community-tabs,.member-identity,.member-info,#community-view [data-pages] { display:flex; align-items:center; gap:12px }
+.community-heading { justify-content:space-between }
+.community-tabs { border-bottom:1px solid #dfe5e0; margin:18px 0 }
+.community-tabs button,.member-identity { background:transparent; border:0; color:inherit; font:inherit; text-align:left }
+.community-tabs button { padding:10px 2px; border-bottom:2px solid transparent; color:#526458 }
+.community-tabs button[aria-pressed=true] { color:#193e2d; border-color:#193e2d; font-weight:650 }
+#community-view input { width:100%; border:1px solid #d9e0db; border-radius:10px; padding:12px; font:inherit }
+#community-view [data-join] { margin-top:18px; padding:14px 16px; background:#f3f7f3; border-radius:12px }
+#community-view [data-join] p { margin:0 0 8px }
+#community-view [hidden] { display:none }
+#community-view [data-notice]:empty { margin:0 }
+.member-row { display:grid; grid-template-columns:minmax(0,1fr) auto; padding:15px 0; border-bottom:1px solid #e3e9e4; align-items:center }
+.member-identity { grid-column:1; padding:0; min-width:0 }
+.member-identity strong { overflow-wrap:anywhere }
+.member-avatar { position:relative; display:grid; place-items:center; flex:none; width:38px; height:38px; border-radius:50%; overflow:hidden; background:#e7eee8; color:#31503b }
+.member-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
+.member-info { grid-column:1; margin-left:50px; flex-wrap:wrap; gap:4px 12px; font-size:13px; color:#546157 }
+.member-info a { color:#26573b }
+.member-follow,#community-view [data-pages] button { border:1px solid #cfdad2; border-radius:8px; padding:8px 12px; background:white; color:#193e2d; font:inherit }
+.member-row .member-follow { grid-column:2; grid-row:1/3 }
+#community-view [data-pages] { margin-top:16px }
+.member-shimmer { margin:16px 0; height:46px; border-radius:9px; background:linear-gradient(90deg,#edf1ee 25%,#f7f9f7 45%,#edf1ee 65%); background-size:220% 100%; animation:feedback-shimmer 1.4s ease-in-out infinite }
+@media(prefers-reduced-motion:reduce){.member-shimmer{animation:none}}

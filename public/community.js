@@ -1,0 +1,76 @@
+export function mountCommunity(root,getOwner){
+ const find=s=>root.querySelector(s),results=find('[data-results]'),notice=find('[data-notice]'),search=find('input');
+ const tabs=find('[data-tabs]'),join=find('[data-join]'),mine=find('[data-mine]'),pages=find('[data-pages]');
+ let visible=false,run=0,timer,tab='discover',offset=0,selected=null,me=null,viewer=null;
+ const node=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;};
+ async function request(action,data){
+  const owner=getOwner();
+  const {getAccessToken}=await import('/auth/entry.js');
+  const token=await getAccessToken();
+  if(!token||owner!==getOwner())throw Error('Sign in to open Community.');
+  const res=await fetch('/api/community/'+action,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)});
+  const payload=await res.json();
+  if(!res.ok)throw Error(payload.error||'Community is unavailable. Try again.');
+  return payload;
+ }
+ const current=id=>visible&&run===id&&viewer===getOwner();
+ function profileRow(p,detail){
+  const row=node('div',undefined,'member-row');
+  const identity=node(detail?'div':'button',undefined,'member-identity');
+  if(!detail){identity.type='button';identity.onclick=()=>{selected=p.id;load();};}
+  const avatar=node('span',p.name.slice(0,1),'member-avatar');
+  if(p.avatar){const img=node('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=p.avatar;img.onerror=()=>img.remove();avatar.append(img);}
+  const title=node('strong',p.name);identity.append(avatar,title);
+  const info=node('div',undefined,'member-info');
+  const handle=node('a','@'+p.handle);handle.href='https://x.com/'+encodeURIComponent(p.handle);handle.target='_blank';handle.rel='noopener noreferrer';
+  info.append(handle,node('span',p.followers+' '+(p.followers===1?'follower':'followers')+' on Dinn'+(detail?' · '+p.following+' following':'')));
+  row.append(identity,info);
+  if(detail){const link=node('a','Public profile');link.href='/community/'+p.id;info.append(link);}
+  if(me&&me!==p.id){
+   const btn=node('button',p.followed?'Following':'Follow','member-follow');btn.type='button';btn.setAttribute('aria-pressed',String(p.followed));
+   btn.setAttribute('aria-label',(p.followed?'Unfollow ':'Follow ')+p.name);
+   btn.onclick=async()=>{
+    const id=run;btn.disabled=true;
+    try{const r=await request('follow',{id:p.id,follow:!p.followed});if(!current(id))return;
+     if(tab==='following'&&!detail&&!r.profile.followed){offset=0;await load();}else row.replaceWith(profileRow(r.profile,detail));
+    }catch(e){if(current(id)){notice.textContent=e.message;btn.disabled=false;}}
+   };row.append(btn);
+  }
+  return row;
+ }
+ async function load(){
+  const id=++run;clearTimeout(timer);notice.textContent='';pages.hidden=true;
+  root.querySelector('[data-back]').hidden=!selected;tabs.hidden=!!selected;search.hidden=!!selected;
+  for(const btn of tabs.children)btn.setAttribute('aria-pressed',String(btn.dataset.tab===tab));
+  results.setAttribute('aria-busy','true');results.replaceChildren(...Array.from({length:3},()=>node('div',undefined,'member-shimmer')));
+  try{
+   const r=selected?await request('profile',{id:selected}):await request('list',{tab,q:search.value,offset});
+   if(!current(id))return;
+   me=r.me;mine.hidden=!me||selected===me;join.hidden=!!me;results.replaceChildren();
+   if(selected)results.append(profileRow(r.profile,true));
+   else{
+    for(const p of r.profiles)results.append(profileRow(p,false));
+    if(!r.profiles.length)notice.textContent=search.value?'No matching profiles.':tab==='following'?'People you follow will appear here.':'Community profiles will appear here as people join.';
+    pages.hidden=!offset&&!r.more;pages.children[0].disabled=!offset;pages.children[1].disabled=!r.more;
+   }
+  }catch(e){if(current(id)){results.replaceChildren();notice.textContent=e.message;const retry=node('button','Retry','member-follow');retry.onclick=load;results.append(retry);}}
+  finally{if(current(id))results.setAttribute('aria-busy','false');}
+ }
+ mine.onclick=()=>{selected=me;load();};
+ find('[data-back]').onclick=()=>{selected=null;load();};
+ for(const btn of tabs.children)btn.onclick=()=>{tab=btn.dataset.tab;offset=0;load();};
+ pages.children[0].onclick=()=>{offset=Math.max(0,offset-20);load();};
+ pages.children[1].onclick=()=>{offset+=20;load();};
+ search.oninput=()=>{++run;clearTimeout(timer);offset=0;timer=setTimeout(load,250);};
+ join.querySelector('button').onclick=async e=>{
+  const btn=e.currentTarget,id=run;btn.disabled=true;
+  try{await request('join',{});if(current(id))await load();}
+  catch(error){if(current(id))notice.textContent=error.message;}finally{btn.disabled=false;}
+ };
+ return (active,member)=>{
+  visible=active;clearTimeout(timer);run++;
+  if(viewer!==getOwner()){viewer=getOwner();tab='discover';selected=null;offset=0;search.value='';me=null;}
+  if(member)selected=member;
+  if(active){mine.hidden=true;join.hidden=true;load();}
+ };
+}

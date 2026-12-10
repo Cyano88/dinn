@@ -1,7 +1,8 @@
 import {ensureEmbeddedWallet,accountEmbeddedWallet} from '../src/embedded-wallet-session.mjs';
 import {PolicyGate} from './policy-gate.jsx';
 import PonsConnect from './pons-connect.jsx';
-export {getAccessToken} from '@privy-io/react-auth';
+import {getAccessToken} from '@privy-io/react-auth';
+export {getAccessToken};
 import {base,arbitrum} from 'viem/chains';
 import {walletKey,selectDeployer,connectDeployer,walletConnectionFailureText} from '../src/deployer-wallet.mjs';
 import {checkWalletSigning} from '../src/signing-probe.mjs';
@@ -50,11 +51,24 @@ function Account({accountHost,networkName,networkId,walletConnectProjectId}){
   else if(/cancel|access_denied|user.denied/.test(code))setSignInError('Sign-in was cancelled. Choose your sign-in method when you are ready.');
   else setSignInError(label?'Sign-in did not finish. Select Continue with '+label+' to try again.':'Sign-in did not finish. Choose X or Google to try again.');
  }
+ useEffect(()=>{
+  const started=Number(sessionStorage.getItem('dinn.community.x-signin'));
+  if(!authenticated||!user?.twitter?.username||!started)return;
+  sessionStorage.removeItem('dinn.community.x-signin');
+  if(Date.now()-started>15*60*1000)return;
+  void (async()=>{
+   const token=await getAccessToken();
+   if(!token)return;
+   await fetch('/api/community/join',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)});
+  })().catch(()=>{}); // Community also offers an explicit retry without blocking sign-in.
+ },[authenticated,user?.id,user?.twitter?.username]);
  const {initOAuth,loading:oauthLoading}=useLoginWithOAuth({onError:signInFailed});
  async function startSignIn(provider){
   activeProvider.current=provider;
   setSignInError('');setWorking(true);
-  try{await initOAuth({provider});}catch(problem){signInFailed(problem);}finally{setWorking(false);}
+  if(provider==='twitter')sessionStorage.setItem('dinn.community.x-signin',String(Date.now()));
+  else sessionStorage.removeItem('dinn.community.x-signin');
+  try{await initOAuth({provider});}catch(problem){sessionStorage.removeItem('dinn.community.x-signin');signInFailed(problem);}finally{setWorking(false);}
  }
  useEffect(()=>{if(authenticated){activeProvider.current='';setOAuthPending(false);setSignInError('');}},[authenticated]);
  useEffect(()=>{if(!oauthPending)return;const timer=setTimeout(()=>{setOAuthPending(false);setSignInError('Sign-in is taking longer than expected. Please try again.');},30000);return()=>clearTimeout(timer);},[oauthPending]);
@@ -126,7 +140,7 @@ function Account({accountHost,networkName,networkId,walletConnectProjectId}){
  if(privyError)return <AuthRecovery/>;
  if(initTimedOut)return <AuthRecovery message="Sign-in could not finish loading. Reload to try again."/>;
  if(authPending)return null;
- if(!authenticated)return <><div className="signin-actions"><button className="social-login" disabled={!ready||working||oauthLoading} onClick={()=>startSignIn('twitter')}><img className="social-symbol" src="/brand/x.svg" alt="" width="20" height="20"/>Continue with X</button><button className="social-login" disabled={!ready||working||oauthLoading} onClick={()=>startSignIn('google')}><img className="social-symbol" src="/brand/google.svg" alt="" width="20" height="20"/>Continue with Google</button></div>{!ready&&<p className="auth-status" role="status">Preparing sign-in…</p>}{signInError&&<p className="auth-error" role="alert">{signInError}</p>}</>;
+ if(!authenticated)return <><div className="signin-actions"><button className="social-login" disabled={!ready||working||oauthLoading} onClick={()=>startSignIn('twitter')}><img className="social-symbol" src="/brand/x.svg" alt="" width="20" height="20"/>Continue with X</button><button className="social-login" disabled={!ready||working||oauthLoading} onClick={()=>startSignIn('google')}><img className="social-symbol" src="/brand/google.svg" alt="" width="20" height="20"/>Continue with Google</button></div><p className="signin-legal">Continuing with X creates a public Community profile with your X name, photo and handle.</p>{!ready&&<p className="auth-status" role="status">Preparing sign-in…</p>}{signInError&&<p className="auth-error" role="alert">{signInError}</p>}</>;
  const label=user?.twitter?.username?'@'+user.twitter.username:user?.google?.name||user?.google?.email||'My account';
  const menu=<details ref={menuRef} className="account-menu"><summary aria-label="Account menu"><span className="account-avatar">{label.replace('@','').slice(0,1).toUpperCase()}</span><span className="account-label">{label}</span><span aria-hidden="true">⌄</span></summary><div className="account-popover"><strong>{label}</strong>{embedded?<><p className="account-address">{embedded.address}</p><button className="subtle" disabled={working} onClick={()=>run(async()=>{await navigator.clipboard.writeText(embedded.address);setCopied(true);})}>{copied?'Address copied':'Copy wallet address'}</button><span className="sr" role="status">{copied?'Wallet address copied to clipboard.':''}</span><p>Dinn wallet &middot; {networkName}</p><button className="subtle" disabled={working} onClick={()=>run(()=>exportWallet({address:embedded.address}))}>Back up wallet</button></>:<div className="wallet-setup"><p>Reconnect your Dinn wallet to use wallet actions.</p><button className="subtle" disabled={working} onClick={()=>run(connectDinn)}>Connect Dinn wallet</button></div>}
  {!user?.google&&<button className="subtle" disabled={working} onClick={()=>run(()=>linkGoogle())}>Link Google account</button>}

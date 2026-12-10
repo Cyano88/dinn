@@ -1,0 +1,24 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {PGlite} from '@electric-sql/pglite';
+import {communitySchema,communityRequest,publicMemberPage} from '../src/community.mjs';
+test('Community verifies identity, searches real profiles and counts follows once',async t=>{
+ const sql=new PGlite();t.after(()=>sql.close());await sql.exec(communitySchema);
+ const opts={db:async()=>sql,verify:async id=>id,lookup:async owner=>({linked_accounts:[{type:'twitter_oauth',subject:owner,username:owner,name:owner,profile_picture_url:'https://pbs.twimg.com/profile_images/1/a.jpg'}]})};
+ const call=(owner,action,data={})=>communityRequest(action,data,{headers:{authorization:'Bearer '+owner}},opts);
+ await assert.rejects(communityRequest('list',{},{headers:{}},opts),e=>e.status===401);
+ const {id:a}=await call('alice','join',{handle:'mallory'});
+ const {id:b}=await call('bravo','join');
+ assert.equal((await call('alice','join')).id,a);
+ assert.equal((await call('alice','list',{q:'@Bravo'})).profiles[0].id,b);
+ assert.equal((await call('alice','list',{q:'mallory'})).profiles.length,0);
+ for(let i=0;i<2;i++)assert.equal((await call('alice','follow',{id:b,follow:true})).profile.followers,1);
+ const list=await call('alice','list',{tab:'following'});assert.equal(list.profiles[0].handle,'bravo');assert.equal(list.profiles[0].owner,undefined);
+ await assert.rejects(call('alice','follow',{id:a,follow:true}),e=>e.status===400);
+ assert.equal((await call('alice','follow',{id:b,follow:false})).profile.followers,0);
+ assert.equal((await call('alice','list',{tab:'following'})).profiles.length,0);
+ const page=await publicMemberPage(b,opts.db);
+ assert.match(page,/https:\/\/x\.com\/bravo/);assert.match(page,/0 followers on Dinn/);
+ assert.equal(await publicMemberPage('invalid',opts.db),null);
+ await assert.rejects(call('guest','follow',{id:b,follow:true}),e=>e.status===403);
+});

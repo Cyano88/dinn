@@ -4,6 +4,7 @@ import {createHash,randomUUID as chatUUID} from 'node:crypto';
 import {createChatAllowanceStore,chatLimit} from './src/chat-allowance.mjs';
 import {createCreatorPages} from './src/creator-pages.mjs';
 import {discoverStockPairs} from './src/base-stock-paired-research.mjs';
+import {communityRequest,publicMemberPage} from './src/community.mjs';
 import {feedbackFeed,feedbackRequest} from './src/research-feedback.mjs';
 import {createNearMarketClient} from './src/near-market-client.mjs';
 import {createNearWorkerStore} from './src/near-worker-store.mjs';
@@ -111,6 +112,12 @@ const server=createServer(async(req,res)=>{
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('Content-Security-Policy',contentSecurityPolicy(authConfig));
   const path=new URL(req.url,'http://localhost').pathname;
+  if(req.method==='GET'&&path.startsWith('/community/')){
+   let page;
+   try{page=await publicMemberPage(path.slice('/community/'.length));}catch{return json(res,503,{error:'Community is unavailable. Try again.'});}
+   if(!page)return json(res,404,{error:'Profile unavailable.'});
+   res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'});return res.end(page);
+  }
   const metadataPath=path.match(/^\/media\/token-metadata\/([0-9a-f]{64})\.json$/);
   if(req.method==='GET'&&metadataPath){
    try{const doc=await draftService.metadata(metadataPath[1]);if(!doc)return json(res,404,{error:'Metadata not found.'});return json(res,200,doc);}
@@ -156,7 +163,7 @@ const server=createServer(async(req,res)=>{
    return servePaidResearch(req,res,Object.fromEntries(url.searchParams),url.pathname+url.search,path==='/api/okx/research');
   }
   if(req.method==='POST'){
-   const accountRoute=path.startsWith('/api/dinn/launches/')||path.startsWith('/api/logos/')||path.startsWith('/api/creator-pages/')||path==='/api/feedback/chat'||path==='/api/chat'||path==='/api/plan';
+   const accountRoute=path.startsWith('/api/community/')||path.startsWith('/api/dinn/launches/')||path.startsWith('/api/logos/')||path.startsWith('/api/creator-pages/')||path==='/api/feedback/chat'||path==='/api/chat'||path==='/api/plan';
    if(policyRelease&&accountRoute){
     if(req.headers.origin&&!allowedOrigins.has(req.headers.origin))return json(res,403,{error:'Origin rejected.'});
     const status=await draftService.handle(req,'/api/drafts/policy-status',{});
@@ -180,6 +187,10 @@ const server=createServer(async(req,res)=>{
     return json(res,415,{error:'JSON required.'});
    }
    const data=await body(req,path==='/api/chat'?100000:16000);
+   if(path.startsWith('/api/community/')){
+    try{return json(res,200,await communityRequest(path.slice('/api/community/'.length),data,req));}
+    catch(e){return json(res,e.status||503,{error:e.status?e.message:'Community is unavailable. Try again.'});}
+   }
    if(['/api/creator-pages/preview','/api/creator-pages/saved','/api/creator-pages/publish'].includes(path)){
     try{return json(res,200,await creatorPages.handle(req,path.split('/').pop(),data));}
     catch(e){return json(res,e.status||503,{error:e.status?e.message:'The website service is unavailable.',...(e.needsArtwork?{needsArtwork:true}:{}),...(e.needsDirection?{needsDirection:true}:{}),...(e.retryPreview?{retryPreview:true}:{}),...(e.availableAt?{availableAt:e.availableAt,pendingSlot:e.pendingSlot}:{})});}
