@@ -80,3 +80,12 @@ test('Base native factory sweeps must bind the exact funded address, depositor a
  event.data=encodeAbiParameters(types,[account,wei,orderId]);event.address=recipient;assert.equal(await status(),'pending');
  event.address=depository;f.o.client.readContract=async()=>recipient;assert.equal(await status(),'pending');
 });
+
+test('Base sends bind a custom token, recipient and exact amount without a spending approval',()=>{
+ const q={kind:'send',chainId:8453,account,recipient,asset:{address:deposit,symbol:'TEST',decimals:8},amount:'0.25'};
+ const tx=walletTransaction(q);
+ assert.equal(tx.to,deposit);
+ assert.equal(tx.value,'0x0');
+ assert.equal(tx.data,'0xa9059cbb'+recipient.slice(2).padStart(64,'0')+(25000000).toString(16).padStart(64,'0'));
+ assert.throws(()=>walletTransaction({...q,asset:{...assets[8453][1],decimals:18}}),/precision/);
+});

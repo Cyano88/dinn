@@ -32,8 +32,8 @@ export function mountSwapChoices({doc,from,out,core,load,balance}){
  function button(){const b=doc.createElement('button');b.type='button';return b;}
  function identity(asset){
   const fragment=doc.createDocumentFragment(),img=doc.createElement('img'),mark=doc.createElement('span');
-  const src=asset.kind?imageSource(asset.logo):'/brand/wallet/'+asset.symbol.toLowerCase()+'.svg';
-  mark.className='swap-monogram';mark.textContent=asset.symbol.slice(0,2);
+  const src=asset.kind||asset.holdingType?imageSource(asset.logo):'/brand/wallet/'+asset.symbol.toLowerCase()+'.svg';
+  mark.className='swap-monogram';mark.textContent=asset.kind==='custom'?asset.address.slice(-2).toUpperCase():asset.symbol.slice(0,2);
   if(src){img.alt='';img.src=src;img.loading='lazy';img.onerror=()=>img.replaceWith(mark);fragment.append(img);}else fragment.append(mark);
   const symbol=doc.createElement('strong');symbol.textContent=asset.symbol;fragment.append(symbol);
   return fragment;
@@ -54,6 +54,11 @@ export function mountSwapChoices({doc,from,out,core,load,balance}){
     const row=button();row.className='swap-asset-option';row.append(identity(a));if(a.name){const name=doc.createElement('small');name.textContent=a.name;row.append(name);}
     const held=doc.createElement('small');held.textContent=balance(a);row.append(held);row.onclick=()=>{select.value=a.address;select.dispatchEvent(new Event('change',{bubbles:true}));selected();close();trigger.focus();};list.append(row);
    }
+   if(!out&&!list.childElementCount&&/^0x[a-f0-9]{40}$/.test(query)){
+    const token={address:query,symbol:query.slice(0,6)+'…'+query.slice(-4),kind:'custom'};
+    const row=button();row.className='swap-asset-option';row.append(identity(token),' Use Base contract');
+    row.onclick=()=>{catalog.set(query,token);select.add(new Option(token.symbol,query));select.value=query;select.dispatchEvent(new Event('change',{bubbles:true}));selected();close();trigger.focus();};list.append(row);
+   }
    if(!list.childElementCount)list.textContent='No matching assets.';
   }
   function close(){panel.hidden=true;trigger.setAttribute('aria-expanded','false');}
@@ -61,8 +66,9 @@ export function mountSwapChoices({doc,from,out,core,load,balance}){
   root.onkeydown=e=>{if(e.key==='Escape'){close();trigger.focus();}else if(e.key==='Enter'&&e.target===search)e.preventDefault();};
   search.oninput=render;return ()=>{selected();const existing=new Set(Array.from(select.options,o=>o.value));for(const a of catalog.values())if(!existing.has(a.address))select.add(new Option(a.symbol,a.address));if(!panel.hidden)render();};
  }
- const refresh=[picker(from),picker(out)],status=doc.createElement('small');out.parentElement.nextElementSibling.after(status);
+ const refresh=[picker(from)],status=doc.createElement('small');if(out)refresh.push(picker(out));(out||from).parentElement.nextElementSibling.after(status);
  function matchReceive(){
+  if(!out)return;
   const choices=receiveChoices(catalog.get(from.value.toLowerCase()),[...catalog.values()]);
   if(!choices.some(a=>a.address.toLowerCase()===out.value.toLowerCase())){
    out.value=(choices.find(a=>a.symbol==='USDC')||choices[0])?.address||'';
@@ -71,9 +77,9 @@ export function mountSwapChoices({doc,from,out,core,load,balance}){
   }
  }
  from.addEventListener('change',matchReceive);
- async function update(){status.textContent='Loading stock list...';try{
-  const result=await load();for(const a of result.assets.sort((a,b)=>a.symbol.localeCompare(b.symbol))){const key=a.address.toLowerCase();if(!catalog.has(key))catalog.set(key,a);}
-  refresh.forEach(fn=>fn());matchReceive();if(!result.partial){status.textContent='';return;}
- }catch{}status.replaceChildren('Some assets could not load. ');const retry=button();retry.textContent='Retry';retry.onclick=update;status.append(retry);}
+ async function update(){status.textContent='';status.className='launch-skeleton-value swap-estimate-shimmer';status.setAttribute('aria-label','Loading assets');try{
+  const result=await load();for(const a of result.assets.sort((a,b)=>a.symbol.localeCompare(b.symbol))){const key=a.address.toLowerCase();catalog.set(key,{...catalog.get(key),...a});}
+  refresh.forEach(fn=>fn());matchReceive();status.className='';status.removeAttribute('aria-label');if(!result.partial){status.textContent='';return;}
+ }catch{}status.className='';status.removeAttribute('aria-label');status.replaceChildren('Some assets could not load. ');const retry=button();retry.textContent='Retry';retry.onclick=update;status.append(retry);}
  void update();return {refreshBalances:()=>refresh.forEach(fn=>fn()),asset:value=>catalog.get(value.toLowerCase())};
 }

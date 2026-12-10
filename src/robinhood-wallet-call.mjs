@@ -38,7 +38,8 @@ export function walletTransaction(q){
   return {from:q.account,to:q.asset.address,chainId:toHex(4663),value:'0x0',data:encodeFunctionData({abi:burnAbi,functionName:'burn',args:[n]})};
  }
  if(q.kind==='bridge'&&![8453,42161].includes(q.chainId))throw Error('Bridge is available from Base or Arbitrum.');
- if(q.kind==='send'&&q.chainId!==4663&&!assets[q.chainId].some(a=>same(a.address,q.asset.address)&&a.decimals===q.asset.decimals))throw Error('On Base and Arbitrum, send ETH, USDC or USDT.');
+ if(q.kind==='send'&&q.chainId===8453){const core=swapAssets(8453).find(a=>same(a.address,q.asset.address));if(!Number.isInteger(q.asset.decimals)||q.asset.decimals<0||q.asset.decimals>36||core&&core.decimals!==q.asset.decimals)throw Error('Invalid Base token precision.');}
+ if(q.kind==='send'&&q.chainId===42161&&!assets[q.chainId].some(a=>same(a.address,q.asset.address)&&a.decimals===q.asset.decimals))throw Error('On Arbitrum, send ETH, USDC or USDT.');
  const n=units(q.amount,q.asset.decimals);
  if(q.kind!=='send'&&(!hash(q.requestId)||!address(q.depositAddress)||q.destinationChainId!==(q.kind==='swap'?q.chainId:4663)||!same(q.account,q.recipient)))throw Error('Invalid route destination.');
  const allowed=q.kind==='swap'?swapAssets(q.chainId):assets[q.chainId];
