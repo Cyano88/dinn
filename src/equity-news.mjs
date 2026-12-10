@@ -17,14 +17,23 @@ export function filingsArticles(data,ticker,now){
  }
  return articles;
 }
+const issuerDomains={NVDA:'nvidia.com',TSLA:'tesla.com',GOOGL:'abc.xyz',AAPL:'apple.com',MSFT:'microsoft.com',AMZN:'aboutamazon.com',META:'meta.com'};
+export function issuerOutlet(url,ticker){
+ try{
+  const site=new URL(url),domain=issuerDomains[ticker];
+  return Boolean(domain&&site.protocol==='https:'&&!site.username&&!site.password&&(site.hostname===domain||site.hostname.endsWith('.'+domain)));
+ }catch{return false;}
+}
 export function newsFeeds(ticker,company){
- const q=encodeURIComponent('('+company+' OR '+ticker+') when:4d');
+ const search=query=>'https://news.google.com/rss/search?q='+encodeURIComponent(query+' when:4d')+'&hl=en-US&gl=US&ceid=US:en';
+ const terms='("'+company+'" OR '+ticker+')';
  return [
   ['Financial Times','https://www.ft.com/rss/home'],
   ['MarketWatch','https://feeds.content.dowjones.io/public/rss/mw_topstories'],
   ['The Wall Street Journal','https://feeds.a.dj.com/rss/WSJcomUSBusiness.xml'],
   ['BBC','https://feeds.bbci.co.uk/news/business/rss.xml'],
-  ['Google News','https://news.google.com/rss/search?q='+q+'&hl=en-US&gl=US&ceid=US:en']
+  ['Google News',search(terms)],
+  ...(issuerDomains[ticker]?[['Issuer search',search(terms+' site:'+issuerDomains[ticker])]]:[])
  ];
 }
 export function outlet(url){

@@ -16,3 +16,10 @@ test('SEC receipts require matching issuer and timestamp and link to the filing'
  assert.throws(()=>filingsArticles(data,'NVDA',now));
  assert.deepEqual(filingsArticles(data,'TSLA',now-86400000),[]);
 });
+
+test('issuer searches accept dated company coverage and discard lookalikes and option listings',async()=>{
+ const item=(host,title,id)=>'<item><title>'+title+'</title><link>https://news.google.com/rss/articles/'+id+'</link><source url="https://'+host+'">News</source><pubDate>Wed, 25 Nov 2026 09:00:00 GMT</pubDate></item>';
+ const rss='<rss>'+item('ir.tesla.com','Tesla reports deliveries',1)+item('tesla.com.example.org','Tesla buyback',2)+item('finance.yahoo.com','Tesla 405 put (TSLA261130P00405000)',3)+'</rss>';
+ const r=await equityContext('TSLA',{now,env:{},fetchImpl:async url=>new Response(url.includes('news.google.com')?rss:'<rss/>')});
+ assert.deepEqual(r.recentArticles.map(a=>[a.kind,a.title]),[['issuer-announcement','Tesla reports deliveries']]);
+});

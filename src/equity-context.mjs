@@ -1,4 +1,4 @@
-﻿import {newsFeeds,outlet,filingsUrl,filingsArticles} from './equity-news.mjs';
+﻿import {newsFeeds,outlet,issuerOutlet,filingsUrl,filingsArticles} from './equity-news.mjs';
 import {equityNames as equities,mentionsStock} from '../public/pons-equities.js';
 const cache = new Map();
 const pending = new Map();
@@ -51,7 +51,11 @@ async function readEvidence(ticker,{fetchImpl,env,now}){
   if(fetchImpl!==fetch)return loadRss(url);
   const cached=feedReads.get(url);
   if(cached&&now<cached.expires)return cached.request;
-  const request=loadRss(url);
+  const request=loadRss(url).catch(error=>{
+   const entry=feedReads.get(url);
+   if(entry?.request===request)entry.expires=Date.now()+15000;
+   throw error;
+  });
   feedReads.set(url,{expires:now+300000,request});
   return request;
  }
@@ -65,11 +69,15 @@ async function readEvidence(ticker,{fetchImpl,env,now}){
   for(const match of String(source.value||'').slice(0,1000000).matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)){
    let title=field(match[1],'title').slice(0,300),url=field(match[1],'link'),time=Date.parse(field(match[1],'pubDate'));
    if(url.length>2000||!URL.canParse(url)||!Number.isFinite(time)||time>now||now-time>4*day||!/^https:\/\/[\w.-]+\/[\w%/.?=&:+~-]+$/i.test(url)||!title)continue;
-   const feed=feeds[i][0],issuer=feed==='NVIDIA newsroom';
-   if(!issuer&&!mentionsStock(title,ticker))continue;
+   const feed=feeds[i][0],indexed=feed==='Google News'||feed==='Issuer search';
+   const origin=indexed?match[1].match(/<source\s+[^>]*url=["']([^"']+)/i)?.[1]:url;
+   const issuer=(indexed||feed==='NVIDIA newsroom')&&issuerOutlet(origin,ticker);
+   if((feed==='Issuer search'||feed==='NVIDIA newsroom')&&!issuer)continue;
+   if(/\b(?:put|call)\s*\([A-Z]{1,6}\d{6}[CP]\d+\)/i.test(title))continue;
+   if((indexed||!issuer)&&!mentionsStock(title,ticker))continue;
    let publisher=feed,excerpt='';
-   if(feed==='Google News'){
-    publisher=outlet(match[1].match(/<source\s+[^>]*url=["']([^"']+)/i)?.[1]);
+   if(indexed){
+    publisher=issuer?equities[ticker][0]+' newsroom':outlet(origin);
     if(!publisher||new URL(url).hostname!=='news.google.com')continue;
     const suffix=' - '+field(match[1],'source');if(title.endsWith(suffix))title=title.slice(0,-suffix.length);
    }else if(!issuer&&feed!=='Market coverage'&&outlet(url)!==feed)continue;
