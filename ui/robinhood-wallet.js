@@ -185,12 +185,12 @@ export function mountRobinhoodWallet({api,getSwapAssets,reviewStockOrder,execute
   const updateEstimate=()=>{
    clearTimeout(delay);controller?.abort();
    const version=++sequence,value=amount.value.trim();
-   estimate.textContent='';
+   estimate.textContent='';error.textContent='';
    if(!/^\d+(?:\.\d+)?$/.test(value)||!/[1-9]/.test(value))return;
    const pay=swapChoice.asset(from.value),receive=swapChoice.asset(out.value);
-   try{if(same(pay.address,receive.address))throw Error('Choose two different assets.');stockSwapOrder(pay,receive,value);}
+   try{if(!receive)throw Error('No supported pair is available for this token.');if(same(pay.address,receive.address))throw Error('Choose two different assets.');stockSwapOrder(pay,receive,value);}
    catch(e){estimate.textContent=e.message;return;}
-   estimate.textContent='Checking price?';
+   estimate.textContent='Checking price...';
    delay=setTimeout(async()=>{
     if(!current()||!form.isConnected)return;
     controller=new AbortController();

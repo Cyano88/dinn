@@ -11,6 +11,13 @@ export function stockSwapOrder(pay,receive,amount){
  throw Error('Choose USDC to trade a stock, or choose a launch and its paired stock.');
 }
 
+export function receiveChoices(pay,assets){
+ return assets.filter(receive=>{
+  if(!pay||pay.address.toLowerCase()===receive.address.toLowerCase())return false;
+  try{stockSwapOrder(pay,receive,'1');return true;}catch{return false;}
+ });
+}
+
 export function mountSwapChoices({doc,from,out,core,load,balance}){
  const catalog=new Map(core.map(a=>[a.address.toLowerCase(),a]));
  function button(){const b=doc.createElement('button');b.type='button';return b;}
@@ -31,9 +38,9 @@ export function mountSwapChoices({doc,from,out,core,load,balance}){
   trigger.className='swap-asset-trigger';panel.className='swap-asset-panel';panel.hidden=true;list.className='swap-asset-list';
   search.type='search';search.placeholder='Search name, ticker or address';search.setAttribute('aria-label',search.placeholder);
   root.append(caption,trigger,panel);panel.append(search,list);
-  function selected(){const a=catalog.get(select.value.toLowerCase());trigger.replaceChildren(identity(a));const held=doc.createElement('small');held.textContent='Balance: '+balance(a);trigger.append(held);trigger.setAttribute('aria-label',title+': '+a.symbol);}
+  function selected(){const a=catalog.get(select.value.toLowerCase());if(!a){trigger.textContent='No supported pair';trigger.disabled=true;return;}trigger.disabled=false;trigger.replaceChildren(identity(a));const held=doc.createElement('small');held.textContent='Balance: '+balance(a);trigger.append(held);trigger.setAttribute('aria-label',title+': '+a.symbol);}
   function render(){const query=search.value.trim().toLowerCase();list.replaceChildren();
-   for(const a of catalog.values()){
+   for(const a of select===out?receiveChoices(catalog.get(from.value.toLowerCase()),[...catalog.values()]):catalog.values()){
     if(![a.symbol,a.name,a.address].some(v=>v?.toLowerCase().includes(query)))continue;
     const row=button();row.className='swap-asset-option';row.append(identity(a));if(a.name){const name=doc.createElement('small');name.textContent=a.name;row.append(name);}
     const held=doc.createElement('small');held.textContent=balance(a);row.append(held);row.onclick=()=>{select.value=a.address;select.dispatchEvent(new Event('change',{bubbles:true}));selected();close();trigger.focus();};list.append(row);
@@ -46,9 +53,18 @@ export function mountSwapChoices({doc,from,out,core,load,balance}){
   search.oninput=render;return ()=>{selected();const existing=new Set(Array.from(select.options,o=>o.value));for(const a of catalog.values())if(!existing.has(a.address))select.add(new Option(a.symbol,a.address));if(!panel.hidden)render();};
  }
  const refresh=[picker(from),picker(out)],status=doc.createElement('small');out.parentElement.nextElementSibling.after(status);
+ function matchReceive(){
+  const choices=receiveChoices(catalog.get(from.value.toLowerCase()),[...catalog.values()]);
+  if(!choices.some(a=>a.address.toLowerCase()===out.value.toLowerCase())){
+   out.value=(choices.find(a=>a.symbol==='USDC')||choices[0])?.address||'';
+   refresh[1]();
+   out.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+ }
+ from.addEventListener('change',matchReceive);
  async function update(){status.textContent='Loading stock list...';try{
   const result=await load();for(const a of result.assets.sort((a,b)=>a.symbol.localeCompare(b.symbol))){const key=a.address.toLowerCase();if(!catalog.has(key))catalog.set(key,a);}
-  refresh.forEach(fn=>fn());if(!result.partial){status.textContent='';return;}
+  refresh.forEach(fn=>fn());matchReceive();if(!result.partial){status.textContent='';return;}
  }catch{}status.replaceChildren('Some assets could not load. ');const retry=button();retry.textContent='Retry';retry.onclick=update;status.append(retry);}
  void update();return {refreshBalances:()=>refresh.forEach(fn=>fn()),asset:value=>catalog.get(value.toLowerCase())};
 }
