@@ -41,7 +41,7 @@ test('a pilot acknowledgement never applies to another account or to the publish
  const service=createDraftService({env,verify:async id=>id,storeFactory:async()=>store});
  const call=(owner,action,data={})=>service.handle({headers:{authorization:'Bearer '+owner}},'/api/drafts/'+action,data);
  const {version,terms,privacy}=publishedPolicies(env);
- const prior={version:'pilot-draft-1',terms,privacy};
+ const prior={version:'pilot-draft-2',terms,privacy};
  await store.policyAcceptance('alice',prior,true);
  assert.ok(await store.policyAcceptance('alice',prior,false));
  assert.equal((await call('alice','policy-status')).body.acceptedAt,null);
