@@ -408,17 +408,20 @@ article.agent-market-card{cursor:default}
   .dinn-launch-row,
   .dinn-launch-row:has(.dinn-launch-actions .launch-special-badge) {
     grid-template-columns:repeat(4,minmax(0,1fr));
-    grid-template-areas:"identity identity identity stage" "fdv fdv cap cap" "volume volume trend trend" "actions actions actions actions";
-    align-items:start; padding:16px 0; gap:10px 8px;
+    grid-template-areas:"identity identity identity identity" var(--launch-metric-rows) "stage actions actions actions";
+    --launch-metric-rows:"fdv fdv cap cap" "volume volume trend trend";
+    align-items:center; padding:10px 0; gap:4px 8px;
   }
   .dinn-launch-row:has(details[open]),
   .dinn-launch-row:has(.dinn-launch-actions .launch-special-badge):has(details[open]) {
     grid-template-columns:repeat(4,minmax(0,1fr));
-    grid-template-areas:"identity identity identity stage" "fdv fdv cap cap" "volume volume trend trend" "actions actions actions actions" "details details details details";
+    grid-template-areas:"identity identity identity identity" var(--launch-metric-rows) "stage actions actions actions" "details details details details";
   }
-  .dinn-launch-row > .dinn-launch-phase { justify-self:end }
+  .dinn-launch-row > .dinn-launch-phase { justify-self:start }
   .dinn-launch-title strong { overflow-wrap:anywhere }
-  .dinn-launch-row > .dinn-launch-actions { justify-self:end; gap:6px }
+  .dinn-launch-row > .dinn-launch-actions { justify-self:end; gap:3px }
+  .dinn-launch-actions .subtle { position:relative; isolation:isolate; border:0; background:none; padding-inline:9px; font-size:12px }
+  .dinn-launch-actions .subtle::before { content:""; position:absolute; inset:8px 0; z-index:-1; border:1px solid #d5dad7; border-radius:6px }
   .dinn-launch-actions :is(.subtle,.launch-disclosure) { min-height:44px; min-width:44px }
   .launch-inline-toolbar { align-items:center; gap:4px 8px; padding:10px }
   .launch-inline-toolbar .launch-trade-links { flex-basis:100%; flex-wrap:wrap; justify-content:flex-start }
@@ -429,4 +432,10 @@ article.agent-market-card{cursor:default}
 @media(max-width:600px){
   .wallet-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
   .wallet-actions button:not([hidden]) { min-height:44px; justify-content:center }
+}
+
+@container (min-width:340px) and (max-width:740px) {
+  .dinn-launch-row, .dinn-launch-row:has(.dinn-launch-actions .launch-special-badge) { --launch-metric-rows:"fdv cap volume trend" }
+  .dinn-launch-row > .dinn-launch-market { min-width:0; overflow-wrap:anywhere }
+  .dinn-launch-market strong { line-height:1.3 }
 }
