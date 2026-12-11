@@ -78,3 +78,18 @@ test('explicit website direction and delegated design skip the suggestion step',
  assert.equal(assetCommand('website','build a gallery for our posters').style,'build a gallery for our posters');
  assert.equal(assetCommand('website','surprise me').style,'Design it around my launch');
 });
+
+test('replacing a logo invalidates its website preview only when a different image is selected',async()=>{
+ const {flow}=harness(async()=>({id:'preview-A',idea:'Choose an orbit'}));
+ await flow.handle('Bankr',true);
+ await flow.handle('https://example.org/logo1.png',false);
+ await flow.handle('create a website',false);
+ await flow.handle('change my logo',false);
+ assert.equal(flow.assets().image,'https://example.org/logo1.png');
+ await flow.handle('keep this logo',false);
+ await flow.handle('change my logo',false);
+ await flow.handle('https://example.org/logo2.png',false);
+ assert.equal(flow.assets().image,'https://example.org/logo2.png');
+ assert.equal(await flow.handle('use this website',false),true);
+ assert.equal(flow.assets().website,'');
+});

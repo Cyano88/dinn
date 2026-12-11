@@ -31,7 +31,8 @@ export function createBaseAssets({say,reply,records,context,websiteRequest,onCho
  const active=()=>project&&context().owner===project.owner&&context().epoch===project.epoch;
  const load=()=>JSON.parse(records.getItem(key)||'{"step":"logo","image":"","website":""}');
  const save=async state=>records.setItem(key,JSON.stringify(state));
- const reset=()=>{generation++;logo?.reset();logo=null;project=null;busy=false;};
+ const resetLogo=()=>{generation++;logo?.reset();logo=null;};
+ const reset=()=>{resetLogo();project=null;busy=false;};
  function bind(next){
   const id='dinn.multi.base-assets.v1:'+JSON.stringify([next.owner,next.ticker,next.name,next.symbol,next.source]);
   if(id===key&&active())return;
@@ -40,12 +41,20 @@ export function createBaseAssets({say,reply,records,context,websiteRequest,onCho
  async function handle(text,start){
   if(!active())return false;
   let state=load();
+  if(state.step==='website'&&/^(?:change|replace|redo) (?:my |the |this )?logo[.!]?$/i.test(text.trim())){
+   if(busy){say('Your website preview is still being prepared.');return true;}
+   resetLogo();await save({...state,step:'logo',replacing:true});
+   reply(text,'Describe the replacement with "create a logo", or say "keep this logo".');return true;
+  }
+  if(state.step==='logo'&&state.replacing&&/^keep (?:this|my|the) logo[.!]?$/i.test(text.trim())){
+   resetLogo();await save({...state,step:'website',replacing:false});reply(text,sitePrompt);return true;
+  }
   if(state.step==='ready')return false;
   if(!state.started){if(!start)return false;await save({...state,started:true});reply(text,state.step==='website'?sitePrompt:logoPrompt);return true;}
   const run=generation,current=()=>run===generation&&active();
   const advance=async(url)=>{
    if(!current())return;
-   if(state.step==='logo'){await save({...state,image:url,step:'website'});if(current())say(sitePrompt);}
+   if(state.step==='logo'){await save({...state,...(state.replacing&&url!==state.image?{preview:null,suggestion:false,artwork:null,direction:false}:{}),replacing:false,image:url,step:'website'});if(current())say(sitePrompt);}
    else{await save({...state,website:url,step:'ready'});if(current())say('Your project details are ready. Say “check Base launch terms” to review the launch.');}
   };
   let cmd=assetCommand(state.step,text);
@@ -65,7 +74,7 @@ export function createBaseAssets({say,reply,records,context,websiteRequest,onCho
   if(cmd.kind==='invalid'){reply(text,'Paste a public HTTPS or IPFS link.');return true;}
   if(cmd.kind==='skip'||cmd.kind==='url'){reply(text,cmd.kind==='skip'?'Skipped.':'Link selected.');logo?.reset();logo=null;await advance(cmd.url||'');return true;}
   if(state.step==='logo'){
-   if(!logo){logo=mountLogoCreator({host:document.createElement('div'),getContext:()=>({user:active()?project.owner:null,name:project?.name||'',symbol:project?.symbol||'',description:[project?.description,project?.headline].filter(Boolean).join(' — ').slice(0,500),network:'base'}),onDiscard:()=>{},onStatus:msg=>{if(current()&&/unavailable|failed|could not|needs a public|no logo has been replaced/i.test(msg))say(msg);},onPreview:result=>{if(!current()||!result.preview||result.accepted)return;const body=say('Logo preview ready. Say “use this logo”, ask for another, or skip.');const img=document.createElement('img');img.src=result.preview;img.alt='Token logo preview';img.width=192;img.height=192;const icon=img.cloneNode();icon.alt='Wallet icon preview';icon.width=32;icon.height=32;icon.style.cssText='width:32px;height:32px;border-radius:50%;object-fit:cover;margin:0 12px';body.append(img,icon);},onAccept:async result=>{if(!result.url){say('This logo needs a public URL. Paste an image link or skip.');return;}await advance(result.url);}});await logo.open();}
+   if(!logo){logo=mountLogoCreator({host:document.createElement('div'),getContext:()=>({user:active()?project.owner:null,name:project?.name||'',symbol:project?.symbol||'',description:[project?.description,project?.headline].filter(Boolean).join(' — ').slice(0,500),network:'base'}),onDiscard:()=>{},onStatus:msg=>{if(current()&&/unavailable|failed|could not|needs a public|no logo has been replaced/i.test(msg))say(msg);},onPreview:result=>{if(!current()||!result.preview||result.accepted)return;const body=say('Logo preview ready. Say “use this logo”, ask for another, or skip.');const img=document.createElement('img');img.src=result.preview;img.alt='Token logo preview';img.width=192;img.height=192;const icon=img.cloneNode();icon.alt='Wallet icon preview';icon.width=32;icon.height=32;icon.style.cssText='width:32px;height:32px;border-radius:50%;object-fit:cover;margin:0 12px';body.append(img,icon);},onAccept:async result=>{if(!current())return;if(state.replacing&&result.url&&result.url===state.image)return;if(!result.url){say('This logo needs a public URL. Paste an image link or skip.');return;}await advance(result.url);}});await logo.open();}
    if(!current())return true;
    if(cmd.kind==='generate'){reply(text,'Creating your logo preview...');logo.create(cmd.style);}
    else if(logo.hasUnselected())logo.accept();else say('Create a logo preview first, paste a link, or skip.');

@@ -10,7 +10,7 @@ test('a creator can privately revise, approve and attach a site to their own ver
  db.connect=async()=>({...db,release(){}});
  const owner={headers:{authorization:'Bearer alice'}},other={headers:{authorization:'Bearer bob'}};
  const env={OG_API_KEY:'test',OG_MODEL:'test'};
- let runs=0,providerOffline=false,injectedGuarantee=false,injectedSocial=false;
+ let runs=0,providerOffline=false,injectedGuarantee=false,injectedSocial=false,injectedOverflow=false;
  const pages=createCreatorPages({env,db,verify:async x=>x,fetcher:async(url,opts)=>{
   if(providerOffline)return {ok:false,status:503};
   const request=JSON.parse(opts.body);assert.match(request.messages[0].content,/framer\.com\/marketplace\/templates\/buildinaday/);
@@ -18,6 +18,8 @@ test('a creator can privately revise, approve and attach a site to their own ver
   if(!runs)assert.match(request.messages[0].content,/Rewrite the unsupported outcome guarantee/);
   if(runs===1&&!injectedSocial){injectedSocial=true;return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({supported:true,headline:'Compare',story:'Post your artwork in a shared gallery. The community votes on it.',design:{background:'#151515',accent:'#ffe800',layout:'split',font:'mono',logo:'hero',order:['links','headline','story'],primaryLink:'Telegram'}})}}]})};}
   if(runs===1)assert.match(request.messages[0].content,/Remove every claim of shared submissions/);
+  if(runs===2&&!injectedOverflow){injectedOverflow=true;return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({supported:true,headline:'Guide',story:'Try a choice. '.repeat(55)})}}]})};}
+  if(runs===2)assert.match(request.messages[0].content,/End the thought in full/);
   runs++;return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({supported:runs!==1,headline:'Project '+runs,story:'Hello <script>alert(1)</script>',design:{background:'#151515',accent:'#ffe800',layout:'split',font:'mono',logo:'hero',order:['links','headline','story'],primaryLink:'Telegram'}})}}]})};
  }});
  try{
@@ -38,6 +40,9 @@ test('a creator can privately revise, approve and attach a site to their own ver
   await assert.rejects(pages.handle(owner,'preview',{...facts,socials:{website:'javascript:alert(1)'}}),{status:400});
   assert.equal(await pages.published(first.url.split('/').pop()),null);
   await assert.rejects(pages.handle(other,'publish',{id:first.id}),{status:404});
+  await pg.query("UPDATE dinn_creator_pages SET copy=jsonb_set(copy,'{story}',to_jsonb($2::text)) WHERE id=$1",[first.id,'Old clipped preview\u2026']);
+  await assert.rejects(pages.handle(owner,'publish',{id:first.id}),{status:422});
+  await pg.query("UPDATE dinn_creator_pages SET copy=jsonb_set(copy,'{story}',to_jsonb($2::text)) WHERE id=$1",[first.id,first.story]);
   providerOffline=true;
   await assert.rejects(pages.handle(owner,'preview',{...facts,previous:first.id,instruction:'Shorten it'}),{status:503,retryPreview:true});
   assert.equal(Number((await pg.query('SELECT count(*) AS count FROM dinn_creator_pages')).rows[0].count),1);
