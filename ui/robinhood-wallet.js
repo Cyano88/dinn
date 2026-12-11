@@ -169,6 +169,17 @@ export function mountRobinhoodWallet({api,giftRequest,openFeeGift,shareGift,getS
   doc.defaultView.dispatchEvent(new CustomEvent('dinn:request-wallet-options'));
  }
  switcher.addEventListener('toggle',()=>{if(switcher.open)requestWalletOptions();});
+ const dismissWalletOptions=event=>{
+  if(switcher.open&&!switcher.contains(event.target))switcher.open=false;
+ };
+ doc.addEventListener('click',dismissWalletOptions);
+ doc.addEventListener('focusin',dismissWalletOptions);
+ switcher.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&switcher.open){
+   switcher.open=false;
+   switcher.querySelector('summary').focus();
+  }
+ });
  requestWalletOptions();
  $('wallet-connect').onclick=()=>{switcher.open=true;switcher.querySelector('summary').focus();};
  function renderPonsHoldings(walletAssets,chainId){const other=$('wallet-other-assets'),host=$('wallet-launch-assets');other.hidden=chainId!==4663;host.replaceChildren();if(chainId!==4663)return;const held=walletAssets.filter(asset=>asset.ponsLaunch===true&&asset.balance!==null&&Number(asset.balance)>0);if(!held.length){const note=node('p','No supported Pons launches were found in this wallet.');note.className='wallet-launch-empty';host.append(note);return;}for(const asset of held){const row=node('div');row.className='wallet-asset-row wallet-launch-row';const icon=node('img');icon.className='wallet-token-icon';icon.src='/brand/wallet/token.svg';icon.alt='';icon.width=38;icon.height=38;const identity=node('div');identity.className='wallet-asset-identity';identity.append(node('strong',asset.symbol),node('small','Pons launch'));const amount=node('div');amount.className='wallet-asset-amount';amount.append(node('strong',compact(asset.balance)));if(asset.priceUsd!==null){const value=Number(asset.balance)*Number(asset.priceUsd);if(Number.isFinite(value)){amount.append(node('small',value.toLocaleString('en',{style:'currency',currency:'USD'})));}}else{amount.append(node('small','USD value unavailable'));}row.append(icon,identity,amount);host.append(row);}}
