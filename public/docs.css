@@ -76,10 +76,14 @@ summary::marker { content:"" }
 @supports (interpolate-size:allow-keywords) {
   @media (prefers-reduced-motion:no-preference) {
     .docs-menu { interpolate-size:allow-keywords }
-    .docs-menu::details-content { block-size:0; transition:block-size .18s ease,content-visibility .18s allow-discrete }
+    .docs-menu::details-content { block-size:0 }
+    .docs-menu.user-toggle::details-content { transition:block-size .18s ease,content-visibility .18s allow-discrete }
     .docs-menu[open]::details-content { block-size:auto }
   }
 }
 main details > summary { display:flex; align-items:center; gap:12px }
 main details > summary::after { content:""; width:7px; height:7px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg) }
 main details[open] > summary::after { transform:rotate(225deg) }
+
+.docs-page-label { display:none }
+@media(max-width:760px){ .docs-page-label { display:inline } .docs-desktop-label { display:none } }

@@ -162,7 +162,26 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
   copy.append(node('span','launch-short-address',item.token.slice(0,6)+'\u2026'+item.token.slice(-4)));
   copy.type='button';copy.title=item.token;copy.setAttribute('aria-label','Copy contract '+item.token);
   const feedback=node('span','launch-copy-status');feedback.setAttribute('role','status');
-  copy.onclick=async()=>{try{await navigator.clipboard.writeText(item.token);feedback.textContent='Copied';}catch{feedback.textContent=item.token;}};
+  let resetCopy;
+  copy.onclick=async()=>{
+   try{
+    await navigator.clipboard.writeText(item.token);
+    clearTimeout(resetCopy);
+    copy.dataset.copied='true';
+    feedback.classList.add('copy-announcement');
+    feedback.textContent='Contract address copied';
+    resetCopy=setTimeout(()=>{
+     delete copy.dataset.copied;
+     feedback.textContent='';
+     feedback.classList.remove('copy-announcement');
+    },1800);
+   }catch{
+    clearTimeout(resetCopy);
+    delete copy.dataset.copied;
+    feedback.classList.remove('copy-announcement');
+    feedback.textContent=item.token;
+   }
+  };
   toolbar.append(copy);body.prepend(toolbar);
   if(item.special)actions.append(node('span','launch-special-badge','Dinn Special'));
   if(!base||pair){const research=node('button','subtle','Research');research.type='button';research.setAttribute('aria-label','Research '+(item.name||item.symbol));research.onclick=()=>onResearch(item.token,base?8453:4663);actions.append(research);}

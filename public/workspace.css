@@ -484,3 +484,9 @@ article.agent-market-card{cursor:default}
   .launch-quick-action::before { inset-block:10px }
   .launch-inline-toolbar > .launch-fee-claim::before { inset-inline:1px }
 }
+
+.launch-inline-toolbar .launch-address[data-copied]::after {
+  border:solid #216240; border-width:0 2px 2px 0; border-radius:0; box-shadow:none;
+  transform:rotate(45deg) scaleX(.65)
+}
+.launch-copy-status.copy-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
