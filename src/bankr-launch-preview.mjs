@@ -279,7 +279,7 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
  if(split){
   const {buy,sell}=plan.economics;
   if(buy.steadyPips===sell.steadyPips&&buy.steadyPips===split.feePips){
-   feeSummary=' Once opening fees end, each $100 traded costs $'+percent(split.feePips)+' in pool fees. Your fee wallet earns the equivalent of $'+percent(split.creatorPips)+'.';
+   feeSummary=' Once opening fees end, the pool fee is '+percent(split.feePips)+'% of each trade. Your fee wallet earns '+percent(split.creatorPips)+'% of the trade amount.';
    for(const [side,schedule] of [['Buy',buy],['Sell',sell]]){
     if(schedule.startPips!==schedule.steadyPips)feeSummary+=' '+side+' fees start at '+percent(schedule.startPips)+'% and reach '+percent(schedule.steadyPips)+'% after '+schedule.decaySecs+' seconds.';
    }
