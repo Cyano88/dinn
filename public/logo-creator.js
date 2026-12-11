@@ -86,7 +86,7 @@ export function mountLogoCreator({host,getContext,onAccept,onDiscard,onPreview=(
 
    setStatus(config.publicHosting?'Only your accepted logo becomes public.':'This preview is saved on this PC. It needs a public URL before launch.');
 
-   if(saved?.id){busy=true;pending=saved.id;buttons();await poll(saved.id,run,c);if(current(run,c)&&candidate?.preview)await image.decode().catch(()=>{});}
+   if(saved?.id){busy=true;pending=saved.id;buttons();await poll(saved.id,run,c);}
 
   }catch(error){if(current(run,c)){box.hidden=false;setStatus(error.message);generate.disabled=true;}}
 
