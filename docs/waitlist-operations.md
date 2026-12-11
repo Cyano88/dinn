@@ -4,4 +4,6 @@ Publish the signup link at /waitlist. Registrations use DATABASE_URL. Sign in wi
 
 The tracker shows 25 registrations per page, newest first. One normalized email gets one entry. Handles are self-reported. Email ownership is unverified until the recipient responds or signs in with that address.
 
-Leave DINN_VIP_DRAW_OPEN unset before launch. At launch set it to true, enter the number of invitations and confirm. This selects up to that many existing registrations at random and saves the result once. Later signups are outside this draw. Send invitations separately and verify the recipient before granting access. The draw itself sends no mail and grants no privileges.
+When VIP launches, set DINN_VIP_SELECTION_OPEN=true. Read the answers in Manage waitlist and select individual members. Selection records a timestamp; send invitations separately and verify the recipient before granting access.
+
+Earlier registrations keep their place. Public resubmission never edits an existing entry. For an existing member who wants to add an answer, verify ownership by email before the team updates their registration.

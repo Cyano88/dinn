@@ -54,14 +54,22 @@ function Tracker({close}) {
       .catch(problem=>{if(!controller.signal.aborted)setError(problem.message);});
     return ()=>controller.abort();
   },[page,revision]);
-  async function draw(event) {
-    event.preventDefault();
-    const count=Number(event.currentTarget.elements.count.value);
-    if(busy || !window.confirm('Run the one-time VIP draw for up to '+count+' people?'))return;
+  async function addAnswer(email) {
+    const idea=window.prompt('After verifying ownership by email, enter the research answer supplied by '+email+' (up to 500 characters).');
+    if(!idea?.trim() || busy)return;
     setBusy(true);
     try {
-      await request('draw',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({count})});
-      setPage(1);setRevision(n=>n+1);
+      await request('answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,idea})});
+      setRevision(n=>n+1);
+    } catch(problem){setError(problem.message);setData(null);}
+    finally{setBusy(false);}
+  }
+  async function selectMember(email) {
+    if(busy || !window.confirm('Select '+email+' for a VIP invitation?'))return;
+    setBusy(true);
+    try {
+      await request('select',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
+      setRevision(n=>n+1);
     } catch(problem){setError(problem.message);setData(null);}
     finally{setBusy(false);}
   }
@@ -70,11 +78,11 @@ function Tracker({close}) {
     {error && <p role="alert">{error} <button onClick={()=>setRevision(n=>n+1)}>Retry</button></p>}
     {!data && !error && <p role="status">Loading registrations…</p>}
     {data && <><p>{data.total} registered · {data.selected} selected for VIP</p>
-      {data.rows.length>0 ? <div className="waitlist-scroll"><table><thead><tr><th>Email</th><th>X handle</th><th>Joined</th><th>VIP</th></tr></thead><tbody>
-      {data.rows.map(row=><tr key={row.email}><td>{row.email}</td><td>{row.x_handle?'@'+row.x_handle:'—'}</td><td>{new Date(row.joined_at).toLocaleDateString()}</td><td>{row.selected_at?'Selected':'—'}</td></tr>)}
+      {data.rows.length>0 ? <div className="waitlist-scroll"><table><thead><tr><th>Email</th><th>X handle</th><th>Joined</th><th>Research idea</th><th>VIP</th></tr></thead><tbody>
+      {data.rows.map(row=><tr key={row.email}><td>{row.email}</td><td>{row.x_handle?'@'+row.x_handle:'—'}</td><td>{new Date(row.joined_at).toLocaleDateString()}</td><td className="waitlist-answer">{row.research_idea || <button disabled={busy} onClick={()=>addAnswer(row.email)}>Add verified answer</button>}</td><td>{row.selected_at?'Selected':data.live && row.research_idea?<button disabled={busy} onClick={()=>selectMember(row.email)}>Select</button>:'—'}</td></tr>)}
       </tbody></table></div> : <p>No registrations yet.</p>}
       {data.total>25 && <div className="waitlist-bar"><button disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button><span>Page {page} of {Math.ceil(data.total/25)}</span><button disabled={page*25>=data.total} onClick={()=>setPage(page+1)}>Next</button></div>}
-      {data.selected>0 ? <p>VIP draw complete.</p> : !data.live ? <p>VIP selection opens at launch.</p> : data.total>0 && <form onSubmit={draw}><label>VIP invitations <input name="count" type="number" min="1" max={Math.min(data.total,10000)} required/></label> <button disabled={busy}>Draw recipients</button></form>}
+      {!data.live && <p>VIP selection opens at launch.</p>}
     </>}
   </dialog>;
 }
