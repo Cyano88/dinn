@@ -10,8 +10,8 @@ export async function shareGift(hash,wallet){
  await giftRequest('gift-history',{wallet});
  const {path}=await giftRequest('gift-share',{hash});
  const url=new URL(path,location.origin).href;
- if(navigator.share){try{await navigator.share({title:'A gift for you from Dinn',url});return 'Shared';}catch(e){if(e.name==='AbortError')return 'Share gift card';}}
- await navigator.clipboard.writeText(url);return 'Gift link copied';
+ if(navigator.share){try{await navigator.share({title:'A gift for you from Dinn',url});return;}catch(e){if(e.name==='AbortError')return;}}
+ await navigator.clipboard.writeText(url);
 }
 export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,send,refresh,onWalletRecipient}){
  const dialog=document.createElement('dialog');dialog.className='fee-gift';
@@ -108,7 +108,7 @@ export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,
     await step('gift-submitted',{hash:result.hash});
    },true);cancel();return;
   }
-  if(state==='done'){line('Gift received on Base.');link(sendHash);button('Share gift card',async()=>{status.textContent=await shareGift(sendHash,wallet);});refresh();return;}
+  if(state==='done'){line('Gift received on Base.');link(sendHash);button('Share gift',async()=>{await shareGift(sendHash,wallet);status.textContent='';});refresh();return;}
   if(state==='cancelled'){line('The claim did not cover this gift. No gift was sent.');link(claimHash);return;}
  }
  run(async()=>{if(!onWalletRecipient)await sync();await render();});
