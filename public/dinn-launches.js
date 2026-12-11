@@ -155,7 +155,8 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
   body.id='launch-details-'+item.token;toggle.setAttribute('aria-controls',body.id);
   toggle.onclick=()=>{details.open=!details.open;};details.ontoggle=()=>toggle.setAttribute('aria-expanded',String(details.open));
   summary.hidden=true;
-  const toolbar=node('div','launch-inline-toolbar'),copy=node('button','launch-address','CA '+item.token.slice(0,6)+'\u2026'+item.token.slice(-4));
+  const toolbar=node('div','launch-inline-toolbar'),copy=node('button','launch-address','CA');
+  copy.append(node('span','launch-short-address',item.token.slice(0,6)+'\u2026'+item.token.slice(-4)));
   copy.type='button';copy.title=item.token;copy.setAttribute('aria-label','Copy contract '+item.token);
   const feedback=node('span','launch-copy-status');feedback.setAttribute('role','status');
   copy.onclick=async()=>{try{await navigator.clipboard.writeText(item.token);feedback.textContent='Copied';}catch{feedback.textContent=item.token;}};

@@ -456,3 +456,20 @@ article.agent-market-card{cursor:default}
   .launch-inline-toolbar .launch-quick-action { min-height:44px }
   .launch-quick-action::before { inset-block:8px }
 }
+
+.launch-inline-toolbar {
+  display:grid; grid-template-columns:minmax(0,1fr) auto auto;
+  align-items:center; justify-content:stretch; column-gap:8px
+}
+.launch-inline-toolbar .launch-address {
+  justify-self:start; display:inline-flex; align-items:center; gap:4px;
+  max-width:100%; min-width:0; margin-right:0
+}
+.launch-short-address { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.launch-inline-toolbar .launch-address::after { flex:none; margin-left:2px }
+.launch-inline-toolbar a.launch-quick-action { grid-column:3 }
+.launch-inline-toolbar .launch-copy-status, .launch-inline-toolbar .launch-trade-links { grid-column:1/-1 }
+@container(max-width:340px) {
+  .launch-inline-toolbar { column-gap:5px; padding-inline:4px }
+  .launch-inline-toolbar .launch-quick-action { font-size:11px; padding-inline:5px }
+}
