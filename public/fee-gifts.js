@@ -116,13 +116,11 @@ export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,
 
 export function mountGiftInbox(button,session){
  const make=(tag,text,cls)=>{const el=document.createElement(tag);if(text)el.textContent=text;if(cls)el.className=cls;return el;};
- const share=new URLSearchParams(location.search).get('gift');
- let key='',rows=[],dialog=null,loading=false,waitForLogin=false,afterLink=null,sharedItem=null,run=0;
+ let key='',rows=[],dialog=null,loading=false,afterLink=null,run=0;
  const accountKey=()=>{const {user,wallet}=session();return user&&wallet?user+'|'+wallet.toLowerCase():'';};
  async function refresh(){
   const next=accountKey();
-  if(next!==key){key=next;run++;loading=false;rows=[];button.hidden=true;if(dialog&&!dialog.dataset.shared)dialog.close();}
-  if(waitForLogin&&sharedItem&&session().user&&!dialog){waitForLogin=false;show([sharedItem],true,true);}
+  if(next!==key){key=next;run++;loading=false;rows=[];button.hidden=true;dialog?.close();}
   if(!next||loading||document.hidden)return;
   const id=run;loading=true;
   try{
@@ -131,9 +129,9 @@ export function mountGiftInbox(button,session){
    button.setAttribute('aria-label',rows.length===1?'1 new gift':rows.length+' new gifts');
   }catch{}finally{if(run===id)loading=false;}
  }
- function show(items,external=false,revealed=false){
+ function show(items,revealed=false){
   if(dialog||!items.length)return;
-  const d=make('dialog',null,'gift-reveal');dialog=d;if(external)d.dataset.shared='true';
+  const d=make('dialog',null,'gift-reveal');dialog=d;
   d.setAttribute('aria-label','Gift card');document.body.append(d);
   let index=0;
   function header(){
@@ -150,10 +148,6 @@ export function mountGiftInbox(button,session){
     row.onclick=()=>{index=n;draw();};entries.append(row);
    });
   }
-  function claimed(){
-   header();d.append(make('h2','Gift already claimed'),make('p','The recipient has claimed this gift card.','gift-byline'));
-   const done=make('button','Done','gift-main');done.onclick=()=>d.close();d.append(done);done.focus();
-  }
   function draw(open=false,finished=false){
    const item=items[index],sender=item.sender?'@'+item.sender:'a Dinn member';
    header();
@@ -166,23 +160,22 @@ export function mountGiftInbox(button,session){
    d.append(art,heading,make('p','From '+sender,'gift-byline'));
    if(item.note)d.append(make('p',item.note,'gift-note'));
    const status=make('p',null,'gift-status');status.setAttribute('role','status');d.append(status);
-   const action=make('button',finished?'Done':open?(external&&!session().user?'Sign in to claim gift card':'Claim gift card'):'Tap to unbox','gift-main');
+   const action=make('button',finished?'Done':open?'Claim gift card':'Tap to unbox','gift-main');
    d.append(action);
    if(!open){art.onclick=()=>draw(true);action.onclick=()=>draw(true);}
    else if(finished){status.textContent='Delivered to your Dinn wallet on Base.';action.onclick=()=>{items.splice(index,1);if(!items.length)d.close();else{index=0;list();}};}
    else{
     status.textContent='Already delivered on Base. Claiming saves this card as opened.';
     action.onclick=async()=>{
-     if(!session().user){waitForLogin=true;d.close();return;}
+     if(!session().user){d.close();return;}
      action.disabled=true;
      try{
-      const result=await giftRequest('gift-collect',external?{share}:{hash:item.hash});
-      if(d.open&&external){if(sharedItem)sharedItem.claimed=true;if(result.alreadyClaimed)claimed();else draw(true,true);}
-      if(d.open&&!external){items.splice(index,1);index=0;if(items.length)list();else d.close();}
+      await giftRequest('gift-collect',{hash:item.hash});
+      if(d.open){items.splice(index,1);index=0;if(items.length)list();else d.close();}
       void refresh();
      }
      catch(e){status.textContent=e.message;action.disabled=false;
-      if(e.message.startsWith('Link the X account')){action.textContent='Link X to claim';action.onclick=()=>{afterLink=()=>show(items.slice(index),external,true);d.close();window.dispatchEvent(new Event('dinn:link-gift-x'));};}
+      if(e.message.startsWith('Link the X account')){action.textContent='Link X to claim';action.onclick=()=>{afterLink=()=>show([item],true);d.close();window.dispatchEvent(new Event('dinn:link-gift-x'));};}
      }
     };
    }
@@ -190,15 +183,10 @@ export function mountGiftInbox(button,session){
     const back=make('button','Back to gifts','gift-close');back.onclick=list;d.append(back);
    }
   }
-  d.onclose=()=>{dialog=null;d.remove();if(!waitForLogin)void refresh();};
-  if(external&&items[0].claimed)claimed();else if(items.length>1&&!revealed)list();else draw(revealed);d.showModal();
+  d.onclose=()=>{dialog=null;d.remove();void refresh();};
+  if(items.length>1&&!revealed)list();else draw(revealed);d.showModal();
  }
  button.onclick=()=>{if(key===accountKey())show(rows.slice());};
- if(share&&/^[0-9a-f-]{36}$/i.test(share)){
-  fetch('/api/gift-card/'+share).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(item=>{sharedItem=item;show([item],true);}).catch(()=>{
-   const d=make('dialog',null,'gift-reveal');d.append(make('h2','Gift card unavailable'));const close=make('button','Continue to Dinn','gift-main');close.onclick=()=>d.close();d.append(close);d.onclose=()=>d.remove();document.body.append(d);d.showModal();
-  });
- }
  window.addEventListener('launchflow:auth',()=>queueMicrotask(refresh));window.addEventListener('dinn:linked-identities',()=>{const resume=afterLink;afterLink=null;if(resume&&!dialog)resume();void refresh();});
  window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);setInterval(refresh,30000);void refresh();
 }

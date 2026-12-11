@@ -169,6 +169,27 @@ function Account({accountHost,networkName,networkId,walletConnectProjectId}){
  return <><PonsConnect projectId={walletConnectProjectId} userId={user?.id} wallet={embedded} launchWallet={selected}/>{createPortal(menu,accountHost)}{profileHost&&createPortal(profileMethods,profileHost)}{deployerHost&&createPortal(picker,deployerHost)}</>;
 
 }
+function GiftClaim({share,onClaimed}){
+ const {ready,authenticated,user,linkTwitter,logout}=usePrivy();
+ const [error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const {initOAuth}=useLoginWithOAuth({onError:()=>setError('Sign-in could not finish. Try again.')});
+ async function act(fn){setBusy(true);setError('');try{await fn();}catch(e){setError(e.message||'Please try again.');}finally{setBusy(false);}}
+ async function collect(){
+  const token=await getAccessToken();
+  const res=await fetch('/api/community/gift-collect',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({share})});
+  const result=await res.json();if(!res.ok)throw Error(result.error||'Could not verify this gift.');onClaimed(result.alreadyClaimed);
+ }
+ if(!ready)return <p role="status">Checking sign-in...</p>;
+ return <>{!authenticated?['twitter','google'].map(provider=><button key={provider} className="gift-main" disabled={busy} onClick={()=>act(()=>initOAuth({provider}))}>Continue with {provider==='twitter'?'X':'Google'}</button>):
+ !user?.twitter?<button className="gift-main" disabled={busy} onClick={()=>act(linkTwitter)}>Link X to claim</button>:
+ <button className="gift-main" disabled={busy} onClick={()=>act(collect)}>Claim gift card</button>}
+ {error&&<p role="alert">{error}</p>}{error&&authenticated&&<button className="gift-close" onClick={()=>act(logout)}>Switch account</button>}</>;
+}
+export function mountGiftClaim(element,config,share,onClaimed){
+ const root=createRoot(element);
+ root.render(<Boundary><PrivyProvider appId={config.appId} config={{loginMethods:['twitter','google'],embeddedWallets:{ethereum:{createOnLogin:'off'}}}}><PolicyGate policy={config.policyRelease}><GiftClaim share={share} onClaimed={onClaimed}/></PolicyGate></PrivyProvider></Boundary>);
+ return ()=>root.unmount();
+}
 export function mountEmbeddedAuth(element,config,accountHost){
  const network={id:config.chainId,name:config.chainName,testnet:config.testnet,nativeCurrency:{name:config.nativeSymbol||'HYPE',symbol:config.nativeSymbol||'HYPE',decimals:18},rpcUrls:{default:{http:[config.rpcUrl]}}};
  const root=createRoot(element);

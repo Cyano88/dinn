@@ -78,7 +78,7 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
   if(!hash(data.hash))throw fail('Select a confirmed gift.',400);
   const {rows:[g]}=await sql.query("update dinn_fee_gifts set share_id=coalesce(share_id,$3) where owner=$1 and send_hash=$2 and state='done' returning share_id",[owner,data.hash.toLowerCase(),randomUUID()]);
   if(!g)throw fail('Your gift is still confirming. Try again shortly.');
-  return {path:'/?gift='+g.share_id};
+  return {path:'/gift/'+g.share_id};
  }
  if(action==='gift-collect'){
   if(!hash(data.hash)&&!validShare(data.share))throw fail('Invalid gift card.',400);

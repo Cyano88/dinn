@@ -56,14 +56,14 @@ test('two separate gift approvals, current verified recipient and one confirmed 
  await feeGift('gift-read',{wallet:addr(2),hashes:[hash(9)]},{...env,owner:'bob'});
  assert.equal((await inbox()).rows.length,1);
  assert.equal((await feeGift('gift-history',{wallet:addr(2)},{...env,owner:'bob'})).rows.length,2);
- const card=await feeGift('gift-share',{hash:hash(9)},env);const share=new URL(card.path,'https://dinnlabs.com').searchParams.get('gift');
+ const card=await feeGift('gift-share',{hash:hash(9)},env);const share=new URL(card.path,'https://dinnlabs.com').pathname.split('/').pop();
  const {sharedCard}=await import('../src/fee-gifts.mjs');
  assert.equal((await sharedCard(share,async()=>sql)).symbol,'GOOGLc');
  await assert.rejects(feeGift('gift-share',{hash:hash(9)},{...env,owner:'bob'}));
  await assert.rejects(feeGift('gift-collect',{share},env),e=>e.status===403);
  await assert.rejects(feeGift('gift-collect',{share},{...env,owner:'bob',lookup:async()=>({linked_accounts:[wallet(2)]})}),e=>e.status===422);
  assert.equal((await feeGift('gift-collect',{share},{...env,owner:'bob'})).collected,true);
- const second=(await feeGift('gift-share',{hash:hash(3)},env)).path.split('=')[1];
+ const second=(await feeGift('gift-share',{hash:hash(3)},env)).path.split('/').pop();
  const readCard=()=>sharedCard(second,async()=>sql);
  assert.equal((await readCard()).claimed,false);
  assert.equal((await feeGift('gift-collect',{share:second},{...env,owner:'bob'})).alreadyClaimed,false);
