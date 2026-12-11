@@ -26,7 +26,7 @@ export function mountCommunity(root,getOwner,onLocation){
   const avatar=node('span',p.name.slice(0,1),'member-avatar');
   if(p.avatar){const img=node('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=p.avatar;img.onerror=()=>img.remove();avatar.append(img);}
   const title=node('strong',p.name);identity.append(avatar,title);
-  if(!detail&&tab==='discover'&&(p.rank||p.followers===0))identity.append(node('small',p.rank?'#'+p.rank:'New','member-rank'));
+  if(!detail&&tab==='discover'&&p.rank)identity.append(node('small','#'+p.rank,'member-rank'));
   const info=node('div',undefined,'member-info');
   const handle=xLink('@'+p.handle);
   info.append(handle,node('span',p.followers+' '+(p.followers===1?'follower':'followers')+' on Dinn'+(detail?' · '+p.following+' following':'')));
@@ -48,7 +48,7 @@ export function mountCommunity(root,getOwner,onLocation){
   onLocation({tab,offset,selected:own?null:selected,own,query:search.value});
   const id=++run;clearTimeout(timer);notice.textContent='';pages.hidden=true;
   const detail=own||!!selected;
-  find('[data-rank-heading]').hidden=detail||tab!=='discover'||!!search.value.trim();
+  find('[data-rank-heading]').hidden=true;
   links.hidden=true;root.querySelector('[data-back]').hidden=!detail;tabs.hidden=detail;search.hidden=detail;
   for(const btn of tabs.children)btn.setAttribute('aria-pressed',String(btn.dataset.tab===tab));
   results.setAttribute('aria-busy','true');results.replaceChildren(...Array.from({length:3},()=>node('div',undefined,'member-shimmer')));
@@ -76,8 +76,17 @@ export function mountCommunity(root,getOwner,onLocation){
    else if(own)notice.textContent='Link X to create your public Dinn profile with your name, photo and handle.';
    else{
     if(offset&&!r.profiles.length){offset=tab==='discover'?Math.max(0,(Math.ceil(r.total/10)-1)*10):0;return load();}
-    for(const p of r.profiles)results.append(profileRow(p,false));
-    if(!r.profiles.length)notice.textContent=search.value?'No matching profiles.':tab==='following'?'People you follow will appear here.':'The leaderboard starts with the first follow. Search for a Dinn profile.';
+    const directory=tab==='discover'&&!search.value.trim();
+    const heading=find('[data-rank-heading]');
+    if(directory&&r.profiles.length){
+     heading.textContent=r.profiles[0].rank?'Most followed on Dinn':'Community members';
+     heading.hidden=false;
+    }
+    for(const [i,p] of r.profiles.entries()){
+     if(directory&&i>0&&!p.rank&&r.profiles[i-1].rank)results.append(node('h3','More members'));
+     results.append(profileRow(p,false));
+    }
+    if(!r.profiles.length)notice.textContent=search.value?'No matching profiles.':tab==='following'?'People you follow will appear here.':'Public profiles will appear here.';
     pages.hidden=!offset&&!r.more;pages.children[0].disabled=!offset;pages.lastElementChild.disabled=!r.more;
     find('[data-page-number]').textContent=tab==='discover'?(1+Math.floor(offset/10))+' of '+Math.ceil(r.total/10):'Page '+(1+Math.floor(offset/20));
    }

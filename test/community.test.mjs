@@ -17,12 +17,17 @@ test('Community verifies identity, searches real profiles and counts follows onc
  await assert.rejects(call('alice','follow',{id:a,follow:true}),e=>e.status===400);
  assert.equal((await call('alice','follow',{id:b,follow:false})).profile.followers,0);
  assert.equal((await call('alice','list',{tab:'following'})).profiles.length,0);
+ const discover=await call('alice','list',{leaderboard:true});
+ const unfollowed=discover.profiles.find(profile=>profile.id===b);
+ assert.equal(unfollowed.followed,false);
+ assert.equal(unfollowed.followers,0);
+ assert.equal(unfollowed.rank,null);
  const page=await publicMemberUrl(b,opts.db);
  assert.equal(page,'https://x.com/bravo');
  assert.equal(await publicMemberUrl('invalid',opts.db),null);
  await assert.rejects(call('guest','follow',{id:b,follow:true}),e=>e.status===403);
 });
-test('Discover caps the board at 100, preserves tied ranks in search and leaves gift search uncapped',async t=>{
+test('Discover pages through every member, limits rank badges to 100 and preserves tied ranks in search',async t=>{
  const sql=new PGlite();t.after(()=>sql.close());await sql.exec(communitySchema);
  await sql.exec(`insert into dinn_community_profiles(id,owner,x_id,handle,name,joined_at)
  select md5(i::text)::uuid,i::text,i::text,'user'||i,'Member '||i,'2026-01-01'::date+i from generate_series(1,103) i;
@@ -30,8 +35,9 @@ test('Discover caps the board at 100, preserves tied ranks in search and leaves 
  insert into dinn_community_follows values(md5('102')::uuid,md5('1')::uuid)`);
  const list=data=>communityRequest('list',data,{headers:{authorization:'Bearer test'}},{db:async()=>sql,verify:async()=>'103'});
  const first=await list({leaderboard:true}),last=await list({leaderboard:true,offset:90});
- assert.equal(first.total,100);assert.equal(first.profiles.length,10);assert.equal(first.profiles[0].rank,1);
- assert.equal(first.profiles[1].rank,2);assert.equal(last.more,false);assert.equal(last.profiles[9].handle,'user100');
+ assert.equal(first.total,103);assert.equal(first.profiles.length,10);assert.equal(first.profiles[0].rank,1);
+ assert.equal(first.profiles[1].rank,2);assert.equal(last.more,true);assert.equal(last.profiles[9].handle,'user100');
+ const tail=await list({leaderboard:true,offset:100});assert.equal(tail.more,false);assert.deepEqual(tail.profiles.map(p=>p.handle),['user101','user102','user103']);assert.ok(tail.profiles.every(p=>p.rank===null));
  assert.equal((await list({leaderboard:true,q:'@user90'})).profiles[0].rank,2);
  assert.equal((await list({leaderboard:true,q:'@user101'})).profiles[0].rank,null);
  assert.equal((await list({leaderboard:true,q:'@user103'})).profiles[0].followers,0);

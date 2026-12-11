@@ -76,8 +76,7 @@ export async function communityRequest(action,data,req,{db=database,verify=async
    ), matches as (
     select id,handle,name,avatar,followers,position,
      case when followers>0 and position<=100 then place end as rank
-    from ranked where ($2='' and position<=100 and followers>0)
-     or ($2<>'' and (strpos(lower(handle),lower($2))>0 or strpos(lower(name),lower($2))>0))
+    from ranked where $2='' or strpos(lower(handle),lower($2))>0 or strpos(lower(name),lower($2))>0
    ), page as (
     select m.*,exists(select 1 from dinn_community_follows f where f.target=m.id and f.follower=$1) as followed
     from matches m order by position limit 10 offset $3
