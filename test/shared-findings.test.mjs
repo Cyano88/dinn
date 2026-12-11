@@ -26,6 +26,27 @@ test('sharing rechecks the source, preserves the feed link and exposes only the 
  } finally {await db.close();}
 });
 
+test('an interrupted AMZN idea releases the reservation and retry returns one saved concept',async()=>{
+ const db=new PGlite();
+ try{
+  const article={title:'Amazon announces Terran R agreement',url:'https://example.com/amazon',publishedAt:'2026-12-11T12:00:00Z'};
+  const store=await createDraftStore({db});
+  let attempts=0;
+  const service=createDraftService({env:{DATABASE_URL:'test',DINN_CHAT_FREE_DAILY_LIMIT:'1'},verify:async()=> 'creator',
+   storeFactory:async()=>store,allowanceFactory:async()=>createChatAllowanceStore({db}),
+   research:async()=>({ticker:'AMZN',checkedAt:article.publishedAt,recentArticles:[article]}),
+   generate:async(ticker,source,formats)=>{
+    assert.equal(ticker,'AMZN');assert.equal(source.url,article.url);
+    if(++attempts===1)throw new Error('inference offline');
+    return {format:formats[0].key,concept:{name:'Terran Atlas',symbol:'ATLAS',activity:'Draw a map of the Terran mission.',question:'What launch date has Amazon announced?'}};
+   }});
+  const request=()=>service.handle({headers:{authorization:'Bearer test'}},'/api/drafts/creator-idea',{ticker:'AMZN',url:article.url});
+  const failure=await request();assert.equal(failure.status,502);assert.match(failure.body.error,/retry idea/);
+  const success=await request();assert.equal(success.status,200);assert.equal(success.body.concept.name,'Terran Atlas');
+  assert.deepEqual(await request(),success);assert.equal(attempts,2);
+ }finally{await db.close();}
+});
+
 test('concurrent account hydration migrates a legacy watch once',async()=>{
  const records=createAccountRecords(),key='dinn.multi.stock-watch.v1:alice';
  let old='research',writes=0;

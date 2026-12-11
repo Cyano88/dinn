@@ -17,7 +17,7 @@ export function watchIntent(text,watch){
  const question=text.match(/^(?:watch for|standing question\s*:|watch question\s*:|watch whether|wait until|(?:I.ll|I will) launch (?:if|when)|let me know (?:if|when))\s*(.{4,350})[.!]?$/i);
  if(question&&!/\b(?:my wallet|swap receipt|my balance|my transfer)\b/i.test(text))return {kind:'question',question:question[1]};
  if(/^(?:any updates?|check (?:my |the )?watch|what(?:'s| is| has)? changed(?: since (?:the |my )?(?:original research|launch|brief))?)[?.!]*$/i.test(text))return {kind:'update',ticker:watch.ticker};
- if(/^(?:launch (?:this|that) pair|use this research for (?:my |a )?launch)(?: on pons)?[.!]?$/i.test(text))return {kind:'launch'};
+
  return null;
 }
 export function snapshot(data){
@@ -43,6 +43,19 @@ export function launchStory(ticker, articles, checkedAt){
   const age=Date.parse(checkedAt)-Date.parse(article?.publishedAt);
   return age>=0&&age<=2*86400000&&hasLaunchEvent(article)&&mentionsStock(article.title,ticker);
  })||null;
+}
+export function researchWatch(current,event,selection,previous){
+ const same=previous?.ticker===current.ticker;
+ const chosen=selection?.article;
+ const candidates=chosen?current.articles.filter(a=>a.url===chosen.url):[current.articles.find(a=>a.url===event?.url),...current.articles].filter(Boolean);
+ const ideaSource=launchStory(current.ticker,candidates,current.checkedAt);
+ const pair=selection?.asset?.chainId===8453?selection.asset.address:same&&previous.launchChainId===8453?previous.pairAddress:null;
+ return {ticker:current.ticker,original:same&&previous.question?previous.original:current,latest:current,question:same?previous.question||'':'',ideaSource,...(pair?{launchChainId:8453,pairAddress:pair}:{}),...(ideaSource&&same&&previous.ideaSource?.url===ideaSource.url&&previous.concept?{concept:previous.concept}:{})};
+}
+export function stockPairInputs(value){
+ const symbol=value.trim().replace(/^\$/,'').toUpperCase();
+ if(!/^[A-Z][A-Z0-9.-]{0,13}$/.test(symbol))return [];
+ return [symbol,...(symbol.length>1&&symbol.endsWith('C')?[symbol.slice(0,-1)]:[])];
 }
 export const ideaInvite=ticker=>'Want a launch idea around this '+ticker+' story?';
 const panelQuestion='What new detail would belong in the next panel?';
@@ -92,16 +105,23 @@ export function ideaReply(watch,{wethAvailable=false}={}){
  return '**'+conceptLabel(idea)+'**\n\n'+idea.activity+'\n\nInspired by '+label(idea.article)+(idea.question?'\n\nWhat to watch: '+idea.question:'')+'\n\n'+specialNote+'\n\n'+setupInvite+'\n\nHave a different idea? Say “Launch my own idea with a tokenized stock pair.”'+(wethAvailable?' Or say “Launch my own idea with WETH.”':'');
 }
 export function ideaChoice(text,watch,last){
+ const t=text.trim().replace(/[.!?]+$/,'').toLowerCase();
+ const launch=t.match(/^(?:launch (?:this|that) pair|use this research for (?:my |a )?launch)(?: on (base|pons|robinhood(?: chain)?))?$/);
+ if(launch)return launch[1]&&launch[1]!=='base'?'unsupported-chain':!watch?.ideaSource?'need-research':watch.concept?'research-bankr':'idea';
  if(!watch?.ideaSource)return null;
+ const another=Object.keys(stocks).some(ticker=>ticker!==watch.ticker&&mentionsStock(text,ticker));
+ const request=/^(?:yes[, ]+)?(?:please )?(?:give me|generate|create|suggest|show me|retry)(?: an?| the| my)?(?: fresh| new)? launch idea\b/.test(t);
+ if(request&&!another&&(last?.endsWith(ideaInvite(watch.ticker))||/\b(?:saved|this|that) (?:research|story|finding)\b/.test(t)))return 'idea';
+ if(t==='retry idea')return 'idea';
+ if(last?.endsWith('Say "retry idea" to try again.')&&/^(?:retry(?: idea)?|try again|yes)$/.test(t))return 'idea';
  const review=ideaReply(watch).replace(specialNote+'\n\n','');
  last=last?.replace(specialNote+'\n\n','');
- const t=text.trim().replace(/[.!?]+$/,'').toLowerCase();
  if(last?.endsWith(ideaInvite(watch.ticker))){
   if(/^(?:yes|yes please|sure|go ahead|show me|what (?:would|could|can) (?:people|our community|members) (?:actually )?do|give me (?:an?|the) (?:launch )?idea)$/.test(t))return 'idea';
   if(/^(?:no|no thanks|skip|just research)$/.test(t))return 'decline';
  }
  if((last?.endsWith(ideaInvite(watch.ticker))||last===review||last?.endsWith('Or choose Pons, Bankr, or watch the story.'))&&/^what (?:could|can|should) (?:i|we) launch around (?:this|that)(?: story| finding| research)?$/.test(t))return 'idea';
- if(last?.endsWith(ideaInvite(watch.ticker))&&/^(?:can (?:i|you)|give me|show me|suggest|create|build).*\blaunch idea\b/.test(t))return 'idea';
+ if(!another&&last?.endsWith(ideaInvite(watch.ticker))&&/^(?:can (?:i|you)|give me|show me|suggest|create|build).*\blaunch idea\b/.test(t))return 'idea';
  const currentIdea=last===review||last===setupInvite||Boolean(last?.includes(setupInvite))||Boolean(last&&last===review.replace(/\n\nWhat to watch: [^\n]+/,''));
  const previousIdea=last?.endsWith(formerInvite);
  if((currentIdea||previousIdea)&&/^(?:yes|yep|yeah|sure|go ahead|yes please|let.s do it|start setup|use this idea|tokenize your research|launch from dinn research)$/.test(t))return previousIdea?'unsupported-chain':'research-bankr';

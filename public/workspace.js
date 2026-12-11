@@ -5,7 +5,7 @@ import {fundingDeposit,stockFundingReply,readOpeningPurchase,submitBankrPermissi
 import {openFeeGift,giftRequest,mountGiftInbox,shareGift} from './fee-gifts.js';
 import {accountRecords} from './account-records.js';
 import {loadAuthConfig} from './auth-boot.js';
-import {setupInvite,launchStory,ideaDescription,ideaInvite,ideaChoice,ideaReply,bankrBrief,awaitingValuation,valuationQuestion,launchAngle,selectLaunchStory,asksForLaunchIdeas,watchIntent,snapshot,watchReply,launchCandidate,researchDescription} from './stock-watch.js';
+import {setupInvite,researchWatch,stockPairInputs,ideaInvite,ideaChoice,ideaReply,bankrBrief,awaitingValuation,valuationQuestion,launchAngle,selectLaunchStory,asksForLaunchIdeas,watchIntent,snapshot,watchReply} from './stock-watch.js';
 import {newChatTask} from './flow.js';
 import {firstLockPreview,lockCoverageText} from './token-report.js';
 import {mountCommunity} from './community.js';
@@ -86,7 +86,7 @@ const syncRetry=document.createElement('button');syncRetry.type='button';syncRet
 syncHost.append(syncText,syncRetry);$('draft-sync-controls').append(syncHost);
 async function accountRequest(action,data,id){
  if(user!==id)throw Error('Account changed.');const {getAccessToken}=await import('/auth/entry.js');const token=await getAccessToken();if(user!==id)throw Error('Account changed.');if(!token)throw Error('Sign in again to sync your draft.');
- const response=await fetch('/api/drafts/'+action,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(['creator-idea','bankr-receipt'].includes(action)?75000:20000)});const result=await response.json();if(!response.ok){const error=Error(result.error||'Could not sync your draft.');error.status=response.status;throw error;}return result;
+ const response=await fetch('/api/drafts/'+action,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(action==='creator-idea'?120000:action==='bankr-receipt'?75000:20000)});const result=await response.json();if(!response.ok){const error=Error(result.error||'Could not sync your draft.');error.status=response.status;throw error;}return result;
 }
 let restoringAccount=false;
 const draftSync=createDraftSync({storage:localStorage,request:async(action,data,id)=>{
@@ -716,9 +716,16 @@ $('chat').onsubmit=async e=>{
    await baseAssets.handle(text,true);$('prompt').value='';return;
   }
   if(flow.step==='pair'){
-   const ticker=value.replace(/^\$/,'').replace(/c$/i,'').toUpperCase();if(!/^[A-Z][A-Z0-9.-]{0,12}$/.test(ticker)){recordSetupReply(text,'Send a supported stock ticker, such as NVDA or TSLA.');$('prompt').value='';return;}
-   const options=await accountRequest('bankr-pairs',{ticker},owner);if(user!==owner||epoch!==run)return;
-   const pair=options.pairs?.find(candidate=>candidate.kind==='stock');if(options.status!=='ready'||!pair){recordSetupReply(text,'I could not verify '+ticker+' as an enabled stock pair on the Dinn Bankr launchpad. Try another supported stock ticker.');$('prompt').value='';return;}
+   const candidates=stockPairInputs(value);if(!candidates.length){recordSetupReply(text,'Send a supported stock ticker, such as NVDA or TSLA.');$('prompt').value='';return;}
+   let pair,ticker;
+   for(ticker of candidates){
+    const options=await accountRequest('bankr-pairs',{ticker},owner);
+    if(user!==owner||epoch!==run)return;
+    if(options.status!=='ready'){recordSetupReply(text,'I could not check the Base launch pairs. Try that ticker again.');return;}
+    pair=options.pairs?.find(candidate=>candidate.kind==='stock'&&candidate.symbol.toUpperCase()===ticker+'C');
+    if(pair)break;
+   }
+   if(!pair){recordSetupReply(text,'I could not verify '+ticker+' as an enabled stock pair on the Dinn Bankr launchpad. Try another supported stock ticker.');$('prompt').value='';return;}
    const next={...flow,pairTicker:ticker,quoteAddress:pair.address,quoteSymbol:pair.symbol,complete:true};watch={...watch,baseCreator:next};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
    baseAssets.bind({owner,epoch,ticker,name:next.name,symbol:next.symbol,description:next.description,source:''});await baseAssets.handle(text,true);$('prompt').value='';return;
   }
@@ -731,7 +738,7 @@ $('chat').onsubmit=async e=>{
   baseAssets.bind({owner:user,epoch,...project});
   if(await baseAssets.handle(text,choice==='bankr'||choice==='research-bankr'||!!(project===ownProject&&ownProject))){$('prompt').value='';return;}
  }else baseAssets.reset();
- if(choice&&choice!=='launch'){
+ if(choice){
   if(controller||setupBusy||launchBusy)return;
   let answer,waitingForOpeningDeposit=false;
   if(choice==='need-research')answer='First, give me a stock ticker or ask “Find stock launch ideas on Base.” I’ll research the story and build the launch idea with its sources before you decide whether to tokenize it.';
@@ -751,7 +758,7 @@ $('chat').onsubmit=async e=>{
     if(user!==owner||epoch!==run)return;
     watch={...watch,concept};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
     if(user!==owner||epoch!==run)return;const pairOptions=await accountRequest('bankr-pairs',{ticker:watch.ticker},owner).catch(()=>null);if(user!==owner||epoch!==run)return;answer=ideaReply(watch,{wethAvailable:pairOptions?.pairs?.some(pair=>pair.kind==='weth')===true});
-   }catch(error){if(user===owner&&epoch===run)recordSetupReply(text,error.status===429?error.message:'I could not prepare a fresh idea this time. Your research is saved.');return;}
+   }catch(error){if(user===owner&&epoch===run)recordSetupReply(text,error.status?error.message:'The idea request was interrupted. Say "retry idea" to try again.');return;}
    finally{pending?.closest('.message')?.remove();if(user===owner)setupBusy=false;}
   }
   if(choice==='bankr'||choice==='research-bankr'){
@@ -816,31 +823,11 @@ $('chat').onsubmit=async e=>{
  if(namedPair&&!/^(this|that|it|token|eth|ether|ethereum)$/i.test(namedPair[1])&&!pairCandidates.some(p=>p.symbol.toLowerCase()===namedPair[1].toLowerCase()||p.name.toLowerCase()===namedPair[1].toLowerCase())){
   recordSetupReply(text,'I could not match '+namedPair[1]+' to a Pons pairing asset that Dinn can verify. Which pairing asset would you like to check instead?');$('prompt').value='';return;
  }
- const watchAction=choice==='launch'?{kind:'launch'}:selectedStory?{kind:'research',ticker:selectedStory.asset.symbol}:watchIntent(text,watch);
+ const watchAction=selectedStory?{kind:'research',ticker:selectedStory.asset.symbol}:watchIntent(text,watch);
  if(watchAction&&(controller||setupBusy||launchBusy))return;
  if(watchAction?.kind==='question'){
   await accountRecords.setItem(key('stock-watch'),JSON.stringify({...watch,question:watchAction.question}));
   recordSetupReply(text,'Saved your '+watch.ticker+' question to your account: '+watchAction.question+' Ask "Any update?" to check again.');$('prompt').value='';return;
- }
- if(watchAction?.kind==='launch'){
-  $('prompt').value='';
-  if(hasLaunchProgress(brief,currentSettings())&&!savedSetupWasLaunched()){recordSetupReply(text,'You already have a launch in progress. Resume it or clear that setup before using this research for a new token.');return;}
-  const candidate=launchCandidate(watch.ticker),owner=user,session=epoch,revision=launchRevision;
-  if(!candidate){recordSetupReply(text,'I could not find '+watch.ticker+' among the Pons pairing assets Dinn can verify. Your research is still saved.');return;}
-  setupBusy=true;
-  try{
-   const pair=await api('/api/pons/pair',{pairToken:candidate.address},AbortSignal.timeout(15000));
-   if(user!==owner||session!==epoch||revision!==launchRevision)return;
-   if(pair.chainId!==4663||pair.symbol!==watch.ticker||pair.address?.toLowerCase()!==candidate.address.toLowerCase())throw Error('The pair identity did not match.');
-   if(savedSetupWasLaunched())startFreshTokenSetup();
-   const idea=watch.concept||choice==='launch'?launchAngle(watch):null;
-   const description=idea?ideaDescription(idea,watch.reference):researchDescription(watch);
-   const identity=idea?.symbol?{name:idea.name,symbol:idea.symbol}:{};
-   const nextField=identity.symbol?(description?'configId':'description'):'name';
-   applyLaunchDraft({active:true,brief:{...identity,...(description?{description}:{})},settings:{pairToken:candidate.address},nextField,logo:'',pair});
-   recordSetupReply(text,watch.ticker+' is enabled on Pons. '+(description?'I added the research brief to your editable project description. ':'')+(identity.symbol?'Your token is '+identity.name+' ($'+identity.symbol+'). You can change either. '+(description?'Which launch configuration would you like to use?':'How would you describe your token?'):'What is your token called?'));
-  }catch(err){if(user===owner&&epoch===session)recordSetupReply(text,'I could not start this Pons setup. '+err.message);}
-  finally{if(user===owner)setupBusy=false;}return;
  }
  let requestText=asksForLaunchIdeas(text)?text: ['research','update'].includes(watchAction?.kind)?'Check stock news for '+watchAction.ticker:text;
  const offer=tradeQuoteOffer;tradeQuoteOffer=null;
@@ -883,7 +870,7 @@ $('chat').onsubmit=async e=>{
    }
    const next=refresh?{...watch,latest:current}:{ticker:current.ticker,original:current,latest:current,question:'',...(selectedStory?.asset?.chainId===8453?{launchChainId:8453,pairAddress:selectedStory.asset.address}:{})};
    result.message=watchReply(next.original,current,next.question,refresh);
-   await accountRecords.setItem(key('stock-watch'),JSON.stringify(next));
+   if(refresh)await accountRecords.setItem(key('stock-watch'),JSON.stringify(next));
   }
   if(result.launchDraft){try{if(launchRevision!==draftRevision)throw Error('Your token details changed while Dinn was responding. Retry against the current details.');applyLaunchDraft(result.launchDraft);}catch(error){received=false;reply.replaceChildren();throw error;}}
   if(result.inspection){
@@ -910,18 +897,13 @@ $('chat').onsubmit=async e=>{
    }catch{/* Keep the research available when optional feedback is offline. */}
   }
   if(epoch!==generation)return;
-  const equity=result.data?.equityContext||(result.toolsUsed?.includes('equity_market_context')?result.data:null);
+  const equity=result.data?.equityContext||((result.toolsUsed?.includes('equity_market_context')||watchAction?.kind==='research'&&result.data?.ticker===watchAction.ticker)?result.data:null);
   if(equity?.ticker&&equity.checkedAt&&!walletAction&&watchAction?.kind!=='update'){
    const current=snapshot(equity);
-   const article=launchStory(equity.ticker,[selectedStory?.article,equity.event,...current.articles].filter(a=>a&&current.articles.some(found=>found.url===a.url)),equity.checkedAt);
+   const next=researchWatch(current,equity.event,selectedStory,watch);
+   await accountRecords.setItem(key('stock-watch'),JSON.stringify(next));
+   const article=next.ideaSource;
    if(article){
-    const next={ticker:equity.ticker,original:current,latest:current,question:watch?.ticker===equity.ticker?watch.question:'',ideaSource:article};
-    if(selectedStory?.asset?.chainId===8453){
-     next.launchChainId=8453;
-     next.pairAddress=selectedStory.asset.address;
-    }
-    if(watch?.ticker===equity.ticker&&next.question)next.original=watch.original;
-    await accountRecords.setItem(key('stock-watch'),JSON.stringify(next));
     if(!result.message.includes(article.url))result.message+='\n\n'+article.title+' ['+(article.source||'Source')+']('+article.url+') '+article.publishedAt.slice(0,10);
     result.message+='\n\n'+ideaInvite(equity.ticker);
    }else if(watchAction?.kind==='research'&&current.articles.length){result.message+='\n\nI would wait. I found coverage, but no recent company event I could use for a launch idea. What specific announcement should I watch for?';}

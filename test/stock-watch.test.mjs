@@ -7,7 +7,7 @@ test('watch flow routes research, explicit question and updates; unrelated walle
  assert.equal(watchIntent('I want to launch around Tesla',null).ticker,'TSLA');
  assert.equal(watchIntent('Watch for deliveries',original).question,'deliveries');
  assert.equal(watchIntent('Any update?',original).kind,'update');
- assert.equal(watchIntent('Launch this pair',original).kind,'launch');
+ assert.equal(ideaChoice('Launch this pair',original,''),'need-research');
  assert.equal(watchIntent('send ETH',original),null);
 });
 test('only newly dated and matching evidence is surfaced; original brief stays intact',()=>{
@@ -72,4 +72,29 @@ test('Base creators see the next evidence to watch and can continue anyway',()=>
  assert.equal(ideaChoice('yes',watch,reply),'research-bankr');
  const olderReply=reply.replace(/\n\nWhat to watch: [^\n]+/,'');
  assert.equal(ideaChoice('yes',watch,olderReply),'research-bankr');
+});
+
+test('a creator can accept a named story, recover from a failed request, and continue only on Base',()=>{
+ const watch={ticker:'AMZN',ideaSource:article('Amazon announces Terran R agreement',23)};
+ assert.equal(ideaChoice('Yes, give me a launch idea around the Amazon Leo and Terran R announcement.',watch,ideaInvite('AMZN')),'idea');
+ assert.equal(ideaChoice('Generate a fresh launch idea from the saved research',watch,''),'idea');
+ assert.equal(ideaChoice('try again',watch,'The idea generator could not finish. Say "retry idea" to try again.'),'idea');
+ assert.equal(ideaChoice('give me a launch idea around Tesla',watch,ideaInvite('AMZN')),null);
+ assert.equal(ideaChoice('Launch this pair',watch,''),'idea');
+ assert.equal(ideaChoice('Launch this pair',{...watch,concept:{name:'Terran'}},''),'research-bankr');
+ assert.equal(ideaChoice('Launch this pair on Pons',watch,''),'unsupported-chain');
+});
+test('research keeps the selected source and verified pair attached to the right ticker',async()=>{
+ const {researchWatch,stockPairInputs}=await import('../public/stock-watch.js');
+ const a=article('Tesla reports deliveries',23);
+ const current={...original,articles:[a]};
+ const previous={ticker:'TSLA',launchChainId:8453,pairAddress:'pair',ideaSource:a,concept:{name:'Deliveries'}};
+ const same=researchWatch(current,null,null,previous);
+ assert.equal(same.ideaSource.url,a.url);assert.equal(same.pairAddress,'pair');assert.deepEqual(same.concept,previous.concept);
+ const missing=researchWatch(current,null,{article:{url:'https://example.com/removed'}},previous);
+ assert.equal(missing.ideaSource,null);assert.equal(missing.concept,undefined);
+ const next=researchWatch({...current,ticker:'GME',articles:[]},null,null,previous);
+ assert.equal(next.ideaSource,null);assert.equal(next.pairAddress,undefined);assert.equal(next.concept,undefined);
+ assert.deepEqual(stockPairInputs('intc'),['INTC','INT']);
+ assert.deepEqual(stockPairInputs('$INTCc'),['INTCC','INTC']);
 });
