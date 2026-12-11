@@ -396,3 +396,28 @@ article.agent-market-card{cursor:default}
   .sidebar > nav { grid-row:2; margin-top:6px; min-width:0 }
   .workspace-header, #community-view > .community-heading { position:absolute; width:1px; height:1px; min-height:0; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); border:0 }
 }
+
+/* The list also uses its compact layout beside the desktop sidebar. */
+@container (max-width:740px) {
+  .dinn-launch-toolbar { flex-direction:column; align-items:stretch; gap:6px }
+  .dinn-launch-filters { flex-wrap:wrap; gap:2px; overflow:visible }
+  .dinn-launch-filters button { min-height:44px; white-space:nowrap; padding-inline:9px }
+  .dinn-launch-row,
+  .dinn-launch-row:has(.dinn-launch-actions .launch-special-badge) {
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    grid-template-areas:"identity identity identity stage" "fdv fdv cap cap" "volume volume trend trend" "actions actions actions actions";
+    align-items:start; padding:16px 0; gap:10px 8px;
+  }
+  .dinn-launch-row:has(details[open]),
+  .dinn-launch-row:has(.dinn-launch-actions .launch-special-badge):has(details[open]) {
+    grid-template-areas:"identity identity identity stage" "fdv fdv cap cap" "volume volume trend trend" "actions actions actions actions" "details details details details";
+  }
+  .dinn-launch-row > .dinn-launch-phase { justify-self:end }
+  .dinn-launch-title strong { overflow-wrap:anywhere }
+  .dinn-launch-row > .dinn-launch-actions { justify-self:end; gap:6px }
+  .dinn-launch-actions :is(.subtle,.launch-disclosure) { min-height:44px; min-width:44px }
+  .launch-inline-toolbar { align-items:center; gap:4px 8px; padding:10px }
+  .launch-inline-toolbar .launch-trade-links { flex-basis:100%; flex-wrap:wrap; justify-content:flex-start }
+  .launch-inline-toolbar .launch-trade-links :is(a,button), .launch-inline-toolbar .launch-address { min-height:44px }
+  .dinn-launch-search:focus-within { outline:2px solid #416b4a; outline-offset:2px }
+}
