@@ -397,6 +397,17 @@ function clearConversation(){
 }
 
 $('new').onclick=clearConversation;
+const phoneHeader = matchMedia('(max-width: 600px)');
+const workspaceHeader = document.querySelector('.workspace-header');
+const headerActions = workspaceHeader.querySelector('.header-right');
+const sidebarNav = document.querySelector('.sidebar nav');
+function positionHeaderActions() {
+  if (phoneHeader.matches) sidebarNav.before(headerActions);
+  else workspaceHeader.append(headerActions);
+}
+positionHeaderActions();
+phoneHeader.addEventListener('change', positionHeaderActions);
+
 
 function conversationalLaunchStatus(text){if(!/^(?:check|status)(?: the)? (?:(?:saved )?launch status|saved launch)[.!]?$/i.test(text))return false;const record=(()=>{try{return JSON.parse(accountRecords.getItem(launchKey()));}catch{return null;}})();if(!record){say('There is no saved launch transaction to check.');return true;}recordSetupReply(text,'Dinn is checking the saved launch confirmation.');void launchActivity.refresh(true);return true;}
 
