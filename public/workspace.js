@@ -2,7 +2,7 @@ import {policyLink} from './policy-link.js';
 import {approvesReview,requestsFreshQuote,changedStockTerms,cancelsReview,cancelStockReviewMessage} from './trade-replies.js';
 import {createBaseAssets} from './base-creator-assets.js';
 import {fundingDeposit,stockFundingReply,readOpeningPurchase,submitBankrPermission,bankrRecordKey,submitBankrLaunch,refreshBankrLaunch} from './bankr-launch-action.js';
-import {openFeeGift,giftRequest,mountGiftInbox} from './fee-gifts.js';
+import {openFeeGift,giftRequest,mountGiftInbox,shareGift} from './fee-gifts.js';
 import {accountRecords} from './account-records.js';
 import {loadAuthConfig} from './auth-boot.js';
 import {setupInvite,launchStory,ideaDescription,ideaInvite,ideaChoice,ideaReply,bankrBrief,awaitingValuation,valuationQuestion,launchAngle,selectLaunchStory,asksForLaunchIdeas,watchIntent,snapshot,watchReply,launchCandidate,researchDescription} from './stock-watch.js';
@@ -1590,7 +1590,7 @@ let servicesStarted=false;
 function startWorkspaceServices(){
  if(servicesStarted)return;servicesStarted=true;
 void fetch('/api/status').then(r=>{if(!r.ok)throw Error();return r.json();}).then(status=>{renderToolDirectory(status.capabilities);renderAgentAccess(null,true);fetch('/.well-known/dinn.json').then(r=>r.ok?r.json():null).then(data=>renderAgentAccess(data,false)).catch(()=>renderAgentAccess(null,false));if(status.legalLinks){$('terms-link').href=policyLink(status.legalLinks.terms,location.origin);$('privacy-link').href=policyLink(status.legalLinks.privacy,location.origin);}}).catch(()=>renderAgentAccess(null,false));
-void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');walletUI=mountRobinhoodWallet({api,giftRequest,openFeeGift,getSwapAssets:async()=>{
+void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');walletUI=mountRobinhoodWallet({api,giftRequest,openFeeGift,shareGift,getSwapAssets:async()=>{
  const {getAccessToken}=await import('/auth/entry.js');
  const token=await getAccessToken();
  const response=await fetch('/api/dinn/launches/swap-assets',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:'{}',signal:AbortSignal.timeout(15000)});

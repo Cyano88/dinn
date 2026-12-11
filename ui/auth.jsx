@@ -25,6 +25,7 @@ function Account({accountHost,networkName,networkId,walletConnectProjectId}){
  const {signTypedData}=useSignTypedData();const signTypedDataRef=useRef(signTypedData);signTypedDataRef.current=signTypedData;
  const {sendTransaction}=useSendTransaction();const sendTransactionRef=useRef(sendTransaction);sendTransactionRef.current=sendTransaction;
  const {refreshUser}=useUser();const {createWallet}=useCreateWallet();
+ useEffect(()=>{const link=()=>{if(authenticated&&!user?.twitter)linkTwitter();};window.addEventListener('dinn:link-gift-x',link);return ()=>window.removeEventListener('dinn:link-gift-x',link);},[authenticated,user?.twitter,linkTwitter]);
  const [walletBootstrap,setWalletBootstrap]=useState({error:''}),[bootstrapAttempt,setBootstrapAttempt]=useState(0),[walletReadyTimeout,setWalletReadyTimeout]=useState(false);
  const walletSnapshot=useRef(null);walletSnapshot.current={user,wallets,refreshUser,createWallet};
  const {signTransaction}=useSignTransaction();

@@ -4,7 +4,7 @@ import {createHash,randomUUID as chatUUID} from 'node:crypto';
 import {createChatAllowanceStore,chatLimit} from './src/chat-allowance.mjs';
 import {createCreatorPages} from './src/creator-pages.mjs';
 import {discoverStockPairs} from './src/base-stock-paired-research.mjs';
-import {communityRequest,publicMemberUrl} from './src/community.mjs';
+import {communityRequest,publicMemberUrl,publicGiftCard} from './src/community.mjs';
 import {feedbackFeed,feedbackRequest} from './src/research-feedback.mjs';
 import {createNearMarketClient} from './src/near-market-client.mjs';
 import {createNearWorkerStore} from './src/near-worker-store.mjs';
@@ -112,6 +112,11 @@ const server=createServer(async(req,res)=>{
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('Content-Security-Policy',contentSecurityPolicy(authConfig));
   const path=new URL(req.url,'http://localhost').pathname;
+  if(req.method==='GET'&&path.startsWith('/api/gift-card/')){
+   res.setHeader('Cache-Control','no-store');
+   const card=await publicGiftCard(path.slice('/api/gift-card/'.length));
+   return json(res,card?200:404,card||{error:'This gift card is unavailable.'});
+  }
   if(req.method==='GET'&&path.startsWith('/community/')){
    let page;
    try{page=await publicMemberUrl(path.slice('/community/'.length));}catch{return json(res,503,{error:'Community is unavailable. Try again.'});}

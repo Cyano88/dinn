@@ -1,4 +1,4 @@
-﻿import {feeGift,giftSchema} from './fee-gifts.mjs';
+﻿import {feeGift,giftSchema,sharedCard} from './fee-gifts.mjs';
 import {Pool} from 'pg';
 import {PrivyClient} from '@privy-io/node';
 import {randomUUID} from 'node:crypto';
@@ -87,3 +87,5 @@ export async function publicMemberUrl(id,db=database){
  const {rows}=await (await db()).query('select handle from dinn_community_profiles where id=$1',[id]);
  return rows.length?'https://x.com/'+encodeURIComponent(rows[0].handle):null;
 }
+
+export const publicGiftCard=id=>sharedCard(id,database);
