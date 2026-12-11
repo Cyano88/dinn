@@ -10,12 +10,14 @@ test('a creator can privately revise, approve and attach a site to their own ver
  db.connect=async()=>({...db,release(){}});
  const owner={headers:{authorization:'Bearer alice'}},other={headers:{authorization:'Bearer bob'}};
  const env={OG_API_KEY:'test',OG_MODEL:'test'};
- let runs=0,providerOffline=false,injectedGuarantee=false;
+ let runs=0,providerOffline=false,injectedGuarantee=false,injectedSocial=false;
  const pages=createCreatorPages({env,db,verify:async x=>x,fetcher:async(url,opts)=>{
   if(providerOffline)return {ok:false,status:503};
   const request=JSON.parse(opts.body);assert.match(request.messages[0].content,/framer\.com\/marketplace\/templates\/buildinaday/);
   if(!injectedGuarantee){injectedGuarantee=true;return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({supported:true,headline:'Lamp',story:'Compare two beams.',interaction:{title:'Compare',prompt:'Choose a beam',choices:[{label:'Wide',result:'Light the path, ensuring visibility.'},{label:'Narrow',result:'Explore the center of the beam.'}]},design:{background:'#151515',accent:'#ffe800',layout:'split',font:'mono',logo:'hero',order:['links','headline','story'],primaryLink:'Telegram'}})}}]})};}
   if(!runs)assert.match(request.messages[0].content,/Rewrite the unsupported outcome guarantee/);
+  if(runs===1&&!injectedSocial){injectedSocial=true;return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({supported:true,headline:'Compare',story:'Post your artwork in a shared gallery. The community votes on it.',design:{background:'#151515',accent:'#ffe800',layout:'split',font:'mono',logo:'hero',order:['links','headline','story'],primaryLink:'Telegram'}})}}]})};}
+  if(runs===1)assert.match(request.messages[0].content,/Remove every claim of shared submissions/);
   runs++;return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({supported:runs!==1,headline:'Project '+runs,story:'Hello <script>alert(1)</script>',design:{background:'#151515',accent:'#ffe800',layout:'split',font:'mono',logo:'hero',order:['links','headline','story'],primaryLink:'Telegram'}})}}]})};
  }});
  try{
@@ -41,7 +43,7 @@ test('a creator can privately revise, approve and attach a site to their own ver
   assert.equal(Number((await pg.query('SELECT count(*) AS count FROM dinn_creator_pages')).rows[0].count),1);
   assert.equal((await pages.handle(owner,'saved',{id:first.id})).html,first.html);
   providerOffline=false;
-  const second=await pages.handle(owner,'preview',{...facts,previous:first.id,instruction:'Make it shorter'});
+  const second=await pages.handle(owner,'preview',{...facts,previous:first.id,instruction:'Remove claims about submitting artwork, a shared gallery and voting. Make it shorter'});
   checkLinks((await pages.handle(owner,'saved',{id:second.id})).html);
   assert.equal((await pages.handle(owner,'saved',{id:second.id})).headline,'Project 2');
   const {url}=await pages.handle(owner,'publish',{id:second.id});
@@ -58,6 +60,7 @@ test('a creator can privately revise, approve and attach a site to their own ver
   checkLinks(html);
   assert.ok(html.includes('/?research='+token));assert.ok(!html.includes('<script>'));
   assert.equal((await pages.handle(owner,'publish',{id:second.id})).url,url);assert.equal(runs,2);
+  await pages.handle(other,'preview',{...facts,instruction:'Remove claims about submitting artwork, a shared gallery and voting. Show only the guide.'});
   // Simulate a published project whose launch stored the URL from before aliases existed.
   await pg.query('UPDATE dinn_bankr_launches SET website=$1 WHERE page_owner=$2',['https://dinnlabs.com/t/'+legacy,'alice']);
   await pg.query('DELETE FROM dinn_creator_aliases');
@@ -73,6 +76,6 @@ test('a creator can privately revise, approve and attach a site to their own ver
   await assert.rejects(limited(),{status:429,pendingSlot:false,availableAt:await expires("SELECT created_at+interval '24 hours' AS expires FROM dinn_creator_pages WHERE slug='limit-5'")});
   await pg.query("UPDATE dinn_creator_pages SET copy=NULL,created_at=now() WHERE slug='limit-5'");
   await assert.rejects(limited(),{status:429,pendingSlot:true,availableAt:await expires("SELECT created_at+interval '2 minutes' AS expires FROM dinn_creator_pages WHERE slug='limit-5'")});
-  assert.equal(runs,2);
+  assert.equal(runs,3);
  }finally{await pg.close();}
 });
