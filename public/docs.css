@@ -42,12 +42,10 @@ figcaption p { margin:0 0 10px; font-size:14px; color:var(--muted) }
 .split { display:grid; grid-template-columns:auto 1fr; gap:12px 20px }
 .split dt,.split dd { margin:0 }
 summary { cursor:pointer; font-weight:600; padding:9px 0 }
-.mobile { display:none }
 @media(max-width:760px) {
   .layout { display:block } .bar,.layout { padding-inline:20px }
   aside { position:static; height:auto; border:0; border-bottom:1px solid var(--line); padding:5px 0 }
-  .mobile { display:block } .desktop { display:none }
-  .mobile nav { padding:12px 0 } nav a { padding:10px } main { padding-top:28px }
+  .docs-menu nav { padding:12px 0 } nav a { padding:10px } main { padding-top:28px }
   figure { flex-direction:column; align-items:flex-start; gap:16px }
 }
 
@@ -63,11 +61,25 @@ main article p { line-height:1.75 }
 
 .mobile-guide main { max-width:65ch }
 .mobile-guide .available-now { padding:14px 18px; background:var(--paper); border-radius:10px }
-.mobile-guide .mobile summary { display:flex; align-items:center; justify-content:space-between; min-height:44px; list-style:none }
-.mobile-guide .mobile summary::-webkit-details-marker { display:none }
-.mobile-guide .mobile summary::after { content:""; width:8px; height:8px; margin-right:4px; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(45deg) }
-.mobile-guide .mobile[open] summary::after { transform:rotate(225deg) }
 @media(max-width:760px) {
   .mobile-guide .lead { font-size:18px }
   .mobile-guide main h2 { font-size:23px; margin-top:30px }
 }
+
+summary { list-style:none }
+summary::-webkit-details-marker { display:none }
+summary::marker { content:"" }
+.docs-menu summary { display:flex; align-items:center; gap:10px; min-height:44px }
+.docs-menu summary::before { content:""; width:18px; height:2px; border-radius:1px; background:currentColor; box-shadow:0 -6px currentColor,0 6px currentColor; flex:none }
+.docs-menu nav { padding-top:10px }
+.docs-menu::details-content { overflow:clip }
+@supports (interpolate-size:allow-keywords) {
+  @media (prefers-reduced-motion:no-preference) {
+    .docs-menu { interpolate-size:allow-keywords }
+    .docs-menu::details-content { block-size:0; transition:block-size .18s ease,content-visibility .18s allow-discrete }
+    .docs-menu[open]::details-content { block-size:auto }
+  }
+}
+main details > summary { display:flex; align-items:center; gap:12px }
+main details > summary::after { content:""; width:7px; height:7px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg) }
+main details[open] > summary::after { transform:rotate(225deg) }
