@@ -136,11 +136,27 @@ export function mountGiftInbox(button,session){
   const d=make('dialog',null,'gift-reveal');dialog=d;if(external)d.dataset.shared='true';
   d.setAttribute('aria-label','Gift card');document.body.append(d);
   let index=0;
+  function header(){
+   d.replaceChildren();const bar=make('div',null,'gift-card-head'),close=make('button','Close','gift-close');
+   close.onclick=()=>d.close();bar.append(make('span','Dinn'),close);d.append(bar);
+  }
+  function list(){
+   header();d.append(make('h2','Your gifts'));
+   const entries=make('div',null,'gift-inbox-list');d.append(entries);
+   items.forEach((item,n)=>{
+    const row=make('button',null,'gift-inbox-row'),label=make('strong',item.sender?'From @'+item.sender:'From a Dinn member'),when=new Date(item.at);
+    row.type='button';row.append(label);
+    if(item.at&&Number.isFinite(when.getTime()))row.append(make('small',when.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})));
+    row.onclick=()=>{index=n;draw();};entries.append(row);
+   });
+  }
+  function claimed(){
+   header();d.append(make('h2','Gift already claimed'),make('p','The recipient has claimed this gift card.','gift-byline'));
+   const done=make('button','Done','gift-main');done.onclick=()=>d.close();d.append(done);done.focus();
+  }
   function draw(open=false,finished=false){
    const item=items[index],sender=item.sender?'@'+item.sender:'a Dinn member';
-   d.replaceChildren();
-   const header=make('div',null,'gift-card-head'),brand=make('span','Dinn'),close=make('button','Close','gift-close');
-   close.onclick=()=>d.close();header.append(brand,close);d.append(header);
+   header();
    const art=make('div',null,'gift-art'+(open?' is-open':''));art.setAttribute('aria-hidden','true');
    const parcel=make('div',null,'gift-parcel');parcel.append(make('i',null,'gift-lid'),make('i',null,'gift-ribbon'));art.append(parcel);
    if(open){const paper=make('div',null,'gift-paper');paper.append(make('strong',item.amount+' '+item.symbol));art.append(paper);
@@ -153,26 +169,29 @@ export function mountGiftInbox(button,session){
    const action=make('button',finished?'Done':open?(external&&!session().user?'Sign in to claim gift card':'Claim gift card'):'Tap to unbox','gift-main');
    d.append(action);
    if(!open){art.onclick=()=>draw(true);action.onclick=()=>draw(true);}
-   else if(finished){status.textContent='Delivered to your Dinn wallet on Base.';action.onclick=()=>{items.splice(index,1);if(!items.length)d.close();else{index=Math.min(index,items.length-1);draw();}};}
+   else if(finished){status.textContent='Delivered to your Dinn wallet on Base.';action.onclick=()=>{items.splice(index,1);if(!items.length)d.close();else{index=0;list();}};}
    else{
     status.textContent='Already delivered on Base. Claiming saves this card as opened.';
     action.onclick=async()=>{
      if(!session().user){waitForLogin=true;d.close();return;}
      action.disabled=true;
-     try{await giftRequest('gift-collect',external?{share}:{hash:item.hash});if(d.open)draw(true,true);void refresh();}
+     try{
+      const result=await giftRequest('gift-collect',external?{share}:{hash:item.hash});
+      if(d.open&&external){if(sharedItem)sharedItem.claimed=true;if(result.alreadyClaimed)claimed();else draw(true,true);}
+      if(d.open&&!external){items.splice(index,1);index=0;if(items.length)list();else d.close();}
+      void refresh();
+     }
      catch(e){status.textContent=e.message;action.disabled=false;
       if(e.message.startsWith('Link the X account')){action.textContent='Link X to claim';action.onclick=()=>{afterLink=()=>show(items.slice(index),external,true);d.close();window.dispatchEvent(new Event('dinn:link-gift-x'));};}
      }
     };
    }
    if(items.length>1&&!finished){
-    const nav=make('nav',null,'gift-pages'),prev=make('button','Previous'),next=make('button','Next');
-    prev.disabled=index===0;next.disabled=index===items.length-1;
-    prev.onclick=()=>{index--;draw();};next.onclick=()=>{index++;draw();};nav.append(prev,make('span',(index+1)+' of '+items.length),next);d.append(nav);
+    const back=make('button','Back to gifts','gift-close');back.onclick=list;d.append(back);
    }
   }
   d.onclose=()=>{dialog=null;d.remove();if(!waitForLogin)void refresh();};
-  draw(revealed);d.showModal();
+  if(external&&items[0].claimed)claimed();else if(items.length>1&&!revealed)list();else draw(revealed);d.showModal();
  }
  button.onclick=()=>{if(key===accountKey())show(rows.slice());};
  if(share&&/^[0-9a-f-]{36}$/i.test(share)){

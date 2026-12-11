@@ -86,8 +86,8 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
   const identity=await lookup(owner),x=identity.linked_accounts?.find(a=>a.type==='twitter_oauth');
   if(!x)throw fail('Link the X account this gift was sent to.',422);
   if(!g||x.subject!==g.x_id||!same(giftWallet(identity),g.terms.to.wallet))throw fail('Sign in with the Dinn account this gift was sent to.',403);
-  await sql.query('update dinn_fee_gifts set opened_at=coalesce(opened_at,now()) where id=$1',[g.id]);
-  return {collected:true};
+  const saved=await sql.query('update dinn_fee_gifts set opened_at=now() where id=$1 and opened_at is null returning id',[g.id]);
+  return {collected:true,alreadyClaimed:saved.rows.length===0};
  }
  if(action==='gift-wallet-review'){
   const wallet=data.wallet;
@@ -121,7 +121,7 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
    if(receipt.state==='verified')await sql.query("update dinn_fee_gifts set state='done',updated_at=now() where id=$1 and state='send-pending'",[g.id]);
   }));
   if(action==='gift-inbox'){
-   const {rows}=await sql.query(`select g.send_hash as hash,g.terms->>'amount' as amount,g.terms->'asset'->>'symbol' as symbol,s.handle as sender,g.terms->>'note' as note,g.wallet from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient left join dinn_community_profiles s on s.owner=g.owner where p.owner=$1 and lower(g.terms->'to'->>'wallet')=$2 and g.state='done' and g.opened_at is null order by g.updated_at desc limit 20`,[owner,String(data.wallet).toLowerCase()]);
+   const {rows}=await sql.query(`select g.send_hash as hash,g.updated_at as at,g.terms->>'amount' as amount,g.terms->'asset'->>'symbol' as symbol,s.handle as sender,g.terms->>'note' as note,g.wallet from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient left join dinn_community_profiles s on s.owner=g.owner where p.owner=$1 and lower(g.terms->'to'->>'wallet')=$2 and g.state='done' and g.opened_at is null order by g.updated_at desc limit 20`,[owner,String(data.wallet).toLowerCase()]);
    return {rows};
   }
   const {rows}=await sql.query(`select g.send_hash as hash,g.updated_at as at,g.terms,g.wallet from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient where g.state='done' and (g.owner=$1 or p.owner=$1) order by g.updated_at desc limit 100`,[owner]);
@@ -204,6 +204,6 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
 const validShare=value=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 export async function sharedCard(id,db){
  if(!validShare(id))return null;
- const {rows}=await (await db()).query(`select p.handle as sender,g.terms->>'note' as note,g.terms->>'amount' as amount,g.terms->'asset'->>'symbol' as symbol from dinn_fee_gifts g left join dinn_community_profiles p on p.owner=g.owner where share_id=$1 and state='done'`,[id]);
+ const {rows}=await (await db()).query(`select (g.opened_at is not null) as claimed,p.handle as sender,g.terms->>'note' as note,g.terms->>'amount' as amount,g.terms->'asset'->>'symbol' as symbol from dinn_fee_gifts g left join dinn_community_profiles p on p.owner=g.owner where share_id=$1 and state='done'`,[id]);
  return rows[0]||null;
 }
