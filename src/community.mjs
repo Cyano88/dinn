@@ -65,6 +65,26 @@ export async function communityRequest(action,data,req,{db=database,verify=async
   const {tab='discover',q='',offset=0}=data;
   if(!['discover','following','followers'].includes(tab)||typeof q!=='string'||q.length>80||!Number.isSafeInteger(offset)||offset<0||offset>100000)throw fail(400,'Invalid search.');
   const term=q.trim().replace(/^@/,'');
+  if(tab==='discover'&&data.leaderboard===true){
+   const {rows}=await sql.query(`with counts as (
+    select target,count(*)::int as followers from dinn_community_follows group by target
+   ), ranked as (
+    select p.id,p.handle,p.name,p.avatar,coalesce(c.followers,0) as followers,
+     rank() over(order by coalesce(c.followers,0) desc)::int as place,
+     row_number() over(order by coalesce(c.followers,0) desc,p.joined_at,p.id) as position
+    from dinn_community_profiles p left join counts c on c.target=p.id
+   ), matches as (
+    select id,handle,name,avatar,followers,position,
+     case when followers>0 and position<=100 then place end as rank
+    from ranked where ($2='' and position<=100 and followers>0)
+     or ($2<>'' and (strpos(lower(handle),lower($2))>0 or strpos(lower(name),lower($2))>0))
+   ), page as (
+    select m.*,exists(select 1 from dinn_community_follows f where f.target=m.id and f.follower=$1) as followed
+    from matches m order by position limit 10 offset $3
+   ) select (select count(*)::int from matches) as total,
+    coalesce(json_agg(page order by position) filter(where page.id is not null),'[]') as profiles from page`,[me,term,offset]);
+   return {me,profiles:rows[0].profiles,total:rows[0].total,more:offset+10<rows[0].total};
+  }
   const {rows}=await sql.query(`select ${fields} from dinn_community_profiles p
    where (strpos(lower(p.handle),lower($2))>0 or strpos(lower(p.name),lower($2))>0)
    and ($3='discover' or ($3='following' and exists(select 1 from dinn_community_follows f where f.follower=$1 and f.target=p.id)) or ($3='followers' and exists(select 1 from dinn_community_follows f where f.target=$1 and f.follower=p.id)))

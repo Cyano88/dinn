@@ -26,6 +26,7 @@ export function mountCommunity(root,getOwner,onLocation){
   const avatar=node('span',p.name.slice(0,1),'member-avatar');
   if(p.avatar){const img=node('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=p.avatar;img.onerror=()=>img.remove();avatar.append(img);}
   const title=node('strong',p.name);identity.append(avatar,title);
+  if(!detail&&tab==='discover'&&(p.rank||p.followers===0))identity.append(node('small',p.rank?'#'+p.rank:'New','member-rank'));
   const info=node('div',undefined,'member-info');
   const handle=xLink('@'+p.handle);
   info.append(handle,node('span',p.followers+' '+(p.followers===1?'follower':'followers')+' on Dinn'+(detail?' · '+p.following+' following':'')));
@@ -37,7 +38,7 @@ export function mountCommunity(root,getOwner,onLocation){
    btn.onclick=async()=>{
     const id=run;btn.disabled=true;
     try{const r=await request('follow',{id:p.id,follow:!p.followed});if(!current(id))return;
-     if(tab==='following'&&!detail&&!r.profile.followed){offset=0;await load();}else row.replaceWith(profileRow(r.profile,detail));
+     if(tab==='discover'&&!detail){await load();}else if(tab==='following'&&!detail&&!r.profile.followed){offset=0;await load();}else row.replaceWith(profileRow(r.profile,detail));
     }catch(e){if(current(id)){notice.textContent=e.message;btn.disabled=false;}}
    };row.append(btn);
   }
@@ -47,11 +48,12 @@ export function mountCommunity(root,getOwner,onLocation){
   onLocation({tab,offset,selected:own?null:selected,own,query:search.value});
   const id=++run;clearTimeout(timer);notice.textContent='';pages.hidden=true;
   const detail=own||!!selected;
+  find('[data-rank-heading]').hidden=detail||tab!=='discover'||!!search.value.trim();
   links.hidden=true;root.querySelector('[data-back]').hidden=!detail;tabs.hidden=detail;search.hidden=detail;
   for(const btn of tabs.children)btn.setAttribute('aria-pressed',String(btn.dataset.tab===tab));
   results.setAttribute('aria-busy','true');results.replaceChildren(...Array.from({length:3},()=>node('div',undefined,'member-shimmer')));
   try{
-   const read=()=>selected?request('profile',{id:selected}):request('list',{tab,q:search.value,offset});
+   const read=()=>selected?request('profile',{id:selected}):request('list',{tab,q:search.value,offset,leaderboard:tab==='discover'});
    let r=await read();
    if(!current(id))return;
    if(!r.me){
@@ -73,9 +75,11 @@ export function mountCommunity(root,getOwner,onLocation){
    if(selected)results.append(profileRow(r.profile,true));
    else if(own)notice.textContent='Link X to create your public Dinn profile with your name, photo and handle.';
    else{
+    if(offset&&!r.profiles.length){offset=tab==='discover'?Math.max(0,(Math.ceil(r.total/10)-1)*10):0;return load();}
     for(const p of r.profiles)results.append(profileRow(p,false));
-    if(!r.profiles.length)notice.textContent=search.value?'No matching profiles.':tab==='following'?'People you follow will appear here.':'Community profiles will appear here as people join.';
-    pages.hidden=!offset&&!r.more;pages.children[0].disabled=!offset;pages.children[1].disabled=!r.more;
+    if(!r.profiles.length)notice.textContent=search.value?'No matching profiles.':tab==='following'?'People you follow will appear here.':'The leaderboard starts with the first follow. Search for a Dinn profile.';
+    pages.hidden=!offset&&!r.more;pages.children[0].disabled=!offset;pages.lastElementChild.disabled=!r.more;
+    find('[data-page-number]').textContent=tab==='discover'?(1+Math.floor(offset/10))+' of '+Math.ceil(r.total/10):'Page '+(1+Math.floor(offset/20));
    }
   }catch(e){if(current(id)){results.replaceChildren();notice.textContent=e.message;const retry=node('button','Retry','member-follow');retry.onclick=load;results.append(retry);}}
   finally{if(current(id))results.setAttribute('aria-busy','false');}
@@ -83,8 +87,8 @@ export function mountCommunity(root,getOwner,onLocation){
 
  find('[data-back]').onclick=()=>{own=false;selected=null;load();};
  for(const btn of tabs.children)btn.onclick=()=>{tab=btn.dataset.tab;offset=0;load();};
- pages.children[0].onclick=()=>{offset=Math.max(0,offset-20);load();};
- pages.children[1].onclick=()=>{offset+=20;load();};
+ pages.children[0].onclick=()=>{offset=Math.max(0,offset-(tab==='discover'?10:20));load();};
+ pages.lastElementChild.onclick=()=>{offset+=tab==='discover'?10:20;load();};
  search.oninput=()=>{++run;clearTimeout(timer);offset=0;timer=setTimeout(load,250);};
  window.addEventListener('dinn:linked-identities',()=>{profileCheck=null;if(visible)load();});
  return (active,member)=>{
