@@ -1,0 +1,51 @@
+﻿const byId=id=>document.getElementById(id);
+const input=byId('address'),status=byId('status'),result=byId('result'),register=byId('register'),selector=byId('providers');
+const providers=new Map();let provider,checked='',run=0;
+function reset(){run++;checked='';register.hidden=true;register.disabled=false;result.replaceChildren();status.textContent='';}
+input.oninput=reset;
+function add(id,name,wallet){
+ if(!wallet?.request||providers.has(id)||[...providers.values()].includes(wallet))return;
+ providers.set(id,wallet);selector.add(new Option(name,id));selector.hidden=providers.size<2;
+}
+window.addEventListener('eip6963:announceProvider',e=>{const {info,provider}=e.detail||{};if(info?.uuid)add(info.uuid,info.name,provider);});
+window.dispatchEvent(new Event('eip6963:requestProvider'));
+if(!providers.size)add('browser','Browser wallet',window.ethereum);
+selector.onchange=()=>{disconnect();reset();};
+function disconnect(){provider?.removeListener?.('accountsChanged',walletChanged);provider=null;}
+function walletChanged(){disconnect();reset();input.value='';status.textContent='Wallet changed. Check your address again.';}
+async function connect(){
+ const wallet=providers.get(selector.value)||window.ethereum;
+ if(!wallet)throw Error('Open this page in your wallet browser or connect a browser wallet extension. You can also paste an address to check eligibility.');
+ const [address]=await wallet.request({method:'eth_requestAccounts'});if(!address)throw Error('Select a wallet to continue.');
+ disconnect();provider=wallet;wallet.on?.('accountsChanged',walletChanged);return address.toLowerCase();
+}
+async function request(action,body){
+ const r=await fetch('/api/holder-claim/'+action,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+ const d=await r.json();if(!r.ok)throw Error(d.error||'Please try again.');return d;
+}
+function showError(e){status.textContent=e.code===4001?'Wallet request cancelled.':e.message||'Please try again.';}
+async function check(){
+ reset();const id=run,address=input.value.trim();if(!/^0x[a-f0-9]{40}$/i.test(address)){status.textContent='Enter a wallet address starting with 0x (42 characters).';return;}
+ status.textContent='Checking snapshot…';
+ try{const d=await request('check',{address});if(id!==run)return;
+ const h=document.createElement('h2'),p=document.createElement('p');status.textContent='';
+ if(d.tokens.length){checked=d.address;h.textContent="Congratulations, you're eligible.";p.textContent=d.tokens.join(' and ')+' appeared in this wallet at the snapshot. Register this address for the proposed Dinn fee split.';register.hidden=false;}
+ else{h.textContent='Address outside the snapshot';p.textContent='Check the wallet that held GRAIL or BST on 11 December 2026.';}
+ result.replaceChildren(h,p);
+ }catch(e){if(id===run)showError(e);}
+}
+byId('lookup').onsubmit=e=>{e.preventDefault();void check();};
+byId('connect').onclick=async()=>{try{input.value=await connect();await check();}catch(e){showError(e);}};
+register.onclick=async()=>{
+ const id=run,address=checked;register.disabled=true;status.textContent='';
+ try{
+ const active=await connect();if(id!==run)return;
+ if(active!==address)throw Error('Select the snapshot address in your wallet, then register again.');
+ const review=await request('review',{address});if(id!==run)return;
+ status.textContent='Sign the registration message in your wallet.';
+ const hex='0x'+Array.from(new TextEncoder().encode(review.message),b=>b.toString(16).padStart(2,'0')).join('');
+ const signature=await provider.request({method:'personal_sign',params:[hex,address]});if(id!==run)return;
+ await request('register',{address,signature,slot:review.slot});if(id!==run)return;
+ result.querySelector('h2').textContent='Wallet registered';result.querySelector('p').textContent='Your snapshot address is registered. Return here for the payout asset and claim date.';register.hidden=true;status.textContent='';
+ }catch(e){if(id===run)showError(e);}finally{if(id===run)register.disabled=false;}
+};
