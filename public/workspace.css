@@ -439,3 +439,20 @@ article.agent-market-card{cursor:default}
   .dinn-launch-row > .dinn-launch-market { min-width:0; overflow-wrap:anywhere }
   .dinn-launch-market strong { line-height:1.3 }
 }
+
+.launch-inline-toolbar { flex-wrap:wrap; justify-content:flex-start; column-gap:5px; row-gap:2px }
+.launch-inline-toolbar .launch-address { font-size:12px; padding-inline:2px }
+.launch-inline-toolbar .launch-quick-action {
+  display:inline-flex; align-items:center; justify-content:center; position:relative;
+  flex:none; min-height:36px; padding:0 7px; margin:0; border:0; background:transparent;
+  color:var(--ink, #24382b); font:600 12px/1.2 var(--dinn-font); text-decoration:none; cursor:pointer
+}
+.launch-quick-action::before { content:""; position:absolute; inset:4px 0; border:1px solid #d5dad7; border-radius:6px; pointer-events:none }
+.launch-quick-action:hover::before { border-color:#83978a }
+.launch-inline-toolbar .launch-trade-links { flex:1 0 100%; margin:0 }
+.launch-inline-toolbar .launch-trade-links:empty { display:none }
+@container(max-width:740px) {
+  .launch-inline-toolbar { padding:4px 6px; column-gap:3px }
+  .launch-inline-toolbar .launch-quick-action { min-height:44px }
+  .launch-quick-action::before { inset-block:8px }
+}

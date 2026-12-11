@@ -155,16 +155,16 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
   body.id='launch-details-'+item.token;toggle.setAttribute('aria-controls',body.id);
   toggle.onclick=()=>{details.open=!details.open;};details.ontoggle=()=>toggle.setAttribute('aria-expanded',String(details.open));
   summary.hidden=true;
-  const toolbar=node('div','launch-inline-toolbar'),copy=node('button','launch-address',(base?'Base':'Robinhood Chain')+' \u00b7 '+item.token.slice(0,6)+'\u2026'+item.token.slice(-4));
+  const toolbar=node('div','launch-inline-toolbar'),copy=node('button','launch-address','CA '+item.token.slice(0,6)+'\u2026'+item.token.slice(-4));
   copy.type='button';copy.title=item.token;copy.setAttribute('aria-label','Copy contract '+item.token);
   const feedback=node('span','launch-copy-status');feedback.setAttribute('role','status');
   copy.onclick=async()=>{try{await navigator.clipboard.writeText(item.token);feedback.textContent='Copied';}catch{feedback.textContent=item.token;}};
-  toolbar.append(copy,feedback);body.prepend(toolbar);
+  toolbar.append(copy);body.prepend(toolbar);
   if(item.special)actions.append(node('span','launch-special-badge','Dinn Special'));
   if(!base||pair){const research=node('button','subtle','Research');research.type='button';research.setAttribute('aria-label','Research '+(item.name||item.symbol));research.onclick=()=>onResearch(item.token,base?8453:4663);actions.append(research);}
-  const open=node('a','','Open on '+platform);open.href=(base?'https://bankr.bot/trade/':'https://ponsfamily.com/launchpad/')+item.token;open.target='_blank';open.rel='noopener noreferrer';const links=node('div','launch-trade-links');
-  if(base){const trade=node('button','subtle','Trade in Dinn Chat');trade.type='button';trade.onclick=()=>onTrade(item,pair);links.append(trade);}
-  links.append(open);toolbar.append(links);actions.append(toggle);
+  const open=node('a','launch-quick-action','Open '+platform);open.href=(base?'https://bankr.bot/trade/':'https://ponsfamily.com/launchpad/')+item.token;open.target='_blank';open.rel='noopener noreferrer';const links=node('div','launch-trade-links');
+  if(base){const trade=node('button','launch-quick-action','Trade in Dinn');trade.type='button';trade.onclick=()=>onTrade(item,pair);toolbar.append(trade);}
+  toolbar.append(open,feedback,links);actions.append(toggle);
   details.dataset.token=(item.chainId||4663)+':'+item.token;
   row.append(identity,liquidityCell,capCell,phase,volumeCell,trendCell(market),actions,details);if(base)queueMicrotask(()=>showCreatorFees(item,pair,title,body,details,links));return row;
  }
