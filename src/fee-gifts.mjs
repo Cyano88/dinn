@@ -59,19 +59,39 @@ async function claimPaid(row){
 }
 async function confirmGiftSend({hash,review,claimHash}){
  const result=await walletSourceReceipt({hash,review});
- if(result.state!=='verified')return result;
+ if(result.state!=='verified'||!claimHash)return result;
  const client=createPublicClient({transport:http(serverRpcUrl(8453,process.env))});
  const [claim,send]=await Promise.all([claimHash,hash].map(hash=>client.getTransactionReceipt({hash})));
  if(send.blockNumber<claim.blockNumber||send.blockNumber===claim.blockNumber&&send.transactionIndex<=claim.transactionIndex)throw fail('This transfer predates the fee claim.');
  return result;
 }
 export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStockLookup,buildClaim=buildBankrCreatorFeeClaim,checkClaim=claimPaid,prepareSend=prepareRobinhoodSend,checkSend=confirmGiftSend}){
- if(!['gift-recipient','gift-history','gift-active','gift-create','gift-cancel','gift-claim','gift-send','gift-submitted','gift-recover','gift-rejected','gift-check','gift-review-send'].includes(action))throw fail('Unknown gift action.',404);
+ if(!['gift-wallet-review','gift-wallet-hash','gift-recipient','gift-history','gift-active','gift-create','gift-cancel','gift-claim','gift-send','gift-submitted','gift-recover','gift-rejected','gift-check','gift-review-send'].includes(action))throw fail('Unknown gift action.',404);
  if(action==='gift-recipient')return giftRecipient(sql,data.id,lookup);
+ if(action==='gift-wallet-review'){
+  const wallet=data.wallet;
+  if(!address(wallet)||!same(wallet,giftWallet(await lookup(owner))))throw fail('Choose your Dinn wallet to send this gift.');
+  const to=await giftRecipient(sql,data.id,lookup);
+  if(!same(to.wallet,data.recipient)||to.handle!==data.handle)throw fail('The recipient changed. Choose the member again.');
+  const send=await prepareSend({chainId:8453,account:wallet,recipient:to.wallet,asset:data.asset,amount:data.amount});
+  const id=randomUUID(),terms={to,amount:send.amount,asset:send.asset,send};
+  await sql.query("insert into dinn_fee_gifts(id,owner,launch,wallet,recipient,state,terms) values($1,$2,$3,$4,$5,'wallet-review',$6)",[id,owner,'wallet:'+id,wallet.toLowerCase(),data.id,JSON.stringify(terms)]);
+  return {id,send};
+ }
+ if(action==='gift-wallet-hash'){
+  if(!hash(data.hash))throw fail('A Base transaction ID is required.',400);
+  const result=await sql.query("update dinn_fee_gifts set send_hash=$3,state='send-pending',updated_at=now() where owner=$1 and id=$2 and state='wallet-review' returning id",[owner,data.giftId,data.hash.toLowerCase()]);
+  if(!result.rows.length){
+   const prior=await sql.query('select id from dinn_fee_gifts where owner=$1 and id=$2 and send_hash=$3',[owner,data.giftId,data.hash.toLowerCase()]);
+   if(!prior.rows.length)throw fail('This gift already has a different receipt.');
+  }
+  return {saved:true};
+ }
  if(action==='gift-history'){
   const {rows:pending}=await sql.query(`select g.id,g.claim_hash,g.send_hash,g.terms from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient where g.state='send-pending' and ((g.owner=$1 and g.wallet=$2) or (p.owner=$1 and lower(g.terms->'to'->>'wallet')=$2)) order by g.updated_at limit 4`,[owner,String(data.wallet).toLowerCase()]);
   await Promise.allSettled(pending.map(async g=>{
    const receipt=await checkSend({hash:g.send_hash,review:g.terms.send,claimHash:g.claim_hash});
+   if(receipt.state==='reverted'&&!g.claim_hash)await sql.query("update dinn_fee_gifts set state='wallet-failed' where id=$1 and state='send-pending'",[g.id]);
    if(receipt.state==='verified')await sql.query("update dinn_fee_gifts set state='done',updated_at=now() where id=$1 and state='send-pending'",[g.id]);
   }));
   const {rows}=await sql.query(`select g.send_hash as hash,g.updated_at as at,g.terms,g.wallet from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient where g.state='done' and (g.owner=$1 or p.owner=$1) order by g.updated_at desc limit 100`,[owner]);

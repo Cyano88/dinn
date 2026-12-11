@@ -56,7 +56,8 @@ export async function communityRequest(action,data,req,{db=database,verify=async
   }catch(e){if(e.code==='23505')throw fail(409,'This X account already has a Community profile.');throw e;}
  }
  if(action.startsWith('gift-')){
-  if(['gift-recipient','gift-create'].includes(action)&&!uuid.test(String(data.id)))throw fail(400,'Choose a Community member.');
+  if(['gift-recipient','gift-create','gift-wallet-review'].includes(action)&&!uuid.test(String(data.id)))throw fail(400,'Choose a Community member.');
+  if(action==='gift-wallet-hash'&&!uuid.test(String(data.giftId)))throw fail(400,'Invalid gift.');
   return feeGift(action,data,{sql,owner,lookup});
  }
  const me=await self();

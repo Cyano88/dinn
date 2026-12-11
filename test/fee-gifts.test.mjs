@@ -1,4 +1,4 @@
-﻿import {test} from 'node:test';
+import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {communitySchema} from '../src/community.mjs';
@@ -37,4 +37,15 @@ test('two separate gift approvals, current verified recipient and one confirmed 
  assert.equal(received.rows.length,1);assert.equal(received.rows[0].label,'Gift received');
  assert.equal((await step('check')).gift.state,'done');assert.equal((await step('history')).rows[0].label,'Gift sent');
  assert.equal((await step('active')).gift,null);
+ const walletReview=await feeGift('gift-wallet-review',{wallet:addr(1),id,recipient:addr(2),handle:'bob',asset:asset.address,amount:'0.1'},
+  {...env,prepareSend:async q=>({...q,asset})});
+ confirmed=false;
+ for(let i=0;i<2;i++)await feeGift('gift-wallet-hash',{giftId:walletReview.id,hash:hash(9)},env);
+ assert.equal((await step('history')).rows.length,1);
+ await assert.rejects(feeGift('gift-wallet-hash',{giftId:walletReview.id,hash:hash(8)},env),/different receipt/);
+ confirmed=true;
+ const incoming=await feeGift('gift-history',{wallet:addr(2)},{...env,owner:'bob'});
+ assert.equal(incoming.rows.filter(r=>r.hash===hash(9)&&r.label==='Gift received'&&r.detail==='0.1 GOOGLc').length,1);
+ assert.equal((await step('history')).rows.filter(r=>r.hash===hash(9)&&r.label==='Gift sent').length,1);
+
 });
