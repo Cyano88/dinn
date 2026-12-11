@@ -108,7 +108,7 @@ export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,
     await step('gift-submitted',{hash:result.hash});
    },true);cancel();return;
   }
-  if(state==='done'){line('Gift received on Base.');link(sendHash);button('Share gift',async()=>{await shareGift(sendHash,wallet);status.textContent='';});refresh();return;}
+  if(state==='done'){line('Gift received on Base.');link(sendHash);button('Share gift card',async()=>{await shareGift(sendHash,wallet);status.textContent='';});refresh();return;}
   if(state==='cancelled'){line('The claim did not cover this gift. No gift was sent.');link(claimHash);return;}
  }
  run(async()=>{if(!onWalletRecipient)await sync();await render();});
