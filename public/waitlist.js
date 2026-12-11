@@ -13,7 +13,7 @@ form.addEventListener('submit', async event => {
     if (!response.ok || data.joined !== true) throw Error(data.error || 'Please try again.');
     form.hidden = true;
     result.className = '';
-    result.textContent = 'You’re on the list. We’ll email you when Dinn opens.';
+    result.textContent = 'You’re on the Dinn waitlist.';
     result.tabIndex = -1;
     result.focus();
   } catch (error) {

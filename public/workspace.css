@@ -490,3 +490,4 @@ article.agent-market-card{cursor:default}
   transform:rotate(45deg) scaleX(.65)
 }
 .launch-copy-status.copy-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.waitlist-tracker{width:min(700px,92vw);max-height:80vh;box-sizing:border-box;border:1px solid #d7dfd8;border-radius:18px;padding:24px;color:#193324;background:#fafbf8;font:inherit}.waitlist-tracker::backdrop{background:#15271d66}.waitlist-bar{display:flex;align-items:center;justify-content:space-between;gap:12px}.waitlist-tracker h2{margin:0}.waitlist-scroll{overflow:auto}.waitlist-tracker table{width:100%;border-collapse:collapse;text-align:left}.waitlist-tracker th,.waitlist-tracker td{padding:9px;border-bottom:1px solid #dde3dc}.waitlist-tracker button{cursor:pointer;font:inherit}.waitlist-tracker button:disabled{opacity:.5}

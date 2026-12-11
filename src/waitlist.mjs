@@ -1,5 +1,6 @@
 import {Pool} from 'pg';
-import {createHash, timingSafeEqual} from 'node:crypto';
+import {createHash} from 'node:crypto';
+import {PrivyClient} from '@privy-io/node';
 import {createReadStream} from 'node:fs';
 import {stat} from 'node:fs/promises';
 
@@ -14,28 +15,33 @@ async function db() {
   await schemaReady;
   return pool;
 }
-function authorized(req) {
-  const secret = process.env.DINN_WAITLIST_ADMIN_PASSWORD;
-  if (!secret || !req.headers.authorization?.startsWith('Basic ')) return false;
-  const credentials = Buffer.from(req.headers.authorization.slice(6),'base64');
-  const digest = value => createHash('sha256').update(value).digest();
-  return timingSafeEqual(digest(credentials),digest('dinn:'+secret));
+// Fingerprint of the confirmed Dinn operator's permanent Privy user ID.
+const adminFingerprint = '3285f70c63a6f402a3897086a51b09f73e58dcc11de5336618f8f5ec7c0261bc';
+let privy;
+async function verifySession(token) {
+  privy ??= new PrivyClient({appId:process.env.PRIVY_APP_ID,appSecret:process.env.PRIVY_APP_SECRET});
+  return (await privy.utils().auth().verifyAccessToken(token)).user_id;
 }
-export async function waitlistRoute(req,res,path,{body,json,allowedOrigins}) {
-  const admin = path === '/waitlist/admin' || path === '/api/waitlist/admin' || path === '/api/waitlist/draw';
-  if (admin) {
-    res.setHeader('X-Robots-Tag','noindex, nofollow');
-    if (!authorized(req)) {
-      res.setHeader('WWW-Authenticate','Basic realm="Dinn waitlist team"');
-      json(res,401,{error:'Team sign-in required.'}); return true;
-    }
+export async function waitlistRoute(req,res,path,{body,json,allowedOrigins,verify=verifySession}) {
+  if (path === '/waitlist/admin') {
+    res.writeHead(302,{location:'/?manage=waitlist','cache-control':'no-store'});
+    res.end();return true;
+  }
+  if (['/api/waitlist/access','/api/waitlist/admin','/api/waitlist/draw'].includes(path)) {
+    const token=req.headers.authorization?.match(/^Bearer (\S{1,12000})$/)?.[1];
+    let owner;
+    try {if(token) owner=await verify(token);} catch {}
+    if(typeof owner!=='string' || !owner) {json(res,401,{error:'Sign in to continue.'});return true;}
+    const allowed=createHash('sha256').update(owner).digest('hex')===adminFingerprint;
+    if(path==='/api/waitlist/access' && req.method==='GET') {json(res,200,{allowed});return true;}
+    if(!allowed) {json(res,403,{error:'Admin access required.'});return true;}
   }
   if (path === '/api/waitlist/admin' && req.method === 'GET') {
     const page = Number(new URL(req.url,'http://localhost').searchParams.get('page') || 1);
     if (!Number.isSafeInteger(page) || page<1 || page>1000000) {json(res,400,{error:'Invalid page.'});return true;}
     const pool = await db();
     const stats = await pool.query('SELECT count(*)::int AS total, count(selected_at)::int AS selected FROM dinn_waitlist');
-    const rows = await pool.query('SELECT email,x_handle,joined_at,selected_at FROM dinn_waitlist ORDER BY selected_at DESC NULLS LAST, joined_at DESC,email LIMIT 25 OFFSET $1',[(page-1)*25]);
+    const rows = await pool.query('SELECT email,x_handle,joined_at,selected_at FROM dinn_waitlist ORDER BY joined_at DESC,email LIMIT 25 OFFSET $1',[(page-1)*25]);
     json(res,200,{...stats.rows[0],rows:rows.rows,live:process.env.DINN_VIP_DRAW_OPEN==='true'});return true;
   }
   if (!['/api/waitlist','/api/waitlist/draw'].includes(path)) return false;
