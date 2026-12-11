@@ -1717,33 +1717,4 @@ if(new URLSearchParams(location.search).get('chain')==='8453'&&/^0x[0-9a-f]{40}$
  $('prompt').value='Research '+researchTarget+' on Base';$('prompt').dispatchEvent(new Event('input'));
 }
 
-const integrationExamples={
- base:{service:'base.stock.research',input:{query:'0xb20000000000000000000078ee7ce2fe4908108c'}},
- robinhood:{service:'pons.stock.research',input:{query:'0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec'}}
-};
-let integrationRequest=null;
-function selectIntegrationExample(){
- integrationRequest?.abort();integrationRequest=null;
- const body=JSON.stringify(integrationExamples[$('integrate-network').value]);
- $('integrate-code').textContent=["curl 'https://dinnlabs.com/api/agent/request'", "  -H 'Content-Type: application/json'", "  -d '"+body+"'"].join(' \\\n');
- $('integrate-result').hidden=true;$('integrate-result').open=false;$('integrate-json').textContent='';$('integrate-status').textContent='';$('integrate-run').disabled=false;$('integrate-copy').textContent='Copy request';
-}
-$('integrate-network').onchange=selectIntegrationExample;
-$('integrate-copy').onclick=async()=>{
- try{await navigator.clipboard.writeText($('integrate-code').textContent);$('integrate-copy').textContent='Copied';}
- catch{$('integrate-status').textContent='Select the request above to copy it.';}
-};
-$('integrate-run').onclick=async()=>{
- if(integrationRequest)return;
- const request=new AbortController();integrationRequest=request;
- const timeout=setTimeout(()=>request.abort(),120000);
- $('integrate-run').disabled=true;$('integrate-status').textContent='Checking sources...';$('integrate-result').hidden=true;
- try{
-  const response=await fetch('/api/agent/request',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(integrationExamples[$('integrate-network').value]),signal:request.signal});
-  const report=await response.json();if(integrationRequest!==request)return;
-  if(!response.ok||report.status!=='completed')throw Error(report.error||'The report could not be completed. Try again.');
-  $('integrate-json').textContent=JSON.stringify(report,null,2);$('integrate-status').textContent='Report received.';$('integrate-result').hidden=false;$('integrate-result').open=true;
- }catch(error){if(integrationRequest===request)$('integrate-status').textContent=request.signal.aborted?'Request timed out. Try again.':error.message||'Request failed. Try again.';}
- finally{clearTimeout(timeout);if(integrationRequest===request){integrationRequest=null;$('integrate-run').disabled=false;}}
-};
-selectIntegrationExample();
+
