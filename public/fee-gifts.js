@@ -6,19 +6,20 @@ export async function giftRequest(action,data){
  const value=await response.json();if(!response.ok)throw Error(value.error||'The gift could not be checked.');return value;
 }
 
-export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,send,refresh}){
+export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,send,refresh,onWalletRecipient}){
  const dialog=document.createElement('dialog');dialog.className='fee-gift';
  const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
- const heading=make('h2','Gift creator fees'),body=make('div',''),status=make('p',''),close=make('button','Close');
- close.className='subtle';status.setAttribute('role','status');dialog.setAttribute('aria-label','Gift creator fees');
+ const title=onWalletRecipient?'Gift':'Gift creator fees';
+ const heading=make('h2',title),body=make('div',''),status=make('p',''),close=make('button','Close');
+ close.className='subtle';status.setAttribute('role','status');dialog.setAttribute('aria-label',title);
  dialog.append(heading,body,status,close);document.body.append(dialog);dialog.showModal();
  let gift,busy=false,timer,searchRun=0;
  close.onclick=()=>dialog.close();dialog.onclose=()=>{clearTimeout(timer);dialog.remove();refresh();};
- const check=()=>{if(!dialog.open||!current())throw Error('Open this gift with the creator’s Dinn wallet.');};
- const call=(action,extra={})=>{check();return giftRequest(action,{token:item.token,wallet,giftId:gift?.id,...extra});};
+ const check=()=>{if(!dialog.open||!current())throw Error('Reconnect the wallet you opened this gift with.');};
+ const call=(action,extra={})=>{check();return giftRequest(action,{token:item?.token,wallet,giftId:gift?.id,...extra});};
  const sync=async()=>{gift=(await call('gift-active')).gift;};
  async function run(fn){
-  if(busy)return;busy=true;close.disabled=true;body.inert=true;status.textContent='Checking…';
+  if(busy)return;busy=true;close.disabled=true;body.inert=true;status.textContent='Checkingâ€¦';
   try{check();await fn();}catch(e){
    if(gift&&dialog.open&&current()){try{await sync();if(gift)await render();}catch{}}
    status.textContent=e.message||'Reopen your gift to check its status.';
@@ -39,20 +40,21 @@ export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,
   cleared();line('Choose a follower or search for someone on Dinn.');
   const search=make('input','');search.placeholder='Search name or @handle';search.setAttribute('aria-label',search.placeholder);
   const list=make('div','');body.append(search,list);
-  async function load(){
-   const id=++searchRun,q=search.value.trim();list.replaceChildren();
+  async function load(offset=0){
+   const id=++searchRun,q=search.value.trim();if(!offset)list.replaceChildren();
    const shimmer=make('div','');shimmer.className='member-shimmer';list.append(shimmer);
-   try{const r=await call('list',{q,tab:q?'discover':'followers'});if(id!==searchRun||!list.isConnected)return;list.replaceChildren();
+   try{const r=await call('list',{q,offset,tab:q?'discover':'followers'});if(id!==searchRun||!list.isConnected)return;shimmer.remove();
     for(const p of r.profiles.filter(p=>p.id!==r.me)){
      const b=make('button','');b.className='subtle';b.append(identity(p));b.onclick=()=>run(()=>pick(p));list.append(b);
     }
+    if(r.more){const next=make('button','Show more');next.type='button';next.className='subtle';next.onclick=()=>{next.remove();load(offset+r.profiles.length);};list.append(next);}
     if(!list.children.length)list.append(make('p',q?'No matching members.':'Search by @handle to find a recipient.'));
    }catch(e){if(id===searchRun)list.textContent=e.message;}
   }
   search.oninput=()=>{searchRun++;list.replaceChildren();clearTimeout(timer);timer=setTimeout(load,250);};await load();
  }
  async function pick(p){
-  const to=await call('gift-recipient',{id:p.id});check();cleared();body.append(identity(to));line('Base wallet '+to.wallet);
+  const to=await call('gift-recipient',{id:p.id});check();if(onWalletRecipient){await onWalletRecipient({...to,id:p.id});dialog.close();return;}cleared();body.append(identity(to));line('Base wallet '+to.wallet);
   line('Available to gift: '+stock.amount+' '+stock.symbol+(stock.usd?' ('+stock.usd+')':''));
   const label=make('label','Gift amount in '+stock.symbol),amount=make('input','');amount.inputMode='decimal';amount.value=stock.amount;label.append(amount);body.append(label);
   button('Review gift',async()=>{gift=(await call('gift-create',{id:p.id,amount:amount.value.trim(),poolId:item.curve,pairToken:item.pairToken})).gift;await render();},true);
@@ -73,7 +75,7 @@ export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,
     const {executeBaseFeeClaim}=await import('/pons/entry.js');
     let saved,armed=false;
     const review={pool:claim,quote:{transaction:claim.transaction},expiresAt:claim.expiresAt};
-    try{await executeBaseFeeClaim(review,{provider,current,sendTransaction,beforeSubmit:async()=>{await call('gift-claim');armed=true;},onSubmitted:hash=>{saved=call('gift-submitted',{hash});saved.catch(()=>{});status.textContent='Claim submitted. Checking Base…';}});}
+    try{await executeBaseFeeClaim(review,{provider,current,sendTransaction,beforeSubmit:async()=>{await call('gift-claim');armed=true;},onSubmitted:hash=>{saved=call('gift-submitted',{hash});saved.catch(()=>{});status.textContent='Claim submitted. Checking Baseâ€¦';}});}
     catch(e){if(armed&&!saved&&(e.code===4001||e.code==='ACTION_REJECTED'))await call('gift-rejected');throw e;}
     await saved;await sync();await render();
    },true);cancel();return;
@@ -101,5 +103,5 @@ export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,
   if(state==='done'){line('Gift received on Base.');link(sendHash);refresh();return;}
   if(state==='cancelled'){line('The claim did not cover this gift. No gift was sent.');link(claimHash);return;}
  }
- run(async()=>{await sync();await render();});
+ run(async()=>{if(!onWalletRecipient)await sync();await render();});
 }
