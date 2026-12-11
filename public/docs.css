@@ -87,3 +87,7 @@ main details[open] > summary::after { transform:rotate(225deg) }
 
 .docs-page-label { display:none }
 @media(max-width:760px){ .docs-page-label { display:inline } .docs-desktop-label { display:none } }
+
+@media(max-width:760px) {
+  .layout:has(.docs-menu[open]) > main { display:none }
+}
