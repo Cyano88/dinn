@@ -1,6 +1,6 @@
 ﻿# Buy a Dinn Labs research report with USDC on Base
 
-Research **Coinbase tokenized stocks on Base** by ticker, name or contract address. Research **Bankr launches paired with those stocks** by launch token address, or discover pairs by liquidity or volume. Research **Pons launches on Robinhood Chain** by contract address for curve activity, holder flows and supported PinkLock schedules. Each report costs **0.10 USDC on Base**.
+Use this endpoint when your agent needs sources before it decides what to do. Ask about a tokenized stock by company name or ticker, or send a Base launch address to research its stock pair. For a creator, ask which recent finding could support a launch idea. Each report costs **0.10 USDC on Base**. Experimental Robinhood Chain reports are read-only.
 
 Choose a research example below for your agent. Send a JSON POST to `https://dinnlabs.com/api/paid/research` with `Content-Type: application/json` and a fresh request ID.
 
