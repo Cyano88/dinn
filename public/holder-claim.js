@@ -1,7 +1,18 @@
+import {bstRegistrationEnds} from './holder-window.js';
 const byId=id=>document.getElementById(id);
 const input=byId('address'),status=byId('status'),result=byId('result'),register=byId('register');
 const providers=new Map();let provider,checked='',run=0;
-function reset(){run++;checked='';result.classList.remove('eligible');register.hidden=true;register.disabled=false;result.replaceChildren();status.textContent='';}
+let matched=[];
+const deadlineText=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(bstRegistrationEnds)+' UTC';
+byId('bst-deadline').textContent='Deadline: '+deadlineText;
+function tick(){
+ const left=Math.max(0,Math.ceil((bstRegistrationEnds-Date.now())/1000));
+ const parts=[Math.floor(left/86400)+'d',Math.floor(left/3600)%24+'h',Math.floor(left/60)%60+'m',left%60+'s'];
+ byId('bst-countdown').textContent=left?parts.join(' ')+' left':'Closed';
+ return left;
+}
+tick();const timer=setInterval(()=>{if(!tick()){clearInterval(timer);if(checked&&matched.includes('BST'))void check();}},1000);
+function reset(){matched=[];run++;checked='';result.classList.remove('eligible');register.hidden=true;register.disabled=false;result.replaceChildren();status.textContent='';}
 input.oninput=reset;
 function add(id,name,wallet){
  if(!wallet?.request||providers.has(id)||[...providers.values()].some(entry=>entry.wallet===wallet))return;
@@ -41,7 +52,9 @@ async function check(){
  status.textContent='Checking snapshot…';
  try{const d=await request('check',{address});if(id!==run)return;
  const h=document.createElement('h2'),p=document.createElement('p');status.textContent='';
- if(d.tokens.length){checked=d.address;result.classList.add('eligible');h.textContent="Congratulations, you're eligible.";p.textContent=d.tokens.join(' and ')+' appeared in this wallet at the snapshot. Register to join the early-holder pool. Eligible wallets together would share 10% of Dinn\'s platform fees during the first 90 days after its token launch.';register.hidden=false;}
+ matched=d.tokens;
+ if(d.tokens.length&&!d.openTokens.length){h.textContent='BST registration closed';p.textContent='This wallet held BST at the snapshot. The five-day registration window has ended.';}
+ else if(d.openTokens.length){checked=d.address;result.classList.add('eligible');h.textContent="Congratulations, you're eligible.";p.textContent=(d.tokens.includes('BST')&&!d.openTokens.includes('BST')?'BST registration has closed. ':'')+d.openTokens.join(' and ')+' appeared in this wallet at the snapshot. Register to join the early-holder pool. Eligible wallets together would share 10% of Dinn\'s platform fees during the first 90 days after its token launch.';register.hidden=false;}
  else{h.textContent='Address outside the snapshot';p.textContent='Check the wallet that held GRAIL or BST on 11 December 2026.';}
  result.replaceChildren(h,p);
  }catch(e){if(id===run)showError(e);}

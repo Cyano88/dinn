@@ -26,3 +26,17 @@ test('same-wallet, time-limited registration is idempotent',async t=>{
  assert.equal((await sql.query('select * from dinn_holder_registrations')).rows.length,1);
  await assert.rejects(holderClaim('review',{address:other.address},opts),e=>e.status===403);
 });
+import {bstRegistrationEnds} from '../public/holder-window.js';
+test('BST closes at the UTC cutoff while a dual holder can still register for GRAIL',async()=>{
+ const account=privateKeyToAccount(generatePrivateKey()),address=account.address.toLowerCase();
+ const single={BST:{holders:{[address]:'1'}}},both={...single,GRAIL:{holders:{[address]:'2'}}};
+ const before={now:()=>bstRegistrationEnds-1,holders:single},after={now:()=>bstRegistrationEnds,holders:single};
+ assert.deepEqual((await holderClaim('check',{address},before)).openTokens,['BST']);
+ const r=await holderClaim('review',{address},before);
+ const signature=await account.signMessage({message:r.message});
+ assert.deepEqual((await holderClaim('check',{address},after)).openTokens,[]);
+ await assert.rejects(holderClaim('register',{address,slot:r.slot,signature},after),e=>e.status===410);
+ const dual={...after,holders:both};
+ assert.deepEqual((await holderClaim('check',{address},dual)).openTokens,['GRAIL']);
+ assert.match((await holderClaim('review',{address},dual)).message,/fee split: GRAIL\./);
+});

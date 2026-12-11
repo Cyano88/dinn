@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs';
+import {bstRegistrationEnds} from '../public/holder-window.js';
 import {Pool} from 'pg';
 import {createPublicClient,hashMessage,http,isAddress,recoverMessageAddress,parseAbi} from 'viem';
 
@@ -16,16 +17,18 @@ async function database(){
  await ready;return pool;
 }
 function failure(status,message){return Object.assign(new Error(message),{status});}
-function registrationMessage(address,slot){
- return ['Dinn Labs | Early holder registration','https://dinnlabs.com/claim','Register this wallet for the proposed GRAIL and BST fee split.',address,'Robinhood Chain (4663), snapshot block '+snapshot.block,'Valid until '+new Date((slot+1)*600000).toISOString(),'This message authorizes registration only. No transfer or spending permission.'].join('\n');
+function registrationMessage(address,slot,tokens){
+ return ['Dinn Labs | Early holder registration','https://dinnlabs.com/claim','Register this wallet for the proposed early-holder fee split: '+tokens.join(' and ')+'.',address,'Robinhood Chain (4663), snapshot block '+snapshot.block,'Valid until '+new Date((slot+1)*600000).toISOString(),'This message authorizes registration only. No transfer or spending permission.'].join('\n');
 }
 export async function holderClaim(action,data,{now=Date.now,db=database,chain=publicChain,holders=snapshot.tokens}={}){
  if(typeof data?.address!=='string'||!isAddress(data.address,{strict:false}))throw failure(400,'Enter a valid wallet address.');
  const address=data.address.toLowerCase(),tokens=Object.keys(holders).filter(t=>Object.hasOwn(holders[t].holders,address));
- if(action==='check')return {address,tokens};
+ const openTokens=tokens.filter(t=>t!=='BST'||now()<bstRegistrationEnds);
+ if(action==='check')return {address,tokens,openTokens};
  if(!['review','register'].includes(action))throw failure(404,'Unknown action.');
  if(!tokens.length)throw failure(403,'This address is outside the snapshot.');
- const slot=Math.floor(now()/600000),message=registrationMessage(address,slot);
+ if(!openTokens.length)throw failure(410,'BST registration has closed.');
+ const slot=Math.floor(now()/600000),message=registrationMessage(address,slot,openTokens);
  if(action==='review')return {address,message,slot};
  if(data.slot!==slot)throw failure(409,'This review expired. Select Register wallet to try again.');
  if(!/^0x(?:[a-f0-9]{2}){1,4096}$/i.test(data.signature||''))throw failure(400,'Invalid wallet signature.');
@@ -40,6 +43,8 @@ export async function holderClaim(action,data,{now=Date.now,db=database,chain=pu
   try{verified=(await chain.readContract({address,abi:contractAbi,functionName:'isValidSignature',args:[hashMessage(message),data.signature]}))==='0x1626ba7e';}catch(e){if(!['ContractFunctionZeroDataError','ContractFunctionRevertedError'].includes(e.cause?.name))throw failure(503,'Wallet verification is unavailable. Try again shortly.');}
  }
  if(!verified)throw failure(403,'Sign with the wallet included in the snapshot.');
- const sql=await db();await sql.query('INSERT INTO dinn_holder_registrations(campaign,address) VALUES($1,$2) ON CONFLICT DO NOTHING',[campaign,address]);
- return {address,registered:true,tokens};
+ const sql=await db();
+ if(openTokens.includes('BST')&&now()>=bstRegistrationEnds)throw failure(410,'BST registration has closed. Check your wallet again.');
+ await sql.query('INSERT INTO dinn_holder_registrations(campaign,address) VALUES($1,$2) ON CONFLICT DO NOTHING',[campaign,address]);
+ return {address,registered:true,tokens:openTokens};
 }
