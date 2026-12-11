@@ -90,8 +90,11 @@ export function mountDinnLaunches({host,apiBase='/api/dinn/launches',getAccessTo
     if(stock&&await getGift(item).catch(()=>null)&&stillCurrent())addGift(true);
     return;
    }
-   const claim=node('button','primary launch-fee-claim','Claim fees');claim.type='button';claim.onclick=()=>onClaim(item,pair);
-   links.append(claim);
+   const claim=node('button','launch-quick-action launch-fee-claim');
+   claim.type='button';claim.setAttribute('aria-label','Claim fees');
+   claim.append(node('span','','Claim'),node('span','claim-label-extra',' fees'));
+   claim.onclick=()=>onClaim(item,pair);
+   body.querySelector('a.launch-quick-action').after(claim);
    if(stock&&Number(stock.amount)>0&&item.pairToken.toLowerCase()!=='0x4200000000000000000000000000000000000006')addGift(false);
    else if(stock&&await getGift(item).catch(()=>null)&&stillCurrent())addGift(true);
    if(!stillCurrent())return;

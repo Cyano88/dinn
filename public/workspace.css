@@ -473,3 +473,14 @@ article.agent-market-card{cursor:default}
   .launch-inline-toolbar { column-gap:5px; padding-inline:4px }
   .launch-inline-toolbar .launch-quick-action { font-size:11px; padding-inline:5px }
 }
+
+.launch-inline-toolbar:has(> .launch-fee-claim) { grid-template-columns:minmax(0,1fr) auto auto auto }
+.launch-inline-toolbar > .launch-fee-claim { grid-column:4; isolation:isolate; color:white }
+.launch-inline-toolbar > .launch-fee-claim::before { z-index:-1; background:#193e2d; border-color:#193e2d }
+.claim-label-extra { white-space:pre }
+@media(max-width:600px) {
+  .launch-inline-toolbar .claim-label-extra { display:none }
+  .launch-inline-toolbar .launch-quick-action { min-width:44px; font-size:11px; padding-inline:5px }
+  .launch-quick-action::before { inset-block:10px }
+  .launch-inline-toolbar > .launch-fee-claim::before { inset-inline:1px }
+}
