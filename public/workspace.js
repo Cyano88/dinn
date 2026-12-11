@@ -1716,5 +1716,3 @@ const researchTarget=new URLSearchParams(location.search).get('research');
 if(new URLSearchParams(location.search).get('chain')==='8453'&&/^0x[0-9a-f]{40}$/i.test(researchTarget||'')&&!$('prompt').value){
  $('prompt').value='Research '+researchTarget+' on Base';$('prompt').dispatchEvent(new Event('input'));
 }
-
-
