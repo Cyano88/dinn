@@ -410,6 +410,7 @@ article.agent-market-card{cursor:default}
   }
   .dinn-launch-row:has(details[open]),
   .dinn-launch-row:has(.dinn-launch-actions .launch-special-badge):has(details[open]) {
+    grid-template-columns:repeat(4,minmax(0,1fr));
     grid-template-areas:"identity identity identity stage" "fdv fdv cap cap" "volume volume trend trend" "actions actions actions actions" "details details details details";
   }
   .dinn-launch-row > .dinn-launch-phase { justify-self:end }
@@ -420,4 +421,9 @@ article.agent-market-card{cursor:default}
   .launch-inline-toolbar .launch-trade-links { flex-basis:100%; flex-wrap:wrap; justify-content:flex-start }
   .launch-inline-toolbar .launch-trade-links :is(a,button), .launch-inline-toolbar .launch-address { min-height:44px }
   .dinn-launch-search:focus-within { outline:2px solid #416b4a; outline-offset:2px }
+}
+
+@media(max-width:600px){
+  .wallet-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+  .wallet-actions button:not([hidden]) { min-height:44px; justify-content:center }
 }
