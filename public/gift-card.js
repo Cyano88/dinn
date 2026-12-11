@@ -14,24 +14,15 @@ async function show(){
  content.replaceChildren(art,el('h1','A gift for you'),el('p','From '+sender,'gift-byline'));
  if(item.note)content.append(el('p',item.note,'gift-note'));
  const controls=el('div'),button=el('button','Tap to unbox','gift-main');controls.append(button);content.append(controls);
- async function auth(){
-  const url=new URL(location.href);url.searchParams.set('claim','1');history.replaceState(null,'',url);
-  button.disabled=true;button.textContent='Opening sign-in…';
-  try{
-   const [config,module]=await Promise.all([fetch('/api/auth/config').then(r=>r.json()),import('/auth/entry.js')]);
-   if(!config.appId)throw Error();
-   const unmount=module.mountGiftClaim(controls,config,share,already=>{queueMicrotask(()=>{unmount();complete(already);});});
-  }catch{button.textContent='Retry sign-in';button.disabled=false;}
- }
  function reveal(){
   art.onclick=null;art.classList.add('is-open');
   const paper=el('div',null,'gift-paper'),confetti=el('div',null,'gift-confetti');paper.append(el('strong',item.amount+' '+item.symbol));
   for(let i=0;i<12;i++)confetti.append(el('i'));art.append(paper,confetti);
-  button.textContent='Continue to claim';button.onclick=auth;
+  button.textContent='Claim gift card';button.onclick=()=>location.assign('/?claimGift='+encodeURIComponent(share));
  }
  art.onclick=reveal;button.onclick=reveal;
  const params=new URLSearchParams(location.search);
- if(params.has('claim')||params.has('privy_oauth_code')){reveal();await auth();}
+ if(params.has('claim')||params.has('privy_oauth_code')){reveal();}
 }
 show().catch(()=>{content.replaceChildren(el('h1','Gift card unavailable'),home());});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
