@@ -33,11 +33,11 @@ test('generation is private until accepted; replay does not charge again; refine
   const selected=await s.handle(req('alice'),'/api/logos/accept',{id:data.requestId});assert.equal(selected.localOnly,true);assert.equal(selected.url,null);assert.ok(await s.publicImage(data.requestId));
  }finally{await s.close();}
 });
-test('production ignores local test bypass and fails closed without a database',async()=>{
+test('production enables any signed-in creator and requires database storage',async()=>{
  const production={...env,NODE_ENV:'production'};await assert.rejects(createLogoStore(production),/database/);
  const s=createLogoService({env:production,verify:async()=> 'alice',storeFactory:()=>{throw Error('must not reach database');}});
- assert.equal((await s.handle(req('alice'),'/api/logos/config',{})).eligible,false);
- await assert.rejects(s.handle(req('alice'),'/api/logos/generate',input()),/not enabled/);
+ assert.equal((await s.handle(req('alice'),'/api/logos/config',{})).eligible,true);
+ await assert.rejects(s.handle(req('alice'),'/api/logos/generate',input()),/must not reach database/);
  await assert.rejects(s.handle({headers:{}},'/api/logos/generate',input()),/Sign in/);
 });
 test('failed provider request is retained and never automatically retried',async()=>{

@@ -23,7 +23,6 @@ export function createLogoService({env=process.env,storeFactory=createLogoStore,
   const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token||token.length>12000)throw Error('Sign in to create a logo.');
   try{if(verify)return await verify(token);privy||=new PrivyClient({appId:env.PRIVY_APP_ID,appSecret:env.PRIVY_APP_SECRET});return (await privy.utils().auth().verifyAccessToken(token)).user_id;}catch{throw Error('Your sign-in expired. Sign in again.');}
  }
- const eligible=id=>local()||(env.DINN_LOGO_TEST_USERS||'').split(',').map(s=>s.trim()).filter(Boolean).includes(id);
  function run(db,job,reference){
   if(running.has(job.id))return;
   const task=(async()=>{try{const bytes=await generate({model:job.model,prompt:job.prompt,reference},{env,resume:job.provider_job,onJob:handle=>db.providerJob(job.id,handle)});await db.ready(job.id,bytes);}catch(error){await db.fail(job.id,error.publicMessage||'Generation could not be confirmed. Check your previews before requesting another image.').catch(()=>{});}finally{running.delete(job.id);}})();running.set(job.id,task);
@@ -32,8 +31,8 @@ export function createLogoService({env=process.env,storeFactory=createLogoStore,
  return {
   async handle(req,path,data){
    const id=await owner(req);
-   if(path==='/api/logos/config')return {enabled:env.DINN_LOGOS_ENABLED==='true',eligible:eligible(id),mode:local()?'local-test':'restricted-pilot',model:env.OG_IMAGE_MODEL||DEFAULT_LOGO_MODEL,supportsReference:(env.OG_IMAGE_MODEL||DEFAULT_LOGO_MODEL)!=='z-image-turbo',dailyLimit:Number(env.DINN_LOGO_DAILY_LIMIT||5),publicHosting:!!logoOrigin(env)};
-   if(env.DINN_LOGOS_ENABLED!=='true'||!eligible(id))throw Error('Logo creation is not enabled for this account.');
+   if(path==='/api/logos/config')return {enabled:env.DINN_LOGOS_ENABLED==='true',eligible:true,mode:local()?'local-test':'public',model:env.OG_IMAGE_MODEL||DEFAULT_LOGO_MODEL,supportsReference:(env.OG_IMAGE_MODEL||DEFAULT_LOGO_MODEL)!=='z-image-turbo',dailyLimit:Number(env.DINN_LOGO_DAILY_LIMIT||5),publicHosting:!!logoOrigin(env)};
+   if(env.DINN_LOGOS_ENABLED!=='true')throw Error('Logo generation is currently offline.');
    const db=await store();
    if(path==='/api/logos/list')return {logos:await db.list(id)};
    if(path==='/api/logos/get'){if(!uuid(data.id))throw Error('Invalid logo ID.');const job=await db.get(data.id,id);if(job?.provider_job&&!job.image)run(db,job);return detail(job);}

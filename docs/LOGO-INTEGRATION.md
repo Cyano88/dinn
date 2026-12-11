@@ -22,7 +22,7 @@ Use a Node web service with `npm ci && npm run build` and `npm start`, and conne
 
 Set `DINN_PUBLIC_URL` to the permanent HTTPS origin; otherwise `RENDER_EXTERNAL_URL` is used. Images are stored as normalized PNG bytes in PostgreSQL, not Render's temporary filesystem. Accepted images are served from `/media/logos/<id>.png`; unpublished previews require the owning user's verified token. Maintain database backups and the chosen domain because launch metadata references these URLs.
 
-Keep `DINN_LOGOS_ENABLED=false` until live verification is complete. A restricted pilot can use `DINN_LOGO_TEST_USERS` containing exact Privy user IDs. This allowlist is not a VIP, staking, or NFT eligibility implementation. Future public copy remains: **Create with Dinn · Planned — AI-generated token logos for Dinn VIP Club members. Membership details will be announced.**
+Set `DINN_LOGOS_ENABLED=true` to enable logo generation for every signed-in Dinn creator. Each account has its own daily allowance and private previews.
 
 ## Verification and limitations
 
