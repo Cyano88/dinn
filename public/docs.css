@@ -60,3 +60,14 @@ main article p { line-height:1.75 }
 
 .member-public { display:block; height:auto }
 .public-avatar { border-radius:50%; width:72px; height:72px; margin-bottom:16px; object-fit:cover }
+
+.mobile-guide main { max-width:65ch }
+.mobile-guide .available-now { padding:14px 18px; background:var(--paper); border-radius:10px }
+.mobile-guide .mobile summary { display:flex; align-items:center; justify-content:space-between; min-height:44px; list-style:none }
+.mobile-guide .mobile summary::-webkit-details-marker { display:none }
+.mobile-guide .mobile summary::after { content:""; width:8px; height:8px; margin-right:4px; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(45deg) }
+.mobile-guide .mobile[open] summary::after { transform:rotate(225deg) }
+@media(max-width:760px) {
+  .mobile-guide .lead { font-size:18px }
+  .mobile-guide main h2 { font-size:23px; margin-top:30px }
+}
