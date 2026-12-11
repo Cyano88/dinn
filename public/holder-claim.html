@@ -4,7 +4,8 @@
 <p class="intro">These early tokens helped shape Dinn's stock research on Robinhood Chain. If you held either one on 11 December 2026, check your wallet to register.</p></div>
 <section class="register-card" aria-labelledby="register-title"><div class="card-heading"><h2 id="register-title">Check your wallet</h2><span class="open-state">Registration open</span></div>
 <form id="lookup"><label for="address">Wallet address</label><div class="field"><input id="address" placeholder="Paste your 0x address" autocomplete="off" spellcheck="false" required><button>Check eligibility</button></div></form>
-<div id="connect-row"><button id="connect" class="secondary">Connect wallet</button><select id="providers" hidden aria-label="Choose wallet"></select></div>
+<div id="connect-row"><button id="connect" class="secondary">Connect wallet</button></div>
+<dialog id="wallet-picker" aria-labelledby="picker-title"><h2 id="picker-title">Choose a wallet</h2><form method="dialog"><div id="wallet-options"></div><button class="secondary" value="">Cancel</button></form></dialog>
 <div id="result" aria-live="polite"></div><button id="register" hidden>Register wallet</button><p id="status" role="status"></p></section>
 <div class="reward-details"><h2>Reward details</h2>
 <details><summary>How much is the reward pool?</summary><p>Dinn proposes sharing 10% of the platform fees it receives in the first 90 days after its official token launch. That pool is shared across eligible holders.</p></details>

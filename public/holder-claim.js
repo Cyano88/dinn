@@ -1,20 +1,32 @@
-﻿const byId=id=>document.getElementById(id);
-const input=byId('address'),status=byId('status'),result=byId('result'),register=byId('register'),selector=byId('providers');
+const byId=id=>document.getElementById(id);
+const input=byId('address'),status=byId('status'),result=byId('result'),register=byId('register');
 const providers=new Map();let provider,checked='',run=0;
 function reset(){run++;checked='';result.classList.remove('eligible');register.hidden=true;register.disabled=false;result.replaceChildren();status.textContent='';}
 input.oninput=reset;
 function add(id,name,wallet){
- if(!wallet?.request||providers.has(id)||[...providers.values()].includes(wallet))return;
- providers.set(id,wallet);selector.add(new Option(name,id));selector.hidden=providers.size<2;
+ if(!wallet?.request||providers.has(id)||[...providers.values()].some(entry=>entry.wallet===wallet))return;
+ providers.set(id,{name:name||'Browser wallet',wallet});
 }
 window.addEventListener('eip6963:announceProvider',e=>{const {info,provider}=e.detail||{};if(info?.uuid)add(info.uuid,info.name,provider);});
 window.dispatchEvent(new Event('eip6963:requestProvider'));
 if(!providers.size)add('browser','Browser wallet',window.ethereum);
-selector.onchange=()=>{disconnect();reset();};
+async function chooseWallet(){
+ if(providers.size<2)return providers.values().next().value?.wallet||window.ethereum;
+ const dialog=byId('wallet-picker'),options=byId('wallet-options');
+ options.replaceChildren();
+ for(const [id,entry] of providers){
+  const button=document.createElement('button');button.value=id;button.textContent=entry.name;options.append(button);
+ }
+ dialog.returnValue='';
+ const closed=new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));
+ dialog.showModal();await closed;
+ return providers.get(dialog.returnValue)?.wallet||null;
+}
 function disconnect(){provider?.removeListener?.('accountsChanged',walletChanged);provider=null;}
 function walletChanged(){disconnect();reset();input.value='';status.textContent='Wallet changed. Check your address again.';}
-async function connect(){
- const wallet=providers.get(selector.value)||window.ethereum;
+async function connect(reuse=false){
+ const wallet=reuse&&provider?provider:await chooseWallet();
+ if(wallet===null)return null;
  if(!wallet)throw Error('Open this page in your wallet browser or connect a browser wallet extension. You can also paste an address to check eligibility.');
  const [address]=await wallet.request({method:'eth_requestAccounts'});if(!address)throw Error('Select a wallet to continue.');
  disconnect();provider=wallet;wallet.on?.('accountsChanged',walletChanged);return address.toLowerCase();
@@ -35,11 +47,15 @@ async function check(){
  }catch(e){if(id===run)showError(e);}
 }
 byId('lookup').onsubmit=e=>{e.preventDefault();void check();};
-byId('connect').onclick=async()=>{try{input.value=await connect();await check();}catch(e){showError(e);}};
+byId('connect').onclick=async e=>{
+ const button=e.currentTarget;button.disabled=true;status.textContent='';
+ try{const address=await connect();if(address){input.value=address;await check();}}
+ catch(e){showError(e);}finally{button.disabled=false;}
+};
 register.onclick=async()=>{
  const id=run,address=checked;register.disabled=true;status.textContent='';
  try{
- const active=await connect();if(id!==run)return;
+ const active=await connect(true);if(!active||id!==run)return;
  if(active!==address)throw Error('Select the snapshot address in your wallet, then register again.');
  const review=await request('review',{address});if(id!==run)return;
  status.textContent='Sign the registration message in your wallet.';
