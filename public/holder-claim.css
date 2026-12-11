@@ -29,8 +29,10 @@ input{flex:1}
 #status:empty{margin:0}
 #status,.reward-details p,#result p{color:var(--muted)}
 #result:not(:empty){margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
-#result.eligible h2{display:flex;align-items:center;gap:9px;color:#216240}
-#result.eligible h2:before{content:"\2713";display:grid;place-items:center;flex:none;width:23px;height:23px;border-radius:50%;color:white;background:#287247;font-size:15px}
+#result:is(.eligible,.ineligible) h2{display:flex;align-items:center;gap:9px;color:#216240}
+#result:is(.eligible,.ineligible) h2:before{content:"\2713";display:grid;place-items:center;flex:none;width:23px;height:23px;border-radius:50%;color:white;background:#287247;font-size:15px}
+#result.ineligible h2{color:#932828}
+#result.ineligible h2:before{content:"\00d7";background:#ad3333}
 .reward-details h2{margin:0 0 9px}
 details{border-bottom:1px solid var(--line)}
 summary{cursor:pointer;font-weight:550;list-style:none;display:flex;align-items:center;justify-content:space-between;padding:15px 2px;gap:16px}
