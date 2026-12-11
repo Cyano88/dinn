@@ -1,7 +1,7 @@
 ﻿const byId=id=>document.getElementById(id);
 const input=byId('address'),status=byId('status'),result=byId('result'),register=byId('register'),selector=byId('providers');
 const providers=new Map();let provider,checked='',run=0;
-function reset(){run++;checked='';register.hidden=true;register.disabled=false;result.replaceChildren();status.textContent='';}
+function reset(){run++;checked='';result.classList.remove('eligible');register.hidden=true;register.disabled=false;result.replaceChildren();status.textContent='';}
 input.oninput=reset;
 function add(id,name,wallet){
  if(!wallet?.request||providers.has(id)||[...providers.values()].includes(wallet))return;
@@ -29,7 +29,7 @@ async function check(){
  status.textContent='Checking snapshot…';
  try{const d=await request('check',{address});if(id!==run)return;
  const h=document.createElement('h2'),p=document.createElement('p');status.textContent='';
- if(d.tokens.length){checked=d.address;h.textContent="Congratulations, you're eligible.";p.textContent=d.tokens.join(' and ')+' appeared in this wallet at the snapshot. Register this address for the proposed Dinn fee split.';register.hidden=false;}
+ if(d.tokens.length){checked=d.address;result.classList.add('eligible');h.textContent="Congratulations, you're eligible.";p.textContent=d.tokens.join(' and ')+' appeared in this wallet at the snapshot. Register to join the early-holder pool. Eligible wallets together would share 10% of Dinn\'s platform fees during the first 90 days after its token launch.';register.hidden=false;}
  else{h.textContent='Address outside the snapshot';p.textContent='Check the wallet that held GRAIL or BST on 11 December 2026.';}
  result.replaceChildren(h,p);
  }catch(e){if(id===run)showError(e);}
