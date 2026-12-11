@@ -86,7 +86,14 @@ export function mountRobinhoodWallet({api,giftRequest,openFeeGift,shareGift,getS
    for(const row of ordered().slice(page*10,(page+1)*10)){
    const li=node('li'),a=node('a'),info=node('span');a.href='https://basescan.org/tx/'+row.hash;a.target='_blank';a.rel='noopener noreferrer';
    info.append(node('strong',row.label),node('small',[row.detail,row.status].filter(Boolean).join(' \u00b7 ')));
-   a.append(info,node('time',row.at?new Date(row.at).toLocaleDateString(undefined,{month:'short',day:'numeric'}):''));li.append(a);list.append(li);if(row.label==='Gift sent'&&row.status==='Confirmed'){li.classList.add('wallet-gift-history-row');const share=node('button','Share gift card');share.className='subtle';share.onclick=async()=>{share.disabled=true;try{await shareGift(row.hash,account);}catch(e){status.hidden=false;status.textContent=e.message;}finally{share.disabled=false;}};li.append(share);}
+   const date=node('time',row.at?new Date(row.at).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'');
+   a.append(info);li.append(a);
+   if(row.label==='Gift sent'&&row.status==='Confirmed'){
+    const share=node('button','Share gift card');share.className='subtle wallet-history-share';
+    share.onclick=async()=>{share.disabled=true;try{await shareGift(row.hash,account);}catch(e){status.hidden=false;status.textContent=e.message;}finally{share.disabled=false;}};
+    li.append(share);
+   }
+   li.append(date);list.append(li);
   }
   // Old submissions may have settled outside the indexer's latest page.
   const provider=getProvider(),pending=[...list.querySelectorAll('a')].map(a=>rows.get(a.href.split('/').pop())).filter(row=>row?.status==='Submitted');
