@@ -2,7 +2,7 @@ import {policyLink} from './policy-link.js';
 import {approvesReview,requestsFreshQuote,changedStockTerms,cancelsReview,cancelStockReviewMessage} from './trade-replies.js';
 import {createBaseAssets} from './base-creator-assets.js';
 import {fundingDeposit,stockFundingReply,readOpeningPurchase,submitBankrPermission,bankrRecordKey,submitBankrLaunch,refreshBankrLaunch} from './bankr-launch-action.js';
-import {openFeeGift,giftRequest} from './fee-gifts.js';
+import {openFeeGift,giftRequest,mountGiftInbox} from './fee-gifts.js';
 import {accountRecords} from './account-records.js';
 import {loadAuthConfig} from './auth-boot.js';
 import {setupInvite,launchStory,ideaDescription,ideaInvite,ideaChoice,ideaReply,bankrBrief,awaitingValuation,valuationQuestion,launchAngle,selectLaunchStory,asksForLaunchIdeas,watchIntent,snapshot,watchReply,launchCandidate,researchDescription} from './stock-watch.js';
@@ -117,6 +117,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 async function api(path,data,signal){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),signal});const v=await r.json();if(!r.ok)throw Error(v.error||'Could not complete the request.');return v;}
 
+mountGiftInbox($('gift-inbox'),()=>({user,wallet:account}));
 const showCommunity=mountCommunity($('community-view'),()=>user,community=>savePage('community',community));
 window.addEventListener('dinn:open-my-profile',()=>{if(user)view('community','self');});
 function savePage(name,community=null){

@@ -373,3 +373,4 @@ article.agent-market-card{cursor:default}
 .fee-gift h2{margin:0 0 16px}.fee-gift p{overflow-wrap:anywhere}.fee-gift input{box-sizing:border-box;width:100%;margin:6px 0 12px;padding:10px;border:1px solid #cfdad2;border-radius:8px;font:inherit}
 .fee-gift button{margin:4px 6px 4px 0}.gift-person{display:inline-flex;align-items:center;gap:8px}.gift-person img{width:28px;height:28px;border-radius:50%;object-fit:cover}
 .wallet-actions{flex-wrap:wrap}
+#gift-inbox{position:relative}#gift-inbox[hidden]{display:none}#gift-inbox::after{content:"";position:absolute;right:4px;top:3px;width:7px;height:7px;border-radius:50%;background:#267449}#gift-inbox svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}

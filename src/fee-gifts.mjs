@@ -12,6 +12,8 @@ export const giftSchema=`
  recipient uuid not null references dinn_community_profiles(id), state text not null,
  terms jsonb not null, claim_hash text unique, send_hash text unique, updated_at timestamptz not null default now()
  );
+ alter table dinn_fee_gifts add column if not exists opened_at timestamptz;
+ create index if not exists dinn_gifts_unread on dinn_fee_gifts(recipient) where opened_at is null and state in ('done','send-pending');
  create unique index if not exists dinn_one_active_gift on dinn_fee_gifts(owner,launch,wallet)
  where state not in ('done','cancelled');`;
 const fail=(message,status=409)=>Object.assign(new Error(message),{status});
@@ -66,7 +68,7 @@ async function confirmGiftSend({hash,review,claimHash}){
  return result;
 }
 export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStockLookup,buildClaim=buildBankrCreatorFeeClaim,checkClaim=claimPaid,prepareSend=prepareRobinhoodSend,checkSend=confirmGiftSend}){
- if(!['gift-wallet-review','gift-wallet-hash','gift-recipient','gift-history','gift-active','gift-create','gift-cancel','gift-claim','gift-send','gift-submitted','gift-recover','gift-rejected','gift-check','gift-review-send'].includes(action))throw fail('Unknown gift action.',404);
+ if(!['gift-inbox','gift-read','gift-wallet-review','gift-wallet-hash','gift-recipient','gift-history','gift-active','gift-create','gift-cancel','gift-claim','gift-send','gift-submitted','gift-recover','gift-rejected','gift-check','gift-review-send'].includes(action))throw fail('Unknown gift action.',404);
  if(action==='gift-recipient')return giftRecipient(sql,data.id,lookup);
  if(action==='gift-wallet-review'){
   const wallet=data.wallet;
@@ -87,13 +89,22 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
   }
   return {saved:true};
  }
- if(action==='gift-history'){
+ if(action==='gift-read'){
+  if(!Array.isArray(data.hashes)||!data.hashes.length||data.hashes.length>20||!data.hashes.every(hash))throw fail('Invalid gift receipts.',400);
+  await sql.query(`update dinn_fee_gifts g set opened_at=now() from dinn_community_profiles p where p.id=g.recipient and p.owner=$1 and lower(g.terms->'to'->>'wallet')=$2 and g.state='done' and g.opened_at is null and g.send_hash=any($3::text[])`,[owner,String(data.wallet).toLowerCase(),data.hashes]);
+  return {saved:true};
+ }
+ if(action==='gift-history'||action==='gift-inbox'){
   const {rows:pending}=await sql.query(`select g.id,g.claim_hash,g.send_hash,g.terms from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient where g.state='send-pending' and ((g.owner=$1 and g.wallet=$2) or (p.owner=$1 and lower(g.terms->'to'->>'wallet')=$2)) order by g.updated_at limit 4`,[owner,String(data.wallet).toLowerCase()]);
   await Promise.allSettled(pending.map(async g=>{
    const receipt=await checkSend({hash:g.send_hash,review:g.terms.send,claimHash:g.claim_hash});
    if(receipt.state==='reverted'&&!g.claim_hash)await sql.query("update dinn_fee_gifts set state='wallet-failed' where id=$1 and state='send-pending'",[g.id]);
    if(receipt.state==='verified')await sql.query("update dinn_fee_gifts set state='done',updated_at=now() where id=$1 and state='send-pending'",[g.id]);
   }));
+  if(action==='gift-inbox'){
+   const {rows}=await sql.query(`select g.send_hash as hash,g.terms->>'amount' as amount,g.terms->'asset'->>'symbol' as symbol,s.handle as sender,g.wallet from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient left join dinn_community_profiles s on s.owner=g.owner where p.owner=$1 and lower(g.terms->'to'->>'wallet')=$2 and g.state='done' and g.opened_at is null order by g.updated_at desc limit 20`,[owner,String(data.wallet).toLowerCase()]);
+   return {rows};
+  }
   const {rows}=await sql.query(`select g.send_hash as hash,g.updated_at as at,g.terms,g.wallet from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient where g.state='done' and (g.owner=$1 or p.owner=$1) order by g.updated_at desc limit 100`,[owner]);
   return {rows:rows.filter(r=>same(data.wallet,r.wallet)||same(data.wallet,r.terms.to.wallet)).map(r=>({hash:r.hash,at:r.at,label:same(data.wallet,r.wallet)?'Gift sent':'Gift received',detail:r.terms.amount+' '+r.terms.asset.symbol,status:'Confirmed'}))};
  }

@@ -48,4 +48,12 @@ test('two separate gift approvals, current verified recipient and one confirmed 
  assert.equal(incoming.rows.filter(r=>r.hash===hash(9)&&r.label==='Gift received'&&r.detail==='0.1 GOOGLc').length,1);
  assert.equal((await step('history')).rows.filter(r=>r.hash===hash(9)&&r.label==='Gift sent').length,1);
 
+ const inbox=()=>feeGift('gift-inbox',{wallet:addr(2)},{...env,owner:'bob'});
+ assert.equal((await inbox()).rows.length,2);
+ assert.equal((await step('inbox')).rows.length,0);
+ await feeGift('gift-read',{wallet:addr(2),hashes:[hash(9)]},env);
+ assert.equal((await inbox()).rows.length,2);
+ await feeGift('gift-read',{wallet:addr(2),hashes:[hash(9)]},{...env,owner:'bob'});
+ assert.equal((await inbox()).rows.length,1);
+ assert.equal((await feeGift('gift-history',{wallet:addr(2)},{...env,owner:'bob'})).rows.length,2);
 });

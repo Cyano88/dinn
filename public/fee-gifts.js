@@ -105,3 +105,37 @@ export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,
  }
  run(async()=>{if(!onWalletRecipient)await sync();await render();});
 }
+
+export function mountGiftInbox(button,session){
+ let lastKey='',rows=[],generation=0,loading=false,opened=null;
+ const currentKey=()=>{const {user,wallet}=session();return user&&wallet?user+'|'+wallet.toLowerCase():'';};
+ async function refresh(){
+  const key=currentKey();
+  if(key!==lastKey){lastKey=key;generation++;loading=false;rows=[];button.hidden=true;opened?.close();}
+  if(!key||loading||document.hidden)return;
+  const run=generation;loading=true;
+  try{
+   const result=await giftRequest('gift-inbox',{wallet:session().wallet});
+   if(run!==generation||currentKey()!==key)return;
+   rows=result.rows;button.hidden=!rows.length;
+   button.setAttribute('aria-label',rows.length===1?'1 new gift':rows.length+' new gifts');
+  }catch{}finally{if(generation===run)loading=false;}
+ }
+ button.onclick=()=>{
+  if(opened||!rows.length||lastKey!==currentKey())return;
+  const key=currentKey(),wallet=session().wallet,items=rows.slice();
+  const d=document.createElement('dialog');opened=d;d.className='fee-gift';d.setAttribute('aria-label','Received gifts');
+  const h=document.createElement('h2');h.textContent=items.length===1?'You received a gift':'You received gifts';d.append(h);
+  for(const item of items){
+   const p=document.createElement('p'),a=document.createElement('a');
+   p.textContent=item.amount+' '+item.symbol+' from '+(item.sender?'@'+item.sender:item.wallet.slice(0,6)+'...'+item.wallet.slice(-4));
+   a.textContent='View Base receipt';a.href='https://basescan.org/tx/'+item.hash;a.target='_blank';a.rel='noopener noreferrer';d.append(p,a);
+  }
+  const close=document.createElement('button');close.type='button';close.className='subtle';close.textContent='Done';d.append(close);
+  close.onclick=async()=>{close.disabled=true;try{if(currentKey()===key)await giftRequest('gift-read',{wallet,hashes:items.map(i=>i.hash)});d.close();}catch{close.disabled=false;close.textContent='Retry';}};
+  d.onclose=()=>{opened=null;d.remove();void refresh();};document.body.append(d);d.showModal();
+ };
+ window.addEventListener('launchflow:auth',()=>queueMicrotask(refresh));
+ window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);
+ setInterval(refresh,30000);void refresh();
+}
