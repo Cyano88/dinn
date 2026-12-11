@@ -1,3 +1,9 @@
+export function compactMemberCount(count){
+ for(const [unit,suffix] of [[1e9,'b'],[1e6,'m'],[1e3,'k']]){
+  if(count>=unit)return (Math.floor(count/(unit/10))/10)+suffix;
+ }
+ return String(count);
+}
 export function mountCommunity(root,getOwner,onLocation){
  const find=s=>root.querySelector(s),results=find('[data-results]'),notice=find('[data-notice]'),search=find('input');
  const tabs=find('[data-tabs]'),links=find('[data-account-links]'),pages=find('[data-pages]');
@@ -29,11 +35,14 @@ export function mountCommunity(root,getOwner,onLocation){
   if(!detail&&tab==='discover'&&p.rank)identity.append(node('small','#'+p.rank,'member-rank'));
   const info=node('div',undefined,'member-info');
   const handle=xLink('@'+p.handle);
-  info.append(handle,node('span',p.followers+' '+(p.followers===1?'follower':'followers')+' on Dinn'+(detail?' · '+p.following+' following':'')));
+  const summary=format=>format(p.followers)+' '+(p.followers===1?'follower':'followers')+' on Dinn'+(detail?' ? '+format(p.following)+' following':'');
+  const count=node('span',summary(compactMemberCount));
+  count.title=summary(n=>n.toLocaleString('en-US'));
+  info.append(handle,count);
   row.append(identity,info);
   if(detail)info.append(xLink('Public profile'));
   if(me&&me!==p.id){
-   const btn=node('button',p.followed?'Following':'Follow','member-follow');btn.type='button';btn.setAttribute('aria-pressed',String(p.followed));
+   const btn=node('button',undefined,'member-follow');btn.append(node('span',p.followed?'Following':'Follow'));btn.type='button';btn.setAttribute('aria-pressed',String(p.followed));
    btn.setAttribute('aria-label',(p.followed?'Unfollow ':'Follow ')+p.name);
    btn.onclick=async()=>{
     const id=run;btn.disabled=true;
