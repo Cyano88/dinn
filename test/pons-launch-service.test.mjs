@@ -59,7 +59,7 @@ test('first-party Pons valuation binds to the token and preserves missing or zer
  assert.equal(await read({address:token,marketCapUsd:null}),null);
 });
 
-test('Special lists only selected launches on their selected chain and skips external discovery', async () => {
+test('Retired test launches disappear from Special and All while new creators stay listed', async () => {
  const address='0x93077eca908bd79fa3d96e99d3eac501e0cda6aa';
  const records=[{token:address,chainId:8453,curve,pairToken:zero,name:'Thanksgiving Viewer Wars'}, {token:address,chainId:4663,name:'Other chain'}, {token,chainId:8453,name:'Other launch'}];
  let lookups=0;
@@ -73,12 +73,12 @@ test('Special lists only selected launches on their selected chain and skips ext
  });
  const list=async options=>(await f.service.handle(f.req,'/api/dinn/launches/list',{filter:'special',...options})).body;
  const result=await list({});
- assert.deepEqual(result.items.map(row=>row.name),['Thanksgiving Viewer Wars']);
- assert.equal(result.total,1);
+ assert.deepEqual(result.items,[]);
+ assert.equal(result.total,0);
  const all=await list({filter:'all',chainId:8453});
- assert.deepEqual(all.items.find(item=>item.token===address).special,result.items[0].special);
- assert.equal(all.items.find(item=>item.token===token).special,undefined);
- assert.equal(result.items[0].special.projectUrl,'/t/thanksgiving-viewer-wars-2');
+ assert.deepEqual(all.items.map(row=>row.token),[token]);
+ assert.equal(all.total,1);
+ assert.deepEqual((await list({query:address,chainId:8453,filter:'all'})).items,[]);
  assert.deepEqual((await list({offset:10})).items,[]);
  assert.deepEqual((await list({query:'Other'})).items,[]);
  assert.equal(lookups,0);

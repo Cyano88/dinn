@@ -7,6 +7,13 @@ const specialPicks = new Map([
   projectLabel:'Play the game',projectUrl:'/t/thanksgiving-viewer-wars-2'
  }]
 ]);
+// Retired from the public directory only. Receipts and wallet history remain searchable elsewhere.
+const retiredListings = new Set([
+ '8453:0x93077eca908bd79fa3d96e99d3eac501e0cda6aa',
+ '8453:0x71662ff274749699ff26113ccb8d32584fd767ad',
+ '4663:0x49b7b200ab5ef1657e1dd9f0edf53c69d68384c1'
+]);
+const listed = (chainId,token) => !retiredListings.has((chainId||4663)+':'+token.toLowerCase());
 const pickFor = item => specialPicks.get((item.chainId||4663)+':'+item.token.toLowerCase());
 import {poolCandles,poolStats,rankLaunches} from './launch-directory-trends.mjs';
 import {bankrDirectoryMarket} from './bankr-directory-market.mjs';
@@ -141,7 +148,7 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
     if(!next.items.length)break;
     rows.items.push(...next.items);
    }
-   const catalogRows=chainId===8453?rows.items.filter(item=>item.chainId===8453):rows.items;
+   const catalogRows=rows.items.filter(item=>(chainId!==8453 || item.chainId===8453) && listed(item.chainId,item.token));
    const selected=filter==='special'?catalogRows.filter(pickFor):catalogRows;
    const enriched=await mapLimit(selected,3,async item=>{if(item.chainId===8453){
     const key='8453:'+item.token.toLowerCase(),cached=metricsCache.get(key);
@@ -194,7 +201,7 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
       candidates=result.items.filter(hit=>hit.type==='token'&&[hit.symbol,hit.name].some(value=>typeof value==='string'&&value.toLowerCase().includes(term.toLowerCase()))).map(hit=>hit.address_hash||hit.address);
      }
      const known=new Set(items.map(item=>item.token.toLowerCase()));
-     let addresses=[...new Set(candidates.filter(validAddress).map(value=>value.toLowerCase()))].filter(value=>!known.has(value)).slice(0,50);
+     let addresses=[...new Set(candidates.filter(validAddress).map(value=>value.toLowerCase()))].filter(value=>!known.has(value) && listed(4663,value)).slice(0,50);
      if(addresses.length&&!validAddress(term)){
       const found=await findRegistered(addresses,env);addresses=found.addresses.slice(0,4);
       if(found.partial||found.addresses.length>4)searchNotice='Showing verified matches from the first search results. Use a contract address for an exact lookup.';
@@ -211,7 +218,7 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
      external.push(...matches.filter(Boolean));
     }catch{searchNotice='Pons search is unavailable. Try the token contract address.';}
    }
-   if(filter!=='special'&&(!offset||data.filter!==undefined)&&validAddress(term)&&!items.some(item=>item.chainId===8453&&item.token.toLowerCase()===term.toLowerCase())){
+   if(filter!=='special'&&(!offset||data.filter!==undefined)&&validAddress(term)&&listed(8453,term)&&!items.some(item=>item.chainId===8453&&item.token.toLowerCase()===term.toLowerCase())){
     try{
      const response=await fetchImpl('https://api.bankr.bot/token-launches/'+term.toLowerCase(),{signal:AbortSignal.timeout(5000),redirect:'error'});
      if(response.ok){
