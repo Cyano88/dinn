@@ -531,3 +531,8 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
 .santa-stock-choice strong{font-size:14px}.santa-stock-choice small{color:#526453;font-size:12px}
 .santa-invitation-content .santa-invitation-note{margin:12px 0 0;font-size:12px;line-height:1.45;color:#526453}
 @media(max-width:440px){.santa-invitation-head{grid-template-columns:minmax(0,1fr) 65px;gap:6px;padding:17px 14px}.santa-invitation-head .santa-entry-art{width:65px}.santa-invitation-head .gift-parcel{transform:scale(.63) rotate(-4deg)}.santa-invitation-content{padding:14px}.santa-stock-choice{padding:7px 8px}}
+
+.santa-result summary{cursor:pointer;list-style:none}
+.santa-result summary::-webkit-details-marker{display:none}
+.santa-result[open] summary p{display:none}
+.santa-result .santa-invitation-content p{margin:0;font-size:14px;line-height:1.45}

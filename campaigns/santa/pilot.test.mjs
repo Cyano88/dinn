@@ -50,7 +50,19 @@ test('fund four stocks, record misses, serialize competing draws and pay each fi
   for(const [id,account] of [['winner',owner],['miss',miss]])await sql.query('insert into dinn_santa_wallets values($1,$2)',[id,account.toLowerCase()]);
   assert.deepEqual(await santaNotice(sql,'miss'),{id:1});assert.equal(await canEnterSanta(c,[firstDrop],1,miss),true);
   const first=drawEntry(owner,5n,4n);assert.ok(first[1]>=0n&&first[1]<5n);
-  await write(santa,'draw',[miss,4n,5n,4n]);assert.equal(await read(santa,'entered',[miss]),true);
+  const missedReceipt=await write(santa,'draw',[miss,4n,5n,4n]);
+  const missedRaw=await c.request({method:'eth_getRawTransactionByHash',params:[missedReceipt.transactionHash]});
+  await sql.query("insert into dinn_santa_jobs(owner,drop_id,wallet,state,raw_tx,tx_hash) values('miss',1,$1,'signed',$2,$3)",[miss.toLowerCase(),missedRaw,missedReceipt.transactionHash]);
+  await relaySantaDraw(db,[firstDrop],{client:c});
+  const missTurn=message=>santaTurn({owner:'miss',message,configured:true,db:async()=>sql,
+   eligible:async()=>{const drop=await santaNotice(sql,'miss');return drop&&{...drop,wallet:miss.toLowerCase()};}});
+  const missResult=await missTurn('Did I win?');
+  assert.match(missResult,/No gift this time/);
+  for(const message of ['Santa Dinn','retry','Did I win?'])assert.equal(await missTurn(message),missResult);
+  assert.equal(await santaNotice(sql,'miss'),null);
+  assert.deepEqual(await santaCards(sql,'miss',miss),[]);
+  assert.equal((await sql.query("select count(*)::int n from dinn_santa_jobs where owner='miss'")).rows[0].n,1);
+  assert.equal(await read(santa,'entered',[miss]),true);
   await assert.rejects(write(santa,'draw',[miss,0n,4n,4n]));
   await assert.rejects(write(santa,'draw',[owner,0n,5n,4n]));
   await write(santa,'draw',[owner,0n,4n,4n]);await assert.rejects(write(santa,'draw',[owner,0n,3n,3n]));
@@ -72,6 +84,13 @@ test('fund four stocks, record misses, serialize competing draws and pay each fi
   await sync(secondDrop);assert.deepEqual(await santaNotice(sql,'miss'),{id:2});assert.equal(await santaNotice(sql,'winner'),null);
   assert.equal(await canEnterSanta(c,[firstDrop,secondDrop],2,owner),false);
   assert.equal(await canEnterSanta(c,[firstDrop,secondDrop],2,miss),true);
+  assert.equal(await missTurn('Did I win?'),missResult);
+  assert.match(await missTurn('Santa Dinn'),/Santa Drop 2/);
+  assert.match(await missTurn('Santa Dinn'),/Santa Drop 2/);
+  assert.deepEqual((await sql.query("select state from dinn_santa_jobs where owner='miss' order by drop_id")).rows.map(row=>row.state),['missed','research']);
+  await c.request({method:'anvil_mine',params:['0x80']});
+  await relaySantaDraw(db,[firstDrop,secondDrop],{client:c});
+  assert.equal((await sql.query("select raw_tx from dinn_santa_jobs where owner='miss' and drop_id=1")).rows[0].raw_tx,null);
   const participant=accounts[8];
   const session={owner:'researcher',configured:true,db:async()=>sql,eligible:async()=>({id:2,wallet:participant.toLowerCase()})};
   const turn=(message,research)=>santaTurn({...session,message,research});
@@ -181,7 +200,7 @@ test('fund four stocks, record misses, serialize competing draws and pay each fi
   assert.equal((await act('status',{},recipientOpts)).card.phase,'paid');
   assert.equal(await read(stocks[0],'balanceOf',[recipient]),60n);
 
-  assert.equal((await sql.query('select count(*)::int as n from dinn_santa_jobs')).rows[0].n,1);
+  assert.equal((await sql.query('select count(*)::int as n from dinn_santa_jobs where owner=$1',['researcher'])).rows[0].n,1);
   assert.equal(await read(santa,'boxesLeft'),0n);assert.equal(drawEntry(other,0n,0n),null);
   await assert.rejects(write(santa,'draw',[accounts[6],0n,1n,1n]));
 });
