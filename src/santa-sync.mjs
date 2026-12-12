@@ -44,8 +44,8 @@ export async function syncSantaPage(db,client,drop,head){
   const logs=from<=end?await client.getLogs({address:drop.contract,event:drawn,fromBlock:from,toBlock:end,strict:true}):[];
   const caughtUp=end===head.number;
   const boxes=caughtUp?Number(await client.readContract({address:drop.contract,abi,functionName:'boxesLeft',blockNumber:end})):0;
-  await conn.query(`insert into dinn_santa_drops values($1,$2,$3,$4,$5,now()) on conflict(id) do update set
-    boxes_left=excluded.boxes_left,open_at=excluded.open_at,closes_at=excluded.closes_at,verified_at=now()`,[drop.id,drop.fundingHash,boxes,drop.opens,drop.closes]);
+  await conn.query(`insert into dinn_santa_drops values($1,$2,$3,$4,$5,case when $6 then now() else 'epoch'::timestamptz end) on conflict(id) do update set
+    boxes_left=excluded.boxes_left,open_at=excluded.open_at,closes_at=excluded.closes_at,verified_at=excluded.verified_at`,[drop.id,drop.fundingHash,boxes,drop.opens,drop.closes,caughtUp]);
   for(const {args} of logs)await conn.query('insert into dinn_santa_draws(drop_id,wallet,won) values($1,$2,$3)',[drop.id,args.owner.toLowerCase(),args.won]);
   await conn.query(`insert into dinn_santa_cursors values($1,$2,$3,$4) on conflict(id) do update set height=excluded.height`,[drop.id,drop.contract.toLowerCase(),drop.fundingHash.toLowerCase(),end.toString()]);
   await conn.query('commit');

@@ -1,3 +1,6 @@
+import {santaPilotOwners} from './santa-pilot.mjs';
+
+const prelaunch='Santa Drop 1 hasn\u2019t opened yet. When it opens, look for the gift icon beside your profile.';
 const stocks=[['AAPLc',/\b(?:apple|aapl)c?\b/i],['TSLAc',/\b(?:tesla|tsla)c?\b/i],['NVDAc',/\b(?:nvidia|nvda)c?\b/i],['GOOGLc',/\b(?:google|alphabet|googl)c?\b/i]];
 const intro=id=>'Santa Drop '+id+' gives you one chance at a stock gift. Pick Apple, Tesla, NVIDIA or Google to research. A completed report counts even if the evidence says to wait.';
 const status=row=>({
@@ -23,9 +26,20 @@ export async function santaTurn({message,owner,configured,db,eligible,research})
  const choices=stocks.filter(([,pattern])=>pattern.test(text));
  const stockRequest=choices.length&&/^(?:please |can you |could you )?(?:research |check |what moved |what about |look up |tell me about |let.s do |actually[,]? |i.ll pick |i choose )?(?:apple|aapl|tesla|tsla|nvidia|nvda|google|alphabet|googl)c?\b(?:\s+(?:instead|please|on base|today|stock|again))*[.!? ]*$/i.test(text);
  if(!explicit&&!retry&&!check&&!stockRequest)return null;
- if(!configured||!owner)return explicit?(configured?'Sign in to enter Santa Dinn.':'There is no Santa drop open right now.'):null;
+ if(!configured)return explicit?'There is no Santa drop open right now.':null;
+ const pilot=santaPilotOwners();
+ if(!owner)return explicit?(pilot?prelaunch:'Sign in to enter Santa Dinn.'):null;
  const sql=await db();
  let {rows:[job]}=await sql.query("select * from dinn_santa_jobs where owner=$1 order by (state='won') desc, drop_id desc limit 1",[owner]);
+ if(explicit&&!job&&pilot){
+  const {rows:[gift]}=await sql.query(`select c.tx_hash from dinn_santa_payouts c
+   join dinn_santa_payouts s on s.owner=c.owner and s.drop_id=c.drop_id and s.kind='share'
+   join dinn_community_profiles p on p.id=s.recipient_id
+   where p.owner=$1 and c.kind='collect' and c.state in ('delivered','done')
+   and c.destination=s.destination order by c.created_at desc limit 1`,[owner]);
+  if(gift)return 'Your Santa gift reached your Dinn wallet on Base. View your receipt: https://basescan.org/tx/'+gift.tx_hash;
+  if(!pilot.includes(owner))return prelaunch;
+ }
  if(!explicit&&!job)return null;
  if(!explicit&&stockRequest&&job?.state!=='research')return null;
  if(job?.state==='won'){
@@ -36,7 +50,14 @@ export async function santaTurn({message,owner,configured,db,eligible,research})
  if(job?.state==='queued'||job?.state==='signed'||job?.state==='mined')return status(job);
  if(explicit){
   const entry=await eligible(sql,owner);
-  if(!entry)return status(job)||'There is no Santa draw available for your account right now.';
+  if(!entry){
+   if(status(job))return status(job);
+   if(pilot)return prelaunch;
+   const {rows:[drop]}=await sql.query(`select boxes_left,verified_at between now()-interval '2 minutes' and now() as fresh
+    from dinn_santa_drops where open_at<=now() order by id desc limit 1`);
+   if(drop?.fresh&&drop.boxes_left===0)return 'All gifts from this Santa drop have been awarded.';
+   return 'There is no Santa draw available for your account right now.';
+  }
   await sql.query('insert into dinn_santa_jobs(owner,wallet,drop_id) values($1,$2,$3) on conflict do nothing',[owner,entry.wallet,entry.id]);
   job=(await sql.query('select * from dinn_santa_jobs where owner=$1 and drop_id=$2',[owner,entry.id])).rows[0];
   return status(job)||intro(entry.id);

@@ -199,7 +199,27 @@ test('fund four stocks, record misses, serialize competing draws and pay each fi
   await act('claim',{},recipientOpts);await settle();
   assert.equal((await act('status',{},recipientOpts)).card.phase,'paid');
   assert.equal(await read(stocks[0],'balanceOf',[recipient]),60n);
+  const originalPilot=process.env.DINN_SANTA_PILOT_OWNERS;
+  try{
+   process.env.DINN_SANTA_PILOT_OWNERS='researcher,friend';
+   const askSanta=owner=>santaTurn({message:'Santa Dinn',owner,configured:true,db:async()=>sql,
+    eligible:async()=>{throw Error('Prelaunch and receipt reads should not enter the draw');}});
+   assert.match(await askSanta(null),/Drop 1 hasn.t opened yet/);
+   assert.match(await askSanta('visitor'),/Drop 1 hasn.t opened yet/);
+   assert.match(await askSanta('friend'),new RegExp((await act('status',{},recipientOpts)).card.receipt+'$'));
+   assert.match(await askSanta('researcher'),new RegExp(keep.receipt+'$'));
+   assert.equal((await sql.query("select count(*)::int n from dinn_santa_jobs where owner='visitor'")).rows[0].n,0);
+  }finally{
+   if(originalPilot===undefined)delete process.env.DINN_SANTA_PILOT_OWNERS;
+   else process.env.DINN_SANTA_PILOT_OWNERS=originalPilot;
+  }
 
+
+  await sync(secondDrop);
+  const unavailable=()=>santaTurn({message:'Santa Dinn',owner:'visitor',configured:true,db:async()=>sql,eligible:async()=>null});
+  assert.match(await unavailable(),/All gifts.*awarded/);
+  await sql.query("update dinn_santa_drops set verified_at='epoch' where id=2");
+  assert.doesNotMatch(await unavailable(),/awarded/);
   assert.equal((await sql.query('select count(*)::int as n from dinn_santa_jobs where owner=$1',['researcher'])).rows[0].n,1);
   assert.equal(await read(santa,'boxesLeft'),0n);assert.equal(drawEntry(other,0n,0n),null);
   await assert.rejects(write(santa,'draw',[accounts[6],0n,1n,1n]));
