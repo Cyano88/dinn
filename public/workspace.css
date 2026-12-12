@@ -494,6 +494,40 @@ article.agent-market-card{cursor:default}
 
 .waitlist-tracker .waitlist-answer{min-width:15ch;max-width:48ch;overflow-wrap:anywhere;white-space:pre-wrap}
 
-.gift-drop-notice{display:block;margin:12px auto;padding:8px 14px;border:1px solid #c7d4c9;border-radius:20px;background:#edf4ee;color:#1c2b22;font:inherit;cursor:pointer}
+.santa-entry{overflow:hidden;border-radius:16px;background:#f0f2e9;color:#23372a;text-align:left}
+.santa-entry-art{height:104px;display:grid;place-items:center;background:radial-gradient(ellipse at 48% 95%,#dce5d2 0%,#b7cbb1 58%,#a9c2a5 100%)}
+.santa-entry-art .gift-parcel{transform:translateY(4px) rotate(-4deg) scale(.78)}
+.santa-entry-copy{padding:18px 20px 20px}
+.santa-entry .santa-entry-copy h2{margin:0;color:inherit;font:inherit;font-size:24px;font-weight:700;line-height:1.15;letter-spacing:-.035em}
+.santa-entry-copy p{margin:7px 0 15px;font:inherit;font-size:14px;line-height:1.45;color:#455746}
+.santa-entry-action{min-height:44px;padding:8px 18px;border:0;border-radius:24px;background:#20392a;color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.santa-entry-action:hover{background:#324d39;color:#fff}
+.santa-entry-action:focus-visible{outline:2px solid #476a4e;outline-offset:3px}
+.santa-entry-action:disabled{cursor:wait}
+.santa-entry-copy .santa-entry-status{margin:9px 0 0}
+.santa-entry-copy .santa-entry-status:empty{display:none}
+.santa-entry-compact{display:grid;grid-template-columns:54px minmax(0,1fr);align-items:center;padding:12px;gap:12px;margin-bottom:14px}
+.santa-entry-compact .santa-entry-art{height:58px;border-radius:10px;overflow:hidden}
+.santa-entry-compact .gift-parcel{transform:scale(.4) rotate(-4deg);grid-area:1/1;justify-self:center}
+.santa-entry-compact .santa-entry-copy{padding:0}
+.santa-entry-compact .santa-entry-copy h2{font-size:18px}
+.santa-entry-compact .santa-entry-copy p{margin:4px 0 6px}
+.santa-entry-compact .santa-entry-action{padding:6px 14px}
 
 .santa-gift-actions{display:grid;gap:8px;min-width:0}.santa-gift-actions p{margin:0}.santa-member,.santa-gift-actions form{display:flex;align-items:center;justify-content:center;gap:8px}.santa-member img{border-radius:50%}.santa-gift-actions input{font:inherit;min-width:0;max-width:100%}
+.santa-invitation,.santa-entry{font-family:var(--dinn-font,"DM Sans"),"Segoe UI",sans-serif}
+.santa-invitation{box-sizing:border-box;width:min(100%,420px);overflow:hidden;border:1px solid #cbd7c9;border-radius:19px;background:#fbfaf5;color:#223b2c;text-align:left;white-space:normal}
+.santa-invitation-head{display:grid;grid-template-columns:minmax(0,1fr) 88px;align-items:center;gap:12px;padding:22px 20px;background:radial-gradient(ellipse at 90% 8%,#d4e3ce 0%,#b6cbb0 53%,#a9bfa6 100%)}
+.santa-invitation-heading h2{margin:0;color:#193e2a;font:inherit;font-size:clamp(24px,4vw,32px);font-weight:700;letter-spacing:-.045em;line-height:1.07}
+.santa-invitation-heading p{margin:8px 0 0;font:inherit;font-size:14px;line-height:1.4;color:#254632}
+.santa-invitation-head .santa-entry-art{width:88px;height:88px;background:transparent}
+.santa-invitation-content{padding:17px 20px}
+.santa-invitation-content h3{margin:0 0 12px;font:inherit;font-size:15px;font-weight:650;line-height:1.35}
+.santa-stock-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.santa-stock-choice{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:3px 5px;min-height:44px;padding:8px 10px;border:1px solid #d5ddd1;border-radius:9px;background:#fffef9;font:inherit;color:#243e2c;text-align:left}
+button.santa-stock-choice{cursor:pointer}
+button.santa-stock-choice:hover,button.santa-stock-choice:focus-visible{background:#e7efe3;border-color:#768c76;color:#193e2a}
+button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset:1px}
+.santa-stock-choice strong{font-size:14px}.santa-stock-choice small{color:#526453;font-size:12px}
+.santa-invitation-content .santa-invitation-note{margin:12px 0 0;font-size:12px;line-height:1.45;color:#526453}
+@media(max-width:440px){.santa-invitation-head{grid-template-columns:minmax(0,1fr) 65px;gap:6px;padding:17px 14px}.santa-invitation-head .santa-entry-art{width:65px}.santa-invitation-head .gift-parcel{transform:scale(.63) rotate(-4deg)}.santa-invitation-content{padding:14px}.santa-stock-choice{padding:7px 8px}}

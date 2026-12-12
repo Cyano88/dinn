@@ -1,8 +1,9 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 const component=readFileSync(new URL('../../public/santa-card.js',import.meta.url),'utf8');
 const inboxModule=readFileSync(new URL('../../public/fee-gifts.js',import.meta.url),'utf8');
+const invitationModule=readFileSync(new URL('../../public/santa-invitation.js',import.meta.url),'utf8');
 const documentHtml=`<main></main><script type="module">
 import {mountSantaCard} from './santa-card.js';
 mountSantaCard({host:document.querySelector('main'),item:await initialCard(),request:sendRequest,
@@ -41,7 +42,7 @@ export async function rehearseGift({chromium,settle,status,request,sign,recipien
         await route.fulfill({json:data});
         inboxReads++;return;
       }
-      const scripts={'/fee-gifts.js':inboxModule,'/santa-card.js':component,'/auth/entry.js':"export async function getAccessToken(){return 'local-test-session'}"};
+      const scripts={'/santa-invitation.js':invitationModule,'/fee-gifts.js':inboxModule,'/santa-card.js':component,'/auth/entry.js':"export async function getAccessToken(){return 'local-test-session'}"};
       if(scripts[path])return route.fulfill({contentType:'application/javascript',body:scripts[path]});
       assert.equal(path,'/');
       await route.fulfill({contentType:'text/html',body:`<button id="gift" hidden></button><script type="module">

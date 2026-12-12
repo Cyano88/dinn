@@ -29,6 +29,7 @@ import {saveBaseClaim,savedChatResult,appendChatState,restoreChatState,isSwapSta
 import {dexCheckoutFor,profileText} from './dex-profile.js';
 
 import {renderAssistantText} from './chat-format.js';
+import {renderSantaInvitation} from './santa-invitation.js';
 
 
 import {pairCandidates} from './pons-assets.js';
@@ -136,9 +137,19 @@ function scrollChat(){requestAnimationFrame(()=>$('chat-thread').scrollTop=$('ch
 
 function syncBrief(){invalidateLaunch();for(const f of ['name','symbol','description'])$('brief-'+f).value=brief[f]||'';renderTokenSummary();}
 
-function message(role,text){const el=document.createElement('div');el.className='message '+role;const label=document.createElement('small');label.textContent=role==='user'?'You':'Dinn';const body=document.createElement('div');body.className='message-body';if(role==='assistant')renderAssistantText(body,text);else body.textContent=text;el.append(label,body);$('messages').append(el);$('welcome').hidden=true;scrollChat();return body;}
+function assistantMessage(body,text,interactive=true){
+ const choose=interactive?prompt=>{
+  if(controller||body.closest('.message')!==$('messages').lastElementChild)return;
+  submitChoice(prompt);
+ }:null;
+ if(!renderSantaInvitation(body,text,choose))renderAssistantText(body,text);
+}
+function message(role,text,interactive=true){
+ const previous=$('messages').lastElementChild;
+ previous?.querySelectorAll('button.santa-stock-choice').forEach(button=>{button.disabled=true;});
+ const el=document.createElement('div');el.className='message '+role;const label=document.createElement('small');label.textContent=role==='user'?'You':'Dinn';const body=document.createElement('div');body.className='message-body';if(role==='assistant')assistantMessage(body,text,interactive);else body.textContent=text;el.append(label,body);$('messages').append(el);$('welcome').hidden=true;scrollChat();return body;}
 
-function restore(){const restored=restoreChatState(read('chat'));chatPendingApproval=null;chatResults=restored.results;history=restored.messages.map((m,i)=>m.role==='assistant'&&m.content.endsWith('Reply approve or cancel.')&&/^(?:Selling|Sell) /.test(m.content)&&!chatResults[i]?.actions?.some(a=>a.id==='stock_sale_order')?{...m,content:'This sale review expired. Ask for a fresh quote.'}:m.role==='assistant'&&/reply\s+[“"]approve[”"]/i.test(m.content)&&!chatResults[i]?.actions?.some(action=>action.id==='wallet_approve')?{...m,content:m.content.replace(/If these details are correct, reply\s+[“"]approve[”"].*$/im,'This approval review expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.').replace(/If these terms are right, reply\s+[“"]approve[”"].*$/im,'This launch check expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.')}:m);$('messages').replaceChildren();history.forEach((m,i)=>{const body=message(m.role,m.content);body.dataset.historyIndex=String(i);if(chatResults[i])renderToolResult(body,{message:m.content,...chatResults[i],restored:true});});try{const saved=JSON.parse(read('pons-brief'));brief=saved?.launchpad==='pons'&&saved.chainId===4663?cleanBrief(Object.fromEntries(['name','symbol','description'].filter(f=>saved[f]!==undefined).map(f=>[f,saved[f]]))):{};}catch{brief={};}try{const setup=JSON.parse(read('setup'));awaiting=setup?.awaiting||null;setupActive=setup?.active===true;requestedSupply=typeof setup?.requestedSupply==='string'&&/^[1-9]\d{0,23}$/.test(setup.requestedSupply)?setup.requestedSupply:null;}catch{awaiting=null;setupActive=false;requestedSupply=null;}syncBrief();queueMicrotask(()=>{resumeChatSwap();resumeRestoredWalletActions();});}
+function restore(){const restored=restoreChatState(read('chat'));chatPendingApproval=null;chatResults=restored.results;history=restored.messages.map((m,i)=>m.role==='assistant'&&m.content.endsWith('Reply approve or cancel.')&&/^(?:Selling|Sell) /.test(m.content)&&!chatResults[i]?.actions?.some(a=>a.id==='stock_sale_order')?{...m,content:'This sale review expired. Ask for a fresh quote.'}:m.role==='assistant'&&/reply\s+[“"]approve[”"]/i.test(m.content)&&!chatResults[i]?.actions?.some(action=>action.id==='wallet_approve')?{...m,content:m.content.replace(/If these details are correct, reply\s+[“"]approve[”"].*$/im,'This approval review expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.').replace(/If these terms are right, reply\s+[“"]approve[”"].*$/im,'This launch check expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.')}:m);$('messages').replaceChildren();history.forEach((m,i)=>{const body=message(m.role,m.content,i===history.length-1);body.dataset.historyIndex=String(i);if(chatResults[i])renderToolResult(body,{message:m.content,...chatResults[i],restored:true});});try{const saved=JSON.parse(read('pons-brief'));brief=saved?.launchpad==='pons'&&saved.chainId===4663?cleanBrief(Object.fromEntries(['name','symbol','description'].filter(f=>saved[f]!==undefined).map(f=>[f,saved[f]]))):{};}catch{brief={};}try{const setup=JSON.parse(read('setup'));awaiting=setup?.awaiting||null;setupActive=setup?.active===true;requestedSupply=typeof setup?.requestedSupply==='string'&&/^[1-9]\d{0,23}$/.test(setup.requestedSupply)?setup.requestedSupply:null;}catch{awaiting=null;setupActive=false;requestedSupply=null;}syncBrief();queueMicrotask(()=>{resumeChatSwap();resumeRestoredWalletActions();});}
 
 function keepBrief(){save('pons-brief',{...brief,launchpad:'pons',chainId:4663});save('setup',{awaiting,active:setupActive,requestedSupply});syncBrief();}
 
@@ -1435,7 +1446,7 @@ function armBaseFeeClaim(review) {
 }
 function renderToolResult(body,result){
 
- renderAssistantText(body,result.message||'');
+ assistantMessage(body,result.message||'',!result.restored||body.closest('.message')===$('messages').lastElementChild);
  if(result.actions?.some(action=>action.id==='santa_winner')){
   const open=document.createElement('button');open.className='subtle';open.textContent='Open my Santa gift';
   open.onclick=()=>window.dispatchEvent(new Event('dinn:open-santa-gift'));body.append(open);

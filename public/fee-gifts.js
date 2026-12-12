@@ -1,3 +1,4 @@
+import {santaParcel} from './santa-invitation.js';
 import {mountSantaCard} from './santa-card.js';
 export async function giftRequest(action,data){
  const {getAccessToken}=await import('/auth/entry.js');
@@ -151,15 +152,25 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
    d.replaceChildren();const bar=make('div',null,'gift-card-head'),close=make('button','Close','gift-close');
    close.onclick=()=>d.close();bar.append(make('span','Dinn'),close);d.append(bar);
    if(drop){
-    const id=drop.id,notice=make('button','Enter Santa Drop '+id,'gift-drop-notice');notice.type='button';d.append(notice);mark(['drop:'+id]);
+    const id=drop.id;
+    const entry=make('section',null,'santa-entry'+(items.length?' santa-entry-compact':''));
+    const art=santaParcel();
+    const copy=make('div',null,'santa-entry-copy');
+    const title=make('h2','Santa Drop '+id);
+    const description=make('p','Research a tokenized stock for a chance to unwrap a stock gift.');
+    const notice=make('button','Start research','santa-entry-action');
+    notice.type='button';
+    const status=make('p',null,'santa-entry-status');status.setAttribute('role','status');
+    copy.append(title,description,notice,status);entry.append(art,copy);d.append(entry);
+    mark(['drop:'+id]);
     notice.onclick=async()=>{
-     notice.disabled=true;
+     notice.disabled=true;notice.textContent='Opening...';status.textContent='';
      try{
       const current=await giftRequest('gift-drop-enter',{wallet:session().wallet,id});
       if(!d.open||viewer!==accountKey())return;
-      if(current.drop?.id!==id){drop=current.drop??null;notice.textContent='This drop is no longer available.';updateButton();return;}
+      if(current.drop?.id!==id){drop=current.drop??null;notice.hidden=true;status.textContent='This drop has closed.';updateButton();return;}
       d.close();onEnterDrop(id);
-     }catch{notice.disabled=false;notice.textContent='Retry Santa Drop '+id;}
+     }catch{notice.disabled=false;notice.textContent='Try again';status.textContent='Could not open the drop.';}
     };
    }
   }
