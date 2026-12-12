@@ -1,3 +1,4 @@
+import {liveSantaEntry} from './santa-sync.mjs';
 import {randomUUID} from 'node:crypto';
 import {createPublicClient,decodeEventLog,http} from 'viem';
 import {baseStockLookup} from './base-stock-data.mjs';
@@ -7,6 +8,19 @@ import {prepareRobinhoodSend,walletSourceReceipt} from './robinhood-wallet.mjs';
 import {serverRpcUrl} from './rpc-config.mjs';
 
 export const giftSchema=`
+ create table if not exists dinn_santa_drops (
+   id integer primary key check(id>0), funding_hash text not null, boxes_left integer not null check(boxes_left>=0),
+   open_at timestamptz not null, closes_at timestamptz not null, verified_at timestamptz not null
+ );
+ create table if not exists dinn_santa_wallets(owner text primary key,wallet text unique not null);
+ create table if not exists dinn_santa_cursors(id integer primary key,contract text unique not null,funding_hash text not null,height bigint not null);
+ create table if not exists dinn_santa_draws(drop_id integer references dinn_santa_drops(id),wallet text not null,won boolean not null,primary key(drop_id,wallet));
+ create index if not exists santa_wallet_draw on dinn_santa_draws(wallet,drop_id);
+ create table if not exists dinn_santa_entries (
+   drop_id integer references dinn_santa_drops(id), owner text not null, won boolean not null,
+   primary key(drop_id,owner)
+ );
+ create unique index if not exists dinn_santa_one_win on dinn_santa_entries(owner) where won;
  create table if not exists dinn_fee_gifts (
  id uuid primary key, owner text not null, launch text not null, wallet text not null,
  recipient uuid not null references dinn_community_profiles(id), state text not null,
@@ -69,8 +83,25 @@ async function confirmGiftSend({hash,review,claimHash}){
  if(send.blockNumber<claim.blockNumber||send.blockNumber===claim.blockNumber&&send.transactionIndex<=claim.transactionIndex)throw fail('This transfer predates the fee claim.');
  return result;
 }
+// A funded drop must be published by the campaign service. Expired inventory fails closed.
+export async function santaNotice(sql,owner){
+ const {rows}=await sql.query(`select d.id from dinn_santa_drops d
+ where d.open_at<=now() and d.closes_at>now() and d.boxes_left>0
+ and d.funding_hash ~ '^0x[0-9a-fA-F]{64}$' and d.verified_at between now()-interval '2 minutes' and now()
+ and not exists(select 1 from dinn_santa_entries e where e.owner=$1 and (e.won or e.drop_id=d.id))
+ and not exists(select 1 from dinn_santa_draws s join dinn_santa_wallets w on w.wallet=s.wallet
+ where w.owner=$1 and (s.won or s.drop_id=d.id))
+ order by d.id desc limit 1`,[owner]);
+ return rows[0]??null;
+}
 export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStockLookup,buildClaim=buildBankrCreatorFeeClaim,checkClaim=claimPaid,prepareSend=prepareRobinhoodSend,checkSend=confirmGiftSend}){
- if(!['gift-collect','gift-share','gift-inbox','gift-read','gift-wallet-review','gift-wallet-hash','gift-recipient','gift-history','gift-active','gift-create','gift-cancel','gift-claim','gift-send','gift-submitted','gift-recover','gift-rejected','gift-check','gift-review-send'].includes(action))throw fail('Unknown gift action.',404);
+ if(!['gift-drop-enter','gift-collect','gift-share','gift-inbox','gift-read','gift-wallet-review','gift-wallet-hash','gift-recipient','gift-history','gift-active','gift-create','gift-cancel','gift-claim','gift-send','gift-submitted','gift-recover','gift-rejected','gift-check','gift-review-send'].includes(action))throw fail('Unknown gift action.',404);
+ if(action==='gift-drop-enter'){
+  const bound=(await sql.query('select wallet from dinn_santa_wallets where owner=$1',[owner])).rows[0]?.wallet;
+  const drop=await santaNotice(sql,owner);
+  if(!bound||bound!==String(data.wallet).toLowerCase()||!drop||drop.id!==data.id)return {drop:null};
+  return {drop:await liveSantaEntry(drop.id,bound)?drop:null};
+ }
  if(action==='gift-recipient')return giftRecipient(sql,data.id,lookup);
  const note=data.note??'';
  if(typeof note!=='string'||note.length>180)throw fail('Keep your gift note under 181 characters.',400);
@@ -122,7 +153,21 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
   }));
   if(action==='gift-inbox'){
    const {rows}=await sql.query(`select g.send_hash as hash,g.updated_at as at,g.terms->>'amount' as amount,g.terms->'asset'->>'symbol' as symbol,s.handle as sender,g.terms->>'note' as note,g.wallet from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient left join dinn_community_profiles s on s.owner=g.owner where p.owner=$1 and lower(g.terms->'to'->>'wallet')=$2 and g.state='done' and g.opened_at is null order by g.updated_at desc limit 20`,[owner,String(data.wallet).toLowerCase()]);
-   return {rows};
+   let drop=null;
+   if(process.env.DINN_SANTA_DROPS){
+    try{
+     if(await santaNotice(sql,owner)){
+      const requested=String(data.wallet).toLowerCase();
+      let bound=(await sql.query('select wallet from dinn_santa_wallets where owner=$1',[owner])).rows[0]?.wallet;
+      if(!bound&&address(requested)&&same(requested,giftWallet(await lookup(owner)))){
+       await sql.query('insert into dinn_santa_wallets values($1,$2) on conflict do nothing',[owner,requested]);
+       bound=(await sql.query('select wallet from dinn_santa_wallets where owner=$1',[owner])).rows[0]?.wallet;
+      }
+      if(bound===requested)drop=await santaNotice(sql,owner);
+     }
+    }catch{ /* Gift collection stays available during a campaign outage. */ }
+   }
+   return {rows,drop};
   }
   const {rows}=await sql.query(`select g.send_hash as hash,g.updated_at as at,g.terms,g.wallet from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient where g.state='done' and (g.owner=$1 or p.owner=$1) order by g.updated_at desc limit 100`,[owner]);
   return {rows:rows.filter(r=>same(data.wallet,r.wallet)||same(data.wallet,r.terms.to.wallet)).map(r=>({hash:r.hash,at:r.at,label:same(data.wallet,r.wallet)?'Gift sent':'Gift received',detail:r.terms.amount+' '+r.terms.asset.symbol,status:'Confirmed'}))};

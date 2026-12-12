@@ -1,3 +1,4 @@
+import {startSantaSync} from './santa-sync.mjs';
 ﻿import {feeGift,giftSchema,sharedCard} from './fee-gifts.mjs';
 import {Pool} from 'pg';
 import {PrivyClient} from '@privy-io/node';
@@ -108,3 +109,5 @@ export async function publicMemberUrl(id,db=database){
 }
 
 export const publicGiftCard=id=>sharedCard(id,database);
+
+export function startSantaInboxSync(){ return startSantaSync(database); }

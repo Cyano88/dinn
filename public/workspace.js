@@ -117,7 +117,14 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 async function api(path,data,signal){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),signal});const v=await r.json();if(!r.ok)throw Error(v.error||'Could not complete the request.');return v;}
 
-mountGiftInbox($('gift-inbox'),()=>({user,wallet:account}));
+mountGiftInbox($('gift-inbox'),()=>({user,wallet:account}),id=>{
+ view('assistant');
+ const body=recordSetupReply('Enter Santa Drop '+id,'Pick a stock to research for Santa Drop '+id+'.');
+ for(const ticker of ['AAPLc','NVDAc','GOOGLc','TSLAc']){
+  const choice=document.createElement('button');choice.type='button';choice.className='subtle';choice.textContent=ticker;
+  choice.onclick=()=>submitChoice('Research '+ticker+' on Base');body.append(choice);
+ }
+});
 const showCommunity=mountCommunity($('community-view'),()=>user,community=>savePage('community',community));
 window.addEventListener('dinn:open-my-profile',()=>{if(user)view('community','self');});
 function savePage(name,community=null){

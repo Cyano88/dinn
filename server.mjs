@@ -4,7 +4,7 @@ import {createHash,randomUUID as chatUUID} from 'node:crypto';
 import {createChatAllowanceStore,chatLimit} from './src/chat-allowance.mjs';
 import {createCreatorPages} from './src/creator-pages.mjs';
 import {discoverStockPairs} from './src/base-stock-paired-research.mjs';
-import {communityRequest,publicMemberUrl,publicGiftCard} from './src/community.mjs';
+import {startSantaInboxSync,communityRequest,publicMemberUrl,publicGiftCard} from './src/community.mjs';
 import {feedbackFeed,feedbackRequest} from './src/research-feedback.mjs';
 import {createNearMarketClient} from './src/near-market-client.mjs';
 import {createNearWorkerStore} from './src/near-worker-store.mjs';
@@ -347,8 +347,10 @@ if(isHosted && process.env.DATABASE_URL){
  void refresh();
  setInterval(refresh,10*60_000).unref();
 }
+const stopSantaSync=startSantaInboxSync();
 server.listen(port,host,()=>{console.log(`Dinn preview: http://${host}:${port}`);void startNearWorker();});
 for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{
+ stopSantaSync();
  clearInterval(nearWorkerTimer);
  void (async()=>{
   if(nearWorkerStore)await nearWorkerStore.close().catch(()=>{});

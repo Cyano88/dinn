@@ -1,0 +1,8 @@
+{
+  "name": "dinn-santa-pilot",
+  "private": true,
+  "type": "module",
+  "scripts": {"test": "node --test pilot.test.mjs"},
+  "dependencies": {"@openzeppelin/contracts": "5.4.0"},
+  "devDependencies": {"solc": "0.8.30"}
+}
