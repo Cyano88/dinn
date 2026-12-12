@@ -1,3 +1,4 @@
+import {attributedBaseData} from './base-builder-code.mjs';
 import {freshPool,usdValue,usdNote} from './usd-display.mjs';
 import {createLaunchClient} from '@bankr/launch-sdk';
 import {encodeFunctionData,erc20Abi,formatUnits,formatEther,isAddress,keccak256,parseUnits,zeroAddress} from 'viem';
@@ -265,9 +266,10 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
   if(plan.approvals.length){
    const approval=plan.approvals[0],expected=encodeFunctionData({abi:erc20Abi,functionName:'approve',args:[plan.factory,input.devBuy.amount]});
    if(plan.approvals.length!==1||approval.chainId!==8453||approval.value!==0n||approval.from.toLowerCase()!==launcher.toLowerCase()||approval.to.toLowerCase()!==stock.address.toLowerCase()||approval.data.toLowerCase()!==expected.toLowerCase())throw Error('Unexpected purchase permission.');
-   const gas=await estimateGas(client.publicClient,{account:launcher,to:stock.address,data:expected});
+   const data=attributedBaseData(expected);
+   const gas=await estimateGas(client.publicClient,{account:launcher,to:stock.address,data});
    const price=await getGasPrice(client.publicClient);
-   return {status:'approval',launcher,approval:{to:stock.address,data:expected,from:launcher,expiry:Date.now()+180000},message:buyText+'\n\nAllow Bankr to spend exactly '+openingPurchase+' '+stock.symbol+usdNote(openingPurchase,openingPriceUsd)+' for this purchase? This permission is a separate transaction. Estimated execution fee: '+formatEther(gas*price)+' ETH'+await amountUsd(formatEther(gas*price),BASE_WETH)+' plus Base data fees. You will review the launch separately.'};
+   return {status:'approval',launcher,approval:{to:stock.address,data,from:launcher,expiry:Date.now()+180000},message:buyText+'\n\nAllow Bankr to spend exactly '+openingPurchase+' '+stock.symbol+usdNote(openingPurchase,openingPriceUsd)+' for this purchase? This permission is a separate transaction. Estimated execution fee: '+formatEther(gas*price)+' ETH'+await amountUsd(formatEther(gas*price),BASE_WETH)+' plus Base data fees. You will review the launch separately.'};
   }
  }
 
@@ -289,8 +291,11 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
     if(tx.chainId!==8453||tx.from.toLowerCase()!==launcher.toLowerCase()||tx.to.toLowerCase()!==plan.factory.toLowerCase()||tx.value!==0n)throw Error('Unexpected launch transaction');
     if(Number.isSafeInteger(expiry)&&expiry>Date.now()&&tx.gas){
      const price=await getGasPrice(client.publicClient);
-     execution={from:launcher,to:tx.to,data:tx.data,gas:'0x'+tx.gas.toString(16),callHash:keccak256(tx.data),expiry};
-     feeSummary+=' Estimated Base execution gas allowance: '+formatEther(tx.gas*price)+' ETH'+await amountUsd(formatEther(tx.gas*price),BASE_WETH)+', plus the Base data fee.';
+     const data=attributedBaseData(tx.data);
+     const estimate=await estimateGas(client.publicClient,{account:launcher,to:tx.to,data,value:0n});
+     const gas=estimate>tx.gas?estimate:tx.gas;
+     execution={from:launcher,to:tx.to,data,gas:'0x'+gas.toString(16),callHash:keccak256(data),expiry};
+     feeSummary+=' Estimated Base execution gas allowance: '+formatEther(gas*price)+' ETH'+await amountUsd(formatEther(gas*price),BASE_WETH)+', plus the Base data fee.';
     }
    }
   }

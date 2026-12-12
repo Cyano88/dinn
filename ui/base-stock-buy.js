@@ -1,3 +1,4 @@
+import {attributedBaseData} from '../src/base-builder-code.mjs';
 import {isBaseSwapSettler} from '../src/base-swap-settler.mjs';
 import {usdNote} from '../src/usd-display.mjs';
 import {withBaseNetwork} from '../public/bankr-launch-action.js';
@@ -56,8 +57,8 @@ export async function stockQuote({symbol,budget,account,expectedPair}, {read=fet
  ensure(same(recipient,account)&&path.toLowerCase().endsWith(stock.address.slice(2).toLowerCase())&&min>=BigInt(q.minBuyAmount));
  const allowance=d.approval;
  if(allowance)ensure(!eth&&same(allowance.token,usdc)&&same(allowance.spender,holder)&&BigInt(allowance.amount)===amount);
- const swap={to:holder,value:BigInt(call.value),data:call.data};
- const tx=allowance?{to:usdc,value:0n,data:encodeFunctionData({abi:erc20Abi,functionName:'approve',args:[holder,amount]})}:swap;
+ const swap={to:holder,value:BigInt(call.value),data:attributedBaseData(call.data)};
+ const tx=allowance?{to:usdc,value:0n,data:attributedBaseData(encodeFunctionData({abi:erc20Abi,functionName:'approve',args:[holder,amount]}))}:swap;
  let gas;
  try{
   const calls=(allowance?[tx,swap]:[swap]).map(c=>({...c,from:account,value:'0x'+c.value.toString(16)}));

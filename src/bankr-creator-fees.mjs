@@ -1,3 +1,4 @@
+import {attributedBaseData} from './base-builder-code.mjs';
 import {BANKR_V4_LAUNCH_ADDRESSES,createLaunchClient} from '@bankr/launch-sdk';
 import {createPublicClient,erc20Abi,formatUnits,http,encodeFunctionData,parseAbi,toFunctionSelector} from 'viem';
 import {serverRpcUrl} from './rpc-config.mjs';
@@ -55,13 +56,14 @@ export async function buildBankrCreatorFeeClaim(input,{env=process.env,fetchImpl
  const abi=parseAbi(['function collectFees(bytes32)','function collectFeesMany(bytes32[])']);
  const expected=ids.length===1?encodeFunctionData({abi,functionName:'collectFees',args:[ids[0]]}):encodeFunctionData({abi,functionName:'collectFeesMany',args:[ids]});
  if(!same(tx.data,expected))throw Error('The fee collection does not match the reviewed launch.');
+ const data=attributedBaseData(expected);
  let gas,gasPrice;
  try{
-  gas=await client.estimateGas({account:input.account,to:tx.to,data:tx.data,value:0n});
+  gas=await client.estimateGas({account:input.account,to:tx.to,data,value:0n});
   gasPrice=await client.getGasPrice();
  }catch{throw Error('Claim could not be simulated for this wallet.');}
  const feeWei=(gas*120n/100n)*gasPrice;
  const feeEth=formatUnits(feeWei,18);
  const ethUsd=await walletUsdPrice(8453,'0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',fetchImpl).catch(()=>null);
- return {...state,destination:input.account,ledger:BASE_LEDGER,transaction:{chainId:8453,to:tx.to,data:tx.data,value:'0'},gas:gas.toString(),estimatedGasEth:feeEth,estimatedGasFee:estimatedEthFee(feeEth,ethUsd),expiresAt:Date.now()+90_000};
+ return {...state,destination:input.account,ledger:BASE_LEDGER,transaction:{chainId:8453,to:tx.to,data,value:'0'},gas:gas.toString(),estimatedGasEth:feeEth,estimatedGasFee:estimatedEthFee(feeEth,ethUsd),expiresAt:Date.now()+90_000};
 }

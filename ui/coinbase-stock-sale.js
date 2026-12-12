@@ -1,3 +1,4 @@
+import {attributedBaseData} from '../src/base-builder-code.mjs';
 import {accountRecords} from '../public/account-records.js';
 import {saveBaseAction} from '../public/chat-state.js';
 ﻿import {concat, createPublicClient, custom, decodeEventLog, encodeFunctionData, erc20Abi, formatUnits, parseEther, numberToHex, recoverTypedDataAddress, size} from 'viem';
@@ -81,7 +82,7 @@ async function submitStockSale({pool, quote, step, expiresAt, allowanceFeeEth,di
   if (step === 'allowance') {
     if (await allowance() >= amount) throw Error('The wallet already allows this amount. Request a fresh quote.');
     to = pool.asset.address;
-    data = encodeFunctionData({abi:erc20Abi,functionName:'approve',args:[permit2,amount]});
+    data = attributedBaseData(encodeFunctionData({abi:erc20Abi,functionName:'approve',args:[permit2,amount]}));
   } else {
     if (await allowance() < amount) throw Error('Spending permission is required.');
     const typed = quote.permit2.eip712;
@@ -90,7 +91,19 @@ async function submitStockSale({pool, quote, step, expiresAt, allowanceFeeEth,di
     to = quote.transaction.to;
     data = concat([quote.transaction.data,numberToHex(size(signature),{size:32}),signature]);
   }
-  await client.call({account:pool.account,to,data,value:0n});
+  const simulate = payload => client.call({account:pool.account,to,data:payload,value:0n});
+  if (step === 'sale') {
+    const attributed = attributedBaseData(data);
+    try {
+      await simulate(attributed);
+      data = attributed;
+    } catch {
+      // Some routes require the signature at the very end of calldata.
+      await simulate(data);
+    }
+  } else {
+    await simulate(data);
+  }
   await assertWallet();
   const {hash} = await sendTransaction({from:pool.account,to,data,value:0n,chainId:8453},options);
   if (!/^0x[0-9a-f]{64}$/i.test(hash)) throw Error('The wallet returned no transaction hash. Check its activity before retrying.');

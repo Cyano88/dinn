@@ -1,3 +1,4 @@
+import {DINN_BUILDER_CODE,attributedBaseData} from './base-builder-code.mjs';
 import {encodeFunctionData,parseAbi,parseUnits,toHex,zeroAddress} from 'viem';
 export function swapImpactMessage(percent){
  if(!Number.isFinite(percent))return '';
@@ -46,6 +47,7 @@ export function walletTransaction(q){
  if(q.kind!=='send'&&q.chainId!==4663&&!allowed.some(a=>same(a.address,q.asset.address)&&a.decimals===q.asset.decimals))throw Error('Unsupported source asset.');
  if(q.kind==='swap'&&q.chainId!==4663&&!allowed.some(a=>same(a.address,q.outputAsset?.address)&&a.decimals===q.outputAsset?.decimals))throw Error('Unsupported swap receive asset.');
  const to=q.kind==='send'?q.recipient:q.depositAddress;
- return {from:q.account,to:same(q.asset.address,ZERO)?to:q.asset.address,chainId:toHex(q.chainId),value:toHex(same(q.asset.address,ZERO)?n:0n),data:same(q.asset.address,ZERO)?'0x':encodeFunctionData({abi:erc20,functionName:'transfer',args:[to,n]})};
+ const data=same(q.asset.address,ZERO)?'0x':encodeFunctionData({abi:erc20,functionName:'transfer',args:[to,n]});
+ return {from:q.account,to:same(q.asset.address,ZERO)?to:q.asset.address,chainId:toHex(q.chainId),value:toHex(same(q.asset.address,ZERO)?n:0n),data:q.chainId===8453&&q.builderCode===DINN_BUILDER_CODE&&data!=='0x'?attributedBaseData(data):data};
 }
 export function validatedWalletReview(q,now=Date.now()){const tx=walletTransaction(q);if(q.simulated!==true||!Number.isFinite(q.expiresAt)||q.expiresAt<=now||q.expiresAt>now+125000)throw Error('Review expired. Check again.');if(Object.keys(q.transaction||{}).some(k=>!Object.hasOwn(tx,k)))throw Error('Unexpected transaction fields.');for(const k of Object.keys(tx))if(!same(tx[k],q.transaction?.[k]))throw Error('Transaction differs from the review.');return tx;}
