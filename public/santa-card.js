@@ -48,7 +48,16 @@ export function mountSantaCard({host,item,request,sign,current,onPaid}){
   if(item.phase.endsWith('Pending')){
    line(item.phase==='sharePending'?'Confirming your 30% gift on Base…':'Confirming your claim on Base…');
    const turn=generation;
-   setTimeout(async()=>{if(active()&&turn===generation)try{await refresh();}catch{if(active())button('Check again',refresh);}},6000);
+   const poll=async(attempt=0)=>{
+    if(!active()||turn!==generation)return;
+    try{await refresh();}
+    catch{
+     if(!active()||turn!==generation)return;
+     if(attempt<2)setTimeout(()=>poll(attempt+1),6000*(attempt+1));
+     else button('Check again',refresh);
+    }
+   };
+   setTimeout(poll,6000);
    return;
   }
   if(item.phase==='choose'){

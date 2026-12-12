@@ -142,11 +142,17 @@ function assistantMessage(body,text,interactive=true){
   if(controller||body.closest('.message')!==$('messages').lastElementChild)return;
   submitChoice(prompt);
  }:null;
- if(!renderSantaInvitation(body,text,choose))renderAssistantText(body,text);
+ if(renderSantaInvitation(body,text,choose))return;
+ const pendingDraw=/(?:Your research is complete\. Your Santa draw is pending\. Ask [^\n]*?to check it\.|Your Santa draw is confirming on Base\. Your entry is saved\.)$/;
+ if(choose&&pendingDraw.test(text)){
+  renderAssistantText(body,text.replace(pendingDraw,'Your Santa draw is pending. Your entry is saved.'));
+  const check=document.createElement('button');check.type='button';check.className='subtle santa-check-draw';
+  check.textContent='Check my draw';check.onclick=()=>choose('Check my draw');body.append(check);
+ }else renderAssistantText(body,text);
 }
 function message(role,text,interactive=true){
  const previous=$('messages').lastElementChild;
- previous?.querySelectorAll('button.santa-stock-choice').forEach(button=>{button.disabled=true;});
+ previous?.querySelectorAll('button.santa-stock-choice,button.santa-check-draw').forEach(button=>{button.disabled=true;});
  const el=document.createElement('div');el.className='message '+role;const label=document.createElement('small');label.textContent=role==='user'?'You':'Dinn';const body=document.createElement('div');body.className='message-body';if(role==='assistant')assistantMessage(body,text,interactive);else body.textContent=text;el.append(label,body);$('messages').append(el);$('welcome').hidden=true;scrollChat();return body;}
 
 function restore(){const restored=restoreChatState(read('chat'));chatPendingApproval=null;chatResults=restored.results;history=restored.messages.map((m,i)=>m.role==='assistant'&&m.content.endsWith('Reply approve or cancel.')&&/^(?:Selling|Sell) /.test(m.content)&&!chatResults[i]?.actions?.some(a=>a.id==='stock_sale_order')?{...m,content:'This sale review expired. Ask for a fresh quote.'}:m.role==='assistant'&&/reply\s+[“"]approve[”"]/i.test(m.content)&&!chatResults[i]?.actions?.some(action=>action.id==='wallet_approve')?{...m,content:m.content.replace(/If these details are correct, reply\s+[“"]approve[”"].*$/im,'This approval review expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.').replace(/If these terms are right, reply\s+[“"]approve[”"].*$/im,'This launch check expired when the chat was refreshed. Ask Dinn to check the current terms again before proceeding.')}:m);$('messages').replaceChildren();history.forEach((m,i)=>{const body=message(m.role,m.content,i===history.length-1);body.dataset.historyIndex=String(i);if(chatResults[i])renderToolResult(body,{message:m.content,...chatResults[i],restored:true});});try{const saved=JSON.parse(read('pons-brief'));brief=saved?.launchpad==='pons'&&saved.chainId===4663?cleanBrief(Object.fromEntries(['name','symbol','description'].filter(f=>saved[f]!==undefined).map(f=>[f,saved[f]]))):{};}catch{brief={};}try{const setup=JSON.parse(read('setup'));awaiting=setup?.awaiting||null;setupActive=setup?.active===true;requestedSupply=typeof setup?.requestedSupply==='string'&&/^[1-9]\d{0,23}$/.test(setup.requestedSupply)?setup.requestedSupply:null;}catch{awaiting=null;setupActive=false;requestedSupply=null;}syncBrief();queueMicrotask(()=>{resumeChatSwap();resumeRestoredWalletActions();});}

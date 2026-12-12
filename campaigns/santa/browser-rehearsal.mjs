@@ -14,12 +14,18 @@ sign:signGift,current:()=>true,onPaid:()=>{}});
 export async function rehearseGift({chromium,settle,status,request,sign,recipientInbox,recipientWallet}){
   const browser=await chromium.launch({channel:'chrome',headless:true});
   try{
+    let interruptStatus=false,interrupted=0;
     async function openCard(incoming){
       const context=await browser.newContext({viewport:{width:390,height:844}});
       const page=await context.newPage();
       page.setDefaultTimeout(12000);
       await page.exposeFunction('initialCard',()=>status(incoming));
-      await page.exposeFunction('sendRequest',(action,data)=>request(incoming,action,data));
+      await page.exposeFunction('sendRequest',(action,data)=>{
+        if(!incoming&&action==='gift-santa-status'&&interruptStatus){
+          interruptStatus=false;interrupted++;throw Error('Temporary network interruption');
+        }
+        return request(incoming,action,data);
+      });
       await page.exposeFunction('signGift',terms=>{
         assert.equal(incoming,false);
         return sign(terms);
@@ -60,7 +66,12 @@ export async function rehearseGift({chromium,settle,status,request,sign,recipien
     await click(winner,'Gift to @testfriend');
     await click(winner,'Confirm gift to @testfriend');
     await winner.getByText(/Confirming your 30% gift/).waitFor();
+    await winner.reload();
+    await winner.getByText(/Confirming your 30% gift/).waitFor();
+    interruptStatus=true;
     await settle();
+    await winner.getByRole('button',{name:/Claim my 70%/}).waitFor({timeout:30000});
+    assert.equal(interrupted,1);
     await inboxPage.evaluate(()=>window.dispatchEvent(new Event('focus')));
     await icon.waitFor({state:'visible'});
     assert.equal(await icon.getAttribute('data-unread'),'true');
