@@ -82,7 +82,20 @@ test('fund four stocks, record misses, serialize competing draws and pay each fi
   const turns=await Promise.all([turn('retry research',report),turn('research Apple',report)]);
   assert.ok(turns.some(text=>text.includes("I'd wait")));
   const signer={client:c,wallet:createWalletClient({chain:base,transport,account:mnemonicToAccount(phrase)}),account:mnemonicToAccount(phrase)};
-  await relaySantaDraw(db,[firstDrop,secondDrop],signer);
+  let hideEvents=false;
+  const unfinalized={...c,
+   getBlock:options=>options.blockTag==='finalized'?c.getBlock({blockNumber:0n}):c.getBlock(options),
+   getTransactionReceipt:async options=>{
+    const receipt=await c.getTransactionReceipt(options);
+    return hideEvents?{...receipt,logs:[]}:receipt;
+   }};
+  const earlyTick=()=>relaySantaDraw(db,[firstDrop,secondDrop],{...signer,client:unfinalized});
+  await earlyTick();await earlyTick();
+  assert.match(await turn('Did I win?'),/You won/);
+  hideEvents=true;await earlyTick();
+  assert.match(await turn('Did I win?'),/confirming/);
+  hideEvents=false;await earlyTick();
+  assert.match(await turn('Did I win?'),/You won/);
   await c.request({method:'anvil_mine',params:['0x80']});
   for(let i=0;i<2;i++)await relaySantaDraw(db,[firstDrop,secondDrop],signer);
   assert.equal(await read(next,'entered',[participant]),true);
@@ -127,6 +140,13 @@ test('fund four stocks, record misses, serialize competing draws and pay each fi
     });
   }else{
     await act('share',{deadline:Number(typed.message.deadline),signature:sig});
+    await earlyTick();await earlyTick();
+    assert.equal((await act('status')).card.phase,'claim');
+    assert.equal((await act('status',{},recipientOpts)).card.phase,'claim');
+    hideEvents=true;await earlyTick();
+    assert.equal((await act('status')).card.phase,'sharePending');
+    await assert.rejects(act('status',{},recipientOpts),/unavailable/);
+    hideEvents=false;await earlyTick();
     await settle();
   }
   assert.equal((await act('status')).card.phase,process.env.SANTA_PLAYWRIGHT_PATH?'paid':'claim');

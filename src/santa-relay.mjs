@@ -28,13 +28,13 @@ async function processJob(pool,drops,{client,wallet,account},finalize){
   locked=(await db.query('select pg_try_advisory_lock(806532) as locked')).rows[0].locked;
   if(!locked)return;
   const states=finalize?['mined','delivered']:['signed','queued'];
-  const {rows:[job]}=await db.query(`select j.owner,j.wallet,j.drop_id,j.state,j.raw_tx,j.tx_hash,j.created_at,
+  const {rows:[job]}=await db.query(`select j.owner,j.wallet,j.drop_id,j.state,j.raw_tx,j.tx_hash,j.created_at,j.receipt_checked_at,
    'draw' as kind,null::text as destination,null::bigint as deadline,null::text as signature,j.prize
-   from dinn_santa_jobs j where j.state=any($1)
-   union all select p.owner,j.wallet,p.drop_id,p.state,p.raw_tx,p.tx_hash,p.created_at,
+   from dinn_santa_jobs j where j.state=any($1) or ($2 and j.raw_tx is not null and j.state in ('won','missed'))
+   union all select p.owner,j.wallet,p.drop_id,p.state,p.raw_tx,p.tx_hash,p.created_at,p.receipt_checked_at,
    p.kind,p.destination,p.deadline,p.signature,j.prize from dinn_santa_payouts p
-   join dinn_santa_jobs j using(owner,drop_id) where p.state=any($1)
-   order by state desc,created_at limit 1`,[states]);
+   join dinn_santa_jobs j using(owner,drop_id) where p.state=any($1) and (p.state<>'queued' or (j.state='won' and (p.kind='share' or exists(select 1 from dinn_santa_payouts s where s.owner=p.owner and s.drop_id=p.drop_id and s.kind='share' and s.state in ('delivered','done')))))
+   order by ${finalize?'receipt_checked_at nulls first,':''}state desc,created_at limit 1`,[states,finalize]);
   if(!job)return;
   const drop=drops.find(d=>d.id===job.drop_id);
   if(!drop)throw Error('Missing campaign configuration');
@@ -42,6 +42,10 @@ async function processJob(pool,drops,{client,wallet,account},finalize){
   const update=(state,raw=null,hash=null)=>payout?
    db.query('update dinn_santa_payouts set state=$3,raw_tx=$4,tx_hash=$5 where owner=$1 and drop_id=$2 and kind=$6',[job.owner,job.drop_id,state,raw,hash,job.kind]):
    db.query('update dinn_santa_jobs set state=$3,raw_tx=$4,tx_hash=$5 where owner=$1 and drop_id=$2',[job.owner,job.drop_id,state,raw,hash]);
+  if(finalize){
+   if(payout)await db.query('update dinn_santa_payouts set receipt_checked_at=now() where owner=$1 and drop_id=$2 and kind=$3',[job.owner,job.drop_id,job.kind]);
+   else await db.query('update dinn_santa_jobs set receipt_checked_at=now() where owner=$1 and drop_id=$2',[job.owner,job.drop_id]);
+  }
   if(job.state==='queued'&&payout){
    if(await client.getChainId()!==8453)throw Error('Incorrect payout network');
    const share=job.kind==='share';
@@ -96,17 +100,21 @@ async function processJob(pool,drops,{client,wallet,account},finalize){
    }else if(job.state!=='mined')await update('mined',job.raw_tx,job.tx_hash);
    return;
   }
-  if(!finalize){await update('mined',job.raw_tx,job.tx_hash);return;}
-  const final=await client.getBlock({blockTag:'finalized'});
-  if(receipt.blockNumber>final.number||(await client.getBlock({blockNumber:receipt.blockNumber})).hash!==receipt.blockHash)return;
-  if(receipt.status==='reverted'){await update(payout?'failed':'queued');return;}
+  const canonical=(await client.getBlock({blockNumber:receipt.blockNumber})).hash===receipt.blockHash;
+  const final=finalize&&canonical&&receipt.blockNumber<=(await client.getBlock({blockTag:'finalized'})).number;
+  const pending=()=>update('mined',job.raw_tx,job.tx_hash);
+  if(!canonical||receipt.status!=='success'){
+   if(final&&receipt.status==='reverted')await update(payout?'failed':'queued');
+   else if(job.state!=='mined')await pending();
+   return;
+  }
   for(const log of receipt.logs){
    if(log.address.toLowerCase()!==drop.contract.toLowerCase())continue;
    let ev;try{ev=decodeEventLog({abi:[...abi,...payoutAbi],data:log.data,topics:log.topics});}catch{continue;}
    if(job.kind==='share'){
     const portion=BigInt(job.prize.raw)*30n/100n;
     if(ev.eventName==='Shared'&&ev.args.owner.toLowerCase()===job.wallet&&ev.args.recipient.toLowerCase()===job.destination&&ev.args.amount===portion){
-     await update('done',null,job.tx_hash);return;
+     await update(final?'done':'delivered',final?null:job.raw_tx,job.tx_hash);return;
     }
     continue;
    }
@@ -115,16 +123,20 @@ async function processJob(pool,drops,{client,wallet,account},finalize){
      const reserved=receipt.logs.filter(l=>l.address.toLowerCase()===drop.contract.toLowerCase()).flatMap(l=>{
       try{const e=decodeEventLog({abi:payoutAbi,data:l.data,topics:l.topics});return e.eventName==='Reserved'&&e.args.owner.toLowerCase()===job.wallet?[e.args]:[];}catch{return [];}
      });
-     if(reserved.length!==1)throw Error('Missing reserved prize');
+     if(reserved.length!==1)break;
      const {token,amount}=reserved[0];
-     const [symbol,decimals]=await Promise.all(['symbol','decimals'].map(functionName=>client.readContract({address:token,abi:erc20Abi,functionName,blockNumber:receipt.blockNumber})));
-     const prize={token:token.toLowerCase(),raw:String(amount),symbol,decimals};
-     await db.query("update dinn_santa_jobs set state='won',raw_tx=null,prize=$3 where owner=$1 and drop_id=$2",[job.owner,job.drop_id,JSON.stringify(prize)]);
-    }else await update('missed',null,job.tx_hash);
+     let prize=job.prize;
+     if(prize?.token!==token.toLowerCase()||prize.raw!==String(amount)){
+      const [symbol,decimals]=await Promise.all(['symbol','decimals'].map(functionName=>client.readContract({address:token,abi:erc20Abi,functionName,blockNumber:receipt.blockNumber})));
+      prize={token:token.toLowerCase(),raw:String(amount),symbol,decimals};
+     }else if(job.state==='won'&&!final)return;
+     await db.query("update dinn_santa_jobs set state='won',raw_tx=$4,prize=$3 where owner=$1 and drop_id=$2",[job.owner,job.drop_id,JSON.stringify(prize),final?null:job.raw_tx]);
+    }else await update('missed',final?null:job.raw_tx,job.tx_hash);
     return;
    }
   }
-  throw Error('Santa receipt has no matching draw');
+  if(job.state!=='mined')await pending();
+  if(final)throw Error('Santa receipt is missing its expected campaign event');
  }finally{try{if(locked)await db.query('select pg_advisory_unlock(806532)');}finally{db.release();}}
 }
 export function santaSigner(key){

@@ -9,13 +9,14 @@ export const payoutAbi=parseAbi([
  'event Reserved(address indexed owner,address indexed token,uint96 amount)'
 ]);
 export const payoutSchema=`
- alter table dinn_santa_jobs add column if not exists prize jsonb;
+ alter table dinn_santa_jobs add column if not exists prize jsonb, add column if not exists receipt_checked_at timestamptz;
  create table if not exists dinn_santa_payouts(
  owner text not null,drop_id integer not null,kind text not null check(kind in ('share','keep','collect')),
  recipient_id uuid references dinn_community_profiles(id),destination text not null,deadline bigint,signature text,
  state text not null default 'queued',raw_tx text,tx_hash text,created_at timestamptz default now(),
  primary key(owner,drop_id,kind),foreign key(owner,drop_id) references dinn_santa_jobs(owner,drop_id)
- );`;
+ );
+ alter table dinn_santa_payouts add column if not exists receipt_checked_at timestamptz;`;
 export function shareTerms(contract,owner,recipient,deadline){
  return {domain:{name:'Dinn Santa',version:'1',chainId:8453,verifyingContract:contract},primaryType:'Share',
  types:{Share:[{name:'owner',type:'address'},{name:'recipient',type:'address'},{name:'deadline',type:'uint256'}]},
@@ -34,14 +35,14 @@ const selectCards=`select j.owner,j.wallet,j.drop_id,j.prize,s.state share_state
  left join dinn_santa_payouts k on k.owner=j.owner and k.drop_id=j.drop_id and k.kind='keep'
  left join dinn_santa_payouts c on c.owner=j.owner and c.drop_id=j.drop_id and c.kind='collect'
  where j.state='won' and j.prize is not null and
- ((j.owner=$1 and j.wallet=$2) or (s.state='done' and p.owner=$1 and s.destination=$2))`;
+ ((j.owner=$1 and j.wallet=$2) or (s.state in ('delivered','done') and p.owner=$1 and s.destination=$2))`;
 export async function santaCards(sql,owner,wallet){
  const {rows}=await sql.query(selectCards,[owner,wallet.toLowerCase()]);
  return rows.map(r=>{
   const incoming=r.owner!==owner,s=shares(r.prize);
   const payout=incoming?r.collect_state:r.keep_state;
   const paid=payout==='done'||payout==='delivered';
-  const shared=r.share_state==='done',pending=['queued','signed','mined'];
+  const shared=['delivered','done'].includes(r.share_state),pending=['queued','signed','mined'];
   return {santa:true,drop:r.drop_id,source:r.wallet,hash:'santa:'+r.drop_id+':'+r.wallet,
    sender:incoming?r.sender_handle:null,recipient:r.recipient_handle,incoming,amount:incoming?s.give:s.total,
    keep:s.keep,give:s.give,token:r.prize.token,symbol:r.prize.symbol,
