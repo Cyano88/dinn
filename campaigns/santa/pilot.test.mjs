@@ -82,6 +82,19 @@ test('fund four stocks, record misses, serialize competing draws and pay each fi
   await write(stocks[0],'approve',[next.address,101n]);const secondReceipt=await write(next,'fund',[stocks[0].address,101n,1]);
   const secondDrop={...firstDrop,id:2,contract:next.address,fundingHash:secondReceipt.transactionHash};
   await sync(secondDrop);assert.deepEqual(await santaNotice(sql,'miss'),{id:2});assert.equal(await santaNotice(sql,'winner'),null);
+  const handover=new Date(Date.now()-1000).toISOString();
+  const publicConfig=[{...firstDrop,closes:handover},{...secondDrop,opens:handover,displayNumber:1}];
+  const previousConfig=process.env.DINN_SANTA_DROPS;
+  try{
+   process.env.DINN_SANTA_DROPS=JSON.stringify(publicConfig);
+   assert.deepEqual(await santaNotice(sql,'public-visitor'),{id:2,displayNumber:1});
+   const invite=await santaTurn({message:'Enter Santa Drop 1',owner:'public-visitor',configured:true,db:async()=>sql,
+    eligible:async()=>({...await santaNotice(sql,'public-visitor'),wallet:accounts[7].toLowerCase()})});
+   assert.match(invite,/^Santa Drop 1 gives you/);
+   assert.equal((await sql.query("select drop_id from dinn_santa_jobs where owner='public-visitor'")).rows[0].drop_id,2);
+  }finally{
+   if(previousConfig===undefined)delete process.env.DINN_SANTA_DROPS;else process.env.DINN_SANTA_DROPS=previousConfig;
+  }
   assert.equal(await canEnterSanta(c,[firstDrop,secondDrop],2,owner),false);
   assert.equal(await canEnterSanta(c,[firstDrop,secondDrop],2,miss),true);
   assert.equal(await missTurn('Did I win?'),missResult);
@@ -148,7 +161,7 @@ test('fund four stocks, record misses, serialize competing draws and pay each fi
   if(process.env.SANTA_PLAYWRIGHT_PATH){
     const {rehearseGift}=await import('./browser-rehearsal.mjs');
     const previousDrops=process.env.DINN_SANTA_DROPS;
-    process.env.DINN_SANTA_DROPS=JSON.stringify([secondDrop]);
+    process.env.DINN_SANTA_DROPS=JSON.stringify(publicConfig);
     t.after(()=>{if(previousDrops===undefined)delete process.env.DINN_SANTA_DROPS;else process.env.DINN_SANTA_DROPS=previousDrops;});
     await rehearseGift({
       recipientWallet:recipient,recipientInbox:()=>feeGift('gift-inbox',{wallet:recipient},{sql,owner:'friend'}),

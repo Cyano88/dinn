@@ -125,7 +125,7 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
  function updateButton(){
   button.hidden=!rows.length&&!drop;
   button.dataset.unread=String(tokens().some(t=>!seen.has(t)));
-  const label=[rows.length?rows.length+(rows.length===1?' gift':' gifts'):'',drop?'Santa Drop '+drop.id:''].filter(Boolean).join(', ')||'Gifts';
+  const label=[rows.length?rows.length+(rows.length===1?' gift':' gifts'):'',drop?'Santa Drop '+(drop.displayNumber??drop.id):''].filter(Boolean).join(', ')||'Gifts';
   button.setAttribute('aria-label',label);button.title=label;
  }
  function mark(ids){
@@ -157,12 +157,12 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
    d.replaceChildren();const bar=make('div',null,'gift-card-head'),close=make('button','Close','gift-close');
    close.onclick=()=>d.close();bar.append(make('span','Dinn'),close);d.append(bar);
    if(drop){
-    const id=drop.id;
+    const id=drop.id,displayNumber=drop.displayNumber??id;
     const entry=make('section',null,'santa-entry'+(items.length?' santa-entry-compact':''));
     entry.dataset.drop=String(id);
     const art=santaParcel();
     const copy=make('div',null,'santa-entry-copy');
-    const title=make('h2','Santa Drop '+id);
+    const title=make('h2','Santa Drop '+displayNumber);
     const description=make('p','Research a tokenized stock for a chance to unwrap a stock gift.');
     const notice=make('button','Start research','santa-entry-action');
     notice.type='button';
@@ -175,7 +175,7 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
       const current=await giftRequest('gift-drop-enter',{wallet:session().wallet,id});
       if(!d.open||viewer!==accountKey())return;
       if(current.drop?.id!==id){drop=current.drop??null;notice.hidden=true;status.textContent='This drop has closed.';updateButton();return;}
-      d.close();onEnterDrop(id);
+      d.close();onEnterDrop(displayNumber);
      }catch{notice.disabled=false;notice.textContent='Try again';status.textContent='Could not open the drop.';}
     };
    }

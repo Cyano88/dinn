@@ -10,10 +10,15 @@ export function santaConfig(raw){
  const rows=JSON.parse(raw);
  if(!Array.isArray(rows)||new Set(rows.map(r=>r.contract?.toLowerCase())).size!==rows.length)throw Error('Invalid Santa drop list');
  return rows.map((r,i)=>{
-  if(r.id!==i+1||!isAddress(r.contract)||!/^0x[0-9a-f]{64}$/i.test(r.fundingHash)||
+  if((r.displayNumber!==undefined&&(!Number.isSafeInteger(r.displayNumber)||r.displayNumber<1))||r.id!==i+1||!isAddress(r.contract)||!/^0x[0-9a-f]{64}$/i.test(r.fundingHash)||
      !(Date.parse(r.opens)<Date.parse(r.closes))||i&&Date.parse(r.opens)<Date.parse(rows[i-1].closes))throw Error('Invalid Santa drop configuration');
   return r;
  });
+}
+
+// Only the public label is configurable. Wallet operations always use the stored drop ID.
+export function santaDisplayNumber(id,raw=process.env.DINN_SANTA_DROPS){
+ return santaConfig(raw).find(drop=>drop.id===id)?.displayNumber??id;
 }
 
 // The cursor and its events commit together, using finalized Base blocks only.

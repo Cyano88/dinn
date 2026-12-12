@@ -1,6 +1,6 @@
 import {santaPilotOwners} from './santa-pilot.mjs';
 import {santaCards} from './santa-payout.mjs';
-import {liveSantaEntry} from './santa-sync.mjs';
+import {liveSantaEntry,santaDisplayNumber} from './santa-sync.mjs';
 import {randomUUID} from 'node:crypto';
 import {createPublicClient,decodeEventLog,http} from 'viem';
 import {baseStockLookup} from './base-stock-data.mjs';
@@ -97,7 +97,10 @@ export async function santaNotice(sql,owner){
  and not exists(select 1 from dinn_santa_draws s join dinn_santa_wallets w on w.wallet=s.wallet
  where w.owner=$1 and (s.won or s.drop_id=d.id))
  order by d.id desc limit 1`,[owner]);
- return rows[0]??null;
+ const drop=rows[0];
+ if(!drop)return null;
+ const displayNumber=santaDisplayNumber(drop.id);
+ return displayNumber===drop.id?drop:{...drop,displayNumber};
 }
 export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStockLookup,buildClaim=buildBankrCreatorFeeClaim,checkClaim=claimPaid,prepareSend=prepareRobinhoodSend,checkSend=confirmGiftSend}){
  if(!['gift-drop-enter','gift-collect','gift-share','gift-inbox','gift-read','gift-wallet-review','gift-wallet-hash','gift-recipient','gift-history','gift-active','gift-create','gift-cancel','gift-claim','gift-send','gift-submitted','gift-recover','gift-rejected','gift-check','gift-review-send'].includes(action))throw fail('Unknown gift action.',404);

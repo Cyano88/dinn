@@ -1,8 +1,9 @@
+import {santaDisplayNumber} from './santa-sync.mjs';
 import {santaPilotOwners} from './santa-pilot.mjs';
 
 const prelaunch='Santa Drop 1 hasn\u2019t opened yet. When it opens, look for the gift icon beside your profile.';
 const stocks=[['AAPLc',/\b(?:apple|aapl)c?\b/i],['TSLAc',/\b(?:tesla|tsla)c?\b/i],['NVDAc',/\b(?:nvidia|nvda)c?\b/i],['GOOGLc',/\b(?:google|alphabet|googl)c?\b/i]];
-const intro=id=>'Santa Drop '+id+' gives you one chance at a stock gift. Pick Apple, Tesla, NVIDIA or Google to research. A completed report counts even if the evidence says to wait.';
+const intro=id=>'Santa Drop '+santaDisplayNumber(id)+' gives you one chance at a stock gift. Pick Apple, Tesla, NVIDIA or Google to research. A completed report counts even if the evidence says to wait.';
 const status=row=>({
  queued:'Your research is complete. Your Santa draw is pending. Ask “Did I win?” to check it.',
  mined:'Your Santa draw is confirming on Base. Your entry is saved.',
