@@ -4,7 +4,7 @@ import {createHash,randomUUID as chatUUID} from 'node:crypto';
 import {createChatAllowanceStore,chatLimit} from './src/chat-allowance.mjs';
 import {createCreatorPages} from './src/creator-pages.mjs';
 import {discoverStockPairs} from './src/base-stock-paired-research.mjs';
-import {startSantaInboxSync,communityRequest,publicMemberUrl,publicGiftCard} from './src/community.mjs';
+import {routeSantaChat,startSantaInboxSync,communityRequest,publicMemberUrl,publicGiftCard} from './src/community.mjs';
 import {feedbackFeed,feedbackRequest} from './src/research-feedback.mjs';
 import {createNearMarketClient} from './src/near-market-client.mjs';
 import {createNearWorkerStore} from './src/near-worker-store.mjs';
@@ -276,7 +276,7 @@ const server=createServer(async(req,res)=>{
       return json(res,200,result);
      }
      res.writeHead(200,{'content-type':'application/x-ndjson; charset=utf-8','cache-control':'no-store','x-accel-buffering':'no'});res.flushHeaders();
-     const events=replay?[{type:'delta',text:replay.message},{type:'done',result:replay}]:streamChat(data,{tradeOwner:chatOwner && !await draftService.needsAcceptance(chatOwner)?chatOwner:null,productMode:true,signal:controller.signal,onboardingOnly,launchEnabled,transfersEnabled:nativeTransfersEnabled(),swapsEnabled:montraSwapsEnabled()});
+     const events=replay?[{type:'delta',text:replay.message},{type:'done',result:replay}]:streamChat(data,{santaRouter:routeSantaChat,tradeOwner:chatOwner && !await draftService.needsAcceptance(chatOwner)?chatOwner:null,productMode:true,signal:controller.signal,onboardingOnly,launchEnabled,transfersEnabled:nativeTransfersEnabled(),swapsEnabled:montraSwapsEnabled()});
      for await(const event of events){
       if(res.destroyed)break;
       if(ticket&&event.type==='done'&&event.result?.mode!=='offline'){const saved=event.result.actions?.some(action=>action.id==='coinbase_stock_review')?{...event.result,actions:[],message:'Request a fresh STACK sale review to continue.'}:event.result;await allowance.finish(ticket,saved);ticket=null;}

@@ -119,11 +119,7 @@ async function api(path,data,signal){const r=await fetch(path,{method:'POST',hea
 
 mountGiftInbox($('gift-inbox'),()=>({user,wallet:account}),id=>{
  view('assistant');
- const body=recordSetupReply('Enter Santa Drop '+id,'Pick a stock to research for Santa Drop '+id+'.');
- for(const ticker of ['AAPLc','NVDAc','GOOGLc','TSLAc']){
-  const choice=document.createElement('button');choice.type='button';choice.className='subtle';choice.textContent=ticker;
-  choice.onclick=()=>submitChoice('Research '+ticker+' on Base');body.append(choice);
- }
+ submitChoice('Enter Santa Drop '+id);
 });
 const showCommunity=mountCommunity($('community-view'),()=>user,community=>savePage('community',community));
 window.addEventListener('dinn:open-my-profile',()=>{if(user)view('community','self');});

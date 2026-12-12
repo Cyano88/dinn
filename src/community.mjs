@@ -1,5 +1,8 @@
 import {startSantaSync} from './santa-sync.mjs';
-﻿import {feeGift,giftSchema,sharedCard} from './fee-gifts.mjs';
+﻿import {santaChatSchema,santaTurn} from './santa-chat.mjs';
+import {liveSantaEntry,santaConfig} from './santa-sync.mjs';
+import {relaySantaDraw,santaSigner} from './santa-relay.mjs';
+import {feeGift,giftSchema,sharedCard,giftWallet,santaNotice} from './fee-gifts.mjs';
 import {Pool} from 'pg';
 import {PrivyClient} from '@privy-io/node';
 import {randomUUID} from 'node:crypto';
@@ -16,6 +19,7 @@ export const communitySchema = `
  );
  CREATE INDEX IF NOT EXISTS dinn_community_follow_target ON dinn_community_follows(target);
  ${giftSchema}
+ ${santaChatSchema}
 `;
 let pool, ready, privy;
 async function database(){
@@ -110,4 +114,33 @@ export async function publicMemberUrl(id,db=database){
 
 export const publicGiftCard=id=>sharedCard(id,database);
 
-export function startSantaInboxSync(){ return startSantaSync(database); }
+export function startSantaInboxSync(){
+ const stop=startSantaSync(database);
+ const key=process.env.DINN_SANTA_ISSUER_KEY;
+ if(!key||!process.env.DINN_SANTA_DROPS)return stop;
+ let signer,drops;
+ try{signer=santaSigner(key);drops=santaConfig(process.env.DINN_SANTA_DROPS);}
+ catch{console.error('Santa relay configuration is invalid.');return stop;}
+ let busy=false;
+ const timer=setInterval(async()=>{
+  if(busy)return;
+  busy=true;
+  try{await relaySantaDraw(await database(),drops,signer);}
+  catch{console.warn('Santa draw relay will retry.');}finally{busy=false;}
+ },4000);
+ timer.unref();return ()=>{clearInterval(timer);stop();};
+}
+export async function routeSantaChat(context,research){
+ return santaTurn({message:context.message,owner:context.tradeOwner,db:database,research,
+  configured:!!(process.env.DINN_SANTA_DROPS&&process.env.DINN_SANTA_ISSUER_KEY),
+  eligible:async(sql,owner)=>{
+   const drop=await santaNotice(sql,owner);
+   if(!drop)return null;
+   const wallet=giftWallet(await identity().users()._get(owner))?.toLowerCase();
+   if(!wallet)return null;
+   await sql.query('insert into dinn_santa_wallets values($1,$2) on conflict do nothing',[owner,wallet]);
+   const binding=(await sql.query('select wallet from dinn_santa_wallets where owner=$1',[owner])).rows[0];
+   if(binding?.wallet!==wallet||!await santaNotice(sql,owner)||!await liveSantaEntry(drop.id,wallet))return null;
+   return {...drop,wallet};
+  }});
+}

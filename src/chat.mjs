@@ -67,8 +67,8 @@ export async function tokenChatResult(input,{env=process.env,signal,inspect=insp
  const report=await inspect(request.address,{rpc:env.ELYSIUM_RPC_URL,chainId,signal});
  return {...result(inspectionSummary(report,input.message)+(report.cache?.hit?'\n\nReused a recent check; the block and timestamp above are unchanged.':'')),inspection:report,tokenAddress:report.address};
 }
-export async function* streamChat(input,{env=process.env,fetchImpl=fetch,signal,tradeOwner=null,productMode=false,onboardingOnly=false,launchEnabled=false,transfersEnabled=false,swapsEnabled=false}={}){
- if(productMode){const context=validateChat(input);yield* streamProductChat({...context,tradeOwner},chatMessages(context,{productMode:true}),{env,fetchImpl,signal});return;}
+export async function* streamChat(input,{env=process.env,fetchImpl=fetch,signal,tradeOwner=null,santaRouter,productMode=false,onboardingOnly=false,launchEnabled=false,transfersEnabled=false,swapsEnabled=false}={}){
+ if(productMode){const context=validateChat(input);yield* streamProductChat({...context,tradeOwner},chatMessages(context,{productMode:true}),{env,fetchImpl,signal,santaRouter});return;}
  const context=validateChat(input),plan=productMode?{message:'AI chat is unavailable right now. You can still prepare a Pons brief in Drafts. Ascend and Montra are coming soon.',actions:[],mode:'offline'}:draftPlan(context.message);
  const inspected=productMode?null:await tokenChatResult(context,{env,signal});
  if(inspected){yield {type:'delta',text:inspected.message};yield {type:'done',result:inspected};return;}
