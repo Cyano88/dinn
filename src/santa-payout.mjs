@@ -1,3 +1,4 @@
+import {santaPilotOwners} from './santa-pilot.mjs';
 import {formatUnits,parseAbi} from 'viem';
 
 export const payoutAbi=parseAbi([
@@ -52,11 +53,12 @@ export async function santaPayoutRequest(action,data,{sql,owner,wallet,drop,reso
  const card=(await santaCards(sql,owner,wallet)).find(c=>c.drop===drop.id&&c.source===data.source);
  if(!card)throw Error('This gift is unavailable for your wallet.');
  if(action==='gift-santa-status')return {card,price:priceFor?await priceFor(card.token).catch(()=>null):null};
+ const cohort=santaPilotOwners();
  const jobOwner=(await sql.query('select owner from dinn_santa_jobs where wallet=$1 and drop_id=$2',[card.source,drop.id])).rows[0].owner;
  if(action==='gift-santa-members'){
   if(card.phase!=='choose')return {members:[]};
   const q=String(data.q??'').trim().replace(/^@/,'').slice(0,50);
-  const {rows}=await sql.query(`select p.id,p.handle,p.avatar,exists(select 1 from dinn_community_follows f join dinn_community_profiles me on me.id=f.follower where me.owner=$1 and f.target=p.id) followed from dinn_community_profiles p where p.owner<>$1 and strpos(lower(p.handle),lower($2))>0 order by random() limit $3`,[owner,q,q?8:1]);
+  const {rows}=await sql.query(`select p.id,p.handle,p.avatar,exists(select 1 from dinn_community_follows f join dinn_community_profiles me on me.id=f.follower where me.owner=$1 and f.target=p.id) followed from dinn_community_profiles p where p.owner<>$1 and ($4::text[] is null or p.owner=any($4::text[])) and strpos(lower(p.handle),lower($2))>0 order by random() limit $3`,[owner,q,q?8:1,cohort]);
   return {members:rows};
  }
  async function queue(kind,target,id=null,deadline=null,signature=null){
@@ -70,6 +72,10 @@ export async function santaPayoutRequest(action,data,{sql,owner,wallet,drop,reso
   else if(!['paid','claimPending'].includes(card.phase))throw Error('Share the community portion first.');
  }else if(['gift-santa-review','gift-santa-share'].includes(action)){
   if(card.phase!=='choose')return {card};
+  if(cohort){
+   const allowed=await sql.query('select 1 from dinn_community_profiles where id=$1 and owner=any($2::text[])',[data.id,cohort]);
+   if(!allowed.rows.length)throw Error('Choose a member participating in this drop.');
+  }
   const member=await resolveMember(data.id);
   if(member.wallet.toLowerCase()===wallet.toLowerCase())throw Error('Choose another member.');
   const now=Math.floor(Date.now()/1000),deadline=action==='gift-santa-review'?now+600:data.deadline;

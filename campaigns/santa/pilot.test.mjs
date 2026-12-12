@@ -10,7 +10,7 @@ import {createPublicClient, createWalletClient, http, parseAbi} from 'viem';
 import {base} from 'viem/chains';
 import {PGlite} from '@electric-sql/pglite';
 import {communitySchema} from '../../src/community.mjs';
-import {santaNotice} from '../../src/fee-gifts.mjs';
+import {feeGift,santaNotice} from '../../src/fee-gifts.mjs';
 import {syncSantaPage,canEnterSanta} from '../../src/santa-sync.mjs';
 import {generateMnemonic,english,mnemonicToAccount} from 'viem/accounts';
 import {relaySantaDraw} from '../../src/santa-relay.mjs';
@@ -97,13 +97,39 @@ test('fund four stocks, record misses, serialize competing draws and pay each fi
   const act=(kind,extra={},as=opts)=>santaPayoutRequest('gift-santa-'+kind,{...params,...extra},as);
   const card=(await santaCards(sql,'researcher',participant))[0];assert.equal(card.phase,'choose');
   assert.equal((await act('members')).members[0].handle,'testfriend');
+  const priorCohort=process.env.DINN_SANTA_PILOT_OWNERS;
+  try{
+    process.env.DINN_SANTA_PILOT_OWNERS='researcher';
+    assert.equal(await santaNotice(sql,'miss'),null);
+    assert.deepEqual((await act('members')).members,[]);
+    await assert.rejects(act('review'),/participating/);
+    process.env.DINN_SANTA_PILOT_OWNERS='researcher,friend';
+    assert.equal((await act('members')).members[0].handle,'testfriend');
+  }finally{
+    if(priorCohort===undefined)delete process.env.DINN_SANTA_PILOT_OWNERS;
+    else process.env.DINN_SANTA_PILOT_OWNERS=priorCohort;
+  }
   await assert.rejects(act('claim'),/Share/);
   const {typed}=await act('review');const sig=await w.signTypedData({...typed,account:participant});
-  await act('share',{deadline:Number(typed.message.deadline),signature:sig});
   const settle=async()=>{await relaySantaDraw(db,[firstDrop,secondDrop],signer);await c.request({method:'anvil_mine',params:['0x80']});for(let i=0;i<2;i++)await relaySantaDraw(db,[firstDrop,secondDrop],signer);};
-  await settle();
-  assert.equal((await act('status')).card.phase,'claim');
   const recipientOpts={...opts,owner:'friend',wallet:recipient};
+  if(process.env.SANTA_PLAYWRIGHT_PATH){
+    const {rehearseGift}=await import('./browser-rehearsal.mjs');
+    const previousDrops=process.env.DINN_SANTA_DROPS;
+    process.env.DINN_SANTA_DROPS=JSON.stringify([secondDrop]);
+    t.after(()=>{if(previousDrops===undefined)delete process.env.DINN_SANTA_DROPS;else process.env.DINN_SANTA_DROPS=previousDrops;});
+    await rehearseGift({
+      recipientWallet:recipient,recipientInbox:()=>feeGift('gift-inbox',{wallet:recipient},{sql,owner:'friend'}),
+      chromium:require(process.env.SANTA_PLAYWRIGHT_PATH).chromium,settle,
+      status:async incoming=>(await act('status',{},incoming?recipientOpts:opts)).card,
+      request:(incoming,action,data)=>santaPayoutRequest(action,data,incoming?recipientOpts:opts),
+      sign:terms=>w.signTypedData({...terms,account:participant})
+    });
+  }else{
+    await act('share',{deadline:Number(typed.message.deadline),signature:sig});
+    await settle();
+  }
+  assert.equal((await act('status')).card.phase,process.env.SANTA_PLAYWRIGHT_PATH?'paid':'claim');
   assert.equal((await act('status',{},recipientOpts)).card.incoming,true);
   await assert.rejects(act('claim',{},{...opts,owner:'impostor'}),/unavailable/);
   await act('claim');await act('claim');await settle();

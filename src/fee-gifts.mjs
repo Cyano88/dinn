@@ -1,3 +1,4 @@
+import {santaPilotOwners} from './santa-pilot.mjs';
 import {santaCards} from './santa-payout.mjs';
 import {liveSantaEntry} from './santa-sync.mjs';
 import {randomUUID} from 'node:crypto';
@@ -86,6 +87,7 @@ async function confirmGiftSend({hash,review,claimHash}){
 }
 // A funded drop must be published by the campaign service. Expired inventory fails closed.
 export async function santaNotice(sql,owner){
+ const cohort=santaPilotOwners();if(cohort&&!cohort.includes(owner))return null;
  const {rows}=await sql.query(`select d.id from dinn_santa_drops d
  where d.open_at<=now() and d.closes_at>now() and d.boxes_left>0
  and d.funding_hash ~ '^0x[0-9a-fA-F]{64}$' and d.verified_at between now()-interval '2 minutes' and now()
