@@ -1,4 +1,4 @@
-import {createPublicClient,createWalletClient,decodeEventLog,encodeFunctionData,erc20Abi,http,keccak256,parseAbi} from 'viem';
+import {createPublicClient,createWalletClient,decodeEventLog,encodeFunctionData,erc20Abi,http,keccak256,parseAbi,parseEventLogs} from 'viem';
 import {privateKeyToAccount} from 'viem/accounts';
 import {base} from 'viem/chains';
 import {drawEntry} from '../campaigns/santa/draw.mjs';
@@ -7,6 +7,16 @@ import {serverRpcUrl} from './rpc-config.mjs';
 
 import {payoutAbi} from "./santa-payout.mjs";
 const abi=parseAbi(['function issuer() view returns(address)','function entriesLeft() view returns(uint256)','function boxesLeft() view returns(uint256)','function draw(address owner,uint256 ticket,uint256 expectedEntries,uint256 expectedBoxes)','event Drawn(address indexed owner,bool won)']);
+function verifiedDelivery(receipt,job,contract){
+ if(receipt.status!=='success')return false;
+ const same=(a,b)=>a.toLowerCase()===b.toLowerCase();
+ const events=(address,abi,eventName)=>parseEventLogs({abi,eventName,logs:receipt.logs.filter(log=>same(log.address,address))});
+ const total=BigInt(job.prize.raw),gift=total*30n/100n;
+ const incoming=job.kind==='collect',amount=incoming?gift:total-gift;
+ const paid=events(contract,payoutAbi,'Paid').some(({args})=>same(args.owner,job.wallet)&&same(args.to,job.destination)&&
+  same(args.token,job.prize.token)&&args.recipientShare===incoming&&args.amount===amount);
+ return paid&&events(job.prize.token,erc20Abi,'Transfer').some(({args})=>same(args.from,contract)&&same(args.to,job.destination)&&args.value===amount);
+}
 // Use a dedicated issuer. Persist signed bytes before broadcasting, so a crash can replay only the same transaction.
 export async function relaySantaDraw(pool,drops,signer){
  await processJob(pool,drops,signer,true);
@@ -17,7 +27,7 @@ async function processJob(pool,drops,{client,wallet,account},finalize){
  try{
   locked=(await db.query('select pg_try_advisory_lock(806532) as locked')).rows[0].locked;
   if(!locked)return;
-  const states=finalize?['mined']:['signed','queued'];
+  const states=finalize?['mined','delivered']:['signed','queued'];
   const {rows:[job]}=await db.query(`select j.owner,j.wallet,j.drop_id,j.state,j.raw_tx,j.tx_hash,j.created_at,
    'draw' as kind,null::text as destination,null::bigint as deadline,null::text as signature,j.prize
    from dinn_santa_jobs j where j.state=any($1)
@@ -70,6 +80,22 @@ async function processJob(pool,drops,{client,wallet,account},finalize){
    catch(e){if(!/already known|nonce too low/i.test(e.shortMessage+' '+e.details))throw e;}
    return;
   }
+  // A verified token transfer is visible in Wallet immediately. Keep its signed
+  // bytes until finality so a disappeared receipt can return to normal recovery.
+  if(job.kind==='keep'||job.kind==='collect'){
+   const canonical=(await client.getBlock({blockNumber:receipt.blockNumber})).hash===receipt.blockHash;
+   const delivered=canonical&&verifiedDelivery(receipt,job,drop.contract);
+   if(delivered){
+    if(finalize&&receipt.blockNumber<=(await client.getBlock({blockTag:'finalized'})).number)await update('done',null,job.tx_hash);
+    else if(job.state!=='delivered')await update('delivered',job.raw_tx,job.tx_hash);
+   }else if(job.state==='delivered'){
+    await update('mined',job.raw_tx,job.tx_hash);
+   }else if(finalize&&canonical&&receipt.blockNumber<=(await client.getBlock({blockTag:'finalized'})).number){
+    if(receipt.status==='reverted')await update('failed');
+    else throw Error('Santa claim receipt is missing its payout or token transfer');
+   }else if(job.state!=='mined')await update('mined',job.raw_tx,job.tx_hash);
+   return;
+  }
   if(!finalize){await update('mined',job.raw_tx,job.tx_hash);return;}
   const final=await client.getBlock({blockTag:'finalized'});
   if(receipt.blockNumber>final.number||(await client.getBlock({blockNumber:receipt.blockNumber})).hash!==receipt.blockHash)return;
@@ -77,12 +103,9 @@ async function processJob(pool,drops,{client,wallet,account},finalize){
   for(const log of receipt.logs){
    if(log.address.toLowerCase()!==drop.contract.toLowerCase())continue;
    let ev;try{ev=decodeEventLog({abi:[...abi,...payoutAbi],data:log.data,topics:log.topics});}catch{continue;}
-   if(payout){
-    if(ev.args.owner?.toLowerCase()!==job.wallet)continue;
-    const total=BigInt(job.prize.raw),part=total*30n/100n,amount=job.kind==='keep'?total-part:part;
-    if(ev.args.amount!==amount)continue;
-    if(job.kind==='share'?ev.eventName==='Shared'&&ev.args.recipient.toLowerCase()===job.destination:
-      ev.eventName==='Paid'&&ev.args.to.toLowerCase()===job.destination&&ev.args.token.toLowerCase()===job.prize.token&&ev.args.recipientShare===(job.kind==='collect')){
+   if(job.kind==='share'){
+    const portion=BigInt(job.prize.raw)*30n/100n;
+    if(ev.eventName==='Shared'&&ev.args.owner.toLowerCase()===job.wallet&&ev.args.recipient.toLowerCase()===job.destination&&ev.args.amount===portion){
      await update('done',null,job.tx_hash);return;
     }
     continue;

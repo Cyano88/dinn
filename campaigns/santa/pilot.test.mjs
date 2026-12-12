@@ -132,7 +132,28 @@ test('fund four stocks, record misses, serialize competing draws and pay each fi
   assert.equal((await act('status')).card.phase,process.env.SANTA_PLAYWRIGHT_PATH?'paid':'claim');
   assert.equal((await act('status',{},recipientOpts)).card.incoming,true);
   await assert.rejects(act('claim',{},{...opts,owner:'impostor'}),/unavailable/);
-  await act('claim');await act('claim');await settle();
+  await act('claim');await act('claim');
+  if(!process.env.SANTA_PLAYWRIGHT_PATH){
+   let omitTransfer=true;
+   const pendingClient={...c,
+    getBlock:options=>options.blockTag==='finalized'?c.getBlock({blockNumber:0n}):c.getBlock(options),
+    getTransactionReceipt:async options=>{
+     const receipt=await c.getTransactionReceipt(options);
+     return omitTransfer?{...receipt,logs:receipt.logs.filter(l=>l.address.toLowerCase()!==stocks[0].address.toLowerCase())}:receipt;
+    }};
+   const tick=()=>relaySantaDraw(db,[firstDrop,secondDrop],{...signer,client:pendingClient});
+   await tick();await tick();
+   assert.equal((await act('status')).card.phase,'claimPending');
+   omitTransfer=false;await tick();
+   assert.equal((await act('status')).card.phase,'paid');
+   assert.match(await turn('claim it'),/Happy holidays/);
+   const saved=await sql.query("select state,raw_tx from dinn_santa_payouts where kind='keep'");
+   assert.equal(saved.rows[0].state,'delivered');assert.ok(saved.rows[0].raw_tx);
+   omitTransfer=true;await tick();
+   assert.equal((await act('status')).card.phase,'claimPending');
+   omitTransfer=false;
+  }
+  await settle();
   const keep=(await act('status')).card;assert.equal(keep.phase,'paid');assert.match(keep.receipt,/^0x/);
   assert.equal(await read(stocks[0],'balanceOf',[participant]),71n);
   assert.match(await turn('claim it'),/Happy holidays.*basescan/);

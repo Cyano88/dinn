@@ -39,13 +39,14 @@ export async function santaCards(sql,owner,wallet){
  const {rows}=await sql.query(selectCards,[owner,wallet.toLowerCase()]);
  return rows.map(r=>{
   const incoming=r.owner!==owner,s=shares(r.prize);
-  const paid=incoming?r.collect_state:r.keep_state;
+  const payout=incoming?r.collect_state:r.keep_state;
+  const paid=payout==='done'||payout==='delivered';
   const shared=r.share_state==='done',pending=['queued','signed','mined'];
   return {santa:true,drop:r.drop_id,source:r.wallet,hash:'santa:'+r.drop_id+':'+r.wallet,
    sender:incoming?r.sender_handle:null,recipient:r.recipient_handle,incoming,amount:incoming?s.give:s.total,
    keep:s.keep,give:s.give,token:r.prize.token,symbol:r.prize.symbol,
-   phase:paid==='done'?'paid':pending.includes(paid)?'claimPending':incoming||shared?'claim':pending.includes(r.share_state)?'sharePending':'choose',
-   at:incoming?r.collect_at:r.keep_at,receipt:paid==='done'?(incoming?r.collect_hash:r.keep_hash):null};
+   phase:paid?'paid':pending.includes(payout)?'claimPending':incoming||shared?'claim':pending.includes(r.share_state)?'sharePending':'choose',
+   at:incoming?r.collect_at:r.keep_at,receipt:paid?(incoming?r.collect_hash:r.keep_hash):null};
  });
 }
 export async function santaPayoutRequest(action,data,{sql,owner,wallet,drop,resolveMember,verifySignature,priceFor}){

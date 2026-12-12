@@ -29,7 +29,7 @@ export async function santaTurn({message,owner,configured,db,eligible,research})
  if(!explicit&&!job)return null;
  if(!explicit&&stockRequest&&job?.state!=='research')return null;
  if(job?.state==='won'){
-  const {rows:[paid]}=await sql.query("select tx_hash from dinn_santa_payouts where owner=$1 and drop_id=$2 and kind='keep' and state='done'",[owner,job.drop_id]);
+  const {rows:[paid]}=await sql.query("select tx_hash from dinn_santa_payouts where owner=$1 and drop_id=$2 and kind='keep' and state in ('delivered','done')",[owner,job.drop_id]);
   if(paid)return 'Happy holidays! Your 70% reached your Dinn wallet on Base. View your receipt: https://basescan.org/tx/'+paid.tx_hash;
   return status(job);
  }

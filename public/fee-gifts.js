@@ -184,7 +184,8 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
    const item=items[index],sender=item.sender?'@'+item.sender:'a Dinn member';
    if(item.santa&&item.phase!=='choose'&&!item.incoming)open=true;
    header();mark([item.hash]);
-   const art=make('div',null,'gift-art'+(open?' is-open':''));art.setAttribute('aria-hidden','true');
+   const art=make('div',null,'gift-art'+(open?' is-open':''));if(open){art.setAttribute('role','img');art.setAttribute('aria-label',item.amount+' '+item.symbol);}
+   else art.setAttribute('aria-hidden','true');
    const parcel=make('div',null,'gift-parcel');parcel.append(make('i',null,'gift-lid'),make('i',null,'gift-ribbon'));art.append(parcel);
    if(open){const paper=make('div',null,'gift-paper');paper.append(make('strong',item.amount+' '+item.symbol));art.append(paper);
     if(!finished){const confetti=make('div',null,'gift-confetti');for(let n=0;n<12;n++)confetti.append(make('i'));art.append(confetti);}
