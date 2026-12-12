@@ -91,6 +91,8 @@ export async function santaNotice(sql,owner){
  const {rows}=await sql.query(`select d.id from dinn_santa_drops d
  where d.open_at<=now() and d.closes_at>now() and d.boxes_left>0
  and d.funding_hash ~ '^0x[0-9a-fA-F]{64}$' and d.verified_at between now()-interval '2 minutes' and now()
+ and not exists(select 1 from dinn_santa_jobs j where j.owner=$1
+ and (j.state='won' or (j.drop_id=d.id and j.state<>'research')))
  and not exists(select 1 from dinn_santa_entries e where e.owner=$1 and (e.won or e.drop_id=d.id))
  and not exists(select 1 from dinn_santa_draws s join dinn_santa_wallets w on w.wallet=s.wallet
  where w.owner=$1 and (s.won or s.drop_id=d.id))

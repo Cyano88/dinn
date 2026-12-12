@@ -141,6 +141,11 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
   try{
    const data=await giftRequest('gift-inbox',{wallet:session().wallet});
    if(run!==id||accountKey()!==key)return;rows=data.rows;drop=data.drop??null;updateButton();
+   const entry=dialog?.querySelector('.santa-entry');
+   if(entry&&entry.dataset.drop!==String(drop?.id)){
+    if(entry.classList.contains('santa-entry-compact'))entry.remove();
+    else dialog.close();
+   }
   }catch{}finally{if(run===id)loading=false;}
  }
  function show(items,revealed=false){
@@ -154,6 +159,7 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
    if(drop){
     const id=drop.id;
     const entry=make('section',null,'santa-entry'+(items.length?' santa-entry-compact':''));
+    entry.dataset.drop=String(id);
     const art=santaParcel();
     const copy=make('div',null,'santa-entry-copy');
     const title=make('h2','Santa Drop '+id);
