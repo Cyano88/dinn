@@ -1,3 +1,4 @@
+import {mountSantaCard} from './santa-card.js';
 export async function giftRequest(action,data){
  const {getAccessToken}=await import('/auth/entry.js');
  const token=await getAccessToken();
@@ -114,7 +115,7 @@ export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,
  run(async()=>{if(!onWalletRecipient)await sync();await render();});
 }
 
-export function mountGiftInbox(button,session,onEnterDrop){
+export function mountGiftInbox(button,session,onEnterDrop,signSanta){
  const make=(tag,text,cls)=>{const el=document.createElement(tag);if(text)el.textContent=text;if(cls)el.className=cls;return el;};
  let drop=null,seen=new Set();
  let key='',rows=[],dialog=null,loading=false,afterLink=null,run=0;
@@ -164,6 +165,7 @@ export function mountGiftInbox(button,session,onEnterDrop){
   }
   function draw(open=false,finished=false){
    const item=items[index],sender=item.sender?'@'+item.sender:'a Dinn member';
+   if(item.santa&&item.phase!=='choose'&&!item.incoming)open=true;
    header();mark([item.hash]);
    const art=make('div',null,'gift-art'+(open?' is-open':''));art.setAttribute('aria-hidden','true');
    const parcel=make('div',null,'gift-parcel');parcel.append(make('i',null,'gift-lid'),make('i',null,'gift-ribbon'));art.append(parcel);
@@ -171,12 +173,16 @@ export function mountGiftInbox(button,session,onEnterDrop){
     if(!finished){const confetti=make('div',null,'gift-confetti');for(let n=0;n<12;n++)confetti.append(make('i'));art.append(confetti);}
    }
    const heading=make('h2',finished?'Gift collected':'A gift for you');
-   d.append(art,heading,make('p','From '+sender,'gift-byline'));
+   d.append(art,heading,make('p',item.santa&&!item.incoming?'From Santa Dinn':'From '+sender,'gift-byline'));
    if(item.note)d.append(make('p',item.note,'gift-note'));
    const status=make('p',null,'gift-status');status.setAttribute('role','status');d.append(status);
    const action=make('button',finished?'Done':open?'Claim gift card':'Tap to unbox','gift-main');
    d.append(action);
-   if(!open){art.onclick=()=>draw(true);action.onclick=()=>draw(true);}
+   if(open&&item.santa){
+    action.remove();const host=make('section',null,'santa-gift-actions');d.append(host);
+    mountSantaCard({host,item,request:(action,data)=>giftRequest(action,{...data,wallet:session().wallet}),
+     sign:signSanta,current:()=>viewer===accountKey()&&d.isConnected,onPaid:()=>void refresh()});
+   }else if(!open){art.onclick=()=>draw(true);action.onclick=()=>draw(true);}
    else if(finished){status.textContent='Delivered to your Dinn wallet on Base.';action.onclick=()=>{items.splice(index,1);if(!items.length)d.close();else{index=0;draw();}};}
    else{
     status.textContent='Already delivered on Base. Claiming saves this card as opened.';
@@ -205,6 +211,13 @@ export function mountGiftInbox(button,session,onEnterDrop){
   if(items.length)draw(revealed);else header();d.showModal();
  }
  button.onclick=()=>{if(key===accountKey())show(rows.slice());};
+ window.addEventListener('dinn:open-santa-gift',async()=>{
+  const viewer=accountKey();if(!viewer)return;
+  const data=await giftRequest('gift-inbox',{wallet:session().wallet}).catch(()=>null);
+  if(!data||viewer!==accountKey())return;
+  const gift=data.rows.find(item=>item.santa&&!item.incoming);
+  if(gift)show([gift]);else if(data.rows.length)show(data.rows.slice());
+ });
  window.addEventListener('launchflow:auth',()=>queueMicrotask(refresh));window.addEventListener('dinn:linked-identities',()=>{const resume=afterLink;afterLink=null;if(resume&&!dialog)resume();void refresh();});
  window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);setInterval(refresh,30000);void refresh();
 }

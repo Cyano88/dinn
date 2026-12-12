@@ -495,3 +495,5 @@ article.agent-market-card{cursor:default}
 .waitlist-tracker .waitlist-answer{min-width:15ch;max-width:48ch;overflow-wrap:anywhere;white-space:pre-wrap}
 
 .gift-drop-notice{display:block;margin:12px auto;padding:8px 14px;border:1px solid #c7d4c9;border-radius:20px;background:#edf4ee;color:#1c2b22;font:inherit;cursor:pointer}
+
+.santa-gift-actions{display:grid;gap:8px;min-width:0}.santa-gift-actions p{margin:0}.santa-member,.santa-gift-actions form{display:flex;align-items:center;justify-content:center;gap:8px}.santa-member img{border-radius:50%}.santa-gift-actions input{font:inherit;min-width:0;max-width:100%}

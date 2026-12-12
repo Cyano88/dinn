@@ -1,3 +1,4 @@
+import {santaCards} from './santa-payout.mjs';
 import {liveSantaEntry} from './santa-sync.mjs';
 import {randomUUID} from 'node:crypto';
 import {createPublicClient,decodeEventLog,http} from 'viem';
@@ -167,10 +168,13 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
      }
     }catch{ /* Gift collection stays available during a campaign outage. */ }
    }
-   return {rows,drop};
+   const santa=process.env.DINN_SANTA_DROPS?await santaCards(sql,owner,String(data.wallet)).catch(()=>[]):[];
+   return {rows:[...santa.filter(c=>c.phase!=='paid'),...rows],drop};
   }
   const {rows}=await sql.query(`select g.send_hash as hash,g.updated_at as at,g.terms,g.wallet from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient where g.state='done' and (g.owner=$1 or p.owner=$1) order by g.updated_at desc limit 100`,[owner]);
-  return {rows:rows.filter(r=>same(data.wallet,r.wallet)||same(data.wallet,r.terms.to.wallet)).map(r=>({hash:r.hash,at:r.at,label:same(data.wallet,r.wallet)?'Gift sent':'Gift received',detail:r.terms.amount+' '+r.terms.asset.symbol,status:'Confirmed'}))};
+  const rewards=process.env.DINN_SANTA_DROPS?await santaCards(sql,owner,String(data.wallet)):[];
+  const payouts=rewards.filter(c=>c.phase==='paid').map(c=>({hash:c.receipt,at:c.at,label:'Santa gift collected',detail:(c.incoming?c.give:c.keep)+' '+c.symbol,status:'Confirmed'}));
+  return {rows:[...payouts,...rows.filter(r=>same(data.wallet,r.wallet)||same(data.wallet,r.terms.to.wallet)).map(r=>({hash:r.hash,at:r.at,label:same(data.wallet,r.wallet)?'Gift sent':'Gift received',detail:r.terms.amount+' '+r.terms.asset.symbol,status:'Confirmed'}))].sort((a,b)=>new Date(b.at)-new Date(a.at))};
  }
  if(!address(data.token)||!address(data.wallet))throw fail('Select your Base launch and wallet.',400);
  const launch=data.token.toLowerCase(),wallet=data.wallet.toLowerCase();

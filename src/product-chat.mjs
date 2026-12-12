@@ -42,7 +42,7 @@ export async function* streamProductChat(context,messages,{env=process.env,fetch
   if(['open_wallet_action','pons_trade','base_stock_trade'].includes(name))walletActionResult=r;if(r.tokenState){tokenState=r.tokenState;tokenAddress=r.tokenState.address;}if(r.launchDraft)launchDraft=r.launchDraft;toolsUsed.push(name);for(const a of r.actions||[])if(!actions.some(x=>x.id===a.id))actions.push(a);if(r.inspection){inspection=r.inspection;tokenAddress=r.inspection.address;}if(name==='open_dex_profile'&&r.data?.profile?.address)tokenAddress=r.data.profile.address;return r;}
  if(santaRouter){
   const message=await santaRouter(context,ticker=>run('research_base_stock',{query:ticker},true));
-  if(message){yield {type:'delta',text:message};yield {type:'done',result:{message,actions:[],toolsUsed,mode:'tool'}};return;}
+  if(message){yield {type:'delta',text:message};yield {type:'done',result:{message,actions:message.startsWith('You won a Santa stock gift.')?[{id:'santa_winner',title:'Open my Santa gift'}]:[],toolsUsed,mode:'tool'}};return;}
  }
  const report=lastAssistant;
  const explainReport=/\b(?:mean|interpret|explain|simplify|in plain (?:english|language)|break (?:it|that|this) down)\b/i.test(context.message)&&/\*\*(?:Identity|Pairing|Holders|Market)\*\*|Token locks for|holder snapshot/i.test(report)&&!/(?:0x[0-9a-f]{40}|\b(?:buy|sell|send|swap|bridge)\s+\d)/i.test(context.message);

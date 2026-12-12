@@ -1,7 +1,7 @@
 const stocks=[['AAPLc',/\b(?:apple|aapl)c?\b/i],['TSLAc',/\b(?:tesla|tsla)c?\b/i],['NVDAc',/\b(?:nvidia|nvda)c?\b/i],['GOOGLc',/\b(?:google|alphabet|googl)c?\b/i]];
 const intro=id=>'Santa Drop '+id+' gives you one chance at a stock gift. Pick Apple, Tesla, NVIDIA or Google to research. A completed report counts even if the evidence says to wait.';
 const status=row=>({
- queued:'Your research is complete. Your Santa draw is pending. Ask ìDid I win?î to check it.',
+ queued:'Your research is complete. Your Santa draw is pending. Ask ‚ÄúDid I win?‚Äù to check it.',
  mined:'Your Santa draw is confirming on Base. Your entry is saved.',
  signed:'Your Santa draw is confirming on Base. Your entry is saved.',
  won:'You won a Santa stock gift. Your 70% share and the 30% to gift are reserved.',
@@ -28,7 +28,12 @@ export async function santaTurn({message,owner,configured,db,eligible,research})
  let {rows:[job]}=await sql.query("select * from dinn_santa_jobs where owner=$1 order by (state='won') desc, drop_id desc limit 1",[owner]);
  if(!explicit&&!job)return null;
  if(!explicit&&stockRequest&&job?.state!=='research')return null;
- if(job?.state==='won'||job?.state==='queued'||job?.state==='signed'||job?.state==='mined')return status(job);
+ if(job?.state==='won'){
+  const {rows:[paid]}=await sql.query("select tx_hash from dinn_santa_payouts where owner=$1 and drop_id=$2 and kind='keep' and state='done'",[owner,job.drop_id]);
+  if(paid)return 'Happy holidays! Your 70% reached your Dinn wallet on Base. View your receipt: https://basescan.org/tx/'+paid.tx_hash;
+  return status(job);
+ }
+ if(job?.state==='queued'||job?.state==='signed'||job?.state==='mined')return status(job);
  if(explicit){
   const entry=await eligible(sql,owner);
   if(!entry)return status(job)||'There is no Santa draw available for your account right now.';
@@ -46,7 +51,7 @@ export async function santaTurn({message,owner,configured,db,eligible,research})
  try{result=await research(ticker);}catch{}
  const report=result?.data;
  if(report?.chainId!==8453||report.identity?.status!=='matched'||report.identity.symbol!==ticker||!report.checkedAt||!result.message)
-  return 'I couldnít finish verifying '+ticker+'. Your entry is still available. Say ìretry researchî.';
+  return 'I couldn‚Äôt finish verifying '+ticker+'. Your entry is still available. Say ‚Äúretry research‚Äù.';
  const updated=await sql.query("update dinn_santa_jobs set state='queued',report=$4 where owner=$1 and drop_id=$2 and ticker=$3 and state='research' returning state",[owner,job.drop_id,ticker,result.message]);
  if(!updated.rows.length){
   const latest=(await sql.query('select state from dinn_santa_jobs where owner=$1 and drop_id=$2',[owner,job.drop_id])).rows[0];

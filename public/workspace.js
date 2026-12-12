@@ -120,6 +120,10 @@ async function api(path,data,signal){const r=await fetch(path,{method:'POST',hea
 mountGiftInbox($('gift-inbox'),()=>({user,wallet:account}),id=>{
  view('assistant');
  submitChoice('Enter Santa Drop '+id);
+},async typed=>{
+ if(walletSource!=='embedded'||!walletSignTypedData||account?.toLowerCase()!==typed.message.owner.toLowerCase())throw Error('Choose your Dinn wallet to share this gift.');
+ const {signature}=await walletSignTypedData(typed,{address:account});
+ return signature;
 });
 const showCommunity=mountCommunity($('community-view'),()=>user,community=>savePage('community',community));
 window.addEventListener('dinn:open-my-profile',()=>{if(user)view('community','self');});
@@ -1432,6 +1436,10 @@ function armBaseFeeClaim(review) {
 function renderToolResult(body,result){
 
  renderAssistantText(body,result.message||'');
+ if(result.actions?.some(action=>action.id==='santa_winner')){
+  const open=document.createElement('button');open.className='subtle';open.textContent='Open my Santa gift';
+  open.onclick=()=>window.dispatchEvent(new Event('dinn:open-santa-gift'));body.append(open);
+ }
 
  if(result.tokenState){const extra=document.createElement('p');extra.className='research-transcript';extra.textContent=['Token: '+result.tokenState.address,'Fee recipient: '+result.tokenState.feeRecipient,'Fees shown for: '+result.tokenState.viewerAccount,'Checked at block '+result.tokenState.blockNumber+' · '+result.tokenState.checkedAt,result.tokenState.claimScope].filter(Boolean).join('\n');body.append(extra);}
  if(result.toolsUsed?.some(name=>['research_base_stock','research_base_stock_paired_token'].includes(name)))selectedToken=null;

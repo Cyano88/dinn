@@ -1,8 +1,12 @@
+import {payoutSchema,santaPayoutRequest} from './santa-payout.mjs';
+import {walletUsdPrice} from './robinhood-wallet.mjs';
+import {createPublicClient,http} from 'viem';
+import {serverRpcUrl} from './rpc-config.mjs';
 import {startSantaSync} from './santa-sync.mjs';
 ﻿import {santaChatSchema,santaTurn} from './santa-chat.mjs';
 import {liveSantaEntry,santaConfig} from './santa-sync.mjs';
 import {relaySantaDraw,santaSigner} from './santa-relay.mjs';
-import {feeGift,giftSchema,sharedCard,giftWallet,santaNotice} from './fee-gifts.mjs';
+import {feeGift,giftSchema,sharedCard,giftWallet,giftRecipient,santaNotice} from './fee-gifts.mjs';
 import {Pool} from 'pg';
 import {PrivyClient} from '@privy-io/node';
 import {randomUUID} from 'node:crypto';
@@ -20,6 +24,7 @@ export const communitySchema = `
  CREATE INDEX IF NOT EXISTS dinn_community_follow_target ON dinn_community_follows(target);
  ${giftSchema}
  ${santaChatSchema}
+ ${payoutSchema}
 `;
 let pool, ready, privy;
 async function database(){
@@ -59,6 +64,14 @@ export async function communityRequest(action,data,req,{db=database,verify=async
    if(!rows.length)throw fail(409,'This account is linked to a different Community profile.');
    return {id:rows[0].id};
   }catch(e){if(e.code==='23505')throw fail(409,'This X account already has a Community profile.');throw e;}
+ }
+ if(action.startsWith('gift-santa-')){
+  const drop=santaConfig(process.env.DINN_SANTA_DROPS).find(d=>d.id===data.drop);
+  const wallet=giftWallet(await lookup(owner));
+  if(!drop||!wallet||wallet.toLowerCase()!==String(data.wallet).toLowerCase())throw fail(403,'Choose your Dinn wallet.');
+  const client=createPublicClient({transport:http(serverRpcUrl(8453))});
+  return santaPayoutRequest(action,data,{sql,owner,wallet,drop,priceFor:token=>walletUsdPrice(8453,token),resolveMember:id=>giftRecipient(sql,id,lookup),
+   verifySignature:(typed,signature)=>client.verifyTypedData({...typed,address:wallet,signature})});
  }
  if(action.startsWith('gift-')){
   if(['gift-recipient','gift-create','gift-wallet-review'].includes(action)&&!uuid.test(String(data.id)))throw fail(400,'Choose a Community member.');

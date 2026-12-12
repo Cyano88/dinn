@@ -14,6 +14,7 @@ import {santaNotice} from '../../src/fee-gifts.mjs';
 import {syncSantaPage,canEnterSanta} from '../../src/santa-sync.mjs';
 import {generateMnemonic,english,mnemonicToAccount} from 'viem/accounts';
 import {relaySantaDraw} from '../../src/santa-relay.mjs';
+import {santaCards,santaPayoutRequest} from '../../src/santa-payout.mjs';
 import {santaTurn} from '../../src/santa-chat.mjs';
 import {drawEntry} from './draw.mjs';
 
@@ -65,7 +66,7 @@ test('fund four stocks, record misses, serialize competing draws and pay each fi
   for(const [i,addr] of [recipient,other,accounts[5]].entries())await write(santa,'draw',[addr,0n,BigInt(3-i),BigInt(3-i)]);
   assert.equal(await canEnterSanta(c,[firstDrop],1,accounts[7]),false);await sync(firstDrop);
   assert.equal(await santaNotice(sql,'new'),null);
-  const next=await deploy('SantaRewards.sol','SantaRewards',[issuer,[stocks[0].address],10n]);
+  const next=await deploy('SantaRewards.sol','SantaRewards',[issuer,[stocks[0].address],1n]);
   await write(stocks[0],'approve',[next.address,101n]);const secondReceipt=await write(next,'fund',[stocks[0].address,101n,1]);
   const secondDrop={...firstDrop,id:2,contract:next.address,fundingHash:secondReceipt.transactionHash};
   await sync(secondDrop);assert.deepEqual(await santaNotice(sql,'miss'),{id:2});assert.equal(await santaNotice(sql,'winner'),null);
@@ -87,6 +88,32 @@ test('fund four stocks, record misses, serialize competing draws and pay each fi
   assert.equal(await read(next,'entered',[participant]),true);
   const restored=await turn('Did I win?');assert.match(restored,/You won|No gift this time/);
   assert.equal(await turn('Santa Dinn'),restored);
+  const memberId='11111111-2222-4333-8444-555555555555';
+  await sql.query("insert into dinn_community_profiles(id,owner,x_id,handle,name) values($1,'friend','x-friend','testfriend','Friend')",[memberId]);
+  const opts={sql,owner:'researcher',wallet:participant,drop:secondDrop,resolveMember:async id=>{
+   assert.equal(id,memberId);return {wallet:recipient,handle:'testfriend'};
+  },verifySignature:(typed,signature)=>c.verifyTypedData({...typed,signature,address:participant})};
+  const params={source:participant.toLowerCase(),id:memberId};
+  const act=(kind,extra={},as=opts)=>santaPayoutRequest('gift-santa-'+kind,{...params,...extra},as);
+  const card=(await santaCards(sql,'researcher',participant))[0];assert.equal(card.phase,'choose');
+  assert.equal((await act('members')).members[0].handle,'testfriend');
+  await assert.rejects(act('claim'),/Share/);
+  const {typed}=await act('review');const sig=await w.signTypedData({...typed,account:participant});
+  await act('share',{deadline:Number(typed.message.deadline),signature:sig});
+  const settle=async()=>{await relaySantaDraw(db,[firstDrop,secondDrop],signer);await c.request({method:'anvil_mine',params:['0x80']});for(let i=0;i<2;i++)await relaySantaDraw(db,[firstDrop,secondDrop],signer);};
+  await settle();
+  assert.equal((await act('status')).card.phase,'claim');
+  const recipientOpts={...opts,owner:'friend',wallet:recipient};
+  assert.equal((await act('status',{},recipientOpts)).card.incoming,true);
+  await assert.rejects(act('claim',{},{...opts,owner:'impostor'}),/unavailable/);
+  await act('claim');await act('claim');await settle();
+  const keep=(await act('status')).card;assert.equal(keep.phase,'paid');assert.match(keep.receipt,/^0x/);
+  assert.equal(await read(stocks[0],'balanceOf',[participant]),71n);
+  assert.match(await turn('claim it'),/Happy holidays.*basescan/);
+  await act('claim',{},recipientOpts);await settle();
+  assert.equal((await act('status',{},recipientOpts)).card.phase,'paid');
+  assert.equal(await read(stocks[0],'balanceOf',[recipient]),60n);
+
   assert.equal((await sql.query('select count(*)::int as n from dinn_santa_jobs')).rows[0].n,1);
   assert.equal(await read(santa,'boxesLeft'),0n);assert.equal(drawEntry(other,0n,0n),null);
   await assert.rejects(write(santa,'draw',[accounts[6],0n,1n,1n]));

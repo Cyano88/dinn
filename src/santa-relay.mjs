@@ -1,10 +1,11 @@
-import {createPublicClient,createWalletClient,decodeEventLog,encodeFunctionData,http,keccak256,parseAbi} from 'viem';
+import {createPublicClient,createWalletClient,decodeEventLog,encodeFunctionData,erc20Abi,http,keccak256,parseAbi} from 'viem';
 import {privateKeyToAccount} from 'viem/accounts';
 import {base} from 'viem/chains';
 import {drawEntry} from '../campaigns/santa/draw.mjs';
 import {canEnterSanta} from './santa-sync.mjs';
 import {serverRpcUrl} from './rpc-config.mjs';
 
+import {payoutAbi} from "./santa-payout.mjs";
 const abi=parseAbi(['function issuer() view returns(address)','function entriesLeft() view returns(uint256)','function boxesLeft() view returns(uint256)','function draw(address owner,uint256 ticket,uint256 expectedEntries,uint256 expectedBoxes)','event Drawn(address indexed owner,bool won)']);
 // Use a dedicated issuer. Persist signed bytes before broadcasting, so a crash can replay only the same transaction.
 export async function relaySantaDraw(pool,drops,signer){
@@ -16,12 +17,32 @@ async function processJob(pool,drops,{client,wallet,account},finalize){
  try{
   locked=(await db.query('select pg_try_advisory_lock(806532) as locked')).rows[0].locked;
   if(!locked)return;
-  const job=(await db.query(finalize?"select * from dinn_santa_jobs where state='mined' order by created_at limit 1":"select * from dinn_santa_jobs where state in ('signed','queued') order by (state='signed') desc,created_at limit 1")).rows[0];
+  const states=finalize?['mined']:['signed','queued'];
+  const {rows:[job]}=await db.query(`select j.owner,j.wallet,j.drop_id,j.state,j.raw_tx,j.tx_hash,j.created_at,
+   'draw' as kind,null::text as destination,null::bigint as deadline,null::text as signature,j.prize
+   from dinn_santa_jobs j where j.state=any($1)
+   union all select p.owner,j.wallet,p.drop_id,p.state,p.raw_tx,p.tx_hash,p.created_at,
+   p.kind,p.destination,p.deadline,p.signature,j.prize from dinn_santa_payouts p
+   join dinn_santa_jobs j using(owner,drop_id) where p.state=any($1)
+   order by state desc,created_at limit 1`,[states]);
   if(!job)return;
   const drop=drops.find(d=>d.id===job.drop_id);
   if(!drop)throw Error('Missing campaign configuration');
-  const update=(state,raw=null,hash=null)=>db.query('update dinn_santa_jobs set state=$3,raw_tx=$4,tx_hash=$5 where owner=$1 and drop_id=$2',[job.owner,job.drop_id,state,raw,hash]);
-  if(job.state==='queued'){
+  const payout=job.kind!=='draw';
+  const update=(state,raw=null,hash=null)=>payout?
+   db.query('update dinn_santa_payouts set state=$3,raw_tx=$4,tx_hash=$5 where owner=$1 and drop_id=$2 and kind=$6',[job.owner,job.drop_id,state,raw,hash,job.kind]):
+   db.query('update dinn_santa_jobs set state=$3,raw_tx=$4,tx_hash=$5 where owner=$1 and drop_id=$2',[job.owner,job.drop_id,state,raw,hash]);
+  if(job.state==='queued'&&payout){
+   if(await client.getChainId()!==8453)throw Error('Incorrect payout network');
+   const share=job.kind==='share';
+   const method={abi:payoutAbi,functionName:share?'share':'claim',args:share?
+    [job.wallet,job.destination,BigInt(job.deadline),job.signature]:[job.wallet,job.kind==='collect']};
+   try{await client.simulateContract({address:drop.contract,...method,account});}
+   catch(e){if(e.walk?.(x=>x.name==='ContractFunctionRevertedError')){await update('failed');return;}throw e;}
+   const tx=await wallet.prepareTransactionRequest({account,to:drop.contract,data:encodeFunctionData(method)});
+   job.raw_tx=await wallet.signTransaction({...tx,account});job.tx_hash=keccak256(job.raw_tx);
+   await update('signed',job.raw_tx,job.tx_hash);
+  }else if(job.state==='queued'){
    if(!await canEnterSanta(client,drops,drop.id,job.wallet)){
     // A stale or misconfigured RPC must never consume an entry.
     if(await client.getChainId()!==8453)throw Error('Incorrect Santa network');
@@ -52,12 +73,32 @@ async function processJob(pool,drops,{client,wallet,account},finalize){
   if(!finalize){await update('mined',job.raw_tx,job.tx_hash);return;}
   const final=await client.getBlock({blockTag:'finalized'});
   if(receipt.blockNumber>final.number||(await client.getBlock({blockNumber:receipt.blockNumber})).hash!==receipt.blockHash)return;
-  if(receipt.status==='reverted'){await update('queued');return;}
+  if(receipt.status==='reverted'){await update(payout?'failed':'queued');return;}
   for(const log of receipt.logs){
    if(log.address.toLowerCase()!==drop.contract.toLowerCase())continue;
-   let ev;try{ev=decodeEventLog({abi,data:log.data,topics:log.topics});}catch{continue;}
+   let ev;try{ev=decodeEventLog({abi:[...abi,...payoutAbi],data:log.data,topics:log.topics});}catch{continue;}
+   if(payout){
+    if(ev.args.owner?.toLowerCase()!==job.wallet)continue;
+    const total=BigInt(job.prize.raw),part=total*30n/100n,amount=job.kind==='keep'?total-part:part;
+    if(ev.args.amount!==amount)continue;
+    if(job.kind==='share'?ev.eventName==='Shared'&&ev.args.recipient.toLowerCase()===job.destination:
+      ev.eventName==='Paid'&&ev.args.to.toLowerCase()===job.destination&&ev.args.token.toLowerCase()===job.prize.token&&ev.args.recipientShare===(job.kind==='collect')){
+     await update('done',null,job.tx_hash);return;
+    }
+    continue;
+   }
    if(ev.eventName==='Drawn'&&ev.args.owner.toLowerCase()===job.wallet){
-    await update(ev.args.won?'won':'missed',null,job.tx_hash);return;
+    if(ev.args.won){
+     const reserved=receipt.logs.filter(l=>l.address.toLowerCase()===drop.contract.toLowerCase()).flatMap(l=>{
+      try{const e=decodeEventLog({abi:payoutAbi,data:l.data,topics:l.topics});return e.eventName==='Reserved'&&e.args.owner.toLowerCase()===job.wallet?[e.args]:[];}catch{return [];}
+     });
+     if(reserved.length!==1)throw Error('Missing reserved prize');
+     const {token,amount}=reserved[0];
+     const [symbol,decimals]=await Promise.all(['symbol','decimals'].map(functionName=>client.readContract({address:token,abi:erc20Abi,functionName,blockNumber:receipt.blockNumber})));
+     const prize={token:token.toLowerCase(),raw:String(amount),symbol,decimals};
+     await db.query("update dinn_santa_jobs set state='won',raw_tx=null,prize=$3 where owner=$1 and drop_id=$2",[job.owner,job.drop_id,JSON.stringify(prize)]);
+    }else await update('missed',null,job.tx_hash);
+    return;
    }
   }
   throw Error('Santa receipt has no matching draw');
