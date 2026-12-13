@@ -51,3 +51,12 @@ test('pool price uses token order and decimals, pins reads and rejects stale USD
  liquidity=0n;
  assert.equal(await read(row,0),null);
 });
+
+test('missing liquidity falls back independently of available cap and FDV; an explicit zero is preserved',async()=>{
+ const data={id:'base_'+item.curve,attributes:{address:item.curve,reserve_in_usd:'23.45'},relationships:{base_token:{data:{id:'base_'+item.token}},quote_token:{data:{id:'base_'+item.pairToken}}}};
+ const check=liquidity=>bankrDirectoryMarket(item,async url=>Response.json(url.includes('geckoterminal')?{data}:url.includes('dexscreener')?{pairs:[{...dex,liquidity}]}:bankr));
+ assert.equal((await check(null)).liquidityUsd,23.45);
+ assert.equal((await check({usd:0})).liquidityUsd,0);
+ data.relationships.base_token.data.id='base_other';
+ assert.equal((await check(null)).liquidityUsd,null);
+});

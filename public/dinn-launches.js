@@ -187,6 +187,7 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
   const metric=(label,value)=>{const cell=node('div','dinn-launch-market');cell.append(node('span','metric-label',label),node('strong','',value??'—'));return cell;};
   const usd=value=>value==null||value===''?null:formatUsd(String(value));
   const liquidityCell=metric('Liquidity',usd(market.liquidityUsd));
+  if(market.liquiditySource)liquidityCell.title=market.liquiditySource+' \u00b7 '+(market.liquidityUsdAsOf||market.checkedAt);
   const volumeCell=metric('24h volume',usd(market.volume24hUsd));
   volumeCell.classList.add('launch-volume');
   const cap=m.launchCap,capValue=cap?.usd!=null?formatUsd(cap.usd):cap?.quote!=null?Number(cap.quote).toLocaleString(undefined,{maximumSignificantDigits:5})+' '+(pair||''):market.marketCapUsd?formatUsd(market.marketCapUsd):null;

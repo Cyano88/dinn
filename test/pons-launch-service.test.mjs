@@ -100,3 +100,13 @@ test('My launches uses the authenticated linked wallets and skips external looku
  const result=await f.service.handle(f.req,'/api/dinn/launches/list',{chainId:8453,filter:'mine',query:token});
  assert.equal(result.status,200);assert.deepEqual(result.body.items,[]);assert.equal(result.body.searchNotice,'');
 });
+
+test('a missing Base pool liquidity read retains its own value, source and observation time',async()=>{
+ const f=fixture({fetchImpl:async()=>{throw Error('unavailable')}});
+ f.store.list=async()=>({items:[{chainId:8453,token,curve,pairToken:account,name:'Example',symbol:'EX'}],total:1});
+ const checkedAt='2026-12-10T00:00:00Z';
+ f.store.getValuationSnapshots=async()=>({liquidityUsd:{value:'510.25',source:'GeckoTerminal',checkedAt}});
+ const result=await f.service.handle(f.req,'/api/dinn/launches/list',{chainId:8453,filter:'all'});
+ const {market}=result.body.items[0].metrics;
+ assert.deepEqual([market.liquidityUsd,market.liquiditySource,market.liquidityUsdAsOf],[510.25,'GeckoTerminal',checkedAt]);
+});

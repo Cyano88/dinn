@@ -164,6 +164,13 @@ export function createPonsLaunchService({env=process.env,verify,lookupOwner,stor
      if(market[field])await store.saveValuationSnapshot(8453,item.token,field,market[field],market[field==='fdvUsd'?'fdvSource':'marketCapSource']||market.source,market.checkedAt);
      else if(snapshots[field]){market[field]=snapshots[field].value;market[field==='fdvUsd'?'fdvSource':'marketCapSource']=snapshots[field].source;market[field+'AsOf']=snapshots[field].checkedAt;}
     }
+    if(market.liquidityUsd!=null&&market.liquiditySource){
+     await store.saveValuationSnapshot(8453,item.token,'liquidityUsd',market.liquidityUsd,market.liquiditySource,market.checkedAt);
+    }else if(snapshots.liquidityUsd){
+     market.liquidityUsd=Number(snapshots.liquidityUsd.value);
+     market.liquiditySource=snapshots.liquidityUsd.source;
+     market.liquidityUsdAsOf=snapshots.liquidityUsd.checkedAt;
+    }
     if(market.volume24hUsd)await store.saveValuationSnapshot(8453,item.token,'volume24hUsd',market.volume24hUsd,market.source,market.checkedAt);
     const metrics={market};metricsCache.set(key,{at:now(),value:metrics});if(metricsCache.size>500)metricsCache.delete(metricsCache.keys().next().value);
     return {...item,metrics};
