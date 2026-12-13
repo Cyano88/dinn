@@ -8,6 +8,13 @@ test('Community verifies identity, searches real profiles and counts follows onc
  const call=(owner,action,data={})=>communityRequest(action,data,{headers:{authorization:'Bearer '+owner}},opts);
  await assert.rejects(communityRequest('list',{},{headers:{}},opts),e=>e.status===401);
  const {id:a}=await call('alice','join',{handle:'mallory'});
+ const token='0x'+'3'.repeat(40);
+ for(let i=0;i<2;i++)await call('alice','launch-follow',{token,follow:true});
+ assert.deepEqual((await call('alice','launch-following',{tokens:[token]})).tokens,[token]);
+ assert.deepEqual((await call('alice','launch-followers',{token})).rows.map(x=>x.handle),['alice']);
+ assert.deepEqual((await call('alice','launch-followers',{token:'0x'+'4'.repeat(40)})).rows,[]);
+ await call('alice','launch-follow',{token,follow:false});
+ assert.deepEqual((await call('alice','launch-followers',{token})).rows,[]);
  const {id:b}=await call('bravo','join');
  assert.equal((await call('alice','join')).id,a);
  assert.equal((await call('alice','list',{q:'@Bravo'})).profiles[0].id,b);

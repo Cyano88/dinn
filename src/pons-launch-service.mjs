@@ -57,7 +57,7 @@ async function registeredCandidates(addresses,env){
  return {addresses:found.filter(Boolean),partial:found.includes(null)};
 }
 
-export function createPonsLaunchService({env=process.env,verify,storeFactory=createPonsLaunchStore,verifyReceipt=ponsReceipt,readMetrics=ponsTokenState,searchExplorer=blockscoutRead,findRegistered=registeredCandidates,fetchImpl=fetch,now=Date.now,readCreatorFees=readBankrCreatorFees}={}){
+export function createPonsLaunchService({env=process.env,verify,lookupOwner,storeFactory=createPonsLaunchStore,verifyReceipt=ponsReceipt,readMetrics=ponsTokenState,searchExplorer=blockscoutRead,findRegistered=registeredCandidates,fetchImpl=fetch,now=Date.now,readCreatorFees=readBankrCreatorFees}={}){
  let client,storePromise;const activityCache=new Map();const metricsCache=new Map(),feeCache=new Map();
  let senderBackfill,nextSenderCheck=0;
  async function walletLaunches(account){
@@ -139,16 +139,22 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
    if(Object.keys(data).some(k=>!['query','limit','offset','filter','chainId'].includes(k)))return {status:400,body:{error:'Unexpected launch history field.'}};
    const query=data.query===undefined?'':data.query;if(typeof query!=='string'||query.length>64||/[\x00-\x1f\x7f]/.test(query))return {status:400,body:{error:'Search must be 64 characters or fewer.'}};
    const limit=data.limit===undefined?10:data.limit,offset=data.offset===undefined?0:data.offset;if(!Number.isInteger(limit)||limit<1||limit>10||!Number.isInteger(offset)||offset<0||offset>10000)return {status:400,body:{error:'Invalid launch history page.'}};
-   const filter=data.filter??'all';if(!['all','trending','special','curve','graduated'].includes(filter))return {status:400,body:{error:'Unknown launch filter.'}};
+   const filter=data.filter??'all';if(!['all','mine','trending','special','curve','graduated'].includes(filter))return {status:400,body:{error:'Unknown launch filter.'}};
    const chainId=data.chainId;if(chainId!==undefined&&chainId!==8453&&chainId!==4663)return {status:400,body:{error:'Unsupported launch network.'}};
    const store=await getStore();
-   const rows=await store.list({query:query.trim(),limit:10,offset:0});
+   let creatorWallets;
+   if(filter==='mine'){
+    const identity=lookupOwner?await lookupOwner(owner):await client.users()._get(owner);
+    creatorWallets=(identity.linked_accounts||[]).filter(a=>a.type==='wallet'&&a.chain_type==='ethereum'&&validAddress(a.address)).map(a=>a.address.toLowerCase());
+   }
+   const scope={query:query.trim(),...(creatorWallets?{creatorWallets}:{})};
+   const rows=await store.list({...scope,limit:10,offset:0});
    while(rows.items.length<rows.total){
-    const next=await store.list({query:query.trim(),limit:100,offset:rows.items.length});
+    const next=await store.list({...scope,limit:100,offset:rows.items.length});
     if(!next.items.length)break;
     rows.items.push(...next.items);
    }
-   const catalogRows=rows.items.filter(item=>(chainId!==8453 || item.chainId===8453) && listed(item.chainId,item.token));
+   const catalogRows=rows.items.filter(item=>(chainId!==8453||item.chainId===8453)&&listed(item.chainId,item.token));
    const selected=filter==='special'?catalogRows.filter(pickFor):catalogRows;
    const enriched=await mapLimit(selected,3,async item=>{if(item.chainId===8453){
     const key='8453:'+item.token.toLowerCase(),cached=metricsCache.get(key);
@@ -192,7 +198,7 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
    const external=[];
    let searchNotice='';
    const term=query.trim().replace(/^\$/,'');
-   if(chainId!==8453&&filter!=='special'&&(!offset||data.filter!==undefined)&&(validAddress(term)||term.length>=2&&!/^0x/i.test(term))){
+   if(filter!=='mine'&&chainId!==8453&&filter!=='special'&&(!offset||data.filter!==undefined)&&(validAddress(term)||term.length>=2&&!/^0x/i.test(term))){
     try{
      let candidates=[term];
      if(!validAddress(term)){
@@ -218,7 +224,7 @@ export function createPonsLaunchService({env=process.env,verify,storeFactory=cre
      external.push(...matches.filter(Boolean));
     }catch{searchNotice='Pons search is unavailable. Try the token contract address.';}
    }
-   if(filter!=='special'&&(!offset||data.filter!==undefined)&&validAddress(term)&&listed(8453,term)&&!items.some(item=>item.chainId===8453&&item.token.toLowerCase()===term.toLowerCase())){
+   if(filter!=='mine'&&filter!=='special'&&(!offset||data.filter!==undefined)&&validAddress(term)&&listed(8453,term)&&!items.some(item=>item.chainId===8453&&item.token.toLowerCase()===term.toLowerCase())){
     try{
      const response=await fetchImpl('https://api.bankr.bot/token-launches/'+term.toLowerCase(),{signal:AbortSignal.timeout(5000),redirect:'error'});
      if(response.ok){

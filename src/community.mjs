@@ -1,3 +1,4 @@
+import {baseHolderSnapshot} from './base-stock-paired-research.mjs';
 import {payoutSchema,santaPayoutRequest} from './santa-payout.mjs';
 import {walletUsdPrice} from './robinhood-wallet.mjs';
 import {createPublicClient,http} from 'viem';
@@ -20,6 +21,10 @@ export const communitySchema = `
   follower uuid REFERENCES dinn_community_profiles(id) ON DELETE CASCADE,
   target uuid REFERENCES dinn_community_profiles(id) ON DELETE CASCADE,
   PRIMARY KEY (follower,target), CHECK (follower <> target)
+ );
+ CREATE TABLE IF NOT EXISTS dinn_base_launch_follows (
+  token text not null,profile uuid not null references dinn_community_profiles(id) on delete cascade,
+  followed_at timestamptz not null default now(),primary key(token,profile)
  );
  CREATE INDEX IF NOT EXISTS dinn_community_follow_target ON dinn_community_follows(target);
  ${giftSchema}
@@ -44,7 +49,7 @@ const fields=`p.id,p.handle,p.name,p.avatar,
  (select count(*)::int from dinn_community_follows f where f.follower=p.id) as following,
  exists(select 1 from dinn_community_follows f where f.target=p.id and f.follower=$1) as followed`;
 export async function communityRequest(action,data,req,{db=database,verify=async token=>(await identity().utils().auth().verifyAccessToken(token)).user_id,lookup=id=>identity().users()._get(id)}={}){
- if(!action.startsWith('gift-')&&!['list','profile','join','follow'].includes(action))throw fail(404,'Unknown Community action.');
+ if(!action.startsWith('gift-')&&!['list','profile','join','follow','launch-follow','launch-followers','launch-holders','launch-following'].includes(action))throw fail(404,'Unknown Community action.');
  const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
  if(!token||token.length>12000)throw fail(401,'Sign in to open Community.');
  let owner;
@@ -79,6 +84,28 @@ export async function communityRequest(action,data,req,{db=database,verify=async
   return feeGift(action,data,{sql,owner,lookup});
  }
  const me=await self();
+ if(action.startsWith('launch-')){
+  const token=String(data.token||'').toLowerCase(),offset=data.offset??0;
+  if(action==='launch-following'){
+   if(!Array.isArray(data.tokens)||data.tokens.length>20||!data.tokens.every(t=>/^0x[a-f0-9]{40}$/.test(t)))throw fail(400,'Invalid token list.');
+   return {tokens:(await sql.query('select token from dinn_base_launch_follows where profile=$1 and token=any($2::text[])',[me,data.tokens])).rows.map(r=>r.token)};
+  }
+  if(!/^0x[a-f0-9]{40}$/.test(token)||!Number.isSafeInteger(offset)||offset<0||offset>100000)throw fail(400,'Invalid Base token or page.');
+  if(action==='launch-holders'){
+   const snapshot=await baseHolderSnapshot(token,fetch,AbortSignal.timeout(15000),serverRpcUrl(8453));
+   if(!snapshot)throw fail(503,'Holder data is unavailable.');
+   return {rows:snapshot.largestBalancesInSample||[],total:snapshot.holderCount,checkedAt:snapshot.checkedAt};
+  }
+  if(action==='launch-follow'){
+   if(!me)throw fail(403,'Link X in your profile to follow a launch.');
+   if(typeof data.follow!=='boolean')throw fail(400,'Choose follow or unfollow.');
+   if(data.follow)await sql.query('insert into dinn_base_launch_follows(token,profile) values($1,$2) on conflict do nothing',[token,me]);
+   else await sql.query('delete from dinn_base_launch_follows where token=$1 and profile=$2',[token,me]);
+   return {followed:data.follow};
+  }
+  const {rows}=await sql.query('select p.handle,p.name from dinn_base_launch_follows f join dinn_community_profiles p on p.id=f.profile where token=$1 order by followed_at desc,profile limit 21 offset $2',[token,offset]);
+  return {rows:rows.slice(0,20),more:rows.length>20};
+ }
  if(action==='list'){
   const {tab='discover',q='',offset=0}=data;
   if(!['discover','following','followers'].includes(tab)||typeof q!=='string'||q.length>80||!Number.isSafeInteger(offset)||offset<0||offset>100000)throw fail(400,'Invalid search.');

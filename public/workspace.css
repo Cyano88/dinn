@@ -536,3 +536,16 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
 .santa-result summary::-webkit-details-marker{display:none}
 .santa-result[open] summary p{display:none}
 .santa-result .santa-invitation-content p{margin:0;font-size:14px;line-height:1.45}
+
+.launch-token-link{display:flex;align-items:center;gap:.65rem;min-width:0;color:inherit;text-decoration:none}
+.show-token-page>:not(.launch-token-page){display:none!important}
+.launch-token-page{max-width:900px;margin:auto}.launch-token-page>a{display:inline-block;margin-bottom:1rem}
+.launch-token-page .dinn-launch-row{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;height:auto}
+.launch-token-page .dinn-launch-identity,.launch-token-page .launch-details-body,.launch-audience{flex-basis:100%;min-width:0}
+.launch-token-page .metric-label{display:block}.launch-token-page .launch-details-body{display:block}
+.launch-audience-tabs{display:flex;gap:.5rem}.launch-audience-tabs [aria-pressed=true]{font-weight:700}
+.launch-audience-row{display:flex;justify-content:space-between;padding:.6rem 0;color:inherit;border-bottom:1px solid #e6eae7;overflow-wrap:anywhere}
+.dinn-launches-view.show-token-page{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.launch-token-page,.launch-token-page .dinn-launch-row,.launch-token-page .launch-details-body{min-width:0;max-width:100%;box-sizing:border-box}
+.launch-token-page .launch-inline-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-width:0}
+.launch-token-page .launch-trade-links{min-width:0;flex-wrap:wrap}

@@ -131,7 +131,7 @@ window.addEventListener('dinn:open-my-profile',()=>{if(user)view('community','se
 function savePage(name,community=null){
  if(user)window.history.replaceState({...window.history.state,dinnPage:{name,community,owner:user}},'');
 }
-function view(name,member){savePage(name,name==='community'?member:null);showCommunity(name==='community',member);if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','tools','agent-access','integrate','community','fee-rewards','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='fee-rewards'?'Fee rewards':name==='feedback-feed'?'Feedback feed':name==='tools'?'Dinn tools':name==='agent-access'?'Agent access':name==='integrate'?'Integrate Dinn':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh();if(name==='launches'){launchesView?.activate();}else launchesView?.deactivate();requestAnimationFrame(revealActiveMobileTab);}
+function view(name,member){if(name!=='launches'&&launchesView&&!$('launches-view').hidden)launchesView.leaveTokenPage();savePage(name,name==='community'?member:null);showCommunity(name==='community',member);if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','tools','agent-access','integrate','community','fee-rewards','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='fee-rewards'?'Fee rewards':name==='feedback-feed'?'Feedback feed':name==='tools'?'Dinn tools':name==='agent-access'?'Agent access':name==='integrate'?'Integrate Dinn':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh();if(name==='launches'){launchesView?.activate();}else launchesView?.deactivate();requestAnimationFrame(revealActiveMobileTab);}
 
 function scrollChat(){requestAnimationFrame(()=>$('chat-thread').scrollTop=$('chat-thread').scrollHeight);}
 
@@ -160,7 +160,10 @@ function restore(){const restored=restoreChatState(read('chat'));chatPendingAppr
 function keepBrief(){save('pons-brief',{...brief,launchpad:'pons',chainId:4663});save('setup',{awaiting,active:setupActive,requestedSupply});syncBrief();}
 
 $('rewards-discover').onclick=()=>view('community',{tab:'discover',offset:0});
-document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view));
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
+ if(new URLSearchParams(location.search).has('launch')&&b.dataset.view==='launches'){location.assign('/?launches=all');return;}
+ launchesView?.leaveTokenPage();view(b.dataset.view);
+});
 
 
 
@@ -1669,7 +1672,7 @@ function researchLaunch(address,chainId){
  view('assistant');
  submitChoice(chainId===8453?'Research the Bankr stock-paired token '+address+' on Base':'Research '+address+' on Robinhood Chain');
 }
-launchesView=mountDinnLaunches({host:$('launches-view'),getAccount:()=>account,getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch,getGift:async item=>(await giftRequest('gift-active',{wallet:account,token:item.token})).gift,onGift:(item,stock)=>{
+launchesView=mountDinnLaunches({giftRequest,host:$('launches-view'),getAccount:()=>account,getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch,getGift:async item=>(await giftRequest('gift-active',{wallet:account,token:item.token})).gift,onGift:(item,stock)=>{
  const wallet=account,viewer=user;
  openFeeGift({item,stock,wallet,current:()=>user===viewer&&account===wallet&&walletSource==='embedded',provider,sendTransaction:walletSendTransaction,send:review=>walletUI.approveChat(review),refresh:()=>{launchesView?.walletChanged();void walletUI?.refresh();}});
 },onClaim:item=>{view('assistant');submitChoice('Claim fees on '+item.token+' on Base');},onTrade:(item,pair)=>{
@@ -1699,6 +1702,8 @@ window.addEventListener('launchflow:auth',()=>{
  if(!user){restoredPageOwner=null;return;}
  if(restoredPageOwner===user)return;
  restoredPageOwner=user;
+ const params=new URLSearchParams(location.search);
+ if(/^0x[a-f0-9]{40}$/i.test(params.get('launch')||'')||params.has('launches')){view('launches');return;}
  const page=window.history.state?.dinnPage;
  if(page?.owner===user&&Array.from(document.querySelectorAll('[data-view]')).some(b=>b.dataset.view===page.name)&&!linkedMember&&!marketplaceIdeaTarget()){
   view(page.name,page.community);

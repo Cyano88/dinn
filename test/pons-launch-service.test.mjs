@@ -93,3 +93,10 @@ test('Base directory keeps the verified token row when market snapshots fail',as
  assert.equal(result.body.items[0].token,token);
  assert.equal(result.body.items[0].metrics,null);
 });
+
+test('My launches uses the authenticated linked wallets and skips external lookup',async()=>{
+ const f=fixture({lookupOwner:async owner=>{assert.equal(owner,'privy-user-1');return {linked_accounts:[{type:'wallet',chain_type:'ethereum',address:account}]};},fetchImpl:async()=>{throw Error('Unexpected external lookup');}});
+ f.store.list=async opts=>{assert.deepEqual(opts.creatorWallets,[account]);return {items:[],total:0};};
+ const result=await f.service.handle(f.req,'/api/dinn/launches/list',{chainId:8453,filter:'mine',query:token});
+ assert.equal(result.status,200);assert.deepEqual(result.body.items,[]);assert.equal(result.body.searchNotice,'');
+});

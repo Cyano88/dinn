@@ -33,8 +33,14 @@ export async function createPonsLaunchStore({env=process.env,db}={}){
   },
   async saveValuationSnapshot(chainId,token,field,value,source,checkedAt){if(![4663,8453].includes(chainId)||!/^0x[0-9a-f]{40}$/i.test(token)||!['fdvUsd','marketCapUsd','volume24hUsd'].includes(field)||!(Number(value)>0)||!source||!Number.isFinite(Date.parse(checkedAt)))return;await db.query(`INSERT INTO dinn_launch_valuation_snapshots(chain_id,token_address,field,value,source,checked_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(chain_id,token_address,field) DO UPDATE SET value=EXCLUDED.value,source=EXCLUDED.source,checked_at=EXCLUDED.checked_at`,[chainId,token.toLowerCase(),field,String(value),source,checkedAt]);},
   async getValuationSnapshots(chainId,token){const rows=(await db.query(`SELECT field,value::text,source,checked_at FROM dinn_launch_valuation_snapshots WHERE chain_id=$1 AND token_address=$2`,[chainId,token.toLowerCase()])).rows;return Object.fromEntries(rows.map(row=>[row.field,{value:row.value,source:row.source,checkedAt:new Date(row.checked_at).toISOString()}]));},
-  async list({query='',limit=10,offset=0}={}){
+  async list({query='',limit=10,offset=0,creatorWallets}={}){
    const term=query.replace(/^\$/,''),q=term?'%'+term+'%':null;
+   if(creatorWallets){
+    const where=' from dinn_bankr_launches where launcher=any($1::text[]) and ($2::text is null or name ilike $2 or symbol ilike $2 or token_address ilike $2)';
+    const args=[creatorWallets,q];
+    const [page,count]=await Promise.all([db.query('select *,8453 as chain_id,pool_id as curve_address'+where+' order by launched_at desc,transaction_hash desc limit $3 offset $4',[...args,limit,offset]),db.query('select count(*)::int as total'+where,args)]);
+    return {items:page.rows.map(from),total:count.rows[0].total};
+   }
    const filtered=' FROM catalog WHERE ($1::text IS NULL OR name ILIKE $1 OR symbol ILIKE $1 OR token_address ILIKE $1)';
    const [items,count]=await Promise.all([db.query(catalog+' SELECT *'+filtered+' ORDER BY launched_at DESC,transaction_hash DESC LIMIT $2 OFFSET $3',[q,limit,offset]),db.query(catalog+' SELECT COUNT(*)::integer AS total'+filtered,[q])]);
    return {items:items.rows.map(from),total:count.rows[0]?.total||0};
