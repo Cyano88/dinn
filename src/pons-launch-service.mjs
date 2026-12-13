@@ -10,7 +10,6 @@ const specialPicks = new Map([
 // Retired from the public directory only. Receipts and wallet history remain searchable elsewhere.
 const retiredListings = new Set([
  '8453:0x93077eca908bd79fa3d96e99d3eac501e0cda6aa',
- '8453:0x71662ff274749699ff26113ccb8d32584fd767ad',
  '4663:0x49b7b200ab5ef1657e1dd9f0edf53c69d68384c1'
 ]);
 const listed = (chainId,token) => !retiredListings.has((chainId||4663)+':'+token.toLowerCase());
