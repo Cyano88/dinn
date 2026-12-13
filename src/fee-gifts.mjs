@@ -160,7 +160,7 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
    if(receipt.state==='verified')await sql.query("update dinn_fee_gifts set state='done',updated_at=now() where id=$1 and state='send-pending'",[g.id]);
   }));
   if(action==='gift-inbox'){
-   const {rows}=await sql.query(`select g.send_hash as hash,g.updated_at as at,g.terms->>'amount' as amount,g.terms->'asset'->>'symbol' as symbol,s.handle as sender,g.terms->>'note' as note,g.wallet from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient left join dinn_community_profiles s on s.owner=g.owner where p.owner=$1 and lower(g.terms->'to'->>'wallet')=$2 and g.state='done' and g.opened_at is null order by g.updated_at desc limit 20`,[owner,String(data.wallet).toLowerCase()]);
+   const {rows}=await sql.query(`select g.send_hash as hash,g.updated_at as at,g.terms->>'amount' as amount,g.terms->'asset'->>'symbol' as symbol,s.handle as sender,g.terms->>'note' as note,(g.claim_hash is not null) as "creatorFees",g.wallet from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient left join dinn_community_profiles s on s.owner=g.owner where p.owner=$1 and lower(g.terms->'to'->>'wallet')=$2 and g.state='done' and g.opened_at is null order by g.updated_at desc limit 20`,[owner,String(data.wallet).toLowerCase()]);
    let drop=null;
    if(process.env.DINN_SANTA_DROPS&&process.env.DINN_SANTA_ISSUER_KEY){
     try{

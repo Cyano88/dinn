@@ -1672,9 +1672,9 @@ function researchLaunch(address,chainId){
  view('assistant');
  submitChoice(chainId===8453?'Research the Bankr stock-paired token '+address+' on Base':'Research '+address+' on Robinhood Chain');
 }
-launchesView=mountDinnLaunches({giftRequest,host:$('launches-view'),getAccount:()=>account,getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch,getGift:async item=>(await giftRequest('gift-active',{wallet:account,token:item.token})).gift,onGift:(item,stock)=>{
+launchesView=mountDinnLaunches({giftRequest,host:$('launches-view'),getAccount:()=>account,getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch,getGift:async item=>(await giftRequest('gift-active',{wallet:account,token:item.token})).gift,onGift:(item,stock,recipient)=>{
  const wallet=account,viewer=user;
- openFeeGift({item,stock,wallet,current:()=>user===viewer&&account===wallet&&walletSource==='embedded',provider,sendTransaction:walletSendTransaction,send:review=>walletUI.approveChat(review),refresh:()=>{launchesView?.walletChanged();void walletUI?.refresh();}});
+ openFeeGift({item,stock,recipient,wallet,current:()=>user===viewer&&account===wallet&&walletSource==='embedded',provider,sendTransaction:walletSendTransaction,send:review=>walletUI.approveChat(review),refresh:()=>{launchesView?.walletChanged();void walletUI?.refresh();}});
 },onClaim:item=>{view('assistant');submitChoice('Claim fees on '+item.token+' on Base');},onTrade:(item,pair)=>{
  selectedToken=item.token;
  view('assistant');

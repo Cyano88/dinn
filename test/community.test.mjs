@@ -12,6 +12,10 @@ test('Community verifies identity, searches real profiles and counts follows onc
  for(let i=0;i<2;i++)await call('alice','launch-follow',{token,follow:true});
  assert.deepEqual((await call('alice','launch-following',{tokens:[token]})).tokens,[token]);
  assert.deepEqual((await call('alice','launch-followers',{token})).rows.map(x=>x.handle),['alice']);
+ await sql.query("insert into dinn_fee_gifts(id,owner,launch,wallet,recipient,state,terms,claim_hash) values('11223344-0000-0000-0000-000000000001','bravo',$1,'wallet',$2,'done','{}','receipt')",[token,a]);
+ assert.equal((await call('bravo','launch-followers',{token})).rows[0].gifts,1);
+ assert.equal((await call('alice','launch-followers',{token})).rows[0].gifts,0);
+
  assert.deepEqual((await call('alice','launch-followers',{token:'0x'+'4'.repeat(40)})).rows,[]);
  await call('alice','launch-follow',{token,follow:false});
  assert.deepEqual((await call('alice','launch-followers',{token})).rows,[]);

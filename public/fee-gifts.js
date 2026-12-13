@@ -15,7 +15,7 @@ export async function shareGift(hash,wallet){
  if(navigator.share){try{await navigator.share({title:'A gift for you from Dinn',url});return;}catch(e){if(e.name==='AbortError')return;}}
  await navigator.clipboard.writeText(url);
 }
-export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,send,refresh,onWalletRecipient}){
+export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTransaction,send,refresh,onWalletRecipient}){
  const dialog=document.createElement('dialog');dialog.className='fee-gift';
  const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
  const title=onWalletRecipient?'Gift':'Gift creator fees';
@@ -65,7 +65,7 @@ export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,
  async function pick(p){
   const to=await call('gift-recipient',{id:p.id});check();if(onWalletRecipient){await onWalletRecipient({...to,id:p.id});dialog.close();return;}cleared();body.append(identity(to));line('Base wallet '+to.wallet);
   line('Available to gift: '+stock.amount+' '+stock.symbol+(stock.usd?' ('+stock.usd+')':''));
-  const label=make('label','Gift amount in '+stock.symbol),amount=make('input','');amount.inputMode='decimal';amount.value=stock.amount;label.append(amount);body.append(label);
+  const label=make('label','Gift amount in '+stock.symbol),amount=make('input','');amount.inputMode='decimal';amount.placeholder='0';label.append(amount);body.append(label);
   const note=make('input','');note.maxLength=180;note.placeholder='Add a note (optional)';note.setAttribute('aria-label',note.placeholder);body.append(note);
   button('Review gift',async()=>{gift=(await call('gift-create',{id:p.id,amount:amount.value.trim(),poolId:item.curve,pairToken:item.pairToken,note:note.value})).gift;await render();},true);
   button('Choose someone else',choose);
@@ -113,7 +113,12 @@ export function openFeeGift({item,stock,wallet,current,provider,sendTransaction,
   if(state==='done'){line('Gift received on Base.');link(sendHash);button('Share gift card',async()=>{await shareGift(sendHash,wallet);status.textContent='';});refresh();return;}
   if(state==='cancelled'){line('The claim did not cover this gift. No gift was sent.');link(claimHash);return;}
  }
- run(async()=>{if(!onWalletRecipient)await sync();await render();});
+ run(async()=>{
+  if(!onWalletRecipient)await sync();
+  if(recipient&&!gift)return pick(recipient);
+  await render();
+  if(recipient&&gift)status.textContent='Resume your existing gift to @'+gift.terms.to.handle+' first.';
+ });
 }
 
 export function mountGiftInbox(button,session,onEnterDrop,signSanta){
@@ -191,7 +196,7 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
     if(!finished){const confetti=make('div',null,'gift-confetti');for(let n=0;n<12;n++)confetti.append(make('i'));art.append(confetti);}
    }
    const heading=make('h2',finished?'Gift collected':'A gift for you');
-   d.append(art,heading,make('p',item.santa&&!item.incoming?'From Santa Dinn':'From '+sender,'gift-byline'));
+   d.append(art,heading,make('p',item.santa&&!item.incoming?'From Santa Dinn':item.creatorFees?'From '+sender+' \u00b7 Creator fees':'From '+sender,'gift-byline'));
    if(item.note)d.append(make('p',item.note,'gift-note'));
    const status=make('p',null,'gift-status');status.setAttribute('role','status');d.append(status);
    const action=make('button',finished?'Done':open?'Claim gift card':'Tap to unbox','gift-main');

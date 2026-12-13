@@ -549,3 +549,5 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
 .launch-token-page,.launch-token-page .dinn-launch-row,.launch-token-page .launch-details-body{min-width:0;max-width:100%;box-sizing:border-box}
 .launch-token-page .launch-inline-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-width:0}
 .launch-token-page .launch-trade-links{min-width:0;flex-wrap:wrap}
+
+.launch-member{display:flex;align-items:center;gap:.5rem}.launch-member .launch-audience-row{flex:1;min-width:0}.launch-member-gift{flex:none}

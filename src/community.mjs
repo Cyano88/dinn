@@ -103,8 +103,11 @@ export async function communityRequest(action,data,req,{db=database,verify=async
    else await sql.query('delete from dinn_base_launch_follows where token=$1 and profile=$2',[token,me]);
    return {followed:data.follow};
   }
-  const {rows}=await sql.query('select p.handle,p.name from dinn_base_launch_follows f join dinn_community_profiles p on p.id=f.profile where token=$1 order by followed_at desc,profile limit 21 offset $2',[token,offset]);
-  return {rows:rows.slice(0,20),more:rows.length>20};
+  const {rows}=await sql.query(`select p.id,p.handle,p.name,
+   (select count(*)::int from dinn_fee_gifts g where g.launch=$1 and g.owner=$3 and g.recipient=p.id and g.state='done' and g.claim_hash is not null) as gifts
+   from dinn_base_launch_follows f join dinn_community_profiles p on p.id=f.profile
+   where token=$1 order by followed_at desc,profile limit 21 offset $2`,[token,offset,owner]);
+  return {me,rows:rows.slice(0,20),more:rows.length>20};
  }
  if(action==='list'){
   const {tab='discover',q='',offset=0}=data;
