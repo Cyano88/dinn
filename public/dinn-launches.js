@@ -95,14 +95,12 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
    claim.type='button';claim.setAttribute('aria-label','Claim fees');
    claim.append(node('span','','Claim'),node('span','claim-label-extra',' fees'));
    claim.onclick=()=>onClaim(item,pair);
-   body.querySelector('a.launch-quick-action').after(claim);
+   links.append(claim);
    if(stock&&Number(stock.amount)>0&&item.pairToken.toLowerCase()!=='0x4200000000000000000000000000000000000006')addGift(false);
    else if(stock&&await getGift(item).catch(()=>null)&&stillCurrent())addGift(true);
    if(!stillCurrent())return;
    links.prepend(node('span','launch-fee-summary','Claimable: '+amounts.map(row=>row.amount+' '+row.symbol+(row.usd?' ('+row.usd+')':'')).join(' + ')));
-   const notice=node('button','launch-fee-notice','Fees ready to claim');notice.type='button';
-   notice.onclick=()=>{body.querySelector('.launch-fee-summary')?.scrollIntoView({block:'nearest',behavior:'smooth'});};
-   title.append(notice);
+
   }catch{
    if(stillCurrent())links.prepend(node('span','launch-fee-summary muted','Fee status unavailable'));
   }
@@ -257,11 +255,20 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
     pageHost.replaceChildren(back,card(item));void syncFollows(pageHost);pageHost.scrollIntoView({block:'start'});
    };
   }
-  row.append(identity,liquidityCell,capCell,phase,volumeCell,trendCell(market),actions);
+  const trend=trendCell(market);
   if(selectedToken){
-   const members=audience(item);row.append(body,members.section);
+   row.className='token-overview';
+   const header=node('header','token-overview-head'),metrics=node('div','token-overview-metrics');
+   header.append(identity,actions);
+   phase.prepend(node('span','metric-label','Stage'));
+   trend.prepend(node('span','metric-label','24h trend'));
+   metrics.append(liquidityCell,capCell,phase,volumeCell,trend);
+   const members=audience(item);
+   toolbar.className='token-overview-trade';links.className='token-overview-fees';
+   body.className='token-overview-details';toolbar.after(links);
+   row.append(header,metrics,body,members.section);
    if(base)queueMicrotask(()=>showCreatorFees(item,pair,title,body,links,members.setStock));
-  }
+  }else row.append(identity,liquidityCell,capCell,phase,volumeCell,trend,actions);
   return row;
  }
  function render(animate){list.replaceChildren();if(!items.length){const empty=node('div','dinn-launch-empty');empty.append(node('h3','',filter==='special'?'No matching Dinn Special picks':filter==='mine'?(query?'No matching launches':'No launches yet'):filter==='trending'?'No trending launches right now':query||filter!=='all'?'No matching launches found':'No Dinn launches yet'),node('p','',filter==='mine'&&!query?'Tokens you launch through Dinn on Base appear here.':filter==='special'?'Dinn Special shows launches selected by the Dinn team.':filter==='trending'?'A launch appears here when its price rises over 24 hours with reported trading volume.':query||filter!=='all'?'Try another filter or search.':'Paste a Bankr token address to find a launch.'));list.append(empty);}else for(const item of items){const row=card(item);if(animate)row.classList.add('launch-enter');list.append(row);}void syncFollows(list);pager.hidden=total<=10;previous.disabled=offset===0;next.disabled=offset+10>=total;pageNumber.textContent='Page '+(Math.floor(offset/10)+1)+' of '+Math.max(1,Math.ceil(total/10));}

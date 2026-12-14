@@ -561,3 +561,34 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
 .launch-member .launch-audience-row{border:0;align-items:flex-start;flex-direction:column;gap:.12rem}
 .launch-member small{color:#627168}.launch-member-gift[hidden]{display:none}
 .launch-token-page .launch-audience-row:focus-visible,.launch-token-link:focus-visible{outline:2px solid #315c40;outline-offset:2px}
+
+/* Token detail has its own layout; the launch list keeps its compact table. */
+.dinn-launches-view.show-token-page .launch-token-page{width:min(100%,880px);margin-inline:auto}
+.token-overview{display:grid;gap:20px;color:#24372b}
+.token-overview-head,.token-overview-trade,.token-overview-fees{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.token-overview-head .dinn-launch-identity{flex:1 1 220px;min-width:0}
+.token-overview-head .dinn-launch-title strong{font-size:clamp(17px,2vw,23px);white-space:normal;max-width:none;line-height:1.2}
+.token-overview-head .dinn-launch-actions{display:flex;gap:6px;flex-wrap:wrap}
+.token-overview-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;padding:14px 0;border-block:1px solid #e3e9e4}
+.token-overview-metrics>div{display:flex;flex-direction:column;align-items:start;justify-content:start;gap:5px;min-width:0}
+.token-overview-metrics .metric-label{display:block;font-size:12px;color:#57665b}
+.token-overview-metrics .launch-trend::before{content:none}
+.token-overview-details{display:grid;gap:12px}
+.token-overview-trade .launch-address,.token-overview-fees .launch-fee-summary{margin:0 auto 0 0;padding:0}
+.token-overview-fees{padding:10px 12px;border-radius:9px;background:#f3f6f3}
+.token-overview-fees:empty,.token-overview-trade .launch-copy-status:empty{display:none}
+.token-overview .launch-quick-action,.token-overview .subtle.launch-fee-claim{display:inline-flex;align-items:center;justify-content:center;min-height:32px;white-space:nowrap;padding:5px 10px;margin:0;line-height:1.2;font-size:12px;gap:0}
+.token-overview-fees .launch-fee-summary{flex:1 1 220px;font-size:13px}
+.token-overview .launch-audience{margin:0;border:0}
+.token-overview .launch-member,.token-overview .launch-audience-row{border:0}
+.token-overview .launch-member+.launch-member,.token-overview .launch-audience-row+.launch-audience-row{border-top:1px solid #e6eae7}
+@media(max-width:600px){
+ .token-overview{gap:15px}
+ .token-overview-head .dinn-launch-identity{flex-basis:100%}
+ .token-overview-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .token-overview-metrics .launch-trend{grid-area:auto}
+ .token-overview-trade,.token-overview-fees{gap:6px}
+ .token-overview-fees .launch-fee-summary{flex-basis:100%}
+ .token-overview .launch-audience-tabs .subtle{min-height:40px}
+}
+.token-overview-metrics>div{grid-area:auto}
