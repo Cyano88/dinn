@@ -24,10 +24,10 @@ test('two separate gift approvals, current verified recipient and one confirmed 
  const data={wallet:addr(1),token:addr(3),pairToken:addr(4),poolId:hash(1),id,amount:'0.2'};
  const step=(action,extra={})=>feeGift('gift-'+action,{...data,...extra},env);
  await assert.rejects(step('create',{amount:'0.25000001'}),/exceeds/);
- data.giftId=(await step('create')).gift.id;
+ const first=(await step('create')).gift;data.giftId=first.id;
  await assert.rejects(step('create'),/existing/);
  await assert.rejects(step('send'),/current step/);
- await step('claim');await step('rejected');await step('claim');env.findEvent=async()=>hash(2);await step('recover');await step('check');
+ await step('claim',{expiresAt:first.terms.claim.expiresAt});await step('rejected');await step('claim',{expiresAt:first.terms.claim.expiresAt});env.findEvent=async()=>hash(2);await step('recover');await step('check');
  const review=(await step('review-send')).gift.terms.send;
  target=5;await assert.rejects(step('send',{expiresAt:review.expiresAt}),/recipient account changed/i);target=2;
  await step('send',{expiresAt:review.expiresAt});await assert.rejects(step('send',{expiresAt:review.expiresAt}),/current step/);
@@ -90,7 +90,7 @@ test('one claim funds two separately confirmed gifts with rounding and resume',a
  assert.equal(first.terms.amount,'0.0000003');
  assert.equal(first.terms.remainder,'0.00000001');
  data.giftId=first.id;
- await step('claim');await step('submitted',{hash:hash(2)});await step('check');
+ await step('claim',{expiresAt:first.terms.claim.expiresAt});await step('submitted',{hash:hash(2)});await step('check');
  for(const index of [0,1]){
   const active=(await step('active')).gift;
   assert.equal(active.state,'claimed');
