@@ -551,3 +551,13 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
 .launch-token-page .launch-trade-links{min-width:0;flex-wrap:wrap}
 
 .launch-member{display:flex;align-items:center;gap:.5rem}.launch-member .launch-audience-row{flex:1;min-width:0}.launch-member-gift{flex:none}
+.launch-token-page .launch-audience{width:100%;border-top:1px solid #dde5de;margin-top:.5rem}
+.launch-audience-tabs{border-bottom:1px solid #dde5de;gap:1.2rem}
+.launch-audience-tabs .subtle{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;padding:.75rem 0;color:#657267}
+.launch-audience-tabs .subtle[aria-pressed=true]{color:#213e2d;border-bottom-color:currentColor}
+.launch-audience p:empty{display:none}
+.launch-audience-row{align-items:center;text-decoration:none;gap:.75rem;font-variant-numeric:tabular-nums}
+.launch-member{min-height:44px;border-bottom:1px solid #e6eae7}
+.launch-member .launch-audience-row{border:0;align-items:flex-start;flex-direction:column;gap:.12rem}
+.launch-member small{color:#627168}.launch-member-gift[hidden]{display:none}
+.launch-token-page .launch-audience-row:focus-visible,.launch-token-link:focus-visible{outline:2px solid #315c40;outline-offset:2px}
