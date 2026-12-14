@@ -15,6 +15,16 @@ export async function shareGift(hash,wallet){
  if(navigator.share){try{await navigator.share({title:'A gift for you from Dinn',url});return;}catch(e){if(e.name==='AbortError')return;}}
  await navigator.clipboard.writeText(url);
 }
+async function signGroup(review,{wallet,provider,sendTransaction},current){
+ if(!provider||!sendTransaction||!current())throw Error('Choose your Dinn wallet.');
+ const addresses=await provider.request({method:'eth_accounts'});
+ const chain=await provider.request({method:'eth_chainId'});
+ if(!current()||Number(chain)!==8453||addresses[0]?.toLowerCase()!==wallet.toLowerCase())throw Error('Reconnect your Dinn wallet on Base.');
+ const {to,data}=review.tx;
+ const {hash}=await sendTransaction({from:wallet,to,data,value:0n,chainId:8453},{address:wallet,uiOptions:{showWalletUIs:true}});
+ if(!/^0x[0-9a-f]{64}$/i.test(hash))throw Error('Check your wallet before retrying.');
+ return hash;
+}
 export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTransaction,send,refresh,onWalletRecipient}){
  const dialog=document.createElement('dialog');dialog.className='fee-gift';
  const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
@@ -27,7 +37,8 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
  close.onclick=()=>dialog.close();dialog.onclose=()=>{clearTimeout(timer);dialog.remove();refresh();};
  const check=()=>{if(!dialog.open||!current())throw Error('Reconnect the wallet you opened this gift with.');};
  const call=(action,extra={})=>{check();return giftRequest(action,{token:item?.token,wallet,giftId:gift?.id,...extra});};
- const sync=async()=>{gift=(await call('gift-active')).gift;};
+ let groupEnabled=false;
+ const sync=async()=>{const r=await call('gift-active');gift=r.gift;groupEnabled=r.groupEnabled;};
  async function run(fn){
   if(busy)return;busy=true;close.disabled=true;body.inert=true;status.textContent='Checking…';
   try{check();await fn();}catch(e){
@@ -46,6 +57,65 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   el.append(make('strong','@'+p.handle));return el;
  }
  function cleared(){clearTimeout(timer);body.replaceChildren();status.textContent='';}
+ async function groupReview(digest,start=false){
+  check();cleared();
+  const key='dinn.group.'+wallet.toLowerCase()+'.'+digest;
+  const saved=JSON.parse(localStorage.getItem(key)||'null');
+  let polls=0;
+  async function verify(record){
+   const result=await call('gift-group-review',{digest,...record});check();
+   if(result.pending){
+    status.textContent='Waiting for Base confirmation.';
+    clearTimeout(timer);
+    if(++polls<=4)timer=setTimeout(()=>{if(dialog.open&&current())run(()=>verify(record));},5000);
+    return;
+   }
+   localStorage.removeItem(key);
+   if(result.reverted){status.textContent='Transaction reverted. Reopen the gift to review.';return;}
+   if(result.done){cleared();line('Gifts funded on Base.');link(record.hash);refresh();return;}
+   await groupReview(digest);
+  }
+  if(saved){
+   line('Check your submitted transaction before continuing.');link(saved.hash);
+   button('Check status',()=>verify(saved),true);return verify(saved);
+  }
+  let review;
+  try{review=await call(start?'gift-group-start':'gift-group-review',{digest});}
+  catch(e){
+   line(e.message);
+   const field=make('input','');field.placeholder='Base transaction ID';body.append(field);
+   button('Recover transaction',async()=>{
+    const active=await call('gift-group-active');
+    const record={hash:field.value.trim(),step:active.step};
+    button('Check status',()=>verify(record));await verify(record);
+   });
+   button('Cancel review',async()=>{await call('gift-group-cancel',{digest});dialog.close();});
+   return;
+  }
+  check();status.textContent='';
+  const {tx,step,total,symbol,each,fee,batches}=review;
+  line(total+' '+symbol+' total, '+each+' '+symbol+' per wallet.');
+  if(review.unlock)line('Locked gifts unlock '+new Date(review.unlock*1000).toLocaleString()+'. External wallets receive gifts immediately.');
+  if(tx.kind==='claim')line('Claim '+review.claim+' to your wallet before gifting.');
+  if(tx.kind==='approve')line('Allow the gift contract to spend exactly '+total+' '+symbol+'.');
+  if(tx.kind==='send')line('Distribution '+(step-1)+' of '+batches+' includes '+tx.amount+' '+symbol+'.');
+  if(review.recipients){
+   const list=make('details','');
+   list.append(make('summary','Review recipient wallets'));
+   review.recipients.forEach((addresses,i)=>addresses.forEach(a=>list.append(make('p',(i?'Locked':'Instant')+' '+a))));
+   body.append(list);
+  }
+  line('Estimated network cost: '+fee+' ETH');
+  button(({claim:'Claim fees',approve:'Approve amount',send:'Send gifts'})[tx.kind],async()=>{
+   const fresh=await call('gift-group-review',{digest});
+   if(fresh.step!==step||fresh.tx.data!==tx.data||fresh.tx.to!==tx.to)throw Error('Review the updated gift.');
+   const hash=await signGroup(fresh,{wallet,provider,sendTransaction},()=>dialog.open&&current());
+   const record={hash,step};localStorage.setItem(key,JSON.stringify(record));
+   check();cleared();link(hash);button('Check status',()=>verify(record),true);
+   await verify(record);
+  },true);
+  if(step<2)button('Cancel review',async()=>{await call('gift-group-cancel',{digest});dialog.close();});
+ }
  function groupPreview(){
   cleared();
   line('Each eligible wallet gets one share, even if it appears in both groups.');
@@ -70,12 +140,17 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
     make('p',split.each+' '+split.symbol+' each'),make('p',split.distributed+' '+split.symbol+' total \u00b7 '+split.remainder+' '+split.symbol+' left over'));
    if(split.locked)results.append(make('p',split.instant+' instant, '+split.locked+' available on '+new Date(split.unlockAt).toLocaleString()+'.'));
    if(split.batchCount>1)results.append(make('p',split.batchCount+' separate distributions. Each needs approval.'));
+   if(duration.value!=='0'&&!split.locked)results.append(make('p','No eligible Dinn wallets. All gifts would be sent instantly.'));
+   if(split.enabled){
+    const review=make('button','Review gifts');review.className='primary';
+    review.onclick=()=>run(()=>groupReview(split.digest,true));results.append(review);
+   }
    if(split.block)results.append(make('small','Base block '+split.block));
   },true);
   function reset(){duration.disabled=!(followers.checked||holders.checked);if(duration.disabled)duration.value='0';results.replaceChildren();status.textContent='';preview.disabled=!(followers.checked||holders.checked)||!amount.value.trim();}
   for(const control of [followers,holders,amount,duration])control.oninput=reset;
   reset();
-  line('Group sends are coming soon. You can send individual gifts today.');
+  if(!groupEnabled)line('Group sends are coming soon. You can send individual gifts today.');
   button('Choose individuals',choose);
  }
  async function choose(){
@@ -190,6 +265,10 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
  }
  run(async()=>{
   if(!onWalletRecipient)await sync();
+  if(groupEnabled&&!gift){
+   const active=await call('gift-group-active');
+   if(active.digest)return groupReview(active.digest);
+  }
   if(recipient&&!gift)return pick(recipient);
   await render();
   if(recipient&&gift)status.textContent='Resume your existing gift to @'+gift.terms.to.handle+' first.';
@@ -282,6 +361,43 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
      sign:signSanta,current:()=>viewer===accountKey()&&d.isConnected,onPaid:()=>void refresh()});
    }else if(!open){art.onclick=()=>draw(true);action.onclick=()=>draw(true);}
    else if(finished){status.textContent='Delivered to your Dinn wallet on Base.';action.onclick=()=>{items.splice(index,1);if(!items.length)d.close();else{index=0;draw();}};}
+   else if(item.batch){
+    const at=Number(item.unlock)*1000;
+    const wallet=session().wallet;
+    const storage='dinn.collect.'+wallet.toLowerCase()+'.'+item.batch;
+    const current=()=>d.open&&viewer===accountKey()&&items[index]===item;
+    const request=extra=>giftRequest('gift-group-collect',{batch:item.batch,wallet,...extra});
+    let review;
+    if(Date.now()<at){
+     status.textContent='A gift for your future. Available '+new Date(at).toLocaleString()+'.';
+     action.textContent='Done';action.onclick=()=>d.close();
+    }else{
+     action.textContent=localStorage.getItem(storage)?'Check status':'Review collection';
+     action.onclick=async()=>{
+      if(!current())return;
+      action.disabled=true;
+      try{
+       let hash=localStorage.getItem(storage);
+       if(!hash&&!review){
+        review=await request({});
+        status.textContent='Estimated network cost: '+review.fee+' ETH';
+        action.textContent='Collect '+item.amount+' '+item.symbol;return;
+       }
+       if(!hash){
+        hash=await signGroup(review,session(),current);
+        localStorage.setItem(storage,hash);
+       }
+       action.textContent='Check status';
+       const result=await request({hash});
+       if(result.pending){status.textContent='Waiting for Base confirmation.';return;}
+       localStorage.removeItem(storage);
+       if(result.done&&current()){draw(true,true);void refresh();}
+       else if(result.reverted){review=null;action.textContent='Review collection';status.textContent='Collection reverted. Your gift remains reserved.';}
+      }catch(e){status.textContent=e.message;}
+      finally{action.disabled=false;}
+     };
+    }
+   }
    else{
     status.textContent='Already delivered on Base. Claiming saves this card as opened.';
     action.onclick=async()=>{

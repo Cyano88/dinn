@@ -51,5 +51,5 @@ export async function loadPreview(sql,{owner,creator,launch,digest}){
  if(!row||row.snapshot.creator!==creator||row.snapshot.launch!==launch)throw invalid();
  const plan=buildPlan(row.snapshot);
  if(plan.digest!==digest)throw invalid();
- return plan;
+ return {...plan,snapshot:row.snapshot};
 }

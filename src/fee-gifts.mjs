@@ -72,7 +72,7 @@ async function finishGift(sql,id,hash){
   ) select * from completed`,[id,hash,randomUUID()]);
  return done;
 }
-async function claimPaid(row){
+export async function claimPaid(row){
  const client=createPublicClient({transport:http(serverRpcUrl(8453,process.env))});
  if(await client.getChainId()!==8453)throw fail('Base is unavailable.');
  const receipt=await client.getTransactionReceipt({hash:row.claim_hash}).catch(e=>{if(e.name==='TransactionReceiptNotFoundError')return null;throw e;});

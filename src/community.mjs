@@ -1,3 +1,4 @@
+import {groupSchema,groupRequest,inbox,enabled} from './group-gifts.mjs';
 import {giftPlanSchema} from './gift-plan.mjs';
 import {audiencePreview} from './gift-audience.mjs';
 import {baseHolderSnapshot} from './base-stock-paired-research.mjs';
@@ -31,6 +32,7 @@ export const communitySchema = `
  CREATE INDEX IF NOT EXISTS dinn_community_follow_target ON dinn_community_follows(target);
  ${giftSchema}
  ${giftPlanSchema}
+ ${groupSchema}
  ${santaChatSchema}
  ${payoutSchema}
 `;
@@ -81,12 +83,20 @@ export async function communityRequest(action,data,req,{db=database,verify=async
   return santaPayoutRequest(action,data,{sql,owner,wallet,drop,priceFor:token=>walletUsdPrice(8453,token),resolveMember:id=>giftRecipient(sql,id,lookup),
    verifySignature:(typed,signature)=>client.verifyTypedData({...typed,address:wallet,signature})});
  }
- if(action==='gift-audience')return audiencePreview(data,{sql,owner,lookup,lookupWallet:address=>identity().users().getByWalletAddress({address})});
+ if(action.startsWith('gift-group-'))return groupRequest(action,data,{sql,owner,lookup});
+ if(action==='gift-audience')return {enabled:enabled(),...await audiencePreview(data,{sql,owner,lookup,lookupWallet:address=>identity().users().getByWalletAddress({address})})};
  if(action.startsWith('gift-')){
   if(['gift-recipient','gift-create','gift-wallet-review'].includes(action)&&!uuid.test(String(data.id)))throw fail(400,'Choose a Community member.');
   if(action==='gift-wallet-hash'&&!uuid.test(String(data.giftId)))throw fail(400,'Invalid gift.');
   if(action==='gift-create'&&data.ids!==undefined&&(!Array.isArray(data.ids)||data.ids[0]!==data.id||data.ids.length>20||!data.ids.every(id=>typeof id==='string'&&uuid.test(id))))throw fail(400,'Choose up to 20 Dinn members.');
-  return feeGift(action,data,{sql,owner,lookup});
+  const result=await feeGift(action,data,{sql,owner,lookup});
+  if(action==='gift-inbox'&&enabled()){
+   const wallet=String(data.wallet).toLowerCase();
+   const extra=await inbox(sql,wallet);
+   if(extra.length&&giftWallet(await lookup(owner))?.toLowerCase()===wallet)result.rows.unshift(...extra);
+  }
+  if(action==='gift-active')result.groupEnabled=enabled();
+  return result;
  }
  const me=await self();
  if(action.startsWith('launch-')){

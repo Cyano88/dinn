@@ -124,7 +124,7 @@ export async function audiencePreview(data,{sql,owner,lookup,lookupWallet}){
  const groups=await partitionGifts(wallets,members,unlockAt,lookupWallet);
  const locked=groups.locked.length;
  const plan=await savePreview(sql,owner,{creator:wallet.toLowerCase(),launch:token.toLowerCase(),pool:poolId,
-  stock:pairToken.toLowerCase(),share:String(total/BigInt(wallets.length)),unlock:locked?Date.parse(unlockAt)/1000:0,
+  stock:pairToken.toLowerCase(),symbol:asset.symbol,decimals:asset.decimals,share:String(total/BigInt(wallets.length)),unlock:locked?Date.parse(unlockAt)/1000:0,
   block:snapshot.height??0,...groups});
  return {...summary,...plan,symbol:asset.symbol,block:snapshot.height,locked,instant:wallets.length-locked,unlockAt:locked?unlockAt:null};
 }

@@ -118,7 +118,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 async function api(path,data,signal){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),signal});const v=await r.json();if(!r.ok)throw Error(v.error||'Could not complete the request.');return v;}
 
-mountGiftInbox($('gift-inbox'),()=>({user,wallet:account}),id=>{
+mountGiftInbox($('gift-inbox'),()=>({user,wallet:account,provider,sendTransaction:walletSource==='embedded'?walletSendTransaction:null}),id=>{
  view('assistant');
  submitChoice('Enter Santa Drop '+id);
 },async typed=>{
