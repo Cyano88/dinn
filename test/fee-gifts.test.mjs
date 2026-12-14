@@ -18,7 +18,7 @@ test('two separate gift approvals, current verified recipient and one confirmed 
  await sql.query("insert into dinn_community_profiles(id,owner,x_id,handle,name) values($1,'bob','x-bob','bob','Bob')",[id]);
  const asset={address:addr(4),symbol:'GOOGLc',decimals:8,amount:'0.25',usd:'$70.00'};
  let target=2,confirmed=false;
- const env={sql,owner:'alice',lookup:async owner=>({linked_accounts:[wallet(owner==='alice'?1:target),{type:'twitter_oauth',subject:'x-'+owner,username:owner}]}),
+ const env={sql,mark:async()=>({block:'100',nonce:1}),owner:'alice',lookup:async owner=>({linked_accounts:[wallet(owner==='alice'?1:target),{type:'twitter_oauth',subject:'x-'+owner,username:owner}]}),
   stockLookup:async()=>({stocks:[asset]}),buildClaim:async()=>({amounts:[asset],expiresAt:Date.now()+60000}),checkClaim:async()=>true,
   prepareSend:async q=>({...q,expiresAt:Date.now()+60000}),checkSend:async()=>({state:confirmed?'verified':'pending'})};
  const data={wallet:addr(1),token:addr(3),pairToken:addr(4),poolId:hash(1),id,amount:'0.2'};
@@ -27,7 +27,7 @@ test('two separate gift approvals, current verified recipient and one confirmed 
  data.giftId=(await step('create')).gift.id;
  await assert.rejects(step('create'),/existing/);
  await assert.rejects(step('send'),/current step/);
- await step('claim');await step('rejected');await step('claim');await step('submitted',{hash:hash(2)});await step('check');
+ await step('claim');await step('rejected');await step('claim');env.findEvent=async()=>hash(2);await step('recover');await step('check');
  const review=(await step('review-send')).gift.terms.send;
  target=5;await assert.rejects(step('send',{expiresAt:review.expiresAt}),/recipient account changed/i);target=2;
  await step('send',{expiresAt:review.expiresAt});await assert.rejects(step('send',{expiresAt:review.expiresAt}),/current step/);
@@ -79,7 +79,7 @@ test('one claim funds two separately confirmed gifts with rounding and resume',a
  const ids=['11111111-2222-4333-8444-555555555555','11111111-2222-4333-8444-555555555556'];
  await sql.query("insert into dinn_community_profiles(id,owner,x_id,handle,name) values($1,'bob','x-bob','bob','Bob'),($2,'eve','x-eve','eve','Eve')",ids);
  const asset={address:addr(4),symbol:'GOOGLc',decimals:8,amount:'0.00000061'};
- const env={sql,owner:'alice',lookup:async owner=>({linked_accounts:[wallet({alice:1,bob:2,eve:3}[owner]),{type:'twitter_oauth',subject:'x-'+owner,username:owner}]}),
+ const env={sql,mark:async()=>({block:'100',nonce:1}),owner:'alice',lookup:async owner=>({linked_accounts:[wallet({alice:1,bob:2,eve:3}[owner]),{type:'twitter_oauth',subject:'x-'+owner,username:owner}]}),
   stockLookup:async()=>({stocks:[asset]}),buildClaim:async()=>({amounts:[asset],expiresAt:Date.now()+60000}),checkClaim:async()=>true,
   prepareSend:async q=>({...q,expiresAt:Date.now()+60000}),checkSend:async()=>({state:'verified'})};
  const data={wallet:addr(1),token:addr(8),pairToken:addr(4),poolId:hash(1),id:ids[0],ids,amount:asset.amount};

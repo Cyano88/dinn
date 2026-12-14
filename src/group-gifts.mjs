@@ -1,3 +1,4 @@
+import {anchor,findGiftEvent} from './gift-recovery.mjs';
 import {createPublicClient,http,encodeFunctionData,decodeFunctionData,erc20Abi,formatUnits,parseUnits,keccak256,parseAbi,isAddress,parseEventLogs} from 'viem';
 import {serverRpcUrl} from './rpc-config.mjs';
 import {giftWallet,claimPaid} from './fee-gifts.mjs';
@@ -5,6 +6,9 @@ import {buildBankrCreatorFeeClaim} from './bankr-creator-fees.mjs';
 import {loadPreview} from './gift-plan.mjs';
 
 export const groupSchema=`
+create table if not exists dinn_gift_attempts(
+ scope text primary key, wallet text not null, marker jsonb not null);
+
 create table if not exists dinn_group_runs(
  digest text primary key, owner text not null, creator text not null, launch text not null,
  escrow text not null, terms jsonb not null, step int not null default 0, complete boolean not null default false);
@@ -23,7 +27,7 @@ const same=(a,b)=>typeof a==='string'&&a.toLowerCase()===b?.toLowerCase();
 const requireMatch=ok=>{if(!ok)throw fail('This transaction does not match the reviewed gift.');};
 export const enabled=()=>isAddress(process.env.DINN_CREATOR_GIFTS_BASE||'');
 export async function inbox(sql,wallet){
- return (await sql.query(`select g.batch,g.batch as hash,g.unlock::bigint as unlock,r.terms->>'each' as amount,
+ return (await sql.query(`select g.batch,g.batch as hash,exists(select 1 from dinn_gift_attempts a where a.scope='collect:'||g.batch||':'||g.recipient) as recovering,g.unlock::bigint as unlock,r.terms->>'each' as amount,
  r.terms->'asset'->>'symbol' as symbol,p.handle as sender,true as "creatorFees"
  from dinn_locked_gifts g join dinn_group_runs r using(digest)
  left join dinn_community_profiles p on p.owner=r.owner
@@ -85,6 +89,22 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
  const tx=collecting?{kind:'collect',id:data.batch,to:escrow,data:encodeFunctionData({abi,functionName:'collect',args:[data.batch]})}:terms.steps[step];
  client??=createPublicClient({transport:http(serverRpcUrl(8453),{retryCount:0})});
  if(await client.getChainId()!==8453||keccak256(await client.getCode({address:escrow})||'0x')!==runtime)throw fail('Gift contract verification failed.');
+ const scope=collecting?'collect:'+data.batch+':'+wallet:digest+':'+step;
+ const forget=()=>sql.query('delete from dinn_gift_attempts where scope=$1 and wallet=$2',[scope,wallet]);
+ if(!data.hash){
+  const attempt=(await sql.query('select marker from dinn_gift_attempts where scope=$1 and wallet=$2',[scope,wallet])).rows[0];
+  if(data.rejected){
+   requireMatch(!!attempt&&attempt.marker.id===data.rejected);
+   await sql.query("delete from dinn_gift_attempts where scope=$1 and wallet=$2 and marker->>'id'=$3",[scope,wallet,data.rejected]);
+   return {rejected:true};
+  }
+  if(attempt){
+   if(action==='gift-group-cancel'||data.arm)throw fail('Check the existing wallet request first.');
+   const found=await findGiftEvent({start:attempt.marker,wallet,stock:terms.asset.address,escrow,tx,client});
+   if(!found)return {pending:true};
+   data={...data,hash:found,step};
+  }
+ }
  if(action==='gift-group-cancel'){
   if(step>1)throw fail('Resume the approved distribution.');
   await sql.query('update dinn_group_runs set complete=true where digest=$1 and step=$2',[digest,step]);
@@ -100,6 +120,12 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
   }
   const [gas,price]=await Promise.all([client.estimateGas({account:wallet,to:tx.to,data:tx.data,value:0n}),client.getGasPrice()]);
   if(gas>15000000n)throw fail('This group is too large. Choose a smaller group.');
+  if(data.arm){
+   requireMatch(typeof data.arm==='string'&&/^[a-f0-9-]{36}$/.test(data.arm)&&data.expected===tx.data);
+   const marker={...await anchor(wallet,client),id:data.arm};
+   const saved=await sql.query('insert into dinn_gift_attempts values($1,$2,$3) on conflict do nothing returning scope',[scope,wallet,JSON.stringify(marker)]);
+   if(!saved.rows.length)throw fail('A wallet request is already open.');
+  }
   return {digest,step,tx,recipients:tx.kind==='send'?decodeFunctionData({abi,data:tx.data}).args.slice(3,5):null,fee:formatUnits(gas*price,18),symbol:terms.asset.symbol,total:terms.totalSent,each:terms.each,unlock:terms.unlock,batches:terms.steps.length-2,
    claim:terms.claim.amounts.filter(a=>Number(a.amount)>0).map(a=>a.amount+' '+a.symbol).join(' and ')};
  }
@@ -109,12 +135,13 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
  if(!receipt)return {pending:true};
  const [mined,block]=await Promise.all([client.getTransaction({hash}),client.getBlock({blockNumber:receipt.blockNumber})]);
  requireMatch(same(mined.from,wallet)&&same(mined.to,tx.to)&&same(mined.input,tx.data)&&mined.value===0n&&same(receipt.transactionHash,hash)&&same(block.hash,receipt.blockHash)&&same(mined.blockHash,block.hash));
- if(receipt.status==='reverted')return {reverted:true};
+ if(receipt.status==='reverted'){await forget();return {reverted:true};}
  requireMatch(receipt.status==='success');
  if(collecting){
   verifyEvents(receipt,escrow,tx,wallet);
   const saved=await sql.query('update dinn_locked_gifts set collected=$1 where batch=$2 and recipient=$3 and (collected is null or collected=$1) returning batch',[hash,data.batch,wallet]);
   requireMatch(saved.rows.length===1);
+  await forget();
   return {done:true};
  }
  if(tx.kind==='claim'){
@@ -138,5 +165,6 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
   const saved=await sql.query('select 1 from dinn_group_receipts where digest=$1 and step=$2 and hash=$3',[digest,step,hash]);
   requireMatch(saved.rows.length===1);
  }
- return {done,digest};
+ await forget();
+ return {done,digest,hash};
 }

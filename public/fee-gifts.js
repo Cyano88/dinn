@@ -64,7 +64,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   el.append(make('strong','@'+p.handle));return el;
  }
  function cleared(){clearTimeout(timer);body.replaceChildren();status.textContent='';}
- async function groupReview(digest,start=false){
+ async function groupReview(digest,start=false,retries=3){
   check();cleared();
   const key='dinn.group.'+wallet.toLowerCase()+'.'+digest;
   const saved=JSON.parse(localStorage.getItem(key)||'null');
@@ -90,16 +90,19 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   try{review=await call(start?'gift-group-start':'gift-group-review',{digest});}
   catch(e){
    line(e.message);
-   const field=make('input','');field.placeholder='Base transaction ID';body.append(field);
-   button('Recover transaction',async()=>{
-    const active=await call('gift-group-active');
-    const record={hash:field.value.trim(),step:active.step};
-    button('Check status',()=>verify(record));await verify(record);
-   });
+   button('Check status',()=>groupReview(digest));
    button('Cancel review',async()=>{await call('gift-group-cancel',{digest});dialog.close();});
    return;
   }
   check();status.textContent='';
+  if(!review.tx){
+   if(review.done){line('Gifts funded on Base.');link(review.hash);refresh();return;}
+   if(review.done===false)return groupReview(digest);
+   line(review.reverted?'The transaction reverted.':'Checking the existing wallet request on Base.');
+   button('Check status',()=>groupReview(digest));
+   if(review.pending&&retries>0)timer=setTimeout(()=>{if(dialog.open&&current())run(()=>groupReview(digest,false,retries-1));},5000);
+   return;
+  }
   const {tx,step,total,symbol,each,fee,batches}=review;
   line(total+' '+symbol+' total, '+each+' '+symbol+' per wallet.');
   if(review.unlock)line('Locked gifts unlock '+new Date(review.unlock*1000).toLocaleString()+'. External wallets receive gifts immediately.');
@@ -117,9 +120,15 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
    const record=await withGiftLock(key,async()=>{
     const pending=localStorage.getItem(key);
     if(pending)return JSON.parse(pending);
-    const fresh=await call('gift-group-review',{digest});
+    const arm=crypto.randomUUID();
+    const fresh=await call('gift-group-review',{digest,arm,expected:tx.data});
     if(fresh.step!==step||fresh.tx.data!==tx.data||fresh.tx.to!==tx.to)throw Error('Review the updated gift.');
-    const hash=await signGroup(fresh,{wallet,provider,sendTransaction},()=>dialog.open&&current());
+    let hash;
+    try{hash=await signGroup(fresh,{wallet,provider,sendTransaction},()=>dialog.open&&current());}
+    catch(e){
+     if(e.code===4001||e.code==='ACTION_REJECTED')await call('gift-group-review',{digest,rejected:arm});
+     throw e;
+    }
     const saved={hash,step};
     localStorage.setItem(key,JSON.stringify(saved));
     return saved;
@@ -253,8 +262,21 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
    },true);cancel();return;
   }
   if(state==='claim-signing'||state==='send-signing'){
-   line('Check your wallet activity for this approval. Enter the transaction ID to resume.');
-   const input=make('input','');input.placeholder='Base transaction ID';body.append(input);button('Check transaction',()=>step('gift-recover',{hash:input.value.trim()}));return;
+   line('Checking your gift on Base.');
+   let attempts=0;
+   const recover=async()=>{
+    clearTimeout(timer);
+    const previous=gift.state;
+    gift=(await call('gift-recover')).gift;
+    if(gift.state===previous){
+     status.textContent='Still waiting for confirmation.';
+     if(++attempts<=3)timer=setTimeout(()=>{if(dialog.open&&current())run(recover);},5000);
+     return;
+    }
+    await render();
+   };
+   button('Check status',recover);
+   return recover();
   }
   if(state==='claim-pending'||state==='send-pending'){
    line('Waiting for Base confirmation.');link(sendHash||claimHash);
@@ -381,7 +403,7 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
     const storage='dinn.collect.'+wallet.toLowerCase()+'.'+item.batch;
     const current=()=>d.open&&viewer===accountKey()&&items[index]===item;
     const request=extra=>giftRequest('gift-group-collect',{batch:item.batch,wallet,...extra});
-    let review;
+    let review,attempts=0,retry;
     if(Date.now()<at){
      status.textContent='A gift for your future. Available '+new Date(at).toLocaleString()+'.';
      action.textContent='Done';action.onclick=()=>d.close();
@@ -389,11 +411,20 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
      action.textContent=localStorage.getItem(storage)?'Check status':'Review collection';
      action.onclick=async()=>{
       if(!current())return;
-      action.disabled=true;
+      clearTimeout(retry);action.disabled=true;
       try{
        let hash=localStorage.getItem(storage);
        if(!hash&&!review){
-        review=await request({});
+        const found=await request({});
+        if(!current())return;
+        if(found.done){draw(true,true);void refresh();return;}
+        if(found.pending||found.reverted){
+         status.textContent=found.pending?'Waiting for Base confirmation.':'Collection reverted. Your gift remains reserved.';
+         action.textContent=found.pending?'Check status':'Review collection';
+         if(found.pending&&++attempts<=3)retry=setTimeout(()=>{if(current()&&action.isConnected)void action.onclick();},5000);
+         return;
+        }
+        review=found;
         status.textContent='Estimated network cost: '+review.fee+' ETH';
         action.textContent='Collect '+item.amount+' '+item.symbol;return;
        }
@@ -401,44 +432,36 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
         hash=await withGiftLock(storage,async()=>{
          const pending=localStorage.getItem(storage);
          if(pending)return pending;
-         const fresh=await request({});
+         const arm=crypto.randomUUID();
+         const fresh=await request({arm,expected:review.tx.data});
          if(fresh.tx.data!==review.tx.data||fresh.tx.to!==review.tx.to)throw Error('Reopen your gift to review it again.');
-         const submitted=await signGroup(fresh,session(),current);
+         let submitted;
+         try{submitted=await signGroup(fresh,session(),current);}
+         catch(e){
+          if(e.code===4001||e.code==='ACTION_REJECTED')await request({rejected:arm});
+          throw e;
+         }
          localStorage.setItem(storage,submitted);
          return submitted;
         });
        }
        action.textContent='Check status';
        const result=await request({hash});
-       if(result.pending){status.textContent='Waiting for Base confirmation.';return;}
+       if(result.pending){
+        status.textContent='Waiting for Base confirmation.';
+        if(++attempts<=3)retry=setTimeout(()=>{if(current()&&action.isConnected)void action.onclick();},5000);
+        return;
+       }
        localStorage.removeItem(storage);
        if(result.done&&current()){draw(true,true);void refresh();}
        else if(result.reverted){review=null;action.textContent='Review collection';status.textContent='Collection reverted. Your gift remains reserved.';}
       }catch(e){
        status.textContent=e.message;
-       if(current()&&!d.querySelector('[data-recover-gift]')){
-        const form=make('form',null,'gift-recovery');
-        form.dataset.recoverGift='true';
-        const field=make('input');field.placeholder='Base transaction ID';field.setAttribute('aria-label',field.placeholder);
-        const recover=make('button','Check existing claim','gift-close');
-        form.append(field,recover);d.append(form);
-        form.onsubmit=async event=>{
-         event.preventDefault();
-         const hash=field.value.trim();
-         if(!current()||!/^0x[0-9a-f]{64}$/i.test(hash)){status.textContent='Enter a valid Base transaction ID.';return;}
-         recover.disabled=true;
-         try{
-          const result=await request({hash});
-          if(!current())return;
-          if(result.done){localStorage.removeItem(storage);draw(true,true);void refresh();}
-          else status.textContent=result.pending?'Waiting for Base confirmation.':'The transaction reverted.';
-         }catch(error){status.textContent=error.message;}
-         finally{recover.disabled=false;}
-        };
-       }
+       review=null;action.textContent='Check status';
       }
       finally{action.disabled=false;}
      };
+     if(item.recovering||localStorage.getItem(storage))void action.onclick();
     }
    }
    else{

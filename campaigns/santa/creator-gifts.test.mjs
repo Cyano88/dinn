@@ -1,3 +1,5 @@
+import {anchor,findGiftEvent} from '../../src/gift-recovery.mjs';
+import {encodeFunctionData} from 'viem';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -53,7 +55,14 @@ test('one equal share per address with instant delivery and a single delayed cla
   await assert.rejects(simulate('distribute',args),/Unexpected escrow debit/);
   await write(stock,'config',[zero,false]);
   const {result:id}=await simulate('distribute',args);
-  await write(contract,'distribute',args);
+  const context={client:c,stock:stock.address,escrow:contract.address};
+  const lookup={...context,start:await anchor(issuer,c),wallet:issuer.toLowerCase(),
+   tx:{kind:'send',id,to:contract.address,data:encodeFunctionData({...contract,functionName:'distribute',args})}};
+  assert.equal(await findGiftEvent(lookup),null);
+  const sent=await write(contract,'distribute',args);
+  assert.equal(await findGiftEvent(lookup),sent.transactionHash);
+  await assert.rejects(findGiftEvent({...lookup,tx:{...lookup.tx,data:'0x1234'}}),/could not verify/);
+  await assert.rejects(findGiftEvent({...lookup,tx:{...lookup.tx,id:nonce}}),/could not verify/);
   assert.equal(await read(stock,'balanceOf',[owner]),30n);
   assert.equal(await read(stock,'balanceOf',[contract.address]),30n);
   await assert.rejects(simulate('distribute',args),/Already funded/);
@@ -77,7 +86,11 @@ test('one equal share per address with instant delivery and a single delayed cla
   assert.equal(await read(contract,'reserved',[id,recipient]),true);
   assert.equal(await due(),70n);
   await write(stock,'config',[zero,false]);
-  await write(contract,'collect',[id],recipient);
+  const start=await anchor(recipient,c);
+  const collected=await write(contract,'collect',[id],recipient);
+  await c.request({method:'anvil_mine',params:['0x300']});
+  assert.equal(await findGiftEvent({...context,start,wallet:recipient.toLowerCase(),tx:{kind:'collect',id,to:contract.address,
+   data:encodeFunctionData({...contract,functionName:'collect',args:[id]})}}),collected.transactionHash);
   assert.equal(await due(),40n);
   assert.equal(await read(stock,'balanceOf',[contract.address]),40n);
   await write(contract,'collect',[id2],other);

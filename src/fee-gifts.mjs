@@ -1,3 +1,5 @@
+import {anchor,findGiftEvent} from './gift-recovery.mjs';
+import {walletTransaction} from './robinhood-wallet-call.mjs';
 import {santaPilotOwners} from './santa-pilot.mjs';
 import {santaCards} from './santa-payout.mjs';
 import {liveSantaEntry,santaDisplayNumber} from './santa-sync.mjs';
@@ -119,7 +121,7 @@ export async function santaNotice(sql,owner){
  const displayNumber=santaDisplayNumber(drop.id);
  return displayNumber===drop.id?drop:{...drop,displayNumber};
 }
-export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStockLookup,buildClaim=buildBankrCreatorFeeClaim,checkClaim=claimPaid,prepareSend=prepareRobinhoodSend,checkSend=confirmGiftSend}){
+export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStockLookup,buildClaim=buildBankrCreatorFeeClaim,checkClaim=claimPaid,mark=anchor,findEvent=findGiftEvent,prepareSend=prepareRobinhoodSend,checkSend=confirmGiftSend}){
  if(!['gift-drop-enter','gift-collect','gift-share','gift-inbox','gift-read','gift-wallet-review','gift-wallet-hash','gift-recipient','gift-history','gift-active','gift-create','gift-cancel','gift-claim','gift-send','gift-submitted','gift-recover','gift-rejected','gift-check','gift-review-send'].includes(action))throw fail('Unknown gift action.',404);
  if(action==='gift-drop-enter'){
   const bound=(await sql.query('select wallet from dinn_santa_wallets where owner=$1',[owner])).rows[0]?.wallet;
@@ -247,7 +249,15 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
  if(action==='gift-cancel'&&['review','claimed'].includes(row.state))return transition('cancelled');
  if(action==='gift-claim'&&row.state==='review'){
   if(row.terms.claim.expiresAt<=Date.now())throw fail('This fee review expired. Cancel and review again.');
-  return transition('claim-signing');
+  return transition('claim-signing',',terms=$4',[JSON.stringify({...row.terms,marker:await mark(wallet)})]);
+ }
+ if(action==='gift-recover'&&!data.hash&&['claim-signing','send-signing'].includes(row.state)){
+  const claiming=row.state==='claim-signing';
+  const tx=claiming?row.terms.claim.transaction:walletTransaction(row.terms.send);
+  const found=await findEvent({start:row.terms.marker,wallet,stock:row.terms.asset.address,
+   recipient:claiming?undefined:row.terms.to.wallet,tx:{...tx,kind:claiming?'claim':'transfer'}});
+  if(!found)return {gift:visible(row)};
+  data={...data,hash:found};
  }
  if(['gift-submitted','gift-recover'].includes(action)&&['claim-signing','send-signing'].includes(row.state)&&hash(data.hash)){
   if(action==='gift-recover'){
@@ -276,7 +286,7 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
   const to=await giftRecipient(sql,row.recipient,lookup);
   if(!same(to.wallet,row.terms.to.wallet)||to.handle!==row.terms.to.handle)throw fail('The recipient account changed. Review the gift again.');
   if(!row.terms.send||row.terms.send.expiresAt!==data.expiresAt||data.expiresAt<=Date.now())throw fail('Refresh the send review.');
-  return transition('send-signing');
+  return transition('send-signing',',terms=$4',[JSON.stringify({...row.terms,marker:await mark(wallet)})]);
  }
  if(action==='gift-check'&&row.state==='send-pending'){
   const receipt=await checkSend({hash:row.send_hash,review:row.terms.send,claimHash:row.claim_hash??row.terms.sourceClaim});

@@ -29,24 +29,43 @@ test('creator review through verified distribution, locked inbox and collection'
  const options={sql,owner,client,lookup:async()=>({linked_accounts:[{type:'wallet',chain_type:'ethereum',wallet_client_type:'privy',address:account}]}),
  prepare:async()=>({eligible:true,expiresAt:Date.now()+90000,amounts:[{address:stock,decimals:8,symbol:'GOOGLc',amount:'0.0000001'}],transaction:{to:address(199),data:'0x1234'}}),checkClaim:async()=>true};
  const call=(action,data={})=>groupRequest('gift-group-'+action,{token:launch,wallet:account,digest,...data},options);
+ let recoveredHash,nonce=10;
+ Object.assign(client,{
+  getBlockNumber:async()=>recoveredHash?102n:100n,
+  getTransactionCount:async()=>recoveredHash?nonce+1:nonce,
+  getLogs:async filter=>[{address:filter.address,transactionHash:recoveredHash}],
+  getTransaction:async()=>({nonce,from:account,input:tx.data,to:tx.to,value:0n,blockHash:'0x12'})
+ });
+ const arm='11111111-2222-4333-8444-555555555555';
  tx=(await call('start')).tx;
  assert.equal(tx.kind,'claim');
+ await call('review',{arm,expected:tx.data});
+ await assert.rejects(call('review',{arm,expected:tx.data}),/existing wallet/);
+ assert.deepEqual(await call('review'),{pending:true});
  pending=true;assert.deepEqual(await call('review',{hash:hash(11),step:0}),{pending:true});pending=false;
- await call('review',{hash:hash(11),step:0});
+ recoveredHash=hash(11);
+ assert.equal((await call('review')).done,false);
+ recoveredHash=null;nonce++;
  assert.deepEqual(await call('review',{hash:hash(11),step:0}),{done:false,digest});
  await assert.rejects(call('review',{hash:hash(12),step:0}));
  tx=(await call('review')).tx;assert.equal(tx.kind,'approve');
  const log=(eventName,args,data='0x',address=escrow,abi=art.abi)=>({address,topics:encodeEventTopics({abi,eventName,args}),data});
  logs=[log('Approval',[creator,escrow],hash(10),stock,parseAbi(['event Approval(address indexed owner,address indexed spender,uint256 value)']))];
- await call('review',{hash:hash(12),step:1});
+ await call('review',{arm,expected:tx.data});
+ recoveredHash=hash(12);
+ assert.equal((await call('review')).done,false);
+ recoveredHash=null;nonce++;
  tx=(await call('review')).tx;
+ await call('review',{arm,expected:tx.data});
  const batch=tx.id;
  assert.equal(tx.kind,'send');
  logs=[log('Funded',[batch,creator,stock],encodeAbiParameters(parseAbiParameters('uint256,uint256'),[5n,BigInt(unlock)])),log('Delivered',[batch,external])];
  await assert.rejects(call('review',{hash:hash(13),step:2}),/does not match/);
  assert.equal((await inbox(sql,recipient)).length,0);
  logs.push(log('Reserved',[batch,recipient]));
- assert.equal((await call('review',{hash:hash(13),step:2})).done,true);
+ recoveredHash=hash(13);
+ assert.equal((await call('review')).done,true);
+ recoveredHash=null;nonce++;
  assert.equal((await call('review',{hash:hash(13),step:2})).done,true);
  await assert.rejects(call('review',{hash:hash(13),step:2,token:stock}));
  assert.equal((await inbox(sql,recipient)).length,1);
@@ -55,8 +74,11 @@ test('creator review through verified distribution, locked inbox and collection'
  await assert.rejects(call('collect',{batch}));
  account=recipient;options.owner='bob';
  tx=(await call('collect',{batch})).tx;
+ await call('collect',{batch,arm,expected:tx.data});
+ assert.equal((await inbox(sql,recipient))[0].recovering,true);
+ recoveredHash=hash(14);
  logs=[log('Delivered',[batch,recipient])];
- assert.equal((await call('collect',{batch,hash:hash(14)})).done,true);
+ assert.equal((await call('collect',{batch})).done,true);
  assert.equal((await inbox(sql,recipient)).length,0);
  assert.equal((await call('collect',{batch,hash:hash(14)})).done,true);
  await assert.rejects(call('collect',{batch,hash:hash(15)}));
