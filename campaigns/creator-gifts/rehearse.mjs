@@ -62,4 +62,3 @@ assert.equal(BigInt(b[1])-BigInt(a[3]),1n);
 assert.equal(a[4],b[2]);
 assert.equal(BigInt(b[3]),0n);
 console.log('GOOGLc simulation passed. No broadcast.');
-
