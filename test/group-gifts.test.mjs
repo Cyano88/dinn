@@ -24,7 +24,7 @@ test('creator review through verified distribution, locked inbox and collection'
  const {digest}=await savePreview(sql,owner,{creator,launch,stock,pool:hash(3),block:42,decimals:8,symbol:'GOOGLc',share:'5',unlock,locked:[recipient],immediate:[external]});
  let account=creator,tx,logs=[],pending=false;
  const client={getChainId:async()=>8453,getCode:async()=>'0x'+art.evm.deployedBytecode.object,estimateGas:async()=>120000n,getGasPrice:async()=>100n,
- getTransactionReceipt:async({hash})=>pending?null:({transactionHash:hash,status:'success',blockHash:'0x12',blockNumber:1n,logs}),
+ getTransactionReceipt:async({hash})=>pending?null:({transactionHash:hash,status:'success',blockHash:'0x12',blockNumber:102n,logs}),
  getTransaction:async()=>({from:account,input:tx.data,to:tx.to,value:0n,blockHash:'0x12'}),readContract:async()=>0n,getBlock:async()=>({timestamp:1800000000n,hash:'0x12'})};
  const options={sql,owner,client,lookup:async()=>({linked_accounts:[{type:'wallet',chain_type:'ethereum',wallet_client_type:'privy',address:account}]}),
  prepare:async()=>({eligible:true,expiresAt:Date.now()+90000,amounts:[{address:stock,decimals:8,symbol:'GOOGLc',amount:'0.0000001'}],transaction:{to:address(199),data:'0x1234'}}),checkClaim:async()=>true};
@@ -39,6 +39,18 @@ test('creator review through verified distribution, locked inbox and collection'
  const arm='11111111-2222-4333-8444-555555555555';
  tx=(await call('start')).tx;
  assert.equal(tx.kind,'claim');
+ await call('review',{arm,expected:tx.data});
+ await assert.rejects(call('review',{rejected:'wrong-attempt'}),/does not match/);
+ assert.deepEqual(await call('review',{rejected:arm}),{rejected:true});
+ await call('review',{arm,expected:tx.data});
+ const originalReceipt=client.getTransactionReceipt;
+ client.getTransactionReceipt=async request=>({...await originalReceipt(request),status:'reverted',blockNumber:98n});
+ await assert.rejects(call('review',{hash:hash(99),step:0}),/does not match/);
+ await assert.rejects(call('review',{arm,expected:tx.data}),/existing wallet/);
+ client.getTransactionReceipt=async request=>({...await originalReceipt(request),status:'reverted'});
+ assert.deepEqual(await call('review',{hash:hash(100),step:0}),{reverted:true});
+ client.getTransactionReceipt=originalReceipt;
+ nonce++;
  await call('review',{arm,expected:tx.data});
  await assert.rejects(call('review',{arm,expected:tx.data}),/existing wallet/);
  assert.deepEqual(await call('review'),{pending:true});

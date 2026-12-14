@@ -90,9 +90,9 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
  client??=createPublicClient({transport:http(serverRpcUrl(8453),{retryCount:0})});
  if(await client.getChainId()!==8453||keccak256(await client.getCode({address:escrow})||'0x')!==runtime)throw fail('Gift contract verification failed.');
  const scope=collecting?'collect:'+data.batch+':'+wallet:digest+':'+step;
- const forget=()=>sql.query('delete from dinn_gift_attempts where scope=$1 and wallet=$2',[scope,wallet]);
+ const attempt=(await sql.query('select marker from dinn_gift_attempts where scope=$1 and wallet=$2',[scope,wallet])).rows[0];
+ const forget=()=>sql.query("delete from dinn_gift_attempts where scope=$1 and wallet=$2 and marker->>'id'=$3",[scope,wallet,attempt?.marker.id]);
  if(!data.hash){
-  const attempt=(await sql.query('select marker from dinn_gift_attempts where scope=$1 and wallet=$2',[scope,wallet])).rows[0];
   if(data.rejected){
    requireMatch(!!attempt&&attempt.marker.id===data.rejected);
    await sql.query("delete from dinn_gift_attempts where scope=$1 and wallet=$2 and marker->>'id'=$3",[scope,wallet,data.rejected]);
@@ -135,7 +135,12 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
  if(!receipt)return {pending:true};
  const [mined,block]=await Promise.all([client.getTransaction({hash}),client.getBlock({blockNumber:receipt.blockNumber})]);
  requireMatch(same(mined.from,wallet)&&same(mined.to,tx.to)&&same(mined.input,tx.data)&&mined.value===0n&&same(receipt.transactionHash,hash)&&same(block.hash,receipt.blockHash)&&same(mined.blockHash,block.hash));
- if(receipt.status==='reverted'){await forget();return {reverted:true};}
+ requireMatch(!!attempt&&receipt.blockNumber>BigInt(attempt.marker.block));
+ if(receipt.status==='reverted'){
+  requireMatch(mined.nonce===attempt.marker.nonce);
+  await forget();
+  return {reverted:true};
+ }
  requireMatch(receipt.status==='success');
  if(collecting){
   verifyEvents(receipt,escrow,tx,wallet);

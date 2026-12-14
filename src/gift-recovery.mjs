@@ -41,10 +41,23 @@ export async function findGiftEvent({start,wallet,stock,escrow,tx,recipient,clie
  const events=await client.getLogs({...filter,fromBlock,toBlock,strict:true});
  const candidates=new Set(events.filter(e=>!e.removed&&e.transactionHash&&e.address.toLowerCase()===filter.address.toLowerCase()).map(e=>e.transactionHash));
  if(candidates.size>8)throw failure();
+ const matches=mined=>mined.nonce===start.nonce&&mined.from.toLowerCase()===wallet&&mined.value===0n&&
+  tx.to&&mined.to?.toLowerCase()===tx.to.toLowerCase()&&tx.data&&mined.input.toLowerCase()===tx.data.toLowerCase();
  for(const hash of candidates){
-  const mined=await client.getTransaction({hash});
-  if(mined.nonce===start.nonce&&mined.from.toLowerCase()===wallet&&mined.value===0n&&
-    (!tx.to||mined.to?.toLowerCase()===tx.to.toLowerCase())&&(!tx.data||mined.input.toLowerCase()===tx.data.toLowerCase()))return hash;
+  if(matches(await client.getTransaction({hash})))return hash;
+ }
+ // A revert emits no logs. Locate just the block that consumed this nonce.
+ // Never infer success or clear a pending request from a missing event.
+ while(fromBlock<toBlock){
+  const mid=(fromBlock+toBlock)/2n;
+  if(await count(mid)>start.nonce)toBlock=mid;
+  else fromBlock=mid+1n;
+ }
+ const block=await client.getBlock({blockNumber:fromBlock,includeTransactions:true});
+ const mined=block.transactions.find(matches);
+ if(mined){
+  const receipt=await client.getTransactionReceipt({hash:mined.hash});
+  if(receipt.status==='reverted'&&receipt.blockHash===block.hash&&receipt.transactionHash===mined.hash)return mined.hash;
  }
  throw failure();
 }

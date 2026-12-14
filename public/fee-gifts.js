@@ -23,10 +23,14 @@ async function withGiftLock(key,submit){
  });
 }
 async function signGroup(review,{wallet,provider,sendTransaction},current){
- if(!provider||!sendTransaction||!current())throw Error('Choose your Dinn wallet.');
- const addresses=await provider.request({method:'eth_accounts'});
- const chain=await provider.request({method:'eth_chainId'});
- if(!current()||Number(chain)!==8453||addresses[0]?.toLowerCase()!==wallet.toLowerCase())throw Error('Reconnect your Dinn wallet on Base.');
+ try{
+  if(!provider||!sendTransaction||!current())throw Error('Choose your Dinn wallet.');
+  const addresses=await provider.request({method:'eth_accounts'});
+  const chain=await provider.request({method:'eth_chainId'});
+  if(!current()||Number(chain)!==8453||addresses[0]?.toLowerCase()!==wallet.toLowerCase())throw Error('Reconnect your Dinn wallet on Base.');
+ }catch(error){
+  throw Object.assign(Error(error.message||'Reconnect your Dinn wallet.'),{beforeSubmission:true});
+ }
  const {to,data}=review.tx;
  const {hash}=await sendTransaction({from:wallet,to,data,value:0n,chainId:8453},{address:wallet,uiOptions:{showWalletUIs:true}});
  if(!/^0x[0-9a-f]{64}$/i.test(hash))throw Error('Check your wallet before retrying.');
@@ -78,7 +82,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
     return;
    }
    localStorage.removeItem(key);
-   if(result.reverted){status.textContent='Transaction reverted. Reopen the gift to review.';return;}
+   if(result.reverted){cleared();line('The transaction reverted on Base.');button('Review again',()=>groupReview(digest));return;}
    if(result.done){cleared();line('Gifts funded on Base.');link(record.hash);refresh();return;}
    await groupReview(digest);
   }
@@ -99,7 +103,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
    if(review.done){line('Gifts funded on Base.');link(review.hash);refresh();return;}
    if(review.done===false)return groupReview(digest);
    line(review.reverted?'The transaction reverted.':'Checking the existing wallet request on Base.');
-   button('Check status',()=>groupReview(digest));
+   button(review.reverted?'Review again':'Check status',()=>groupReview(digest));
    if(review.pending&&retries>0)timer=setTimeout(()=>{if(dialog.open&&current())run(()=>groupReview(digest,false,retries-1));},5000);
    return;
   }
@@ -126,7 +130,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
     let hash;
     try{hash=await signGroup(fresh,{wallet,provider,sendTransaction},()=>dialog.open&&current());}
     catch(e){
-     if(e.code===4001||e.code==='ACTION_REJECTED')await call('gift-group-review',{digest,rejected:arm});
+     if(e.beforeSubmission||e.code===4001||e.code==='ACTION_REJECTED')await call('gift-group-review',{digest,rejected:arm});
      throw e;
     }
     const saved={hash,step};
@@ -438,7 +442,7 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
          let submitted;
          try{submitted=await signGroup(fresh,session(),current);}
          catch(e){
-          if(e.code===4001||e.code==='ACTION_REJECTED')await request({rejected:arm});
+          if(e.beforeSubmission||e.code===4001||e.code==='ACTION_REJECTED')await request({rejected:arm});
           throw e;
          }
          localStorage.setItem(storage,submitted);

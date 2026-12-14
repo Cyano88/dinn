@@ -81,6 +81,16 @@ test('one equal share per address with instant delivery and a single delayed cla
   await assert.rejects(simulate('collect',[id],other),/No gift/);
   assert.equal((await c.getBlock()).timestamp,unlock);
   await assert.rejects(simulate('collect',[id],recipient),/Paused/);
+  const failedStart=await anchor(recipient,c);
+  const failedHash=await w.writeContract({...contract,account:recipient,functionName:'collect',args:[id],gas:250000n});
+  const failedReceipt=await c.waitForTransactionReceipt({hash:failedHash});
+  assert.equal(failedReceipt.status,'reverted');
+  assert.equal(failedReceipt.logs.length,0);
+  const failedLookup={...context,start:failedStart,wallet:recipient.toLowerCase(),tx:{kind:'collect',id,to:contract.address,
+   data:encodeFunctionData({...contract,functionName:'collect',args:[id]})}};
+  assert.equal(await findGiftEvent(failedLookup),failedHash);
+  await assert.rejects(findGiftEvent({...failedLookup,tx:{...failedLookup.tx,data:'0xdead'}}),/could not verify/);
+  assert.equal(await read(contract,'reserved',[id,recipient]),true);
   await write(stock,'config',[contract.address,false]);
   await assert.rejects(simulate('collect',[id],recipient),/Unexpected escrow debit/);
   assert.equal(await read(contract,'reserved',[id,recipient]),true);
