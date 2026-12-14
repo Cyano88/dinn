@@ -2,7 +2,7 @@ import {santaPilotOwners} from './santa-pilot.mjs';
 import {santaCards} from './santa-payout.mjs';
 import {liveSantaEntry,santaDisplayNumber} from './santa-sync.mjs';
 import {randomUUID} from 'node:crypto';
-import {createPublicClient,decodeEventLog,http} from 'viem';
+import {createPublicClient,decodeEventLog,http,formatUnits} from 'viem';
 import {baseStockLookup} from './base-stock-data.mjs';
 import {buildBankrCreatorFeeClaim} from './bankr-creator-fees.mjs';
 import {address,hash,same,erc20,units} from './robinhood-wallet-call.mjs';
@@ -53,7 +53,24 @@ export async function giftRecipient(sql,id,lookup){
 function visible(row){
  if(!row)return null;
  const {id,state,terms,claim_hash:claimHash,send_hash:sendHash}=row;
- return {id,state,terms,claimHash,sendHash};
+ return {id,state,terms,claimHash:claimHash??terms.sourceClaim,sendHash};
+}
+// Complete one transfer and reserve the next review in the same database statement.
+// Inbox polling and the sender can confirm the same receipt concurrently.
+async function finishGift(sql,id,hash){
+ const {rows:[done]}=await sql.query(`
+  with completed as (
+   update dinn_fee_gifts set state='done',updated_at=now()
+   where id=$1 and state='send-pending' and send_hash=$2 returning *
+  ), queued as (
+   insert into dinn_fee_gifts(id,owner,launch,wallet,recipient,state,terms)
+   select $3,owner,launch,wallet,(terms->'remaining'->0->>'id')::uuid,'claimed',
+    (terms - 'send') || jsonb_build_object(
+     'to',terms->'remaining'->0->'to','remaining',(terms->'remaining')-0,
+     'sourceClaim',coalesce(claim_hash,terms->>'sourceClaim'))
+   from completed where jsonb_array_length(terms->'remaining')>0
+  ) select * from completed`,[id,hash,randomUUID()]);
+ return done;
 }
 async function claimPaid(row){
  const client=createPublicClient({transport:http(serverRpcUrl(8453,process.env))});
@@ -74,7 +91,7 @@ async function claimPaid(row){
    if(e.eventName==='Transfer'){if(same(e.args.to,row.wallet))paid+=e.args.value;if(same(e.args.from,row.wallet))paid-=e.args.value;}
   }catch{}
  }
- if(paid<units(row.terms.amount,row.terms.asset.decimals))return 'short';
+ if(paid<units(row.terms.totalSent??row.terms.amount,row.terms.asset.decimals))return 'short';
  return true;
 }
 async function confirmGiftSend({hash,review,claimHash}){
@@ -155,12 +172,12 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
  if(action==='gift-history'||action==='gift-inbox'){
   const {rows:pending}=await sql.query(`select g.id,g.claim_hash,g.send_hash,g.terms from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient where g.state='send-pending' and ((g.owner=$1 and g.wallet=$2) or (p.owner=$1 and lower(g.terms->'to'->>'wallet')=$2)) order by g.updated_at limit 4`,[owner,String(data.wallet).toLowerCase()]);
   await Promise.allSettled(pending.map(async g=>{
-   const receipt=await checkSend({hash:g.send_hash,review:g.terms.send,claimHash:g.claim_hash});
-   if(receipt.state==='reverted'&&!g.claim_hash)await sql.query("update dinn_fee_gifts set state='wallet-failed' where id=$1 and state='send-pending'",[g.id]);
-   if(receipt.state==='verified')await sql.query("update dinn_fee_gifts set state='done',updated_at=now() where id=$1 and state='send-pending'",[g.id]);
+   const receipt=await checkSend({hash:g.send_hash,review:g.terms.send,claimHash:g.claim_hash??g.terms.sourceClaim});
+   if(receipt.state==='reverted'&&!g.claim_hash&&!g.terms.sourceClaim)await sql.query("update dinn_fee_gifts set state='wallet-failed' where id=$1 and state='send-pending'",[g.id]);
+   if(receipt.state==='verified')await finishGift(sql,g.id,g.send_hash);
   }));
   if(action==='gift-inbox'){
-   const {rows}=await sql.query(`select g.send_hash as hash,g.updated_at as at,g.terms->>'amount' as amount,g.terms->'asset'->>'symbol' as symbol,s.handle as sender,g.terms->>'note' as note,(g.claim_hash is not null) as "creatorFees",g.wallet from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient left join dinn_community_profiles s on s.owner=g.owner where p.owner=$1 and lower(g.terms->'to'->>'wallet')=$2 and g.state='done' and g.opened_at is null order by g.updated_at desc limit 20`,[owner,String(data.wallet).toLowerCase()]);
+   const {rows}=await sql.query(`select g.send_hash as hash,g.updated_at as at,g.terms->>'amount' as amount,g.terms->'asset'->>'symbol' as symbol,s.handle as sender,g.terms->>'note' as note,((g.claim_hash is not null or g.terms->>'sourceClaim' is not null)) as "creatorFees",g.wallet from dinn_fee_gifts g join dinn_community_profiles p on p.id=g.recipient left join dinn_community_profiles s on s.owner=g.owner where p.owner=$1 and lower(g.terms->'to'->>'wallet')=$2 and g.state='done' and g.opened_at is null order by g.updated_at desc limit 20`,[owner,String(data.wallet).toLowerCase()]);
    let drop=null;
    if(process.env.DINN_SANTA_DROPS&&process.env.DINN_SANTA_ISSUER_KEY){
     try{
@@ -190,8 +207,17 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
  if(!same(giftWallet(await lookup(owner)),wallet))throw fail('Choose your Dinn wallet to gift creator fees.');
  if(action==='gift-create'){
   if(row)throw fail('Resume your existing gift first.');
-  const to=await giftRecipient(sql,data.id,lookup);
-  if(same(to.wallet,wallet))throw fail('Choose another Dinn member.');
+  const ids=data.ids??[data.id];
+  if(!Array.isArray(ids)||!ids.length||ids.length>20||new Set(ids).size!==ids.length)throw fail('Choose up to 20 different people.');
+  const people=[];
+  const wallets=new Set([wallet]);
+  for(const id of ids){
+   const to=await giftRecipient(sql,id,lookup);
+   const key=to.wallet.toLowerCase();
+   if(wallets.has(key))throw fail('Choose different recipients with separate wallets.');
+   wallets.add(key);
+   people.push({id,to});
+  }
   if(!address(data.pairToken)||!hash(data.poolId))throw fail('This stock pair could not be verified.');
   const stock=(await stockLookup({address:data.pairToken})).stocks.find(s=>same(s.address,data.pairToken));
   if(!stock)throw fail('This launch needs a verified Base stock pair.');
@@ -200,12 +226,15 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
   if(!asset||!Number(asset.amount))throw fail('There are no stock fees available to gift.');
   let raw;try{raw=units(data.amount,asset.decimals);}catch{throw fail('Enter a positive amount within the stock token precision.');}
   if(raw>units(asset.amount,asset.decimals))throw fail('This amount exceeds your claimable stock fees.');
-  const terms={to,note:note.trim(),amount:data.amount,asset,claim,createdAt:Date.now()};
-  const {rows:[created]}=await sql.query("insert into dinn_fee_gifts(id,owner,launch,wallet,recipient,state,terms) values($1,$2,$3,$4,$5,'review',$6) on conflict do nothing returning *",[randomUUID(),owner,launch,wallet,data.id,JSON.stringify(terms)]);
+  const count=BigInt(ids.length),each=raw/count;
+  if(each<1n)throw fail('Increase the total so everyone receives a share.');
+  const terms={to:people[0].to,note:note.trim(),amount:formatUnits(each,asset.decimals),asset,claim,createdAt:Date.now()};
+  if(ids.length>1)Object.assign(terms,{remaining:people.slice(1),count:ids.length,totalSent:formatUnits(each*count,asset.decimals),remainder:formatUnits(raw%count,asset.decimals)});
+  const {rows:[created]}=await sql.query("insert into dinn_fee_gifts(id,owner,launch,wallet,recipient,state,terms) values($1,$2,$3,$4,$5,'review',$6) on conflict do nothing returning *",[randomUUID(),owner,launch,wallet,ids[0],JSON.stringify(terms)]);
   if(!created)throw fail('Another gift is already open. Resume it first.');
   return {gift:visible(created)};
  }
- if(!row&&action==='gift-check'){
+ if(action==='gift-check'&&row?.id!==data.giftId){
   const {rows:[done]}=await sql.query("select * from dinn_fee_gifts where owner=$1 and launch=$2 and wallet=$3 and id=$4 and state='done'",[owner,launch,wallet,data.giftId]);
   if(done)return {gift:visible(done)};
  }
@@ -225,7 +254,7 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
    if(row.state==='claim-signing'){
     if(!await checkClaim({...row,claim_hash:data.hash}))throw fail('Base has not confirmed this transaction yet.');
    }else{
-    const receipt=await checkSend({hash:data.hash,review:row.terms.send,claimHash:row.claim_hash});
+    const receipt=await checkSend({hash:data.hash,review:row.terms.send,claimHash:row.claim_hash??row.terms.sourceClaim});
     if(!['verified','reverted'].includes(receipt.state))throw fail('Base has not confirmed this transfer yet.');
    }
   }
@@ -250,9 +279,14 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
   return transition('send-signing');
  }
  if(action==='gift-check'&&row.state==='send-pending'){
-  const receipt=await checkSend({hash:row.send_hash,review:row.terms.send,claimHash:row.claim_hash});
+  const receipt=await checkSend({hash:row.send_hash,review:row.terms.send,claimHash:row.claim_hash??row.terms.sourceClaim});
   if(receipt.state==='reverted')return transition('claimed',',send_hash=null');
-  return receipt.state==='verified'?transition('done'):{gift:visible(row)};
+  if(receipt.state!=='verified')return {gift:visible(row)};
+  const done=await finishGift(sql,row.id,row.send_hash);
+  if(done)return {gift:visible(done)};
+  const {rows:[confirmed]}=await sql.query("select * from dinn_fee_gifts where id=$1 and state='done' and send_hash=$2",[row.id,row.send_hash]);
+  if(!confirmed)throw fail('Reopen this gift to check its status.');
+  return {gift:visible(confirmed)};
  }
  throw fail('Reopen this gift to see its current step.');
 }

@@ -22,6 +22,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
  const heading=make('h2',title),body=make('div',''),status=make('p',''),close=make('button','Close');
  close.className='subtle';status.setAttribute('role','status');dialog.setAttribute('aria-label',title);
  dialog.append(heading,body,status,close);document.body.append(dialog);dialog.showModal();
+ const selected=new Map();
  let gift,busy=false,timer,searchRun=0;
  close.onclick=()=>dialog.close();dialog.onclose=()=>{clearTimeout(timer);dialog.remove();refresh();};
  const check=()=>{if(!dialog.open||!current())throw Error('Reconnect the wallet you opened this gift with.');};
@@ -46,16 +47,42 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
  }
  function cleared(){clearTimeout(timer);body.replaceChildren();status.textContent='';}
  async function choose(){
-  cleared();line('Choose a follower or search for someone on Dinn.');
+  cleared();line(onWalletRecipient?'Choose a follower or search for someone on Dinn.':'Choose up to 20 people to split your gift equally.');
   const search=make('input','');search.placeholder='Search name or @handle';search.setAttribute('aria-label',search.placeholder);
-  const list=make('div','');body.append(search,list);
+  const list=make('div',''),choices=make('div','');
+  choices.className='gift-selection';list.className='gift-options';body.append(search,choices,list);
+  const next=onWalletRecipient?null:button('Continue',()=>pick([...selected.values()][0]),true);
+  function update(){
+   if(!next)return;
+   next.disabled=!selected.size;
+   next.textContent=selected.size?'Continue ('+selected.size+')':'Continue';
+   choices.replaceChildren();
+   for(const person of selected.values()){
+    const remove=make('button','@'+person.handle+' ×');
+    remove.type='button';remove.className='subtle';remove.setAttribute('aria-label','Remove @'+person.handle);
+    remove.onclick=()=>{selected.delete(person.id);update();};
+    choices.append(remove);
+   }
+   for(const option of list.querySelectorAll('[data-member]')){
+    const checked=selected.has(option.dataset.member);
+    option.setAttribute('aria-pressed',String(checked));
+    option.disabled=!checked&&selected.size>=20;
+   }
+  }
+  update();
   async function load(offset=0){
    const id=++searchRun,q=search.value.trim();if(!offset)list.replaceChildren();
    const shimmer=make('div','');shimmer.className='member-shimmer';list.append(shimmer);
    try{const r=await call('list',{q,offset,tab:q?'discover':'followers'});if(id!==searchRun||!list.isConnected)return;shimmer.remove();
     for(const p of r.profiles.filter(p=>p.id!==r.me)){
-     const b=make('button','');b.className='subtle';b.append(identity(p));b.onclick=()=>run(()=>pick(p));list.append(b);
+     const b=make('button','');b.className='subtle';b.append(identity(p));if(onWalletRecipient)b.onclick=()=>run(()=>pick(p));
+     else{
+      b.dataset.member=p.id;
+      b.onclick=()=>{if(selected.has(p.id))selected.delete(p.id);else selected.set(p.id,p);update();};
+     }
+     list.append(b);
     }
+    update();
     if(r.more){const next=make('button','Show more');next.type='button';next.className='subtle';next.onclick=()=>{next.remove();load(offset+r.profiles.length);};list.append(next);}
     if(!list.children.length)list.append(make('p',q?'No matching members.':'Search by @handle to find a recipient.'));
    }catch(e){if(id===searchRun)list.textContent=e.message;}
@@ -63,21 +90,34 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   search.oninput=()=>{searchRun++;list.replaceChildren();clearTimeout(timer);timer=setTimeout(load,250);};await load();
  }
  async function pick(p){
-  const to=await call('gift-recipient',{id:p.id});check();if(onWalletRecipient){await onWalletRecipient({...to,id:p.id});dialog.close();return;}cleared();body.append(identity(to));line('Base wallet '+to.wallet);
+  const to=await call('gift-recipient',{id:p.id});check();if(onWalletRecipient){await onWalletRecipient({...to,id:p.id});dialog.close();return;}cleared();
+  selected.set(p.id,p);
+  if(selected.size===1){body.append(identity(to));line('Base wallet '+to.wallet);}
+  else line([...selected.values()].map(person=>'@'+person.handle).join(', '));
   line('Available to gift: '+stock.amount+' '+stock.symbol+(stock.usd?' ('+stock.usd+')':''));
-  const label=make('label','Gift amount in '+stock.symbol),amount=make('input','');amount.inputMode='decimal';amount.placeholder='0';label.append(amount);body.append(label);
+  const label=make('label',(selected.size>1?'Total to split in ':'Gift amount in ')+stock.symbol),amount=make('input','');amount.inputMode='decimal';amount.placeholder='0';label.append(amount);body.append(label);
   const note=make('input','');note.maxLength=180;note.placeholder='Add a note (optional)';note.setAttribute('aria-label',note.placeholder);body.append(note);
-  button('Review gift',async()=>{gift=(await call('gift-create',{id:p.id,amount:amount.value.trim(),poolId:item.curve,pairToken:item.pairToken,note:note.value})).gift;await render();},true);
-  button('Choose someone else',choose);
+  button('Review gift',async()=>{gift=(await call('gift-create',{id:p.id,ids:[...selected.keys()],amount:amount.value.trim(),poolId:item.curve,pairToken:item.pairToken,note:note.value})).gift;await render();},true);
+  button('Edit recipients',choose);
  }
  async function render(){
   check();cleared();if(!gift)return choose();
   const {state,terms,claimHash,sendHash}=gift,{to,amount,asset,claim}=terms;
+  if(terms.count){
+   if(state==='review'){
+    line(terms.totalSent+' '+asset.symbol+' split equally among '+terms.count+' people.');
+    line(amount+' '+asset.symbol+' each. Approve one claim and '+terms.count+' separate transfers.');
+    if(terms.remainder!=='0')line(terms.remainder+' '+asset.symbol+' left over stays in your wallet.');
+    for(const person of [to,...terms.remaining.map(entry=>entry.to)])line('@'+person.handle+' · '+person.wallet);
+   }else line('Gift '+(terms.count-terms.remaining.length)+' of '+terms.count);
+  }
+  if(state!=='review'||!terms.count){
   body.append(identity(to));const totalUsd=Number(String(asset.usd||'').replace(/[^0-9.]/g,''));
-  const dollars=totalUsd>0&&Number(asset.amount)>0?(totalUsd*Number(amount)/Number(asset.amount)).toLocaleString('en-US',{style:'currency',currency:'USD'}):null;
+  const dollars=!String(asset.usd).includes('less than')&&totalUsd>0&&Number(asset.amount)>0?(totalUsd*Number(amount)/Number(asset.amount)).toLocaleString('en-US',{style:'currency',currency:'USD'}):null;
   line(amount+' '+asset.symbol+(dollars?' (about '+dollars+')':'')+' to '+to.wallet+' on Base.');
+  }
   async function step(action,data){gift=(await call(action,data)).gift;await render();}
-  function cancel(){button('Cancel gift',async()=>{await call('gift-cancel');dialog.close();});}
+  function cancel(){button(terms.remaining?.length?'Cancel remaining gifts':'Cancel gift',async()=>{await call('gift-cancel');dialog.close();});}
   if(state==='review'){
    line('First, claim '+claim.amounts.filter(a=>Number(a.amount)>0).map(a=>a.amount+' '+a.symbol).join(' and ')+' to your wallet. Then approve the gift.');
    line('Estimated claim cost: '+claim.estimatedGasFee);
@@ -110,7 +150,9 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
     await step('gift-submitted',{hash:result.hash});
    },true);cancel();return;
   }
-  if(state==='done'){line('Gift received on Base.');link(sendHash);button('Share gift card',async()=>{await shareGift(sendHash,wallet);status.textContent='';});refresh();return;}
+  if(state==='done'){
+   line('Gift received on Base.');
+   if(terms.remaining?.length)button('Continue to @'+terms.remaining[0].to.handle,async()=>{await sync();await render();},true);link(sendHash);button('Share gift card',async()=>{await shareGift(sendHash,wallet);status.textContent='';});refresh();return;}
   if(state==='cancelled'){line('The claim did not cover this gift. No gift was sent.');link(claimHash);return;}
  }
  run(async()=>{

@@ -81,6 +81,7 @@ export async function communityRequest(action,data,req,{db=database,verify=async
  if(action.startsWith('gift-')){
   if(['gift-recipient','gift-create','gift-wallet-review'].includes(action)&&!uuid.test(String(data.id)))throw fail(400,'Choose a Community member.');
   if(action==='gift-wallet-hash'&&!uuid.test(String(data.giftId)))throw fail(400,'Invalid gift.');
+  if(action==='gift-create'&&data.ids!==undefined&&(!Array.isArray(data.ids)||data.ids[0]!==data.id||data.ids.length>20||!data.ids.every(id=>typeof id==='string'&&uuid.test(id))))throw fail(400,'Choose up to 20 Dinn members.');
   return feeGift(action,data,{sql,owner,lookup});
  }
  const me=await self();
@@ -104,7 +105,7 @@ export async function communityRequest(action,data,req,{db=database,verify=async
    return {followed:data.follow};
   }
   const {rows}=await sql.query(`select p.id,p.handle,p.name,
-   (select count(*)::int from dinn_fee_gifts g where g.launch=$1 and g.owner=$3 and g.recipient=p.id and g.state='done' and g.claim_hash is not null) as gifts
+   (select count(*)::int from dinn_fee_gifts g where g.launch=$1 and g.owner=$3 and g.recipient=p.id and g.state='done' and (g.claim_hash is not null or g.terms->>'sourceClaim' is not null)) as gifts
    from dinn_base_launch_follows f join dinn_community_profiles p on p.id=f.profile
    where token=$1 order by followed_at desc,profile limit 21 offset $2`,[token,offset,owner]);
   return {me,rows:rows.slice(0,20),more:rows.length>20};

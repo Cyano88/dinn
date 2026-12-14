@@ -72,3 +72,38 @@ test('two separate gift approvals, current verified recipient and one confirmed 
  assert.equal((await inbox()).rows.length,0);
  assert.equal((await step('history')).rows.length,2);
 });
+test('one claim funds two separately confirmed gifts with rounding and resume',async t=>{
+ const sql=new PGlite();
+ t.after(()=>sql.close());
+ await sql.exec(communitySchema);
+ const ids=['11111111-2222-4333-8444-555555555555','11111111-2222-4333-8444-555555555556'];
+ await sql.query("insert into dinn_community_profiles(id,owner,x_id,handle,name) values($1,'bob','x-bob','bob','Bob'),($2,'eve','x-eve','eve','Eve')",ids);
+ const asset={address:addr(4),symbol:'GOOGLc',decimals:8,amount:'0.00000061'};
+ const env={sql,owner:'alice',lookup:async owner=>({linked_accounts:[wallet({alice:1,bob:2,eve:3}[owner]),{type:'twitter_oauth',subject:'x-'+owner,username:owner}]}),
+  stockLookup:async()=>({stocks:[asset]}),buildClaim:async()=>({amounts:[asset],expiresAt:Date.now()+60000}),checkClaim:async()=>true,
+  prepareSend:async q=>({...q,expiresAt:Date.now()+60000}),checkSend:async()=>({state:'verified'})};
+ const data={wallet:addr(1),token:addr(8),pairToken:addr(4),poolId:hash(1),id:ids[0],ids,amount:asset.amount};
+ const step=(action,extra={})=>feeGift('gift-'+action,{...data,...extra},env);
+ await assert.rejects(step('create',{ids:[ids[0],ids[0]]}),/different/);
+ await assert.rejects(step('create',{amount:'0.00000001'}),/Increase/);
+ const first=(await step('create')).gift;
+ assert.equal(first.terms.amount,'0.0000003');
+ assert.equal(first.terms.remainder,'0.00000001');
+ data.giftId=first.id;
+ await step('claim');await step('submitted',{hash:hash(2)});await step('check');
+ for(const index of [0,1]){
+  const active=(await step('active')).gift;
+  assert.equal(active.state,'claimed');
+  assert.equal(active.terms.to.wallet,addr(index+2));
+  assert.equal(active.claimHash,hash(2));
+  data.giftId=active.id;
+  const review=(await step('review-send')).gift.terms.send;
+  assert.equal(review.amount,'0.0000003');
+  await step('send',{expiresAt:review.expiresAt});
+  await step('submitted',{hash:hash(3+index)});
+  if(!index)await step('history');
+  assert.equal((await step('check')).gift.state,'done');
+ }
+ assert.equal((await step('active')).gift,null);
+ assert.equal((await step('history')).rows.length,2);
+});
