@@ -1,3 +1,5 @@
+import {savePreview} from './gift-plan.mjs';
+import {baseStockLookup} from './base-stock-data.mjs';
 import {createPublicClient,formatUnits,http,isAddress} from 'viem';
 import {serverRpcUrl} from './rpc-config.mjs';
 import {giftRecipient,giftWallet} from './fee-gifts.mjs';
@@ -67,12 +69,35 @@ export function unlockDate(months,now=new Date()){
  return date.toISOString();
 }
 
-export async function audiencePreview(data,{sql,owner,lookup}){
- const unlockAt=unlockDate(data.months??0);
+// Resolve only the selected wallets. A provider error must never shorten a lock.
+export async function partitionGifts(wallets,members,unlockAt,lookupWallet){
+ const known=new Set(members.map(address=>address.toLowerCase()));
+ const locked=[],immediate=[];
+ if(!unlockAt)return {locked,immediate:[...wallets]};
+ for(let i=0;i<wallets.length;i+=5){
+  const group=wallets.slice(i,i+5);
+  const eligible=await Promise.all(group.map(async address=>{
+   if(known.has(address))return true;
+   let user;
+   try{user=await lookupWallet(address);}
+   catch(e){if(e?.status===404)return false;throw fail('Could not verify Dinn wallets. Try again.');}
+   if(!Array.isArray(user?.linked_accounts))throw fail('Could not verify Dinn wallets. Try again.');
+   return giftWallet(user)?.toLowerCase()===address;
+  }));
+  group.forEach((address,j)=>(eligible[j]?locked:immediate).push(address));
+ }
+ return {locked,immediate};
+}
+
+export async function audiencePreview(data,{sql,owner,lookup,lookupWallet}){
+ const date=unlockDate(data.months??0);
+ const unlockAt=date?new Date(Math.floor(Date.parse(date)/1000)*1000).toISOString():null;
  const {token,wallet,poolId,pairToken,followers,holders,amount}=data;
  if(![token,wallet,pairToken].every(value=>isAddress(value))||!/^0x[0-9a-f]{64}$/i.test(poolId)||!(followers===true||holders===true))throw fail('Choose a launch and an audience.');
  if(giftWallet(await lookup(owner))?.toLowerCase()!==wallet.toLowerCase())throw fail('Choose your Dinn wallet.');
  const fees=await readBankrCreatorFees({token,account:wallet,poolId,pairToken});
+ const registry=await baseStockLookup({address:pairToken});
+ if(!registry.stocks.some(row=>row.address.toLowerCase()===pairToken.toLowerCase()))throw fail('This launch needs a verified Base stock pair.');
  const asset=fees.amounts.find(a=>a.address.toLowerCase()===pairToken.toLowerCase());
  if(!fees.eligible||!asset||!Number(asset.amount))throw fail('No creator fees available.');
  let total;
@@ -85,7 +110,7 @@ export async function audiencePreview(data,{sql,owner,lookup}){
   members.push(...people.map(person=>person.wallet));
  }
  const snapshot=holders===true?await holderAddresses(token):{addresses:[]};
- const contracts=new Set();
+ const contracts=new Set([token.toLowerCase(),pairToken.toLowerCase()]);
  if(snapshot.addresses.length){
   const client=createPublicClient({transport:http(serverRpcUrl(8453),{batch:true,retryCount:0})});
   for(let i=0;i<snapshot.addresses.length;i+=50){
@@ -96,7 +121,10 @@ export async function audiencePreview(data,{sql,owner,lookup}){
   }
  }
  const {wallets,...summary}=splitAudience({followers:members,holders:snapshot.addresses,creator:wallet,contracts,total,decimals:asset.decimals});
- const memberWallets=new Set(members.map(address=>address.toLowerCase()));
- const locked=unlockAt?wallets.filter(address=>memberWallets.has(address)).length:0;
- return {...summary,symbol:asset.symbol,block:snapshot.height,locked,instant:wallets.length-locked,unlockAt:locked?unlockAt:null};
+ const groups=await partitionGifts(wallets,members,unlockAt,lookupWallet);
+ const locked=groups.locked.length;
+ const plan=await savePreview(sql,owner,{creator:wallet.toLowerCase(),launch:token.toLowerCase(),pool:poolId,
+  stock:pairToken.toLowerCase(),share:String(total/BigInt(wallets.length)),unlock:locked?Date.parse(unlockAt)/1000:0,
+  block:snapshot.height??0,...groups});
+ return {...summary,...plan,symbol:asset.symbol,block:snapshot.height,locked,instant:wallets.length-locked,unlockAt:locked?unlockAt:null};
 }

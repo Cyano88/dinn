@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {splitAudience,holderAddresses,unlockDate} from '../src/gift-audience.mjs';
+import {partitionGifts,splitAudience,holderAddresses,unlockDate} from '../src/gift-audience.mjs';
 const addr=i=>'0x'+i.toString(16).padStart(40,'0');
 test('overlapping groups exclude creator, contracts and burn wallets before splitting',()=>{
  const result=splitAudience({followers:[addr(10),addr(11)],holders:[addr(10).toUpperCase().replace('0X','0x'),addr(1),addr(0),addr(57005),addr(20)],contracts:new Set([addr(20)]),creator:addr(1),total:61n,decimals:8});
@@ -26,4 +26,16 @@ test('gift months use UTC calendar dates and clamp at month end',()=>{
  assert.equal(unlockDate(3,start),'2028-04-30T12:00:00.000Z');
  assert.equal(unlockDate(0,start),null);
  assert.throws(()=>unlockDate(2,start));
+});
+
+test('timed gifts include non-following Dinn holders and exclude linked external wallets',async()=>{
+ const wallets=[addr(11),addr(12),addr(13),addr(14)];
+ const lookup=async address=>{
+  if(address===addr(11))throw Error('follower already verified');
+  if(address===addr(14))throw Object.assign(Error(),{status:404});
+  return {linked_accounts:[{address,type:'wallet',chain_type:'ethereum',wallet_client_type:address===addr(12)?'privy':'external'}]};
+ };
+ assert.deepEqual(await partitionGifts(wallets,[addr(11)],'later',lookup),{locked:wallets.slice(0,2),immediate:wallets.slice(2)});
+ assert.deepEqual(await partitionGifts(wallets,[],null,lookup),{locked:[],immediate:wallets});
+ await assert.rejects(partitionGifts(wallets,[],'later',lookup),/Could not verify/);
 });

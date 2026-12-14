@@ -58,10 +58,10 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   const label=make('label','Total in '+stock.symbol),amount=make('input','');
   amount.inputMode='decimal';amount.placeholder='0';label.append(amount);body.append(label);
   line('Available: '+stock.amount+' '+stock.symbol);
-  const timing=make('label','Launch followers receive their gift'),duration=make('select','');
+  const timing=make('label','Dinn wallets receive their gift'),duration=make('select','');
   for(const months of [0,1,3,6,12])duration.add(new Option(months?'After '+months+(months===1?' month':' months'):'Instantly',String(months)));
   duration.disabled=true;timing.append(duration);body.append(timing);
-  line('Holders outside the follower list receive instant gifts.');
+  line('External wallets receive gifts instantly.');
   const results=make('div','');results.setAttribute('role','status');body.append(results);
   const preview=button('Preview split',async()=>{
    const split=await call('gift-audience',{followers:followers.checked,holders:holders.checked,months:Number(duration.value),amount:amount.value.trim(),pairToken:item.pairToken,poolId:item.curve});
@@ -69,9 +69,10 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
    results.replaceChildren(make('strong',split.count+' unique wallets'),make('p',split.duplicates+' duplicates removed \u00b7 '+split.excluded+' excluded'),
     make('p',split.each+' '+split.symbol+' each'),make('p',split.distributed+' '+split.symbol+' total \u00b7 '+split.remainder+' '+split.symbol+' left over'));
    if(split.locked)results.append(make('p',split.instant+' instant, '+split.locked+' available on '+new Date(split.unlockAt).toLocaleString()+'.'));
+   if(split.batchCount>1)results.append(make('p',split.batchCount+' separate distributions. Each needs approval.'));
    if(split.block)results.append(make('small','Base block '+split.block));
   },true);
-  function reset(){duration.disabled=!followers.checked;if(duration.disabled)duration.value='0';results.replaceChildren();status.textContent='';preview.disabled=!(followers.checked||holders.checked)||!amount.value.trim();}
+  function reset(){duration.disabled=!(followers.checked||holders.checked);if(duration.disabled)duration.value='0';results.replaceChildren();status.textContent='';preview.disabled=!(followers.checked||holders.checked)||!amount.value.trim();}
   for(const control of [followers,holders,amount,duration])control.oninput=reset;
   reset();
   line('Group sends are coming soon. You can send individual gifts today.');

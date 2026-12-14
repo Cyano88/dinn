@@ -16,6 +16,7 @@ contract CreatorGifts is ReentrancyGuard {
 
     mapping(bytes32 => Batch) public batches;
     mapping(bytes32 => mapping(address => bool)) public reserved;
+    mapping(IERC20 => uint256) public outstanding;
 
     event Funded(bytes32 indexed id, address indexed creator, IERC20 indexed stock, uint256 share, uint256 unlockAt);
     event Reserved(bytes32 indexed id, address indexed recipient);
@@ -32,15 +33,13 @@ contract CreatorGifts is ReentrancyGuard {
         uint256 count = immediate.length + locked.length;
         require(count > 0, "Empty batch");
         batches[id] = Batch(stock, share, unlockAt);
-        uint256 amount = share * count;
-        uint256 beforeBalance = stock.balanceOf(address(this));
-        stock.safeTransferFrom(msg.sender, address(this), amount);
-        require(stock.balanceOf(address(this)) == beforeBalance + amount, "Short deposit");
+        deposit(stock, share * count);
+        outstanding[stock] += locked.length * share;
         emit Funded(id, msg.sender, stock, share, unlockAt);
         address previous;
         for (uint256 i; i < locked.length; ++i) {
             address recipient = locked[i];
-            validate(recipient, previous);
+            validate(recipient, previous, stock);
             previous = recipient;
             reserved[id][recipient] = true;
             emit Reserved(id, recipient);
@@ -48,29 +47,42 @@ contract CreatorGifts is ReentrancyGuard {
         previous = address(0);
         for (uint256 i; i < immediate.length; ++i) {
             address recipient = immediate[i];
-            validate(recipient, previous);
+            validate(recipient, previous, stock);
             require(!reserved[id][recipient], "Duplicate recipient");
             previous = recipient;
             pay(id, recipient);
         }
     }
 
-    function validate(address recipient, address previous) private view {
+    function deposit(IERC20 stock, uint256 amount) private {
+        uint256 beforeBalance = stock.balanceOf(address(this));
+        require(beforeBalance >= outstanding[stock], "Reserve shortfall");
+        uint256 creatorBefore = stock.balanceOf(msg.sender);
+        stock.safeTransferFrom(msg.sender, address(this), amount);
+        require(stock.balanceOf(address(this)) == beforeBalance + amount, "Short deposit");
+        require(creatorBefore >= amount && stock.balanceOf(msg.sender) == creatorBefore - amount, "Unexpected creator debit");
+    }
+
+    function validate(address recipient, address previous, IERC20 stock) private view {
         require(recipient > previous && recipient != msg.sender && recipient != address(this)
-            && recipient != address(0xdead), "Invalid recipient order or address");
+            && recipient != address(stock) && recipient != address(0xdead), "Invalid recipient order or address");
     }
 
     function collect(bytes32 id) external nonReentrant {
         require(reserved[id][msg.sender], "No gift");
         require(block.timestamp >= batches[id].unlockAt, "Locked");
         delete reserved[id][msg.sender];
+        outstanding[batches[id].stock] -= batches[id].share;
         pay(id, msg.sender);
     }
 
     function pay(bytes32 id, address recipient) private {
         Batch memory batch = batches[id];
+        uint256 escrowBefore = batch.stock.balanceOf(address(this));
+        require(escrowBefore >= outstanding[batch.stock] + batch.share, "Reserve shortfall");
         uint256 beforeBalance = batch.stock.balanceOf(recipient);
         batch.stock.safeTransfer(recipient, batch.share);
+        require(batch.stock.balanceOf(address(this)) == escrowBefore - batch.share, "Unexpected escrow debit");
         require(batch.stock.balanceOf(recipient) == beforeBalance + batch.share, "Short payment");
         emit Delivered(id, recipient);
     }

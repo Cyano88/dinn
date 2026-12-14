@@ -10,9 +10,9 @@ import {createPublicClient, createWalletClient, http, parseAbi} from 'viem';
 import {base} from 'viem/chains';
 import {generateMnemonic,english,mnemonicToAccount} from 'viem/accounts';
 const require=createRequire(import.meta.url);
-const mock='pragma solidity 0.8.30; import "@openzeppelin/contracts/token/ERC20/ERC20.sol"; contract Stock is ERC20 {constructor(string memory s) ERC20(s,s){_mint(msg.sender,1000000);} }';
+const mock='pragma solidity 0.8.30; import "@openzeppelin/contracts/token/ERC20/ERC20.sol"; contract Stock is ERC20 {constructor(string memory s) ERC20(s,s){_mint(msg.sender,1000000);} address public taxed; bool public paused; function config(address from,bool pause) external {taxed=from;paused=pause;} function _update(address from,address to,uint256 value) internal override {require(!paused,"Paused");super._update(from,to,value);if(from!=address(0)&&from==taxed)super._update(from,address(0),1);} }';
 const sources={'CreatorGifts.sol':{content:readFileSync(new URL('../creator-gifts/CreatorGifts.sol',import.meta.url),'utf8')},'Stock.sol':{content:mock}};
-const compiled=JSON.parse(solc.compile(JSON.stringify({language:'Solidity',sources,settings:{evmVersion:'cancun',outputSelection:{'*':{'*':['abi','evm.bytecode.object']}}}}),{import:name=>({contents:readFileSync(require.resolve(name),'utf8')})}));
+const compiled=JSON.parse(solc.compile(JSON.stringify({language:'Solidity',sources,settings:{optimizer:{enabled:true,runs:200},evmVersion:'cancun',outputSelection:{'*':{'*':['abi','evm.bytecode.object']}}}}),{import:name=>({contents:readFileSync(require.resolve(name),'utf8')})}));
 assert.deepEqual(compiled.errors?.filter(e=>e.severity==='error')??[],[]);
 
 test('one equal share per address with instant delivery and a single delayed claim',async t=>{
@@ -38,17 +38,58 @@ test('one equal share per address with instant delivery and a single delayed cla
   const simulate=async (fn,params,account=issuer)=>c.simulateContract({...contract,account,functionName:fn,args:params});
   await assert.rejects(simulate('distribute',[nonce,stock.address,30n,[owner],[owner],unlock]),/Duplicate recipient/);
   await assert.rejects(simulate('distribute',[nonce,stock.address,30n,[owner,owner],[],0n]),/Invalid recipient/);
+  const zero='0x'+'00'.repeat(20);
+  for(const invalid of [stock.address,contract.address,issuer,zero]){
+    await assert.rejects(simulate('distribute',[nonce,stock.address,30n,[],[invalid],unlock]),/Invalid recipient/);
+  }
+  const now=(await c.getBlock()).timestamp;
+  for(const at of [now,now+366n*86400n+1n]){
+    await assert.rejects(simulate('distribute',[nonce,stock.address,30n,[],[recipient],at]),/Invalid date/);
+  }
+  await simulate('distribute',[nonce,stock.address,30n,[],[recipient],now+366n*86400n]);
+  await write(stock,'config',[issuer,false]);
+  await assert.rejects(simulate('distribute',args),/Unexpected creator debit/);
+  await write(stock,'config',[contract.address,false]);
+  await assert.rejects(simulate('distribute',args),/Unexpected escrow debit/);
+  await write(stock,'config',[zero,false]);
   const {result:id}=await simulate('distribute',args);
   await write(contract,'distribute',args);
   assert.equal(await read(stock,'balanceOf',[owner]),30n);
   assert.equal(await read(stock,'balanceOf',[contract.address]),30n);
   await assert.rejects(simulate('distribute',args),/Already funded/);
   await assert.rejects(simulate('collect',[id],recipient),/Locked/);
-  await c.request({method:'evm_increaseTime',params:[3601]});
+  const second=['0x'+'34'.repeat(32),stock.address,40n,[],[other],unlock];
+  const {result:id2}=await simulate('distribute',second);
+  await write(contract,'distribute',second);
+  const due=()=>read(contract,'outstanding',[stock.address]);
+  assert.equal(await due(),70n);
+  await write(stock,'config',[zero,true]);
+  await c.request({method:'evm_setNextBlockTimestamp',params:[Number(unlock)-1]});
+  await c.request({method:'evm_mine',params:[]});
+  await assert.rejects(simulate('collect',[id],recipient),/Locked/);
+  await c.request({method:'evm_setNextBlockTimestamp',params:[Number(unlock)]});
   await c.request({method:'evm_mine',params:[]});
   await assert.rejects(simulate('collect',[id],other),/No gift/);
+  assert.equal((await c.getBlock()).timestamp,unlock);
+  await assert.rejects(simulate('collect',[id],recipient),/Paused/);
+  await write(stock,'config',[contract.address,false]);
+  await assert.rejects(simulate('collect',[id],recipient),/Unexpected escrow debit/);
+  assert.equal(await read(contract,'reserved',[id,recipient]),true);
+  assert.equal(await due(),70n);
+  await write(stock,'config',[zero,false]);
   await write(contract,'collect',[id],recipient);
+  assert.equal(await due(),40n);
+  assert.equal(await read(stock,'balanceOf',[contract.address]),40n);
+  await write(contract,'collect',[id2],other);
+  assert.equal(await due(),0n);
+  assert.equal(await read(stock,'balanceOf',[other]),40n);
   assert.equal(await read(stock,'balanceOf',[recipient]),30n);
   assert.equal(await read(stock,'balanceOf',[contract.address]),0n);
   await assert.rejects(simulate('collect',[id],recipient),/No gift/);
+  await write(stock,'approve',[contract.address,10000n]);
+  for(const n of [100,500,1000]){
+    const recipients=Array.from({length:n},(_,i)=>'0x'+(100000+i).toString(16).padStart(40,'0'));
+    const gas=await c.estimateContractGas({...contract,account:issuer,functionName:'distribute',args:['0x'+'56'.repeat(32),stock.address,1n,[],recipients,unlock+86400n]});
+    t.diagnostic(n+' locked recipients, local gas '+gas);
+  }
 });

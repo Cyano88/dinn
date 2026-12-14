@@ -1,3 +1,4 @@
+import {giftPlanSchema} from './gift-plan.mjs';
 import {audiencePreview} from './gift-audience.mjs';
 import {baseHolderSnapshot} from './base-stock-paired-research.mjs';
 import {payoutSchema,santaPayoutRequest} from './santa-payout.mjs';
@@ -29,6 +30,7 @@ export const communitySchema = `
  );
  CREATE INDEX IF NOT EXISTS dinn_community_follow_target ON dinn_community_follows(target);
  ${giftSchema}
+ ${giftPlanSchema}
  ${santaChatSchema}
  ${payoutSchema}
 `;
@@ -79,7 +81,7 @@ export async function communityRequest(action,data,req,{db=database,verify=async
   return santaPayoutRequest(action,data,{sql,owner,wallet,drop,priceFor:token=>walletUsdPrice(8453,token),resolveMember:id=>giftRecipient(sql,id,lookup),
    verifySignature:(typed,signature)=>client.verifyTypedData({...typed,address:wallet,signature})});
  }
- if(action==='gift-audience')return audiencePreview(data,{sql,owner,lookup});
+ if(action==='gift-audience')return audiencePreview(data,{sql,owner,lookup,lookupWallet:address=>identity().users().getByWalletAddress({address})});
  if(action.startsWith('gift-')){
   if(['gift-recipient','gift-create','gift-wallet-review'].includes(action)&&!uuid.test(String(data.id)))throw fail(400,'Choose a Community member.');
   if(action==='gift-wallet-hash'&&!uuid.test(String(data.giftId)))throw fail(400,'Invalid gift.');
