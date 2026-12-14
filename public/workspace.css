@@ -592,3 +592,8 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
  .token-overview .launch-audience-tabs .subtle{min-height:40px}
 }
 .token-overview-metrics>div{grid-area:auto}
+.token-overview button.launch-quick-action,.token-overview a.launch-quick-action,.token-overview button.launch-member-gift,.token-overview button.launch-fee-claim{border:1px solid #d5ded7;border-radius:7px;background:#fff;color:#21382a;text-decoration:none;cursor:pointer;font-family:inherit;font-weight:600}
+.token-overview-fees button.launch-quick-action{background:#233d2c;color:#fff;border-color:#233d2c}
+.token-overview .launch-address{display:inline-flex;gap:5px;align-items:center;border:0;background:transparent;color:#354e3e;cursor:pointer;font:inherit;font-size:12px}
+.token-overview .launch-quick-action:hover,.token-overview .launch-member-gift:hover{box-shadow:0 0 0 1px #809987}
+.token-overview-metrics>div:nth-child(n){order:0;grid-area:auto}
