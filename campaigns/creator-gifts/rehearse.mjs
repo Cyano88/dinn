@@ -1,3 +1,4 @@
+import {rehearseLockedBatch} from '../../src/gift-collection-check.mjs';
 // Read-only Base rehearsal. No private key, signer or broadcast path.
 import assert from 'node:assert/strict';
 import {createPublicClient,http,erc20Abi,encodeFunctionData,getContractAddress,toHex,keccak256,decodeErrorResult} from 'viem';
@@ -54,4 +55,7 @@ assert.equal(BigInt(a[11]),1n);
 assert.equal(BigInt(b[1])-BigInt(a[3]),1n);
 assert.equal(a[4],b[2]);
 assert.equal(BigInt(b[3]),0n);
-console.log('GOOGLc simulation passed. No broadcast.');
+await rehearseLockedBatch(c,creator,{to:escrow,data,id},[
+ {from:creator,input:'0x'+art.evm.bytecode.object},call(stock,'approve',[escrow,2n])
+]);
+console.log('GOOGLc simulation and recipient check passed. No broadcast.');

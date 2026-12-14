@@ -1,3 +1,4 @@
+import {rehearseLockedBatch} from './gift-collection-check.mjs';
 import {anchor,findGiftEvent} from './gift-recovery.mjs';
 import {createPublicClient,http,encodeFunctionData,decodeFunctionData,erc20Abi,formatUnits,parseUnits,keccak256,parseAbi,isAddress,parseEventLogs} from 'viem';
 import {serverRpcUrl} from './rpc-config.mjs';
@@ -130,6 +131,7 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
   if(gas>15000000n)throw fail('This group is too large. Choose a smaller group.');
   if(data.arm){
    requireMatch(typeof data.arm==='string'&&/^[a-f0-9-]{36}$/.test(data.arm)&&data.expected===tx.data);
+   if(tx.kind==='send')await rehearseLockedBatch(client,wallet,tx);
    const marker={...await anchor(wallet,client),id:data.arm};
    const saved=collecting?await sql.query('insert into dinn_gift_attempts values($1,$2,$3) on conflict do nothing returning scope',[scope,wallet,JSON.stringify(marker)]):
     await sql.query(`with armed as (

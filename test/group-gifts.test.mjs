@@ -75,6 +75,16 @@ test('creator review through verified distribution, locked inbox and collection'
  tx=(await call('review')).tx;
  client.readContract=async()=>10n;
  await assert.rejects(call('cancel'),/Revoke/);
+ const simulate=calls=>async({method,params})=>{
+  assert.equal(method,'eth_simulateV1');
+  assert.equal(params[0].blockStateCalls[1].calls[0].from.toLowerCase(),recipient);
+  return [{calls:[{status:'0x1',returnData:tx.id}]},{calls}];
+ };
+ client.request=simulate([]);
+ await assert.rejects(call('review',{arm,expected:tx.data}),/verify collection/);
+ client.request=simulate([{status:'0x0'}]);
+ await assert.rejects(call('review',{arm,expected:tx.data}),/verify collection/);
+ client.request=simulate([{status:'0x1'}]);
  await call('review',{arm,expected:tx.data});
  const batch=tx.id;
  assert.equal(tx.kind,'send');
