@@ -126,7 +126,7 @@ export async function santaNotice(sql,owner){
  return displayNumber===drop.id?drop:{...drop,displayNumber};
 }
 export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStockLookup,buildClaim=buildBankrCreatorFeeClaim,checkClaim=claimPaid,mark=anchor,findEvent=findGiftEvent,prepareSend=prepareRobinhoodSend,checkSend=confirmGiftSend}){
- if(!['gift-drop-enter','gift-collect','gift-share','gift-inbox','gift-read','gift-wallet-review','gift-wallet-hash','gift-recipient','gift-history','gift-active','gift-create','gift-cancel','gift-claim','gift-send','gift-submitted','gift-recover','gift-rejected','gift-check','gift-review-send'].includes(action))throw fail('Unknown gift action.',404);
+ if(!['gift-drop-enter','gift-collect','gift-share','gift-inbox','gift-read','gift-wallet-review','gift-wallet-hash','gift-recipient','gift-history','gift-active','gift-create','gift-cancel','gift-review-claim','gift-claim','gift-send','gift-submitted','gift-recover','gift-rejected','gift-check','gift-review-send'].includes(action))throw fail('Unknown gift action.',404);
  if(action==='gift-drop-enter'){
   const bound=(await sql.query('select wallet from dinn_santa_wallets where owner=$1',[owner])).rows[0]?.wallet;
   const drop=await santaNotice(sql,owner);
@@ -251,8 +251,19 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
   return {gift:visible(next)};
  };
  if(action==='gift-cancel'&&['review','claimed'].includes(row.state))return transition('cancelled');
+ if(action==='gift-review-claim'&&row.state==='review'){
+  const old=row.terms;
+  if(old.claim.expiresAt>Date.now()+15000)return {gift:visible(row)};
+  const claim=await buildClaim({token:launch,account:wallet,pairToken:old.asset.address,poolId:old.claim.poolId});
+  const asset=claim.amounts.find(a=>same(a.address,old.asset.address));
+  if(!asset||asset.decimals!==old.asset.decimals||!Number(asset.amount)||
+     units(asset.amount,asset.decimals)<units(old.totalSent??old.amount,asset.decimals))
+   throw fail('Your available fees no longer cover this gift. Cancel it to choose a smaller amount.');
+  return transition('review',',terms=$4',[JSON.stringify({...old,asset,claim})]);
+ }
  if(action==='gift-claim'&&row.state==='review'){
-  if(row.terms.claim.expiresAt<=Date.now())throw fail('This fee review expired. Cancel and review again.');
+  if(!Number.isSafeInteger(data.expiresAt)||data.expiresAt!==row.terms.claim.expiresAt||data.expiresAt<=Date.now())
+   throw fail('Your claim review changed. Check the updated amounts before approving.');
   return transition('claim-signing',',terms=$4',[JSON.stringify({...row.terms,marker:await mark(wallet)})]);
  }
  if(action==='gift-recover'&&!data.hash&&['claim-signing','send-signing'].includes(row.state)){

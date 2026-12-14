@@ -14,8 +14,9 @@ export async function executeBaseFeeClaim(review,{provider,sendTransaction,curre
   const client=createPublicClient({chain:base,transport:custom(provider)});
   await client.call({account:pool.account,to:ledger,data:tx.data,value:0n});
   const addresses=await provider.request({method:'eth_accounts'});
-  if (await client.getChainId()!==8453 || !same(addresses[0],pool.account) || !current() ||
-      !Number.isFinite(expiresAt) || expiresAt<=Date.now()) throw Error('Your wallet or review changed. Review the claim again.');
+  if (await client.getChainId()!==8453) throw Error('Switch your wallet to Base to claim fees.');
+  if (!same(addresses[0],pool.account) || !current()) throw Error('Reconnect the wallet you used to review these fees.');
+  if (!Number.isFinite(expiresAt) || expiresAt<=Date.now()) throw Object.assign(Error('Your fee review expired.'),{code:'CLAIM_EXPIRED'});
   if(beforeSubmit){await beforeSubmit();if(!current()||expiresAt<=Date.now())throw Object.assign(Error('Refresh your claim review.'),{code:'ACTION_REJECTED'});}
   const hash=sendTransaction
     ? (await sendTransaction({from:pool.account,to:ledger,data:tx.data,value:0n,chainId:8453},{address:pool.account,uiOptions:{showWalletUIs:false}})).hash

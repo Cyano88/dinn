@@ -264,6 +264,13 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   button('Review gift',async()=>{gift=(await call('gift-create',{id:p.id,ids:[...selected.keys()],amount:amount.value.trim(),poolId:item.curve,pairToken:item.pairToken,note:note.value})).gift;await render();},true);
   button('Edit recipients',choose);
  }
+ const staleClaim=claim=>!Number.isSafeInteger(claim.expiresAt)||claim.expiresAt<=Date.now()+10000;
+ async function refreshClaim(){
+  status.textContent='Updating your fee review…';
+  gift=(await call('gift-review-claim')).gift;
+  await render();
+  status.textContent='Fees refreshed. Check the amounts before claiming.';
+ }
  async function render(){
   check();cleared();if(!gift)return choose();
   const {state,terms,claimHash,sendHash}=gift,{to,amount,asset,claim}=terms;
@@ -283,14 +290,23 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   async function step(action,data){gift=(await call(action,data)).gift;await render();}
   function cancel(){button(terms.remaining?.length?'Cancel remaining gifts':'Cancel gift',async()=>{await call('gift-cancel');dialog.close();});}
   if(state==='review'){
+   if(staleClaim(claim)){
+    line('Your previous fee estimate expired.');
+    button('Refresh fees',refreshClaim,true);cancel();return;
+   }
    line('First, claim '+claim.amounts.filter(a=>Number(a.amount)>0).map(a=>a.amount+' '+a.symbol).join(' and ')+' to your wallet. Then approve the gift.');
    line('Estimated claim cost: '+claim.estimatedGasFee);
    button('Claim fees to my wallet',async()=>{
+    if(staleClaim(claim))return refreshClaim();
     const {executeBaseFeeClaim}=await import('/pons/entry.js');
     let saved,armed=false;
     const review={pool:claim,quote:{transaction:claim.transaction},expiresAt:claim.expiresAt};
-    try{await executeBaseFeeClaim(review,{provider,current,sendTransaction,beforeSubmit:async()=>{await call('gift-claim');armed=true;},onSubmitted:hash=>{saved=call('gift-submitted',{hash});saved.catch(()=>{});status.textContent='Claim submitted. Checking Base…';}});}
-    catch(e){if(armed&&!saved&&(e.code===4001||e.code==='ACTION_REJECTED'))await call('gift-rejected');throw e;}
+    try{await executeBaseFeeClaim(review,{provider,current,sendTransaction,beforeSubmit:async()=>{await call('gift-claim',{expiresAt:claim.expiresAt});armed=true;},onSubmitted:hash=>{saved=call('gift-submitted',{hash});saved.catch(()=>{});status.textContent='Claim submitted. Checking Base…';}});}
+    catch(e){
+     if(!armed&&e.code==='CLAIM_EXPIRED')return refreshClaim();
+     if(armed&&!saved&&(e.code===4001||e.code==='ACTION_REJECTED'))await call('gift-rejected');
+     throw e;
+    }
     await saved;await sync();await render();
    },true);cancel();return;
   }
@@ -339,6 +355,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
    if(active.digest)return groupReview(active.digest);
   }
   if(recipient&&!gift)return pick(recipient);
+  if(gift?.state==='review'&&staleClaim(gift.terms.claim))return refreshClaim();
   await render();
   if(recipient&&gift)status.textContent='Resume your existing gift to @'+gift.terms.to.handle+' first.';
  });
