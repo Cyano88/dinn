@@ -1,15 +1,8 @@
 // Read-only Base rehearsal. No private key, signer or broadcast path.
-import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import {createPublicClient,http,erc20Abi,encodeFunctionData,getContractAddress,toHex,keccak256,decodeErrorResult} from 'viem';
-const require=createRequire(new URL('../santa/package.json',import.meta.url));
-const solc=require('solc');
-const sources={'CreatorGifts.sol':{content:readFileSync(new URL('CreatorGifts.sol',import.meta.url),'utf8')}};
-const settings={optimizer:{enabled:true,runs:200},evmVersion:'cancun',outputSelection:{'*':{'*':['abi','evm.bytecode.object','evm.deployedBytecode.object']}}};
-const out=JSON.parse(solc.compile(JSON.stringify({language:'Solidity',sources,settings}),{import:name=>({contents:readFileSync(require.resolve(name),'utf8')})}));
-assert.deepEqual(out.errors?.filter(e=>e.severity==='error')??[],[]);
-const art=out.contracts['CreatorGifts.sol'].CreatorGifts;
+import {compileGifts} from './compile.mjs';
+const {art}=compileGifts();
 const creator='0x1e6304087f981b8e88daa89e8fc391217373d496';
 const stock='0xb2000000000000000000002d0ba3164cc74f58b7';
 const instant='0x29b0174b257715ba422eaaa2a3b54cf51ab2f1da';

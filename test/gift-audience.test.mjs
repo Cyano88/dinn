@@ -39,3 +39,19 @@ test('timed gifts include non-following Dinn holders and exclude linked external
  assert.deepEqual(await partitionGifts(wallets,[],null,lookup),{locked:[],immediate:wallets});
  await assert.rejects(partitionGifts(wallets,[],'later',lookup),/Could not verify/);
 });
+
+test('verified embedded followers stay eligible when also present in the holder snapshot',async()=>{
+ const {excludeContract}=await import('../src/gift-audience.mjs');
+ const known=new Set([addr(11)]);
+ assert.equal(excludeContract(addr(11),'0xef0100',known),false);
+ assert.equal(excludeContract(addr(12),'0x6000',known),true);
+ assert.equal(excludeContract(addr(13),undefined,known),false);
+});
+test('stale X details can be excluded but an identity outage stops the split',async()=>{
+ const {giftRecipient}=await import('../src/fee-gifts.mjs');
+ const sql={query:async()=>({rows:[{owner:'alice',x_id:'a',handle:'alice'}]})};
+ const skip={skipIneligible:true};
+ assert.equal(await giftRecipient(sql,'id',async()=>({linked_accounts:[]}),skip),null);
+ await assert.rejects(giftRecipient(sql,'id',async()=>null,skip));
+ await assert.rejects(giftRecipient(sql,'id',async()=>{throw Error('offline')},skip),/offline/);
+});

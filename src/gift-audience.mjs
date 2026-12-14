@@ -89,6 +89,11 @@ export async function partitionGifts(wallets,members,unlockAt,lookupWallet){
  return {locked,immediate};
 }
 
+export function excludeContract(address,code,verified){
+ // A verified embedded wallet can be delegated. A code-bearing pool is not a holder to pay.
+ return !!code&&code!=='0x'&&!verified.has(address.toLowerCase());
+}
+
 export async function audiencePreview(data,{sql,owner,lookup,lookupWallet}){
  const date=unlockDate(data.months??0);
  const unlockAt=date?new Date(Math.floor(Date.parse(date)/1000)*1000).toISOString():null;
@@ -106,9 +111,10 @@ export async function audiencePreview(data,{sql,owner,lookup,lookupWallet}){
  const profiles=followers===true?(await sql.query('select profile from dinn_base_launch_follows where token=$1 and profile in (select id from dinn_community_profiles where owner<>$2)',[token.toLowerCase(),owner])).rows:[];
  const members=[];
  for(let i=0;i<profiles.length;i+=5){
-  const people=await Promise.all(profiles.slice(i,i+5).map(p=>giftRecipient(sql,p.profile,lookup)));
-  members.push(...people.map(person=>person.wallet));
+  const people=await Promise.all(profiles.slice(i,i+5).map(p=>giftRecipient(sql,p.profile,lookup,{skipIneligible:true})));
+  members.push(...people.filter(Boolean).map(person=>person.wallet));
  }
+ const verified=new Set(members.map(a=>a.toLowerCase()));
  const snapshot=holders===true?await holderAddresses(token):{addresses:[]};
  const contracts=new Set([token.toLowerCase(),pairToken.toLowerCase()]);
  if(snapshot.addresses.length){
@@ -116,11 +122,12 @@ export async function audiencePreview(data,{sql,owner,lookup,lookupWallet}){
   for(let i=0;i<snapshot.addresses.length;i+=50){
    await Promise.all(snapshot.addresses.slice(i,i+50).map(async address=>{
     const code=await client.getCode({address,blockNumber:BigInt(snapshot.height)});
-    if(code&&code!=='0x')contracts.add(address);
+    if(excludeContract(address,code,verified))contracts.add(address);
    }));
   }
  }
  const {wallets,...summary}=splitAudience({followers:members,holders:snapshot.addresses,creator:wallet,contracts,total,decimals:asset.decimals});
+ summary.excluded+=profiles.length-members.length;
  const groups=await partitionGifts(wallets,members,unlockAt,lookupWallet);
  const locked=groups.locked.length;
  const plan=await savePreview(sql,owner,{creator:wallet.toLowerCase(),launch:token.toLowerCase(),pool:poolId,

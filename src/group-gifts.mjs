@@ -12,6 +12,7 @@ create table if not exists dinn_gift_attempts(
 create table if not exists dinn_group_runs(
  digest text primary key, owner text not null, creator text not null, launch text not null,
  escrow text not null, terms jsonb not null, step int not null default 0, complete boolean not null default false);
+alter table dinn_group_runs add column if not exists signing text;
 create unique index if not exists dinn_active_run on dinn_group_runs(creator,launch) where not complete;
 create table if not exists dinn_group_receipts(
  digest text references dinn_group_runs, step int, hash text unique not null, primary key(digest,step));
@@ -20,7 +21,7 @@ create table if not exists dinn_locked_gifts(
  collected text unique, primary key(batch,recipient));
 create index if not exists dinn_locked_inbox on dinn_locked_gifts(recipient) where collected is null;
 `;
-const runtime='0x014ab87b6fe8c590c5403aac1efddcc64bc338111caebcdd3d9424d8b42b1981';
+const runtime='0xc587c6c5acaf3cfb9ddc65644794a97bbe5858f26423195f585c24b659c05e3d';
 const abi=parseAbi(['function distribute(bytes32,address,uint256,address[],address[],uint256) returns(bytes32)','function collect(bytes32)','event Delivered(bytes32 indexed id,address indexed recipient)','event Reserved(bytes32 indexed id,address indexed recipient)','event Funded(bytes32 indexed id,address indexed creator,address indexed stock,uint256 share,uint256 unlockAt)']);
 const fail=message=>Object.assign(Error(message),{status:409});
 const same=(a,b)=>typeof a==='string'&&a.toLowerCase()===b?.toLowerCase();
@@ -62,9 +63,10 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
    if(saved.rows.length)return {done:true};
   }else{
    requireMatch(action==='gift-group-review'&&Number.isSafeInteger(data.step)&&data.step>=0);
-   const saved=await sql.query(`select (h.step+1=jsonb_array_length(r.terms->'steps')) as complete from dinn_group_receipts h join dinn_group_runs r using(digest)
+   const saved=await sql.query(`select r.terms->>'shortClaim' as short_claim,(h.step+1=jsonb_array_length(r.terms->'steps')) as complete from dinn_group_receipts h join dinn_group_runs r using(digest)
     where r.owner=$1 and r.creator=$2 and r.launch=$3 and r.digest=$4 and h.step=$5 and h.hash=$6 and r.escrow=$7`,
     [owner,wallet,launch,data.digest,data.step,hash,escrow]);
+   if(saved.rows[0]?.short_claim===hash)return {short:true,hash};
    if(saved.rows.length)return {done:saved.rows[0].complete,digest:data.digest};
   }
  }
@@ -91,11 +93,13 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
  if(await client.getChainId()!==8453||keccak256(await client.getCode({address:escrow})||'0x')!==runtime)throw fail('Gift contract verification failed.');
  const scope=collecting?'collect:'+data.batch+':'+wallet:digest+':'+step;
  const attempt=(await sql.query('select marker from dinn_gift_attempts where scope=$1 and wallet=$2',[scope,wallet])).rows[0];
- const forget=()=>sql.query("delete from dinn_gift_attempts where scope=$1 and wallet=$2 and marker->>'id'=$3",[scope,wallet,attempt?.marker.id]);
+ const forget=()=>sql.query(`with forgotten as (
+  delete from dinn_gift_attempts where scope=$1 and wallet=$2 and marker->>'id'=$3 returning scope
+ ) update dinn_group_runs set signing=null where digest=$4 and creator=$2 and signing=$3 and exists(select 1 from forgotten)`,[scope,wallet,attempt?.marker.id,digest]);
  if(!data.hash){
   if(data.rejected){
-   requireMatch(!!attempt&&attempt.marker.id===data.rejected);
-   await sql.query("delete from dinn_gift_attempts where scope=$1 and wallet=$2 and marker->>'id'=$3",[scope,wallet,data.rejected]);
+   if(!attempt||attempt.marker.id!==data.rejected)return {rejected:false};
+   await forget();
    return {rejected:true};
   }
   if(attempt){
@@ -106,8 +110,12 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
   }
  }
  if(action==='gift-group-cancel'){
-  if(step>1)throw fail('Resume the approved distribution.');
-  await sql.query('update dinn_group_runs set complete=true where digest=$1 and step=$2',[digest,step]);
+  if(step>1){
+   const remaining=await client.readContract({address:terms.asset.address,abi:erc20Abi,functionName:'allowance',args:[wallet,escrow]});
+   if(remaining!==0n)throw fail('Revoke the remaining gift permission in your wallet before stopping this split.');
+  }
+  const cancelled=await sql.query('update dinn_group_runs set complete=true where digest=$1 and step=$2 and signing is null and not complete returning digest',[digest,step]);
+  if(!cancelled.rows.length)throw fail('The wallet request changed. Check its status first.');
   return {cancelled:true};
  }
  if(!data.hash){
@@ -123,7 +131,11 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
   if(data.arm){
    requireMatch(typeof data.arm==='string'&&/^[a-f0-9-]{36}$/.test(data.arm)&&data.expected===tx.data);
    const marker={...await anchor(wallet,client),id:data.arm};
-   const saved=await sql.query('insert into dinn_gift_attempts values($1,$2,$3) on conflict do nothing returning scope',[scope,wallet,JSON.stringify(marker)]);
+   const saved=collecting?await sql.query('insert into dinn_gift_attempts values($1,$2,$3) on conflict do nothing returning scope',[scope,wallet,JSON.stringify(marker)]):
+    await sql.query(`with armed as (
+      update dinn_group_runs set signing=$4 where digest=$1 and creator=$2 and step=$3 and signing is null and not complete returning digest
+    ) insert into dinn_gift_attempts select $5,$2,$6::jsonb from armed returning scope`,
+    [digest,wallet,step,data.arm,scope,JSON.stringify(marker)]);
    if(!saved.rows.length)throw fail('A wallet request is already open.');
   }
   return {digest,step,tx,recipients:tx.kind==='send'?decodeFunctionData({abi,data:tx.data}).args.slice(3,5):null,fee:formatUnits(gas*price,18),symbol:terms.asset.symbol,total:terms.totalSent,each:terms.each,unlock:terms.unlock,batches:terms.steps.length-2,
@@ -152,6 +164,15 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
  if(tx.kind==='claim'){
   const verified=await checkClaim({wallet,terms,claim_hash:hash});
   if(!verified)return {pending:true};
+  if(verified==='short'){
+   const closed=await sql.query(`with stopped as (
+    update dinn_group_runs set complete=true,signing=null,terms=jsonb_set(terms,'{shortClaim}',to_jsonb($2::text))
+    where digest=$1 and step=0 and not complete and signing=$3 returning digest
+   ) insert into dinn_group_receipts select digest,0,$2 from stopped returning digest`,[digest,hash,attempt.marker.id]);
+   requireMatch(closed.rows.length===1);
+   await forget();
+   return {short:true,hash};
+  }
   requireMatch(verified===true);
  }
  if(tx.kind==='approve'){
@@ -161,11 +182,11 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
  const locked=tx.kind==='send'?verifyEvents(receipt,escrow,tx,wallet):[];
  const done=step+1===terms.steps.length;
  const result=await sql.query(`with advanced as (
- update dinn_group_runs set step=step+1,complete=$4 where digest=$1 and step=$2 and not complete returning digest
+ update dinn_group_runs set step=step+1,complete=$4,signing=null where digest=$1 and step=$2 and not complete and signing=$8 returning digest
  ), saved as (insert into dinn_group_receipts select digest,$2,$3 from advanced returning digest),
  gifts as (insert into dinn_locked_gifts(batch,recipient,digest,unlock)
  select $5,a,digest,$6 from saved cross join unnest($7::text[]) as t(a))
- select digest from saved`,[digest,step,hash,done,tx.id??null,terms.unlock,locked]);
+ select digest from saved`,[digest,step,hash,done,tx.id??null,terms.unlock,locked,attempt.marker.id]);
  if(result.rows.length!==1){
   const saved=await sql.query('select 1 from dinn_group_receipts where digest=$1 and step=$2 and hash=$3',[digest,step,hash]);
   requireMatch(saved.rows.length===1);

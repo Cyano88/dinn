@@ -2,22 +2,10 @@
 import {createPublicClient,http,formatEther,getContractAddress,keccak256,isAddress} from 'viem';
 import {base} from 'viem/chains';
 import {estimateTotalFee} from 'viem/op-stack';
-import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 
-const require=createRequire(new URL('../santa/package.json',import.meta.url));
-const solc=require('solc');
-const source=path=>readFileSync(new URL(path,import.meta.url),'utf8');
-const sources={'CreatorGifts.sol':{content:source('CreatorGifts.sol')}};
-const settings={optimizer:{enabled:true,runs:200},evmVersion:'cancun',outputSelection:{'*':{'*':['evm.bytecode.object','evm.deployedBytecode.object']}}};
-const output=JSON.parse(solc.compile(JSON.stringify({language:'Solidity',sources,settings}),{import:name=>({contents:readFileSync(require.resolve(name),'utf8')})}));
-assert.deepEqual(output.errors?.filter(e=>e.severity==='error')??[],[]);
-const {bytecode,deployedBytecode}=output.contracts['CreatorGifts.sol'].CreatorGifts.evm;
-const data='0x'+bytecode.object;
-const runtime=keccak256('0x'+deployedBytecode.object);
-assert.equal(keccak256(data),'0xb585995240be5ee1f467e9bc5c321df6edc936bb3894cce364c73a1ace644200');
-assert.equal(runtime,source('../../src/group-gifts.mjs').match(/const runtime='(0x[a-f0-9]+)'/)[1]);
+import {compileGifts} from './compile.mjs';
+const {data,runtime}=compileGifts();
 const account=process.argv[2]||'0x1e6304087f981b8e88daa89e8fc391217373d496';
 assert.ok(isAddress(account));
 const client=createPublicClient({chain:base,transport:http(process.env.BASE_RPC_URL||'https://mainnet.base.org',{batch:{batchSize:8},retryCount:0,timeout:15000})});

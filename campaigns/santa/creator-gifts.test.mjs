@@ -3,19 +3,14 @@ import {encodeFunctionData} from 'viem';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
 import {createServer} from 'node:net';
 import {setTimeout as delay} from 'node:timers/promises';
-import solc from 'solc';
 import {createPublicClient, createWalletClient, http, parseAbi} from 'viem';
 import {base} from 'viem/chains';
 import {generateMnemonic,english,mnemonicToAccount} from 'viem/accounts';
-const require=createRequire(import.meta.url);
 const mock='pragma solidity 0.8.30; import "@openzeppelin/contracts/token/ERC20/ERC20.sol"; contract Stock is ERC20 {constructor(string memory s) ERC20(s,s){_mint(msg.sender,1000000);} address public taxed; bool public paused; function config(address from,bool pause) external {taxed=from;paused=pause;} function _update(address from,address to,uint256 value) internal override {require(!paused,"Paused");super._update(from,to,value);if(from!=address(0)&&from==taxed)super._update(from,address(0),1);} }';
-const sources={'CreatorGifts.sol':{content:readFileSync(new URL('../creator-gifts/CreatorGifts.sol',import.meta.url),'utf8')},'Stock.sol':{content:mock}};
-const compiled=JSON.parse(solc.compile(JSON.stringify({language:'Solidity',sources,settings:{optimizer:{enabled:true,runs:200},evmVersion:'cancun',outputSelection:{'*':{'*':['abi','evm.bytecode.object']}}}}),{import:name=>({contents:readFileSync(require.resolve(name),'utf8')})}));
-assert.deepEqual(compiled.errors?.filter(e=>e.severity==='error')??[],[]);
+import {compileGifts} from '../creator-gifts/compile.mjs';
+const {compiled}=compileGifts({'Stock.sol':{content:mock}});
 
 test('one equal share per address with instant delivery and a single delayed claim',async t=>{
   const socket=createServer(); await new Promise(resolve=>socket.listen(0,'127.0.0.1',resolve));

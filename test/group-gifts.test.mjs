@@ -2,17 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {encodeEventTopics,encodeAbiParameters,parseAbi,parseAbiParameters,toHex} from 'viem';
-import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
 import {communitySchema} from '../src/community.mjs';
 import {groupRequest,inbox} from '../src/group-gifts.mjs';
 import {savePreview} from '../src/gift-plan.mjs';
-const require=createRequire(new URL('../campaigns/santa/package.json',import.meta.url));
-const solc=require('solc');
-const sources={'CreatorGifts.sol':{content:readFileSync(new URL('../campaigns/creator-gifts/CreatorGifts.sol',import.meta.url),'utf8')}};
-const settings={optimizer:{enabled:true,runs:200},evmVersion:'cancun',outputSelection:{'*':{'*':['abi','evm.deployedBytecode.object']}}};
-const out=JSON.parse(solc.compile(JSON.stringify({language:'Solidity',sources,settings}),{import:name=>({contents:readFileSync(require.resolve(name),'utf8')})}));
-const art=out.contracts['CreatorGifts.sol'].CreatorGifts;
+import {compileGifts} from '../campaigns/creator-gifts/compile.mjs';
+const {art}=compileGifts();
 const address=i=>toHex(i,{size:20});
 const hash=i=>toHex(i,{size:32});
 test('creator review through verified distribution, locked inbox and collection',async t=>{
@@ -21,7 +15,8 @@ test('creator review through verified distribution, locked inbox and collection'
  process.env.DINN_CREATOR_GIFTS_BASE=escrow;
  const owner='alice';
  const unlock=1800000000;
- const {digest}=await savePreview(sql,owner,{creator,launch,stock,pool:hash(3),block:42,decimals:8,symbol:'GOOGLc',share:'5',unlock,locked:[recipient],immediate:[external]});
+ const preview=()=>savePreview(sql,owner,{creator,launch,stock,pool:hash(3),block:42,decimals:8,symbol:'GOOGLc',share:'5',unlock,locked:[recipient],immediate:[external]});
+ let {digest}=await preview();
  let account=creator,tx,logs=[],pending=false;
  const client={getChainId:async()=>8453,getCode:async()=>'0x'+art.evm.deployedBytecode.object,estimateGas:async()=>120000n,getGasPrice:async()=>100n,
  getTransactionReceipt:async({hash})=>pending?null:({transactionHash:hash,status:'success',blockHash:'0x12',blockNumber:102n,logs}),
@@ -40,7 +35,17 @@ test('creator review through verified distribution, locked inbox and collection'
  tx=(await call('start')).tx;
  assert.equal(tx.kind,'claim');
  await call('review',{arm,expected:tx.data});
- await assert.rejects(call('review',{rejected:'wrong-attempt'}),/does not match/);
+ await assert.rejects(call('cancel'),/existing wallet/);
+ options.checkClaim=async()=>'short';
+ const short={hash:hash(50),step:0};
+ assert.deepEqual(await call('review',short),{short:true,hash:short.hash});
+ assert.deepEqual(await call('review',short),{short:true,hash:short.hash});
+ assert.equal((await call('active')).digest,undefined);
+ options.checkClaim=async()=>true;
+ digest=(await preview()).digest;
+ tx=(await call('start')).tx;
+ await call('review',{arm,expected:tx.data});
+ assert.deepEqual(await call('review',{rejected:'wrong-attempt'}),{rejected:false});
  assert.deepEqual(await call('review',{rejected:arm}),{rejected:true});
  await call('review',{arm,expected:tx.data});
  const originalReceipt=client.getTransactionReceipt;
@@ -68,6 +73,8 @@ test('creator review through verified distribution, locked inbox and collection'
  assert.equal((await call('review')).done,false);
  recoveredHash=null;nonce++;
  tx=(await call('review')).tx;
+ client.readContract=async()=>10n;
+ await assert.rejects(call('cancel'),/Revoke/);
  await call('review',{arm,expected:tx.data});
  const batch=tx.id;
  assert.equal(tx.kind,'send');

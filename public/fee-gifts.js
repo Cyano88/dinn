@@ -22,7 +22,35 @@ async function withGiftLock(key,submit){
   return submit();
  });
 }
-async function signGroup(review,{wallet,provider,sendTransaction},current){
+// Only this browser knows whether it reached the wallet handoff. Clear
+// the marker synchronously BEFORE calling the wallet, never on a timer.
+async function resumeUnsubmitted(key,request){
+ const marker=key+'.before-wallet';
+ if(!navigator.locks||!localStorage.getItem(marker))return;
+ await withGiftLock(key,async()=>{
+  const rejected=localStorage.getItem(marker);
+  if(!rejected)return;
+  await request({rejected});
+  localStorage.removeItem(marker);
+ });
+}
+async function requestGiftSignature(key,request,review,session,current){
+ const marker=key+'.before-wallet',arm=crypto.randomUUID();
+ if(navigator.locks)localStorage.setItem(marker,arm);
+ const fresh=await request({arm,expected:review.tx.data});
+ if(!fresh.tx||fresh.tx.data!==review.tx.data||fresh.tx.to!==review.tx.to||
+    (review.tx.kind!=='collect'&&fresh.step!==review.step))throw Error('Review the updated gift.');
+ try{
+  return await signGroup(fresh,session,current,()=>localStorage.removeItem(marker));
+ }catch(e){
+  if(e.beforeSubmission||e.code===4001||e.code==='ACTION_REJECTED'){
+   await request({rejected:arm});
+   localStorage.removeItem(marker);
+  }
+  throw e;
+ }
+}
+async function signGroup(review,{wallet,provider,sendTransaction},current,handoff){
  try{
   if(!provider||!sendTransaction||!current())throw Error('Choose your Dinn wallet.');
   const addresses=await provider.request({method:'eth_accounts'});
@@ -32,6 +60,7 @@ async function signGroup(review,{wallet,provider,sendTransaction},current){
   throw Object.assign(Error(error.message||'Reconnect your Dinn wallet.'),{beforeSubmission:true});
  }
  const {to,data}=review.tx;
+ handoff();
  const {hash}=await sendTransaction({from:wallet,to,data,value:0n,chainId:8453},{address:wallet,uiOptions:{showWalletUIs:true}});
  if(!/^0x[0-9a-f]{64}$/i.test(hash))throw Error('Check your wallet before retrying.');
  return hash;
@@ -71,7 +100,11 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
  async function groupReview(digest,start=false,retries=3){
   check();cleared();
   const key='dinn.group.'+wallet.toLowerCase()+'.'+digest;
+  await resumeUnsubmitted(key,extra=>call('gift-group-review',{digest,...extra}));
   const saved=JSON.parse(localStorage.getItem(key)||'null');
+  function shortClaim(hash){
+   cleared();line('You received less than the planned split. The fees stay in your wallet. No gifts were sent.');link(hash);refresh();
+  }
   let polls=0;
   async function verify(record){
    const result=await call('gift-group-review',{digest,...record});check();
@@ -82,6 +115,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
     return;
    }
    localStorage.removeItem(key);
+   if(result.short)return shortClaim(record.hash);
    if(result.reverted){cleared();line('The transaction reverted on Base.');button('Review again',()=>groupReview(digest));return;}
    if(result.done){cleared();line('Gifts funded on Base.');link(record.hash);refresh();return;}
    await groupReview(digest);
@@ -100,6 +134,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   }
   check();status.textContent='';
   if(!review.tx){
+   if(review.short)return shortClaim(review.hash);
    if(review.done){line('Gifts funded on Base.');link(review.hash);refresh();return;}
    if(review.done===false)return groupReview(digest);
    line(review.reverted?'The transaction reverted.':'Checking the existing wallet request on Base.');
@@ -124,15 +159,8 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
    const record=await withGiftLock(key,async()=>{
     const pending=localStorage.getItem(key);
     if(pending)return JSON.parse(pending);
-    const arm=crypto.randomUUID();
-    const fresh=await call('gift-group-review',{digest,arm,expected:tx.data});
-    if(fresh.step!==step||fresh.tx.data!==tx.data||fresh.tx.to!==tx.to)throw Error('Review the updated gift.');
-    let hash;
-    try{hash=await signGroup(fresh,{wallet,provider,sendTransaction},()=>dialog.open&&current());}
-    catch(e){
-     if(e.beforeSubmission||e.code===4001||e.code==='ACTION_REJECTED')await call('gift-group-review',{digest,rejected:arm});
-     throw e;
-    }
+    const hash=await requestGiftSignature(key,extra=>call('gift-group-review',{digest,...extra}),review,
+     {wallet,provider,sendTransaction},()=>dialog.open&&current());
     const saved={hash,step};
     localStorage.setItem(key,JSON.stringify(saved));
     return saved;
@@ -141,7 +169,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
    check();cleared();link(hash);button('Check status',()=>verify(record),true);
    await verify(record);
   },true);
-  if(step<2)button('Cancel review',async()=>{await call('gift-group-cancel',{digest});dialog.close();});
+  button(step<2?'Cancel review':'Stop remaining gifts',async()=>{await call('gift-group-cancel',{digest});dialog.close();});
  }
  function groupPreview(){
   cleared();
@@ -159,6 +187,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   for(const months of [0,1,3,6,12])duration.add(new Option(months?'After '+months+(months===1?' month':' months'):'Instantly',String(months)));
   duration.disabled=true;timing.append(duration);body.append(timing);
   line('External wallets receive gifts instantly.');
+  if(groupEnabled)line('Locked gifts cannot be reversed. Stock transfer restrictions may delay or prevent collection.');
   const results=make('div','');results.setAttribute('role','status');body.append(results);
   const preview=button('Preview split',async()=>{
    const split=await call('gift-audience',{followers:followers.checked,holders:holders.checked,months:Number(duration.value),amount:amount.value.trim(),pairToken:item.pairToken,poolId:item.curve});
@@ -419,6 +448,7 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
       try{
        let hash=localStorage.getItem(storage);
        if(!hash&&!review){
+        await resumeUnsubmitted(storage,request);
         const found=await request({});
         if(!current())return;
         if(found.done){draw(true,true);void refresh();return;}
@@ -436,15 +466,7 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
         hash=await withGiftLock(storage,async()=>{
          const pending=localStorage.getItem(storage);
          if(pending)return pending;
-         const arm=crypto.randomUUID();
-         const fresh=await request({arm,expected:review.tx.data});
-         if(fresh.tx.data!==review.tx.data||fresh.tx.to!==review.tx.to)throw Error('Reopen your gift to review it again.');
-         let submitted;
-         try{submitted=await signGroup(fresh,session(),current);}
-         catch(e){
-          if(e.beforeSubmission||e.code===4001||e.code==='ACTION_REJECTED')await request({rejected:arm});
-          throw e;
-         }
+         const submitted=await requestGiftSignature(storage,request,review,session(),current);
          localStorage.setItem(storage,submitted);
          return submitted;
         });

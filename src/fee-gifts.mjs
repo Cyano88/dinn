@@ -43,13 +43,17 @@ export function giftWallet(account){
  const choices=primary.length?primary:wallets;
  return choices.length===1?choices[0].address:null;
 }
-export async function giftRecipient(sql,id,lookup){
+export async function giftRecipient(sql,id,lookup,{skipIneligible=false}={}){
  const {rows:[p]}=await sql.query('select owner,x_id,handle,name,avatar from dinn_community_profiles where id=$1',[id]);
+ if(!p&&skipIneligible)return null;
  if(!p)throw fail('This Dinn profile is unavailable.');
  const account=await lookup(p.owner);
  const x=account?.linked_accounts?.find(a=>a.type==='twitter_oauth'&&a.subject===p.x_id);
  const wallet=giftWallet(account);
- if(!wallet||!x?.username||x.username.toLowerCase()!==p.handle.toLowerCase())throw fail('This person needs a current linked X account and Dinn wallet to receive a gift.');
+ if(!wallet||!x?.username||x.username.toLowerCase()!==p.handle.toLowerCase()){
+  if(skipIneligible&&Array.isArray(account?.linked_accounts))return null;
+  throw fail('This person needs a current linked X account and Dinn wallet to receive a gift.');
+ }
  return {wallet,handle:x.username,name:p.name,avatar:p.avatar};
 }
 function visible(row){
