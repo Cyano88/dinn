@@ -58,7 +58,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
    next.textContent=selected.size?'Continue ('+selected.size+')':'Continue';
    choices.replaceChildren();
    for(const person of selected.values()){
-    const remove=make('button','@'+person.handle+' ×');
+    const remove=make('button','@'+person.handle+' \u00d7');
     remove.type='button';remove.className='subtle';remove.setAttribute('aria-label','Remove @'+person.handle);
     remove.onclick=()=>{selected.delete(person.id);update();};
     choices.append(remove);
@@ -108,7 +108,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
     line(terms.totalSent+' '+asset.symbol+' split equally among '+terms.count+' people.');
     line(amount+' '+asset.symbol+' each. Approve one claim and '+terms.count+' separate transfers.');
     if(terms.remainder!=='0')line(terms.remainder+' '+asset.symbol+' left over stays in your wallet.');
-    for(const person of [to,...terms.remaining.map(entry=>entry.to)])line('@'+person.handle+' · '+person.wallet);
+    for(const person of [to,...terms.remaining.map(entry=>entry.to)])line('@'+person.handle+' \u00b7 '+person.wallet);
    }else line('Gift '+(terms.count-terms.remaining.length)+' of '+terms.count);
   }
   if(state!=='review'||!terms.count){
