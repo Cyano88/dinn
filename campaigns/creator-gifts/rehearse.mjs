@@ -12,8 +12,13 @@ const c=createPublicClient({transport:http(process.env.BASE_RPC_URL||'https://ma
 assert.equal(await c.getChainId(),8453);
 const block=await c.getBlock();
 const blockNumber=block.number;
-const nonce=await c.getTransactionCount({address:creator,blockNumber});
-const escrow=getContractAddress({from:creator,nonce:BigInt(nonce)});
+const live=process.argv.includes('--deployed');
+const escrow=live?'0x7b231B1700F986E816D6a620521b1Ef828F9966D':getContractAddress({from:creator,nonce:BigInt(await c.getTransactionCount({address:creator,blockNumber}))});
+if(live){
+ const code=await c.getCode({address:escrow,blockNumber});
+ assert.equal(keccak256(code),keccak256('0x'+art.evm.deployedBytecode.object));
+ console.log('Deployed contract verified',escrow);
+}
 const salt=toHex(1n,{size:32});
 
 const unlock=block.timestamp+30n*86400n;
@@ -24,8 +29,9 @@ const [{id,data}]=plan.batches;
 const call=(to,functionName,args,from=creator)=>({from,to,input:encodeFunctionData({abi:to===stock?erc20Abi:art.abi,functionName,args})});
 const balance=a=>call(stock,'balanceOf',[a]);
 const collect=call(escrow,'collect',[id],delayed);
+const deploy={from:creator,input:'0x'+art.evm.bytecode.object};
 const blocks=[{calls:[
- {from:creator,input:'0x'+art.evm.bytecode.object},
+ live?call(escrow,'outstanding',[stock]):deploy,
  balance(creator),balance(instant),balance(delayed),balance(escrow),
  call(stock,'approve',[escrow,2n]),
  {from:creator,to:escrow,input:data},
@@ -45,17 +51,17 @@ const [a,b]=result.map(({calls},i)=>calls.map(({status,returnData,error},j)=>{
  else assert.equal(status,'0x1','step '+i+'/'+j+' '+error?.message+' '+returnData.slice(0,74));
  return returnData;
 }));
-assert.equal(keccak256(a[0]),keccak256('0x'+art.evm.deployedBytecode.object));
+if(!live)assert.equal(keccak256(a[0]),keccak256('0x'+art.evm.deployedBytecode.object));
 assert.equal(a[6],id);
 assert.equal(BigInt(a[1])-BigInt(a[7]),2n);
 assert.equal(BigInt(a[8])-BigInt(a[2]),1n);
 assert.equal(a[3],a[9]);
 assert.equal(BigInt(a[10])-BigInt(a[4]),1n);
-assert.equal(BigInt(a[11]),1n);
+assert.equal(BigInt(a[11]),(live?BigInt(a[0]):0n)+1n);
 assert.equal(BigInt(b[1])-BigInt(a[3]),1n);
 assert.equal(a[4],b[2]);
-assert.equal(BigInt(b[3]),0n);
+assert.equal(BigInt(b[3]),live?BigInt(a[0]):0n);
 await rehearseLockedBatch(c,creator,{to:escrow,data,id},[
- {from:creator,input:'0x'+art.evm.bytecode.object},call(stock,'approve',[escrow,2n])
+ ...(live?[]:[deploy]),call(stock,'approve',[escrow,2n])
 ]);
 console.log('GOOGLc simulation and recipient check passed. No broadcast.');

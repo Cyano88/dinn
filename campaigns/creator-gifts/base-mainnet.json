@@ -1,0 +1,18 @@
+{
+  "network": "Base",
+  "chainId": 8453,
+  "contract": "CreatorGifts",
+  "address": "0x7b231B1700F986E816D6a620521b1Ef828F9966D",
+  "deployer": "0x1e6304087f981b8e88daa89e8fc391217373d496",
+  "transactionHash": "0x7e1d4f6ebebcb5a9ffd239e5c0b153cd62b6c8aa363b68ca0a763344f307e5a4",
+  "block": 70389329,
+  "valueWei": "0",
+  "gasUsed": 985422,
+  "feeWei": "5974947766701",
+  "release": "6a44b16",
+  "solc": "0.8.30",
+  "evmVersion": "cancun",
+  "optimizerRuns": 200,
+  "creationHash": "0x0f2cf95a3c85aad0380809e556284ceff3e8dff3d530bbda69cf4b4900c31c50",
+  "runtimeHash": "0xc587c6c5acaf3cfb9ddc65644794a97bbe5858f26423195f585c24b659c05e3d"
+}
