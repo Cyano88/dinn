@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {createServer} from 'node:net';
+import {setTimeout as delay} from 'node:timers/promises';
+import solc from 'solc';
+import {createPublicClient, createWalletClient, http, parseAbi} from 'viem';
+import {base} from 'viem/chains';
+import {generateMnemonic,english,mnemonicToAccount} from 'viem/accounts';
+const require=createRequire(import.meta.url);
+const mock='pragma solidity 0.8.30; import "@openzeppelin/contracts/token/ERC20/ERC20.sol"; contract Stock is ERC20 {constructor(string memory s) ERC20(s,s){_mint(msg.sender,1000000);} }';
+const sources={'CreatorGifts.sol':{content:readFileSync(new URL('../creator-gifts/CreatorGifts.sol',import.meta.url),'utf8')},'Stock.sol':{content:mock}};
+const compiled=JSON.parse(solc.compile(JSON.stringify({language:'Solidity',sources,settings:{evmVersion:'cancun',outputSelection:{'*':{'*':['abi','evm.bytecode.object']}}}}),{import:name=>({contents:readFileSync(require.resolve(name),'utf8')})}));
+assert.deepEqual(compiled.errors?.filter(e=>e.severity==='error')??[],[]);
+
+test('one equal share per address with instant delivery and a single delayed claim',async t=>{
+  const socket=createServer(); await new Promise(resolve=>socket.listen(0,'127.0.0.1',resolve));
+  const {port}=socket.address(); await new Promise(resolve=>socket.close(resolve));
+  const phrase=generateMnemonic(english);
+  const child=spawn(process.env.ANVIL_BIN||'anvil',['--mnemonic',phrase,'--host','127.0.0.1','--port',String(port),'--chain-id','8453','--silent'],{stdio:'ignore',windowsHide:true});
+  let launchError;child.on('error',e=>{launchError=e});t.after(()=>child.kill());
+  const transport=http('http://127.0.0.1:'+port,{retryCount:0});
+  const c=createPublicClient({chain:base,transport}),w=createWalletClient({chain:base,transport});
+  let accounts;for(let i=0;i<50;i++){if(launchError)throw launchError;try{accounts=await w.getAddresses();break}catch{await delay(100)}}
+  assert.ok(accounts);const [issuer,owner,recipient,miss,other]=accounts;
+  const receipt=async hash=>{const r=await c.waitForTransactionReceipt({hash,pollingInterval:10});assert.equal(r.status,'success');return r};
+  async function deploy(file,name,args){const a=compiled.contracts[file][name];const r=await receipt(await w.deployContract({account:issuer,abi:a.abi,bytecode:'0x'+a.evm.bytecode.object,args}));return {address:r.contractAddress,abi:a.abi}}
+  const write=async(contract,fn,args,account=issuer)=>receipt(await w.writeContract({...contract,account,functionName:fn,args}));
+  const read=(contract,fn,args=[])=>c.readContract({...contract,functionName:fn,args});
+  const stock=await deploy('Stock.sol','Stock',['GOOGLc']);
+  const contract=await deploy('CreatorGifts.sol','CreatorGifts',[]);
+  await write(stock,'approve',[contract.address,1000n]);
+  const nonce='0x'+'12'.repeat(32);
+  const unlock=(await c.getBlock()).timestamp+3600n;
+  const args=[nonce,stock.address,30n,[owner],[recipient],unlock];
+  const simulate=async (fn,params,account=issuer)=>c.simulateContract({...contract,account,functionName:fn,args:params});
+  await assert.rejects(simulate('distribute',[nonce,stock.address,30n,[owner],[owner],unlock]),/Duplicate recipient/);
+  await assert.rejects(simulate('distribute',[nonce,stock.address,30n,[owner,owner],[],0n]),/Invalid recipient/);
+  const {result:id}=await simulate('distribute',args);
+  await write(contract,'distribute',args);
+  assert.equal(await read(stock,'balanceOf',[owner]),30n);
+  assert.equal(await read(stock,'balanceOf',[contract.address]),30n);
+  await assert.rejects(simulate('distribute',args),/Already funded/);
+  await assert.rejects(simulate('collect',[id],recipient),/Locked/);
+  await c.request({method:'evm_increaseTime',params:[3601]});
+  await c.request({method:'evm_mine',params:[]});
+  await assert.rejects(simulate('collect',[id],other),/No gift/);
+  await write(contract,'collect',[id],recipient);
+  assert.equal(await read(stock,'balanceOf',[recipient]),30n);
+  assert.equal(await read(stock,'balanceOf',[contract.address]),0n);
+  await assert.rejects(simulate('collect',[id],recipient),/No gift/);
+});

@@ -604,3 +604,6 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
 .fee-gift .gift-options [aria-pressed=true]::after{content:"✓"}
 .fee-gift .gift-selection{display:flex;flex-wrap:wrap;gap:4px;max-height:16vh;overflow:auto}
 .fee-gift .gift-selection button{font-size:12px;padding:5px 8px}
+.fee-gift label.gift-audience-choice{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+.fee-gift .gift-audience-choice input{width:17px;height:17px;margin:0;accent-color:#234631}
+.fee-gift select{display:block;width:100%;font:inherit;background:white;color:inherit;border:1px solid #cfdad2;border-radius:8px;padding:9px;margin-top:6px}

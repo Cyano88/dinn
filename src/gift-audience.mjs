@@ -1,0 +1,102 @@
+import {createPublicClient,formatUnits,http,isAddress} from 'viem';
+import {serverRpcUrl} from './rpc-config.mjs';
+import {giftRecipient,giftWallet} from './fee-gifts.mjs';
+import {readBankrCreatorFees} from './bankr-creator-fees.mjs';
+import {units} from './robinhood-wallet-call.mjs';
+
+const fail=message=>Object.assign(new Error(message),{status:422});
+const incomplete=()=>fail('A complete holder snapshot is unavailable. Try again later.');
+const burn=/^0x0{36}(?:dead|0000)$/i;
+
+export async function holderAddresses(token,request=fetch,key=process.env.GOLDRUSH_API_KEY){
+ if(!key)throw incomplete();
+ const addresses=new Set();
+ const signal=AbortSignal.timeout(18000);
+ let height,total;
+ for(let page=0;;page++){
+  const url=new URL('https://api.covalenthq.com/v1/base-mainnet/tokens/'+token+'/token_holders_v2/');
+  url.searchParams.set('page-size','1000');
+  url.searchParams.set('page-number',String(page));
+  if(page)url.searchParams.set('block-height',String(height));
+  const response=await request(url,{headers:{authorization:'Bearer '+key},signal});
+  if(!response.ok)throw incomplete();
+  const {data,error}=await response.json();
+  const meta=data?.pagination;
+  if(error||!Array.isArray(data?.items)||meta?.page_number!==page||typeof meta.has_more!=='boolean')throw incomplete();
+  height??=data.items[0]?.block_height;
+  total??=meta.total_count;
+  if(!Number.isSafeInteger(height)||!Number.isSafeInteger(total)||total!==meta.total_count||!data.items.length)throw incomplete();
+  for(const row of data.items){
+   if(row.block_height!==height||!isAddress(row.address)||!/^\d+$/.test(row.balance)||BigInt(row.balance)<=0n||addresses.has(row.address.toLowerCase()))throw incomplete();
+   addresses.add(row.address.toLowerCase());
+  }
+  if(!meta.has_more)break;
+  if(addresses.size>=total)throw incomplete();
+ }
+ if(addresses.size!==total)throw incomplete();
+ return {addresses:[...addresses],height};
+}
+
+export function splitAudience({followers,holders,creator,contracts,total,decimals}){
+ const recipients=new Map();
+ let duplicates=0,excluded=0;
+ for(const address of [...followers,...holders]){
+  if(!isAddress(address))throw incomplete();
+  const key=address.toLowerCase();
+  if(burn.test(key)||key===creator.toLowerCase()||contracts.has(key)){excluded++;continue;}
+  if(recipients.has(key)){duplicates++;continue;}
+  recipients.set(key,true);
+ }
+ const count=recipients.size;
+ if(!count)throw fail('No eligible wallets in this selection.');
+ const each=total/BigInt(count);
+ if(each===0n)throw fail('Increase the amount so every wallet can receive a share.');
+ const remainder=total%BigInt(count);
+ return {count,duplicates,excluded,each:formatUnits(each,decimals),remainder:formatUnits(remainder,decimals),
+  distributed:formatUnits(total-remainder,decimals),wallets:[...recipients.keys()].sort()};
+}
+
+export function unlockDate(months,now=new Date()){
+ if(![0,1,3,6,12].includes(months))throw fail('Choose a supported gift duration.');
+ if(!months)return null;
+ const date=new Date(now);
+ date.setUTCDate(1);
+ date.setUTCMonth(date.getUTCMonth()+months);
+ const lastDay=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
+ date.setUTCDate(Math.min(now.getUTCDate(),lastDay));
+ return date.toISOString();
+}
+
+export async function audiencePreview(data,{sql,owner,lookup}){
+ const unlockAt=unlockDate(data.months??0);
+ const {token,wallet,poolId,pairToken,followers,holders,amount}=data;
+ if(![token,wallet,pairToken].every(value=>isAddress(value))||!/^0x[0-9a-f]{64}$/i.test(poolId)||!(followers===true||holders===true))throw fail('Choose a launch and an audience.');
+ if(giftWallet(await lookup(owner))?.toLowerCase()!==wallet.toLowerCase())throw fail('Choose your Dinn wallet.');
+ const fees=await readBankrCreatorFees({token,account:wallet,poolId,pairToken});
+ const asset=fees.amounts.find(a=>a.address.toLowerCase()===pairToken.toLowerCase());
+ if(!fees.eligible||!asset||!Number(asset.amount))throw fail('No creator fees available.');
+ let total;
+ try{total=units(amount,asset.decimals);}catch{throw fail('Enter a valid gift amount.');}
+ if(total<=0n||total>units(asset.amount,asset.decimals))throw fail('Choose an amount within your available fees.');
+ const profiles=followers===true?(await sql.query('select profile from dinn_base_launch_follows where token=$1 and profile in (select id from dinn_community_profiles where owner<>$2)',[token.toLowerCase(),owner])).rows:[];
+ const members=[];
+ for(let i=0;i<profiles.length;i+=5){
+  const people=await Promise.all(profiles.slice(i,i+5).map(p=>giftRecipient(sql,p.profile,lookup)));
+  members.push(...people.map(person=>person.wallet));
+ }
+ const snapshot=holders===true?await holderAddresses(token):{addresses:[]};
+ const contracts=new Set();
+ if(snapshot.addresses.length){
+  const client=createPublicClient({transport:http(serverRpcUrl(8453),{batch:true,retryCount:0})});
+  for(let i=0;i<snapshot.addresses.length;i+=50){
+   await Promise.all(snapshot.addresses.slice(i,i+50).map(async address=>{
+    const code=await client.getCode({address,blockNumber:BigInt(snapshot.height)});
+    if(code&&code!=='0x')contracts.add(address);
+   }));
+  }
+ }
+ const {wallets,...summary}=splitAudience({followers:members,holders:snapshot.addresses,creator:wallet,contracts,total,decimals:asset.decimals});
+ const memberWallets=new Set(members.map(address=>address.toLowerCase()));
+ const locked=unlockAt?wallets.filter(address=>memberWallets.has(address)).length:0;
+ return {...summary,symbol:asset.symbol,block:snapshot.height,locked,instant:wallets.length-locked,unlockAt:locked?unlockAt:null};
+}
