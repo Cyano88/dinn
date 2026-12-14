@@ -1,4 +1,4 @@
-import {groupSchema,groupRequest,inbox,enabled} from './group-gifts.mjs';
+import {groupSchema,groupRequest,inbox,enabled,pilotEnabled,pilotClosed} from './group-gifts.mjs';
 import {giftPlanSchema} from './gift-plan.mjs';
 import {audiencePreview} from './gift-audience.mjs';
 import {baseHolderSnapshot} from './base-stock-paired-research.mjs';
@@ -84,7 +84,10 @@ export async function communityRequest(action,data,req,{db=database,verify=async
    verifySignature:(typed,signature)=>client.verifyTypedData({...typed,address:wallet,signature})});
  }
  if(action.startsWith('gift-group-'))return groupRequest(action,data,{sql,owner,lookup});
- if(action==='gift-audience')return {enabled:enabled(),...await audiencePreview(data,{sql,owner,lookup,lookupWallet:address=>identity().users().getByWalletAddress({address})})};
+ if(action==='gift-audience'){
+  if(!pilotEnabled(data.wallet,data.token))throw pilotClosed();
+  return {enabled:true,...await audiencePreview(data,{sql,owner,lookup,lookupWallet:address=>identity().users().getByWalletAddress({address})})};
+ }
  if(action.startsWith('gift-')){
   if(['gift-recipient','gift-create','gift-wallet-review'].includes(action)&&!uuid.test(String(data.id)))throw fail(400,'Choose a Community member.');
   if(action==='gift-wallet-hash'&&!uuid.test(String(data.giftId)))throw fail(400,'Invalid gift.');
@@ -95,7 +98,9 @@ export async function communityRequest(action,data,req,{db=database,verify=async
    const extra=await inbox(sql,wallet);
    if(extra.length&&giftWallet(await lookup(owner))?.toLowerCase()===wallet)result.rows.unshift(...extra);
   }
-  if(action==='gift-active')result.groupEnabled=enabled();
+  if(action==='gift-active'){
+   result.groupEnabled=pilotEnabled(data.wallet,data.token)&&pilotEnabled(giftWallet(await lookup(owner)),data.token);
+  }
   return result;
  }
  const me=await self();

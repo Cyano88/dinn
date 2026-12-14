@@ -28,6 +28,13 @@ const fail=message=>Object.assign(Error(message),{status:409});
 const same=(a,b)=>typeof a==='string'&&a.toLowerCase()===b?.toLowerCase();
 const requireMatch=ok=>{if(!ok)throw fail('This transaction does not match the reviewed gift.');};
 export const enabled=()=>isAddress(process.env.DINN_CREATOR_GIFTS_BASE||'');
+// Restrict creation by authenticated embedded wallet and launch. A recipient
+// can still collect their own reserved gift if creator access is later disabled.
+export function pilotEnabled(wallet,launch){
+ return enabled()&&typeof wallet==='string'&&isAddress(wallet)&&typeof launch==='string'&&isAddress(launch)
+  &&same(wallet,process.env.DINN_GROUP_PILOT_CREATOR)&&same(launch,process.env.DINN_GROUP_PILOT_LAUNCH);
+}
+export const pilotClosed=()=>Object.assign(Error('Group gifting is not available for this launch.'),{status:403});
 export async function inbox(sql,wallet){
  return (await sql.query(`select g.batch,g.batch as hash,exists(select 1 from dinn_gift_attempts a where a.scope='collect:'||g.batch||':'||g.recipient) as recovering,g.unlock::bigint as unlock,r.terms->>'each' as amount,
  r.terms->'asset'->>'symbol' as symbol,p.handle as sender,true as "creatorFees"
@@ -53,6 +60,7 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
  if(!wallet||!same(wallet,data.wallet))throw fail('Choose your Dinn wallet.');
  const launch=String(data.token).toLowerCase();
  const collecting=action==='gift-group-collect';
+ if(!collecting&&!pilotEnabled(wallet,launch))throw pilotClosed();
  if(!collecting&&!isAddress(launch))throw fail('Choose a launch.');
  // A lost HTTP response must not turn a verified transaction into another signature.
  // Only replay a receipt for the same authenticated wallet and exact operation.

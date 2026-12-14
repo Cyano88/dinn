@@ -211,7 +211,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
  }
  async function choose(){
   cleared();line(onWalletRecipient?'Choose a follower or search for someone on Dinn.':'Choose up to 20 people to split your gift equally.');
-  if(!onWalletRecipient)button('Preview a group split',groupPreview);
+  if(groupEnabled&&!onWalletRecipient)button('Preview a group split',groupPreview);
   const search=make('input','');search.placeholder='Search name or @handle';search.setAttribute('aria-label',search.placeholder);
   const list=make('div',''),choices=make('div','');
   choices.className='gift-selection';list.className='gift-options';body.append(search,choices,list);

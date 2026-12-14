@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {encodeEventTopics,encodeAbiParameters,parseAbi,parseAbiParameters,toHex} from 'viem';
-import {communitySchema} from '../src/community.mjs';
+import {communitySchema,communityRequest} from '../src/community.mjs';
 import {groupRequest,inbox} from '../src/group-gifts.mjs';
 import {savePreview} from '../src/gift-plan.mjs';
 import {compileGifts} from '../campaigns/creator-gifts/compile.mjs';
@@ -31,6 +31,20 @@ test('creator review through verified distribution, locked inbox and collection'
   getLogs:async filter=>[{address:filter.address,transactionHash:recoveredHash}],
   getTransaction:async()=>({nonce,from:account,input:tx.data,to:tx.to,value:0n,blockHash:'0x12'})
  });
+ const denied=e=>e.status===403;
+ await assert.rejects(call('active'),denied);
+ process.env.DINN_GROUP_PILOT_CREATOR=creator;
+ await assert.rejects(call('active'),denied);
+ process.env.DINN_GROUP_PILOT_LAUNCH=launch;
+ await assert.rejects(call('active',{token:stock}),denied);
+ const api=(action,wallet)=>communityRequest(action,{token:launch,wallet},{headers:{authorization:'Bearer fixture'}},{db:async()=>sql,verify:async()=>owner,lookup:options.lookup});
+ assert.equal((await api('gift-active',creator)).groupEnabled,true);
+ account=external;
+ assert.equal((await api('gift-active',creator)).groupEnabled,false);
+ await assert.rejects(api('gift-audience',external),denied);
+ for(const action of ['active','start','review','cancel'])await assert.rejects(call(action),denied);
+ await assert.rejects(call('active',{wallet:creator}),/Choose your Dinn wallet/);
+ account=creator;
  const arm='11111111-2222-4333-8444-555555555555';
  tx=(await call('start')).tx;
  assert.equal(tx.kind,'claim');
@@ -101,6 +115,7 @@ test('creator review through verified distribution, locked inbox and collection'
  assert.equal((await inbox(sql,recipient))[0].amount,'0.00000005');
  assert.equal((await inbox(sql,external)).length,0);
  await assert.rejects(call('collect',{batch}));
+ delete process.env.DINN_GROUP_PILOT_CREATOR;
  account=recipient;options.owner='bob';
  tx=(await call('collect',{batch})).tx;
  await call('collect',{batch,arm,expected:tx.data});
