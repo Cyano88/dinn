@@ -48,6 +48,22 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
  const launch=String(data.token).toLowerCase();
  const collecting=action==='gift-group-collect';
  if(!collecting&&!isAddress(launch))throw fail('Choose a launch.');
+ // A lost HTTP response must not turn a verified transaction into another signature.
+ // Only replay a receipt for the same authenticated wallet and exact operation.
+ if(data.hash){
+  requireMatch(typeof data.hash==='string'&&/^0x[0-9a-f]{64}$/i.test(data.hash));
+  const hash=data.hash.toLowerCase();
+  if(collecting){
+   const saved=await sql.query('select 1 from dinn_locked_gifts where batch=$1 and recipient=$2 and collected=$3',[data.batch,wallet,hash]);
+   if(saved.rows.length)return {done:true};
+  }else{
+   requireMatch(action==='gift-group-review'&&Number.isSafeInteger(data.step)&&data.step>=0);
+   const saved=await sql.query(`select (h.step+1=jsonb_array_length(r.terms->'steps')) as complete from dinn_group_receipts h join dinn_group_runs r using(digest)
+    where r.owner=$1 and r.creator=$2 and r.launch=$3 and r.digest=$4 and h.step=$5 and h.hash=$6 and r.escrow=$7`,
+    [owner,wallet,launch,data.digest,data.step,hash,escrow]);
+   if(saved.rows.length)return {done:saved.rows[0].complete,digest:data.digest};
+  }
+ }
  const active=async()=>(await sql.query('select * from dinn_group_runs where owner=$1 and creator=$2 and launch=$3 and not complete',[owner,wallet,launch])).rows[0];
  let row=collecting?(await sql.query('select r.*,g.unlock from dinn_locked_gifts g join dinn_group_runs r using(digest) where g.batch=$1 and g.recipient=$2 and g.collected is null',[data.batch,wallet])).rows[0]:await active();
  if(action==='gift-group-active')return {digest:row?.digest,step:row?.step};
@@ -97,7 +113,8 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
  requireMatch(receipt.status==='success');
  if(collecting){
   verifyEvents(receipt,escrow,tx,wallet);
-  await sql.query('update dinn_locked_gifts set collected=$1 where batch=$2 and recipient=$3 and collected is null',[hash,data.batch,wallet]);
+  const saved=await sql.query('update dinn_locked_gifts set collected=$1 where batch=$2 and recipient=$3 and (collected is null or collected=$1) returning batch',[hash,data.batch,wallet]);
+  requireMatch(saved.rows.length===1);
   return {done:true};
  }
  if(tx.kind==='claim'){
@@ -117,7 +134,9 @@ export async function groupRequest(action,data,{sql,owner,lookup,client,prepare=
  gifts as (insert into dinn_locked_gifts(batch,recipient,digest,unlock)
  select $5,a,digest,$6 from saved cross join unnest($7::text[]) as t(a))
  select digest from saved`,[digest,step,hash,done,tx.id??null,terms.unlock,locked]);
- requireMatch(result.rows.length===1);
+ if(result.rows.length!==1){
+  const saved=await sql.query('select 1 from dinn_group_receipts where digest=$1 and step=$2 and hash=$3',[digest,step,hash]);
+  requireMatch(saved.rows.length===1);
+ }
  return {done,digest};
 }
-

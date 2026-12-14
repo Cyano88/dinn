@@ -33,6 +33,8 @@ test('creator review through verified distribution, locked inbox and collection'
  assert.equal(tx.kind,'claim');
  pending=true;assert.deepEqual(await call('review',{hash:hash(11),step:0}),{pending:true});pending=false;
  await call('review',{hash:hash(11),step:0});
+ assert.deepEqual(await call('review',{hash:hash(11),step:0}),{done:false,digest});
+ await assert.rejects(call('review',{hash:hash(12),step:0}));
  tx=(await call('review')).tx;assert.equal(tx.kind,'approve');
  const log=(eventName,args,data='0x',address=escrow,abi=art.abi)=>({address,topics:encodeEventTopics({abi,eventName,args}),data});
  logs=[log('Approval',[creator,escrow],hash(10),stock,parseAbi(['event Approval(address indexed owner,address indexed spender,uint256 value)']))];
@@ -45,6 +47,9 @@ test('creator review through verified distribution, locked inbox and collection'
  assert.equal((await inbox(sql,recipient)).length,0);
  logs.push(log('Reserved',[batch,recipient]));
  assert.equal((await call('review',{hash:hash(13),step:2})).done,true);
+ assert.equal((await call('review',{hash:hash(13),step:2})).done,true);
+ await assert.rejects(call('review',{hash:hash(13),step:2,token:stock}));
+ assert.equal((await inbox(sql,recipient)).length,1);
  assert.equal((await inbox(sql,recipient))[0].amount,'0.00000005');
  assert.equal((await inbox(sql,external)).length,0);
  await assert.rejects(call('collect',{batch}));
@@ -53,5 +58,10 @@ test('creator review through verified distribution, locked inbox and collection'
  logs=[log('Delivered',[batch,recipient])];
  assert.equal((await call('collect',{batch,hash:hash(14)})).done,true);
  assert.equal((await inbox(sql,recipient)).length,0);
+ assert.equal((await call('collect',{batch,hash:hash(14)})).done,true);
+ await assert.rejects(call('collect',{batch,hash:hash(15)}));
+ account=external;
+ await assert.rejects(call('collect',{batch,hash:hash(14)}));
+ account=recipient;
  await assert.rejects(call('collect',{batch}));
 });

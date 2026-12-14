@@ -15,6 +15,13 @@ export async function shareGift(hash,wallet){
  if(navigator.share){try{await navigator.share({title:'A gift for you from Dinn',url});return;}catch(e){if(e.name==='AbortError')return;}}
  await navigator.clipboard.writeText(url);
 }
+async function withGiftLock(key,submit){
+ if(!navigator.locks)return submit();
+ return navigator.locks.request(key,{ifAvailable:true},lock=>{
+  if(!lock)throw Error('A wallet request is already open in another tab.');
+  return submit();
+ });
+}
 async function signGroup(review,{wallet,provider,sendTransaction},current){
  if(!provider||!sendTransaction||!current())throw Error('Choose your Dinn wallet.');
  const addresses=await provider.request({method:'eth_accounts'});
@@ -107,10 +114,17 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   }
   line('Estimated network cost: '+fee+' ETH');
   button(({claim:'Claim fees',approve:'Approve amount',send:'Send gifts'})[tx.kind],async()=>{
-   const fresh=await call('gift-group-review',{digest});
-   if(fresh.step!==step||fresh.tx.data!==tx.data||fresh.tx.to!==tx.to)throw Error('Review the updated gift.');
-   const hash=await signGroup(fresh,{wallet,provider,sendTransaction},()=>dialog.open&&current());
-   const record={hash,step};localStorage.setItem(key,JSON.stringify(record));
+   const record=await withGiftLock(key,async()=>{
+    const pending=localStorage.getItem(key);
+    if(pending)return JSON.parse(pending);
+    const fresh=await call('gift-group-review',{digest});
+    if(fresh.step!==step||fresh.tx.data!==tx.data||fresh.tx.to!==tx.to)throw Error('Review the updated gift.');
+    const hash=await signGroup(fresh,{wallet,provider,sendTransaction},()=>dialog.open&&current());
+    const saved={hash,step};
+    localStorage.setItem(key,JSON.stringify(saved));
+    return saved;
+   });
+   const {hash}=record;
    check();cleared();link(hash);button('Check status',()=>verify(record),true);
    await verify(record);
   },true);
@@ -384,8 +398,15 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
         action.textContent='Collect '+item.amount+' '+item.symbol;return;
        }
        if(!hash){
-        hash=await signGroup(review,session(),current);
-        localStorage.setItem(storage,hash);
+        hash=await withGiftLock(storage,async()=>{
+         const pending=localStorage.getItem(storage);
+         if(pending)return pending;
+         const fresh=await request({});
+         if(fresh.tx.data!==review.tx.data||fresh.tx.to!==review.tx.to)throw Error('Reopen your gift to review it again.');
+         const submitted=await signGroup(fresh,session(),current);
+         localStorage.setItem(storage,submitted);
+         return submitted;
+        });
        }
        action.textContent='Check status';
        const result=await request({hash});
@@ -393,7 +414,29 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
        localStorage.removeItem(storage);
        if(result.done&&current()){draw(true,true);void refresh();}
        else if(result.reverted){review=null;action.textContent='Review collection';status.textContent='Collection reverted. Your gift remains reserved.';}
-      }catch(e){status.textContent=e.message;}
+      }catch(e){
+       status.textContent=e.message;
+       if(current()&&!d.querySelector('[data-recover-gift]')){
+        const form=make('form',null,'gift-recovery');
+        form.dataset.recoverGift='true';
+        const field=make('input');field.placeholder='Base transaction ID';field.setAttribute('aria-label',field.placeholder);
+        const recover=make('button','Check existing claim','gift-close');
+        form.append(field,recover);d.append(form);
+        form.onsubmit=async event=>{
+         event.preventDefault();
+         const hash=field.value.trim();
+         if(!current()||!/^0x[0-9a-f]{64}$/i.test(hash)){status.textContent='Enter a valid Base transaction ID.';return;}
+         recover.disabled=true;
+         try{
+          const result=await request({hash});
+          if(!current())return;
+          if(result.done){localStorage.removeItem(storage);draw(true,true);void refresh();}
+          else status.textContent=result.pending?'Waiting for Base confirmation.':'The transaction reverted.';
+         }catch(error){status.textContent=error.message;}
+         finally{recover.disabled=false;}
+        };
+       }
+      }
       finally{action.disabled=false;}
      };
     }
