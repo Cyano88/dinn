@@ -1,0 +1,32 @@
+﻿<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/mark.svg"><title>Dinn LIVE · Private preview</title>
+<link rel="stylesheet" href="/live.css"></head>
+<body><header><nav><a class="brand" href="#browse"><img src="/mark.svg" alt="">Dinn <span>LIVE</span></a>
+<button class="primary" id="setup">Create a show</button></nav></header>
+<main>
+<section id="browse">
+<div class="heading"><div><small>Private preview</small><h1>Explore shows</h1></div>
+<input type="search" id="search" placeholder="Search shows or stock tickers" aria-label="Search shows or stock tickers"></div>
+<div id="filters" role="group" aria-label="Categories"></div>
+<p class="hint">Sample shows and suggested stock pairs. No broadcasts are live.</p>
+<div id="grid"></div>
+<div id="empty" hidden><p>No shows match your search.</p><button id="clear">Clear filters</button></div>
+</section>
+<section id="detail" hidden><a href="#browse">‹ Explore shows</a><div id="room"></div></section>
+<section id="studio" hidden><a href="#browse">‹ Explore shows</a>
+<div class="split">
+<form id="settings">
+<small>Creator studio · Private preview</small><h1>Create a show</h1>
+<label>Show name<input name="title" required maxlength="58" value="Jeff Dean’s Silicon Stack"></label>
+<label>Category<select name="category"></select></label>
+<label>Twitch username<input name="channel" placeholder="@username" required autocomplete="off"></label>
+<p>Use a channel you control. Previewing sends the channel name to Twitch. Nothing is linked or published.</p>
+<button class="primary">Preview channel</button><button type="button" id="close" hidden>Close player</button>
+<p role="status" id="status"></p>
+</form>
+<article><div id="cover"></div><div id="stage"></div><a id="watch" target="_blank" rel="noopener noreferrer" hidden>Watch on Twitch</a>
+<h2 id="draft"></h2><p id="pair"></p></article></div>
+</section>
+</main><script type="module" src="/app.mjs"></script></body></html>
