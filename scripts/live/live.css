@@ -37,3 +37,12 @@ h2{margin-top:10px}.split{margin-top:20px}.hint{font-size:13px;margin-bottom:16p
 #identity[data-live=true]{color:#ae2640;font-weight:700}
 #identity[data-live=true]::before{content:"";display:inline-block;background:currentColor;width:8px;height:8px;border-radius:50%;margin-right:7px}
 input:read-only{background:#eef3ee}
+
+#pollEditor{margin:16px 0;padding:14px 0;border-block:1px solid #dce4de}
+#pollEditor summary{cursor:pointer;font-weight:600}
+#watchChannel{display:inline-block;margin-top:14px;text-decoration:underline}
+#vote{margin-top:14px;display:grid;gap:5px}
+#vote button{text-align:left;white-space:normal;overflow-wrap:anywhere}
+#vote button[aria-pressed=true]::before{content:"✓ ";margin-right:5px}
+#viewerInfo,#question{overflow-wrap:anywhere}
+#voteStatus{font-size:14px}

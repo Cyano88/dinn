@@ -6,7 +6,7 @@ Run `node scripts/stack-live-preview.mjs` and open http://localhost:4178. This s
 
 1. Filter by Dating & reality or search for NFLXc. Open Match Night and choose an icebreaker. Votes are per tab and reset on reload.
 2. Select Create a similar show. Enter a name and choose a category. Stock pairs are illustrative editorial suggestions. They do not confirm availability, sponsorship or a real launch.
-3. Enter a Twitch channel you control and preview. Desktop loads the official player on demand. Under 400px of available player width use Watch on Twitch. Close or leave the studio to unload the player.
+3. Enter a Twitch channel you control. Open Audience poll to customize the question and two distinct answers. Choose Preview as viewer to see the show and vote. Back to studio returns to the draft. Drafts and preview votes survive refresh in this tab only. No cross-device voting or public link is enabled. Test player checks the standalone video. Desktop loads the official player on demand. Under 400px of available player width use Watch on Twitch. Close or leave the studio to unload the player.
 
 ## Before a public pilot
 
