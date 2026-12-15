@@ -1,6 +1,6 @@
 ﻿# Dinn LIVE private preview
 
-Run `node scripts/stack-live-preview.mjs` and open http://localhost:4178. This standalone loopback server serves six fixed files. No Dinn login, production routes, wallet commands, account linking or database writes are involved.
+Run `node scripts/stack-live-preview.mjs` and open http://localhost:4178. This standalone loopback server serves six fixed files. The optional Twitch connection is local and temporary. The preview has no Dinn login, production routes, wallet commands or database writes.
 
 ## Walkthrough
 
@@ -15,3 +15,11 @@ Run `node scripts/stack-live-preview.mjs` and open http://localhost:4178. This s
 - Verify commercial permissions, financial promotion rules and audience eligibility before enabling launch or gift features. Keep participation free. No rewards for Twitch engagement, purchases or trading.
 - Design moderation and reporting for each category. For dating shows include adult participant verification, explicit consent and immediate removal controls. For sports use original commentary or licensed footage.
 - Measure first-time Dinn participants, voluntary returns and confirmed gifts separately. Do not assume a viewer is a wallet owner.
+
+## Optional Twitch connection
+
+Register a confidential Website Integration with the exact callback `http://localhost:4178/twitch/callback`. Set TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET on the server only. With an ignored .env.local file use `node --env-file=.env.local scripts/stack-live-preview.mjs`. Open http://localhost:4178/#studio and connect. The 127.0.0.1 alias supports manual preview only.
+
+The server validates the account after OAuth, requests no extra scopes and keeps the user token in memory for at most 45 minutes. Disconnect clears the local session. To revoke Twitch authorization, use Twitch account settings. The preview checks the verified channel through Helix every 30 seconds while the studio is visible. Other viewers cannot see this session. A typed channel name only opens the player.
+
+Run `node --test scripts/live/twitch.test.mjs` for offline checks with simulated Twitch responses. Verify a real broadcast separately before publishing live status.

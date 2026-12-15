@@ -21,8 +21,13 @@
 <small>Creator studio · Private preview</small><h1>Create a show</h1>
 <label>Show name<input name="title" required maxlength="58" value="Jeff Dean’s Silicon Stack"></label>
 <label>Category<select name="category"></select></label>
+<div id="connection">
+<span id="identity" role="status">Checking Twitch…</span>
+<button id="connect" type="button" hidden>Connect Twitch</button>
+<a id="local" href="http://localhost:4178/#studio" hidden>Open studio on localhost</a>
+</div>
 <label>Twitch username<input name="channel" placeholder="@username" required autocomplete="off"></label>
-<p>Use a channel you control. Previewing sends the channel name to Twitch. Nothing is linked or published.</p>
+<p>Preview a channel you control. Only Twitch can confirm your live status. Nothing is published.</p>
 <button class="primary">Preview channel</button><button type="button" id="close" hidden>Close player</button>
 <p role="status" id="status"></p>
 </form>

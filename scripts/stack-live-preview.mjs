@@ -1,10 +1,13 @@
-﻿import {createServer} from 'node:http';
+﻿import {twitchApi} from './live/twitch.mjs';
+import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 export {channelName,playerUrl} from './live/catalog.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = 4178;
+  const twitch=twitchApi();
+  setInterval(twitch.prune,60000).unref();
   const routes = new Map([
     ['/', ['text/html; charset=utf-8','live/index.html']],
     ['/app.mjs',['text/javascript','live/app.mjs']],
@@ -14,6 +17,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ['/mark.svg',['image/svg+xml','../public/brand/dinn-mark-dark.svg']]
   ]);
   createServer(async(req,res)=>{
+    if(req.url.startsWith('/twitch/'))return twitch(req,res);
     const route = ['127.0.0.1:'+port,'localhost:'+port].includes(req.headers.host) && routes.get(req.url);
     if (!route) {res.writeHead(404);res.end();return;}
     try {

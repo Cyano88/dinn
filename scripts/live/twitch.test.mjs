@@ -1,0 +1,62 @@
+﻿import test from 'node:test';
+import assert from 'node:assert/strict';
+import {origin,callback,twitchApi} from './twitch.mjs';
+
+function fixture(){
+ let now=100000, cookie='',reads=0, mode='live';
+ const env={TWITCH_CLIENT_ID:'example',TWITCH_CLIENT_SECRET:'test-secret'};
+ const api=twitchApi({env,now:()=>now,request:async(url,opts)=>{
+  if(url.endsWith('/token')){
+   assert.equal(opts.body.get('redirect_uri'),callback);
+   return Response.json({access_token:'fake-grant'});
+  }
+  if(url.endsWith('/validate'))return Response.json({login:'example_user',user_id:'42',client_id:mode==='wrong'?'bad':'example',expires_in:3600});
+  assert.equal(url,'https://api.twitch.tv/helix/streams?user_id=42');
+  assert.equal(opts.headers.Authorization,'Bearer fake-grant');
+  reads++;
+  if(mode==='denied')return new Response('',{status:401});
+  if(mode==='error')throw Error('No connection');
+  return Response.json({data:mode==='offline'?[]:[{type:'live',user_id:mode==='other'?'43':'42',user_login:'example_user'}]});
+ }});
+ async function call(path,from=origin){
+  const out={};
+  await api({url:'/twitch/'+path,method:['start','disconnect'].includes(path)?'POST':'GET',headers:{host:'localhost:4178',cookie,origin:from}},{
+   setHeader(k,v){if(k==='Set-Cookie')cookie=v.split(';')[0]},
+   writeHead(status,h){out.status=status;out.location=h.Location},
+   end(raw){if(raw){assert.doesNotMatch(raw,/fake-grant|test-secret/);out.body=JSON.parse(raw)}}
+  });
+  return out;
+ }
+ async function start(){
+  const url=new URL((await call('start')).body.url);
+  assert.equal(url.searchParams.get('scope'),'');
+  return 'callback?state='+url.searchParams.get('state')+'&code=demo';
+ }
+ return {call,start,reads:()=>reads,tick:m=>{mode=m;now+=31000},expire:()=>{now+=2700001}};
+}
+test('OAuth state and client identity are verified and callbacks cannot replay',async()=>{
+ const f=fixture();
+ assert.equal((await f.call('start','https://other.invalid')).status,403);
+ assert.match((await f.call('callback?state=x&code=z')).location,/expired/);
+ f.tick('wrong');
+ assert.match((await f.call(await f.start())).location,/failed/);
+ f.tick('live');
+ const cb=await f.start();
+ assert.match((await f.call(cb)).location,/connected/);
+ assert.match((await f.call(cb)).location,/expired/);
+ f.expire();
+ assert.equal((await f.call('status')).body.login,undefined);
+});
+test('polling coalesces and never promotes unverified status',async()=>{
+ const f=fixture();await f.call(await f.start());
+ const status=async()=>(await f.call('status')).body.status;
+ assert.deepEqual(await Promise.all([status(),status()]),['live','live']);
+ await status();assert.equal(f.reads(),1);
+ for(const [m,s] of [['offline','offline'],['other','unknown'],['error','unknown'],['live','live'],['denied',undefined]]){
+  f.tick(m);assert.equal(await status(),s);
+ }
+});
+test('disconnect drops local session and stops stream checks',async()=>{
+ const f=fixture();await f.call(await f.start());await f.call('disconnect');
+ assert.equal((await f.call('status')).body.login,undefined);assert.equal(f.reads(),0);
+});
