@@ -14,7 +14,7 @@ async function check(){
  }
  $('feeCheck').disabled=true;note.textContent='Checking STACK on Base…';
  try{
-  const response=await fetch('/studio/stack-fees?percent='+value,{cache:'no-store',signal:AbortSignal.timeout(25000)});
+  const response=await fetch((location.origin==='https://dinnlabs.com'?'/live':'')+'/studio/stack-fees?percent='+value,{cache:'no-store',signal:AbortSignal.timeout(25000)});
   if(!response.ok)throw Error();
   const data=await response.json();
   if(revision!==current)return;

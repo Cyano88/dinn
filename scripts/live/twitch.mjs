@@ -6,7 +6,8 @@ export const callback=origin+'/twitch/callback';
 const nonce=()=>randomBytes(32).toString('hex');
 const auth='https://id.twitch.tv/oauth2/';
 const retryMs=30000;
-export function twitchApi({env=process.env,request=fetch,now=Date.now}={}){
+export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origin,base=""}={}){
+ const origin=site,callback=site+base+'/twitch/callback';
  const client_id=env.TWITCH_CLIENT_ID?.trim(),client_secret=env.TWITCH_CLIENT_SECRET?.trim();
  const configured=Boolean(client_id&&client_secret);
  const sessions=new Map();
@@ -41,10 +42,10 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now}={}){
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'");
   const json=(status,body)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body))};
-  const redirect=path=>{res.writeHead(303,{Location:path});res.end()};
-  const cookie=(id,age)=>res.setHeader('Set-Cookie','dinn_twitch='+id+'; Path=/twitch; HttpOnly; SameSite=Lax; Max-Age='+age);
+  const redirect=path=>{res.writeHead(303,{Location:base+path});res.end()};
+  const cookie=(id,age)=>res.setHeader('Set-Cookie','dinn_twitch='+id+'; Path='+base+'/twitch; '+(site.startsWith('https:')?'Secure; ':'')+'HttpOnly; SameSite=Lax; Max-Age='+age);
   const path=url.pathname;
-  if(req.headers.host!=='localhost:4178'||url.origin!==origin)return json(403,{error:'Use localhost:4178'});
+  if(req.headers.host!==new URL(site).host||url.origin!==origin)return json(403,{error:'Invalid Twitch host'});
   const get=['/twitch/status','/twitch/callback'].includes(path);
   if(!get&&!['/twitch/start','/twitch/disconnect'].includes(path))return json(404,{});
   if(get?req.method!=='GET':req.method!=='POST'||req.headers.origin!==origin)return json(403,{});

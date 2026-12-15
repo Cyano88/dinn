@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Readable} from 'node:stream';
+import {liveRouter} from '../../src/hosted-live.mjs';
+
+const site='https://dinnlabs.com';
+function harness(){
+ const router=liveRouter({verify:async t=>t==='operator',env:{TWITCH_CLIENT_ID:'demo',TWITCH_CLIENT_SECRET:'private'},
+ request:async(url,opts)=>{
+  if(url.endsWith('/token')){
+   assert.equal(opts.body.get('redirect_uri'),site+'/live/twitch/callback');
+   return Response.json({access_token:'grant'});
+  }
+  if(url.endsWith('/validate'))return Response.json({client_id:'demo',user_id:'123',login:'tester',expires_in:3600});
+  return Response.json({data:[]});
+ }});
+ async function call(url,{cookie='',body,token,origin=site}={}){
+  const req=Readable.from(body?[JSON.stringify(body)]:[]);
+  Object.assign(req,{url,method:body?'POST':'GET',headers:{origin,host:'dinnlabs.com',cookie,'content-type':'application/json',authorization:'Bearer '+token}});
+  const res={headers:{},setHeader(k,v){this.headers[k]=v},writeHead(status,headers){this.status=status;Object.assign(this.headers,headers)},end(data){this.body=data}};
+  await router(req,res);
+  res.cookie=res.headers['Set-Cookie']?.split(';')[0];
+  return res;
+ }
+ return call;
+}
+test('production studio requires admin and isolates guest permissions',async()=>{
+ const call=harness();
+ assert.equal((await call('/live/')).headers.location,'/?live=studio');
+ assert.equal((await call('/live/access',{token:'viewer',body:{}})).status,403);
+ assert.equal((await call('/live/access',{token:'operator',body:{},origin:'https://other.example'})).status,403);
+ const {cookie}=await call('/live/access',{token:'operator',body:{}});
+ const page=await call('/live/',{cookie});
+ assert.match(page.body,/src="\/live\/app.mjs"/);
+ assert.doesNotMatch(page.body,/http:\/\/localhost/);
+ const guest=await call('/live/watch/');
+ assert.equal(guest.status,200);
+ assert.match(guest.body,/liveChat/);
+ assert.equal((await call('/live/watch/rooms/start',{body:{}})).status,404);
+ assert.equal((await call('/live/rooms/start',{body:{}})).status,403);
+ assert.equal((await call('/live/watch/twitch/start',{body:{}})).status,404);
+ const out=await call('/live/rooms/start',{cookie,body:{title:'Test',prompt:'Test?',first:'One',second:'Two',category:0,channel:'tester'}});
+ assert.equal(out.status,201);
+ assert.ok(JSON.parse(out.body).link.startsWith(site+'/live/watch/#'));
+});
+test('Twitch consent and the token exchange both use the HTTPS callback',async()=>{
+ const call=harness();
+ const {cookie}=await call('/live/access',{token:'operator',body:{}});
+ const start=await call('/live/twitch/start',{cookie,body:{}});
+ assert.match(start.headers['Set-Cookie'],/Secure; HttpOnly/);
+ const url=new URL(JSON.parse(start.body).url);
+ assert.equal(url.searchParams.get('redirect_uri'),site+'/live/twitch/callback');
+ const linked=await call('/live/twitch/callback?code=demo&state='+url.searchParams.get('state'),{cookie:cookie+'; '+start.cookie});
+ assert.equal(linked.headers.Location,'/live/?twitch=connected#studio');
+ const status=await call('/live/twitch/status',{cookie:cookie+'; '+linked.cookie});
+ assert.equal(JSON.parse(status.body).login,'tester');
+ assert.equal((await call('/live/?twitch=connected',{cookie})).status,200);
+});

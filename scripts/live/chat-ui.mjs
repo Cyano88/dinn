@@ -1,4 +1,5 @@
 export function mountChat(root,host,post){
+ const signIn=location.origin==='https://dinnlabs.com'?location.origin:'http://localhost:4328';
  const make=(tag,text='')=>{const node=document.createElement(tag);node.textContent=text;return node};
  const header=make('div'),log=make('div'),footer=make('div'),note=make('p');
  header.className='chatHead';log.className='chatLog';footer.className='chatWrite';
@@ -44,7 +45,7 @@ export function mountChat(root,host,post){
   pending=true;controls();
  };
  window.addEventListener('message',e=>{
-  if(!pending||e.origin!=='http://localhost:4328'||!popup||e.source!==popup||
+  if(!pending||e.origin!==signIn||!popup||e.source!==popup||
    e.data?.type!=='dinn-chat'||e.data.code!==challenge)return;
   connect(e.data.pass).then(()=>{if(me)popup?.close()}).catch(()=>{note.textContent='Reopen Dinn to join chat.'});
  });
@@ -54,7 +55,7 @@ export function mountChat(root,host,post){
   try{
    const result=await post('chat-link',{});
    if(current===generation&&!me){
-    challenge=result.code;link.href='http://localhost:4328/#live-chat='+result.code;
+    challenge=result.code;link.href=signIn+'/#live-chat='+result.code;
     link.hidden=false;
    }
   }catch{if(current===generation)note.textContent='Reconnect to join chat.'}

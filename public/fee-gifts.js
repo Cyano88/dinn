@@ -86,7 +86,8 @@ export function openLiveJoin(current){
    const result=await giftRequest(chat?'live-chat':'gift-live-join',{code});
    if(!current())return dialog.close();
    if(chat){
-    for(const port of [4178,4179])window.opener.postMessage({type:'dinn-chat',code,pass:result.pass},'http://localhost:'+port);
+    if(location.origin==='https://dinnlabs.com')window.opener.postMessage({type:'dinn-chat',code,pass:result.pass},location.origin);
+    else for(const port of [4178,4179])window.opener.postMessage({type:'dinn-chat',code,pass:result.pass},'http://localhost:'+port);
    }
    note.textContent=chat?'Return to LIVE to chat as @'+result.handle+'.': '@'+result.handle+' is linked until '+new Date(result.until).toLocaleTimeString()+'. Return to LIVE.';
    join.remove();

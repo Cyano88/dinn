@@ -1,3 +1,4 @@
+import {hostedLive} from './src/hosted-live.mjs';
 import {chatEnabled,chatPass} from './src/live-chat.mjs';
 import {walletSwapEstimate} from './src/robinhood-routes.mjs';
 import {policyLinks,publishedPolicies} from './src/policy-release.mjs';
@@ -115,7 +116,8 @@ const server=createServer(async(req,res)=>{
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('Content-Security-Policy',contentSecurityPolicy(authConfig));
   const path=new URL(req.url,'http://localhost').pathname;
-  if(path==='/api/live-chat/pass'&&req.method==='POST'&&chatEnabled()){
+  if((path==='/live'||path.startsWith('/live/'))&&process.env.DINN_HOSTED_LIVE==='1')return await hostedLive(req,res);
+  if(path==='/api/live-chat/pass'&&req.method==='POST'&&chatEnabled()&&!isHosted&&process.env.DINN_LIVE_PREVIEW==='1'){
    if(req.socket.remoteAddress!=='127.0.0.1'||req.headers.host!=='127.0.0.1:'+port||req.headers.origin||req.headers['sec-fetch-site'])return json(res,403,{});
    return json(res,200,{person:chatPass.take(req.headers['x-dinn-chat'])});
   }

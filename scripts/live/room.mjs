@@ -2,11 +2,13 @@ import {mountChat} from './chat-ui.mjs';
 ﻿import {playerUrl,giftExample} from './catalog.mjs';
 const $=id=>document.getElementById(id);
 const host=!!$('settings');
+const hosted=location.origin==='https://dinnlabs.com';
+const prefix=hosted?(host?'/live':'/live/watch'):'';
 let source,key,channel;
 const chat=mountChat($('liveChat'),host,(action,data)=>post(key+'/'+action,data));
 function player(){
  const box=$('video');
- if(!channel||box.clientWidth<400||location.hostname!=='localhost'){
+ if(!channel||box.clientWidth<400||(!hosted&&location.hostname!=='localhost')){
   box.replaceChildren();return;
  }
  if(box.firstChild)return;
@@ -31,13 +33,14 @@ function line(label,value){
 }
 
 let profilesReady=false;
-if(location.hostname==='localhost')fetch('/profile-status').then(r=>r.json()).then(r=>{
+if(hosted)chat.available(true);
+else if(location.hostname==='localhost')fetch('/profile-status').then(r=>r.json()).then(r=>{
  chat.available(r.chat===true);
  profilesReady=r.ready===true;
  if(host)reviewLink();
  else $('linkProfile').hidden=!seat||!profilesReady;
 }).catch(()=>{});
-const localDinn='http://localhost:4317/';
+const localDinn=hosted?location.origin+'/':'http://localhost:4317/';
 const stack='0x71662ff274749699ff26113ccb8d32584fd767ad';
 let keys={};
 function reviewLink(){
@@ -154,7 +157,7 @@ function subscribe(id){
  key=id;source?.close();
  if(!/^[0-9a-f]{36}$/.test(key)){ended();return}
  $('roomInfo').textContent='Connecting…';
- source=new EventSource('/rooms/'+key+'/events');
+ source=new EventSource(prefix+'/rooms/'+key+'/events');
  chat.reset();
  source.addEventListener('chat',e=>chat.receive(JSON.parse(e.data)));
  source.addEventListener('ended',ended);
@@ -189,7 +192,7 @@ function subscribe(id){
  };
 }
 async function post(path,data){
- const r=await fetch((host&&path==='start'&&$('settings').dataset.roomStatus==='verified'?'/twitch':'')+'/rooms/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(8000)});
+ const r=await fetch(prefix+(host&&path==='start'&&$('settings').dataset.roomStatus==='verified'?'/twitch':'')+'/rooms/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(8000)});
  if(!r.ok)throw Error((await r.json().catch(()=>null))?.error||'Request failed');
  return r.json();
 }

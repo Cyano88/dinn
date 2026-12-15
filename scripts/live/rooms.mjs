@@ -2,7 +2,7 @@ import {roomChat} from './chat.mjs';
 ﻿import {randomBytes,createHash} from 'node:crypto';
 import {channelName,shows,giftExample} from './catalog.mjs';
 const id=()=>randomBytes(18).toString('hex');
-export function createRooms(viewerOrigin,now=Date.now,resolveChat){
+export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
  const rooms=new Map();
  function finish(r){
   rooms.delete(r.key);
@@ -52,7 +52,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat){
   }
   if(prefix!=='rooms')return reply(404);
   const post=req.method==='POST';
-  if(post&&(req.headers.origin!==(owner?'http://'+req.headers.host:viewerOrigin)||req.headers['content-type']!=='application/json'))return reply(403);
+  if(post&&(req.headers.origin!==(hosted?viewerOrigin:owner?'http://'+req.headers.host:viewerOrigin)||req.headers['content-type']!=='application/json'))return reply(403);
   if(!post&&req.method!=='GET')return reply(405);
   if(req.headers['sec-fetch-site']==='cross-site')return reply(403);
   let data;
@@ -79,7 +79,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat){
    room.readStatus=bind?.(req,channel);
    room.broadcast=room.readStatus?'checking':'unverified';
    rooms.set(key,room);
-   return reply(201,{key:room.admin,link:viewerOrigin+'/#'+key});
+   return reply(201,{key:room.admin,link:viewerOrigin+(hosted?'/live/watch/':'/')+'#'+key});
   }
   const r=owner?[...rooms.values()].find(item=>item.admin===key):rooms.get(key);
   if(!r||r.until<=now()){if(r)finish(r);return reply(410)}
@@ -114,7 +114,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat){
   if(!post&&action==='events'){
    if(r.listeners.size>=100)return reply(429);
    if(!owner&&!voter){
-    voter=id();res.setHeader('Set-Cookie','dinn_viewer='+voter+'; HttpOnly; SameSite=Strict; Path=/rooms; Max-Age=7200');
+    voter=id();res.setHeader('Set-Cookie','dinn_viewer='+voter+'; HttpOnly; SameSite=Strict; '+(hosted?'Secure; Path=/live/watch/rooms':'Path=/rooms')+'; Max-Age=7200');
    }
    res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
    r.listeners.set(res,voter);r.chat.seed(res,voter);

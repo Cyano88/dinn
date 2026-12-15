@@ -1,7 +1,7 @@
 import {createHash,randomBytes} from 'node:crypto';
 
 const fail=(status,message)=>Object.assign(Error(message),{status});
-export const chatEnabled=()=>process.env.DINN_LIVE_PREVIEW==='1'&&!process.env.RAILWAY_SERVICE_ID&&!process.env.RENDER;
+export const chatEnabled=()=>process.env.DINN_HOSTED_LIVE==='1'||(process.env.DINN_LIVE_PREVIEW==='1'&&!process.env.RAILWAY_SERVICE_ID&&!process.env.RENDER);
 export function chatPasses(now=Date.now){
  const pending=new Map();
  const prune=()=>{for(const [key,p] of pending)if(p.until<=now())pending.delete(key)};

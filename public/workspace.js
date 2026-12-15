@@ -1702,7 +1702,20 @@ window.addEventListener('launchflow:auth',()=>{
  if(!user){restoredPageOwner=null;return;}
  if(restoredPageOwner===user)return;
  restoredPageOwner=user;
- if(location.hostname==='localhost'&&/^#live-(join|chat)=/.test(location.hash)){
+ if(location.origin==='https://dinnlabs.com'&&new URLSearchParams(location.search).get('live')==='studio'){
+  const owner=user;
+  void (async()=>{
+   const {getAccessToken}=await import('/auth/entry.js');
+   const token=await getAccessToken();
+   if(user!==owner||!token)throw Error();
+   const res=await fetch('/live/access',{method:'POST',headers:{Authorization:'Bearer '+token}});
+   if(!res.ok||user!==owner)throw Error();
+   location.replace('/live/#studio');
+  })().catch(()=>{if(owner===user)recordSetupReply('Open Dinn LIVE','The private studio requires the Dinn admin account.');});
+  return;
+ }
+ if((location.hostname==='localhost'&&/^#live-(join|chat)=/.test(location.hash))||
+    (location.origin==='https://dinnlabs.com'&&location.hash.startsWith('#live-chat='))){
   const owner=user;
   openLiveJoin(()=>owner===user);
   return;

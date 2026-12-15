@@ -177,7 +177,7 @@ if(result){
  }
 }
 async function request(action){
- const r=await fetch('/twitch/'+action,{method:action==='status'?'GET':'POST',signal:AbortSignal.timeout(10000)});
+ const r=await fetch((location.origin==='https://dinnlabs.com'?'/live':'')+'/twitch/'+action,{method:action==='status'?'GET':'POST',signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw Error('Twitch unavailable');
  return r.json();
 }
@@ -202,7 +202,7 @@ async function poll(initial=false){
   if(linked){identity.dataset.live='false';identity.textContent='Checking Twitch…'}
   return;
  }
- if(location.hostname!=='localhost'){
+ if(location.hostname!=='localhost'&&location.origin!=='https://dinnlabs.com'){
   identity.textContent='Use localhost to connect Twitch.';$('local').hidden=false;return;
  }
  try{
