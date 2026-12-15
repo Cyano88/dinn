@@ -187,10 +187,10 @@ function showConnection(s){
  connect.hidden=!s.configured;
  connect.textContent=login?'Disconnect':'Connect Twitch';
 }
-async function poll(){
+async function poll(initial=false){
  clearTimeout(timer);
  const run=++version;
- if(($('studio').hidden&&$('viewer').hidden)||document.hidden){
+ if(($('studio').hidden&&$('viewer').hidden)||(document.hidden&&initial!==true)){
   if(!$('viewer').hidden)$('viewerInfo').textContent='@'+channel+' · Status unavailable';
   if(linked){identity.dataset.live='false';identity.textContent='Checking Twitch…'}
   return;
@@ -210,7 +210,7 @@ async function poll(){
   if(!$('viewer').hidden)$('viewerInfo').textContent='@'+channel+' · Status unavailable';
   identity.dataset.live='false';identity.textContent='Twitch status unavailable';
  }
- timer=setTimeout(poll,30000);
+ if(!document.hidden)timer=setTimeout(poll,30000);
 }
 connect.onclick=async()=>{
  const run=++version;clearTimeout(timer);connect.disabled=true;
@@ -240,7 +240,7 @@ function route(){
  }
  for(const id of ['browse','detail','studio','viewer'])$(id).hidden=id!==active;
  if(active==='viewer')viewer();else if(show)room(show);else if(active==='studio')draft();else browse();
- void poll();window.scrollTo(0,0);
+ void poll(true);window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);route();
 if(result&&result!=='connected')$('status').textContent=result==='cancelled'?'Connection cancelled.':'Connection failed. Please try again.';
