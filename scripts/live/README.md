@@ -33,3 +33,9 @@ Register a confidential Website Integration with the exact callback `http://loca
 The server validates the account after OAuth, requests no extra scopes and keeps the user token in memory for at most 45 minutes. Disconnect clears the local session. To revoke Twitch authorization, use Twitch account settings. The preview checks the verified channel through Helix every 30 seconds while the studio is visible. Other viewers cannot see this session. A typed channel name only opens the player.
 
 Run `node --test scripts/live/twitch.test.mjs` for offline checks with simulated Twitch responses. Verify a real broadcast separately before publishing live status.
+
+## Sample creator gifts
+
+In an open room, expand Creator gifts. Enter an example creator fee amount and sample recipient count. The breakdown is private until you select Show example in room. Hide example removes the demo from all connected viewers. Only a host can change it. The example never reads a wallet, determines eligibility or transfers assets.
+
+The illustration assumes eight decimals. The community pool is half the entered amount rounded down to the nearest base unit. The creator keeps the difference. Equal shares round down and any remainder is shown separately in the pool. Before funded use, verify asset precision, available fees, recipient eligibility and actual distribution costs separately.

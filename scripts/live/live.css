@@ -53,3 +53,17 @@ input:read-only{background:#eef3ee}
 progress{width:100%;height:8px;accent-color:#296344;margin-bottom:12px}
 #twitch{display:inline-block;margin-top:10px;text-decoration:underline}
 #roomPrompt{overflow-wrap:anywhere}
+
+.giftDemo{background:#edf4ee;border-radius:16px;padding:18px;margin:18px 0;overflow-wrap:anywhere}
+.giftDemo summary{font-weight:650;cursor:pointer}
+.giftDemo p{font-size:14px;margin:10px 0}
+.sampleFields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sampleFields label{margin-top:4px}
+.sampleFields input{padding:10px}
+#breakdown{font-size:14px;margin:14px 0}
+#breakdown div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;padding:5px 0}
+#breakdown strong{font-variant-numeric:tabular-nums}
+#unbox svg{width:22px;display:inline;vertical-align:middle;margin-right:8px}
+@media(prefers-reduced-motion:no-preference){#reveal:not([hidden]){animation:giftRise .3s ease-out}}
+@keyframes giftRise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#meta{text-transform:none;letter-spacing:.04em}

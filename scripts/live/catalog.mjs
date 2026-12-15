@@ -23,3 +23,19 @@ export function selectShows(category,query) {
   return shows.filter(s=>(category==='All'||s.category===category)&&
     [s.title,s.category,s.stock].some(v=>v.toLowerCase().includes(term)));
 }
+
+// Illustrative amounts only. All six sample stock pairs use eight digits here.
+// A funded integration must read the verified asset precision and available fees.
+export function giftExample(amount,count){
+ if(typeof amount!=='string'||!/^\d{1,12}(?:\.\d{1,8})?$/.test(amount))
+  throw Error('Enter a fee amount with up to 8 decimal places.');
+ if(!Number.isInteger(count)||count<1||count>500)
+  throw Error('Choose between 1 and 500 sample recipients.');
+ const [whole,fraction='']=amount.split('.');
+ const scale=100000000n,total=BigInt(whole)*scale+BigInt(fraction.padEnd(8,'0'));
+ const half=total/2n,each=half/BigInt(count);
+ if(!each)throw Error('Too little to split. Try fewer recipients or save fees for later.');
+ const fmt=n=>String(n/scale)+('.'+String(n%scale).padStart(8,'0')).replace(/\.?0+$/,'');
+ return {total:fmt(total),count,creator:fmt(total-half),pool:fmt(half),each:fmt(each),
+  leftover:fmt(half%BigInt(count))};
+}

@@ -55,6 +55,17 @@
 <section id="pollRoom" hidden><hr><small>Open room</small><h2 id="roomTitle"></h2>
 <p id="roomPrompt"></p><div class="answers"><strong id="pick0"></strong><progress id="bar0" max="1" aria-label="First choice"></progress>
 <strong id="pick1"></strong><progress id="bar1" max="1" aria-label="Second choice"></progress></div>
+<details class="giftDemo">
+<summary>Creator gifts · 50/50 preview</summary>
+<p>Try a split using sample fees. No gifts will be sent.</p>
+<div class="sampleFields">
+<label>Fees in <span id="sampleSymbol"></span><input id="sampleFees" inputmode="decimal" value="0.1" maxlength="21"></label>
+<label>Sample recipients<input id="sampleCount" type="number" min="1" max="500" value="5"></label>
+</div>
+<div id="breakdown" aria-live="polite"></div>
+<button id="showGift" class="primary" disabled>Show example in room</button>
+<button id="hideGift" hidden>Hide example</button>
+<p id="exampleState" role="status"></p></details>
 <label>Viewer link<input readonly id="invite"></label><p>Anyone with this link on a connected device can vote. Edits apply to your next room.</p>
 <button class="primary" id="copyRoom">Copy link</button><button id="endRoom">End room</button></section></article></div>
 </section>

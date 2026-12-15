@@ -1,5 +1,5 @@
 ﻿import {randomBytes} from 'node:crypto';
-import {channelName,shows} from './catalog.mjs';
+import {channelName,shows,giftExample} from './catalog.mjs';
 const id=()=>randomBytes(18).toString('hex');
 export function createRooms(viewerOrigin,now=Date.now){
  const rooms=new Map();
@@ -15,7 +15,7 @@ export function createRooms(viewerOrigin,now=Date.now){
   }
  }
  function update(r,res,voter){
-  res.write('data: '+JSON.stringify({...r.show,counts:r.counts,selected:r.votes.get(voter)??-1,until:r.until})+'\n\n');
+  res.write('data: '+JSON.stringify({...r.show,example:r.example,counts:r.counts,selected:r.votes.get(voter)??-1,until:r.until})+'\n\n');
  }
  async function handle(req,res,owner){
   res.setHeader('Cache-Control','no-store');
@@ -53,6 +53,16 @@ export function createRooms(viewerOrigin,now=Date.now){
   const r=owner?[...rooms.values()].find(item=>item.admin===key):rooms.get(key);
   if(!r||r.until<=now()){if(r)finish(r);return reply(410)}
   if(owner&&post&&action==='end'){finish(r);return reply(200)}
+  if(owner&&post&&action==='example'){
+   if(data.clear===true)r.example=null;
+   else{
+    if(r.example)return reply(409);
+    try{r.example={...giftExample(data.amount,data.count),round:id()}}
+    catch{return reply(400)}
+   }
+   for(const [client,who] of r.listeners)update(r,client,who);
+   return reply(200);
+  }
   let voter=req.headers.cookie?.match(/(?:^|; *)dinn_viewer=([a-f0-9]{36})(?:;|$)/)?.[1];
   if(!post&&action==='events'){
    if(r.listeners.size>=100)return reply(429);

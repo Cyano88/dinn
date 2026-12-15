@@ -51,3 +51,29 @@ test('origin, input, guest access and room expiration',async()=>{
  expire();assert.match(a.endData,/ended/);
  assert.equal((await send(true,key+'/events')).status,410);
 });
+
+test('gift preview is optional, creator-only and independent of votes',async()=>{
+ const {send}=harness();
+ const {key,link}=JSON.parse((await send(true,'start',draft)).endData);
+ const guest=link.split('#')[1],client=await send(false,guest+'/events');
+ assert.equal(client.data.example,undefined);
+ const values={amount:'0.00000061',count:4};
+ assert.equal((await send(false,guest+'/example',values)).status,404);
+ assert.equal((await send(true,guest+'/example',values)).status,410);
+ for(const bad of [{amount:'-1'},{count:0},{count:1.5},{amount:'0.000000001'},{amount:'0.00000002'}])
+  assert.equal((await send(true,key+'/example',{...values,...bad})).status,400);
+ assert.equal((await send(true,key+'/example',values)).status,200);
+ const {round,...g}=client.data.example;
+ assert.deepEqual(g,{total:'0.00000061',creator:'0.00000031',pool:'0.0000003',count:4,each:'0.00000007',leftover:'0.00000002'});
+ assert.equal((await send(true,key+'/example',values)).status,409);
+ await send(false,guest+'/vote',{choice:0},client.cookie);
+ assert.equal(client.data.example.round,round);
+ assert.equal((await send(false,guest+'/events')).data.example.round,round);
+ await send(true,key+'/example',{clear:true});
+ assert.equal(client.data.example,null);
+ await send(true,key+'/example',{amount:'0.1',count:5});
+ assert.equal(client.data.example.each,'0.01');
+ assert.equal(client.data.example.creator,'0.05');
+ assert.equal(client.data.example.pool,'0.05');
+ assert.equal(client.data.example.leftover,'0');
+});
