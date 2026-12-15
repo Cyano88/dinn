@@ -53,3 +53,11 @@ Run the Dinn app on localhost:4317 with DINN_LIVE_PREVIEW=1, its local database,
 Join the sample audience first. Link my Dinn profile opens the Dinn sign-in and consent flow in another tab. Keep the viewer tab open. For 10 minutes the signed-in STACK creator can review the linked handle and Base wallet. The server retains the link in memory only. Leaving the preview or ending the room invalidates the seat.
 
 In the studio select up to 20 people, choose Review selected viewers in Dinn and open Gift fees. The amount comes from the STACK percentage field and Dinn's fee data, not the example. Confirm the recipients and amounts separately. No transfer happens on opening a link. Sample gifts remain independent of any actual payout.
+
+## Native room chat
+
+Run the Dinn app on loopback port 4328 with DINN_LIVE_PREVIEW=1, DINN_CHAT_MEMORY=1, the Dinn Privy app settings and no DATABASE_URL. This creates temporary Community profiles from verified linked X accounts in an isolated in-memory database. The separate STACK review service stays on 4317. Open the room through localhost. Visitors can read without joining. If chat sign-in is unavailable, the room remains read-only.
+
+Join chat with Dinn opens a consent window. The one-time pass expires after 90 seconds. If the room link expires before sign-in finishes, select Retry and reopen Dinn. Joining chat shares the handle and photo for this room. It does not enroll the viewer in gifting. Leave chat stops posting access. Closing the room discards messages.
+
+The latest 60 messages are held in memory. Hosts can remove messages, mute and unmute accounts, and see reports. Reports stay in the room and are visible only to the host. Messages are limited to 280 characters with a two-second interval and a 15-second repeat limit. No holder status is inferred from a profile.

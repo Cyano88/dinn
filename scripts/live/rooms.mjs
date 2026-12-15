@@ -1,7 +1,8 @@
+import {roomChat} from './chat.mjs';
 ﻿import {randomBytes,createHash} from 'node:crypto';
 import {channelName,shows,giftExample} from './catalog.mjs';
 const id=()=>randomBytes(18).toString('hex');
-export function createRooms(viewerOrigin,now=Date.now){
+export function createRooms(viewerOrigin,now=Date.now,resolveChat){
  const rooms=new Map();
  function finish(r){
   rooms.delete(r.key);
@@ -74,6 +75,7 @@ export function createRooms(viewerOrigin,now=Date.now){
    const key=id();
    const room={key,admin:id(),show:{title,prompt,choices,channel,category:show.category,stock:show.stock},
     counts:[0,0],votes:new Map(),codes:new Map(),seats:new Map(),next:1,listeners:new Map(),until:now()+3600000};
+   room.chat=roomChat(room,now,resolveChat);
    room.readStatus=bind?.(req,channel);
    room.broadcast=room.readStatus?'checking':'unverified';
    rooms.set(key,room);
@@ -99,6 +101,10 @@ export function createRooms(viewerOrigin,now=Date.now){
    return reply(200);
   }
   let voter=owner?undefined:req.headers.cookie?.match(/(?:^|; *)dinn_viewer=([a-f0-9]{36})(?:;|$)/)?.[1];
+  if(post&&action?.startsWith('chat-')){
+   if(!owner&&!voter)return reply(403);
+   return r.chat.handle(voter,action,data,reply);
+  }
   if(!owner&&post&&action==='join'){
    if(!voter||![...r.listeners.values()].includes(voter)||typeof data.join!=='boolean')return reply(400);
    if(data.join&&!r.seats.has(voter)){r.codes.set(r.next,id());r.seats.set(voter,r.next++)}
@@ -111,7 +117,7 @@ export function createRooms(viewerOrigin,now=Date.now){
     voter=id();res.setHeader('Set-Cookie','dinn_viewer='+voter+'; HttpOnly; SameSite=Strict; Path=/rooms; Max-Age=7200');
    }
    res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
-   r.listeners.set(res,voter);
+   r.listeners.set(res,voter);r.chat.seed(res,voter);
    res.on('close',()=>{if(r.listeners.delete(res)&&r.seats.has(voter))notify(r)});
    if(r.seats.has(voter))notify(r);else update(r,res,voter);
    return;

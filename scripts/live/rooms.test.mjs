@@ -6,9 +6,9 @@ import {createRooms} from './rooms.mjs';
 
 const viewer='http://localhost:4179';
 const draft={title:'Match Night',channel:'test',category:0,prompt:'Where?',first:'Cafe',second:'Park'};
-function harness(bind){
+function harness(bind,resolveChat){
  let now=0;
- const service=createRooms(viewer,()=>now);
+ const service=createRooms(viewer,()=>now,resolveChat);
  async function send(owner,path,body,cookie='',origin=owner?'http://localhost:4178':viewer){
   const req=Readable.from(body?[JSON.stringify(body)]:[]);
   req.url='/rooms/'+path;req.method=body?'POST':'GET';
@@ -16,13 +16,13 @@ function harness(bind){
   const res=Object.assign(new EventEmitter(),{
    setHeader(k,v){if(k==='Set-Cookie')this.cookie=v.split(';')[0]},
    writeHead(status){this.status=status},
-   write(data){if(data.startsWith('data: '))this.data=JSON.parse(data.slice(6))},
+   write(data){if(data.startsWith('event: chat'))this.chat=JSON.parse(data.split('data: ')[1]);if(data.startsWith('data: '))this.data=JSON.parse(data.slice(6))},
    end(data){this.endData=data}
   });
   await service.handle(req,res,owner,bind);
   return res;
  }
- return {send,tick:service.tick,expire:()=>{now+=3600000;service.tick()}};
+ return {send,advance:ms=>{now+=ms},tick:service.tick,expire:()=>{now+=3600000;service.tick()}};
 }
 test('two viewers can change votes and reconnect without increasing counts',async()=>{
  const {send}=harness();
@@ -120,4 +120,50 @@ test('guest receives broadcast changes without receiving session credentials',as
   assert.equal(guest.data.broadcast,expected);
   assert.equal(guest.data.token,undefined);
  }
+});
+
+test('chat enforces one-use identity, rate limits, reconnect, moderation and room expiry',async()=>{
+ const {chatPasses}=await import('../../src/live-chat.mjs');
+ const passes=chatPasses();
+ const {send,expire,advance}=harness(null,async key=>passes.take(key));
+ const {key,link}=JSON.parse((await send(true,'start',draft)).endData);
+ const guest=link.split('#')[1],host=await send(true,key+'/events');
+ const a=await send(false,guest+'/events'),b=await send(false,guest+'/events');
+ const post=(action,data={},client=a)=>send(false,guest+'/chat-'+action,data,client.cookie);
+ async function sign(client,name){
+  const {code}=JSON.parse((await post('link',{},client)).endData);
+  const {pass}=await passes.issue(code,{owner:name,sql:{query:async()=>({rows:[{id:name,handle:name,x_id:name}]})},
+   lookup:async()=>({linked_accounts:[{type:'twitter_oauth',subject:name,username:name}]})});
+  assert.equal((await post('connect',{pass:'a'.repeat(48)},client)).status,401);
+  assert.equal((await post('connect',{pass},client)).status,200);
+  assert.equal((await post('connect',{pass},client)).status,410);
+ }
+ assert.equal((await post('send',{text:'spam',handle:'host'})).status,401);
+ await sign(a,'alice');await sign(b,'bob');
+ assert.equal((await post('send',{text:'hello',creator:true,handle:'host'})).status,200);
+ const {message}=host.chat;
+ assert.equal(message.handle,'alice');assert.equal(message.creator,false);
+ assert.equal(message.author,undefined);
+ assert.equal((await post('send',{text:'again'})).status,429);
+ advance(2100);
+ assert.equal((await post('send',{text:'hello'})).status,429);
+ const other=await send(false,guest+'/events',null,a.cookie);
+ assert.equal(other.chat.messages.length,1);
+ assert.equal(other.chat.me,'alice');
+ const id=message.id;
+ assert.equal((await post('moderate',{id,op:'remove'})).status,403);
+ await post('report',{id},b);await post('report',{id},b);
+ assert.equal(host.chat.messages[0].reports,1);
+ assert.equal(other.chat.messages[0].reports,undefined);
+ const mod=op=>send(true,key+'/chat-moderate',{id,op});
+ await mod('mute');assert.equal(other.chat.muted,true);
+ assert.equal((await post('send',{text:'blocked'})).status,403);
+ await mod('remove');assert.equal(other.chat.messages.length,0);
+ assert.equal(other.chat.mutedList,undefined);
+ const restore={op:'restore',key:host.chat.mutedList[0].key};
+ assert.equal((await post('moderate',restore)).status,403);
+ await send(true,key+'/chat-moderate',restore);
+ assert.equal(other.chat.muted,false);
+ await post('leave');assert.equal(other.chat.me,null);
+ expire();assert.equal((await post('send',{text:'ended'})).status,410);
 });

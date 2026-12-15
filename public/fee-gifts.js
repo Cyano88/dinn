@@ -66,24 +66,29 @@ async function signGroup(review,{wallet,provider,sendTransaction},current,handof
  return hash;
 }
 export function openLiveJoin(current){
- const code=/^#live-join=([a-f0-9]{36})$/.exec(location.hash)?.[1];
+ const chat=location.hash.startsWith('#live-chat=');
+ const code=/^#live-(?:join|chat)=([a-f0-9]{36})$/.exec(location.hash)?.[1];
  if(!code)return;
  history.replaceState(history.state,'',location.pathname+location.search);
  const dialog=document.createElement('dialog');dialog.className='fee-gift';
  const add=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;dialog.append(node);return node};
- add('h2','Join the STACK gift review');
- const note=add('p','Share your X handle and Base wallet address with the STACK creator for 10 minutes. You can watch without joining. A gift is not guaranteed.');
+ add('h2',chat?'Join live chat':'Join the STACK gift review');
+ const note=add('p',chat?'Your X handle and photo appear beside your messages in this room. Anyone with the room link can read them.':'Share your X handle and Base wallet address with the STACK creator for 10 minutes. You can watch without joining. A gift is not guaranteed.');
  note.setAttribute('role','status');
- const join=add('button','Share my profile');join.className='primary';
+ const join=add('button',chat?'Join chat':'Share my profile');join.className='primary';
  const close=add('button','Close');close.className='subtle';close.onclick=()=>dialog.close();
  dialog.onclose=()=>dialog.remove();
  join.onclick=async()=>{
   join.disabled=true;
   try{
+   if(chat&&!window.opener)throw Error('Open Join chat from your LIVE room.');
    if(!current())throw Error('Sign in again from LIVE.');
-   const result=await giftRequest('gift-live-join',{code});
+   const result=await giftRequest(chat?'live-chat':'gift-live-join',{code});
    if(!current())return dialog.close();
-   note.textContent='@'+result.handle+' is linked until '+new Date(result.until).toLocaleTimeString()+'. Return to LIVE.';
+   if(chat){
+    for(const port of [4178,4179])window.opener.postMessage({type:'dinn-chat',code,pass:result.pass},'http://localhost:'+port);
+   }
+   note.textContent=chat?'Return to LIVE to chat as @'+result.handle+'.': '@'+result.handle+' is linked until '+new Date(result.until).toLocaleTimeString()+'. Return to LIVE.';
    join.remove();
   }catch(e){note.textContent=e.message;join.disabled=false}
  };

@@ -1702,7 +1702,7 @@ window.addEventListener('launchflow:auth',()=>{
  if(!user){restoredPageOwner=null;return;}
  if(restoredPageOwner===user)return;
  restoredPageOwner=user;
- if(location.hostname==='localhost'&&location.hash.startsWith('#live-join=')){
+ if(location.hostname==='localhost'&&/^#live-(join|chat)=/.test(location.hash)){
   const owner=user;
   openLiveJoin(()=>owner===user);
   return;

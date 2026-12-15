@@ -1,3 +1,4 @@
+import {chatEnabled,chatPass} from './src/live-chat.mjs';
 import {walletSwapEstimate} from './src/robinhood-routes.mjs';
 import {policyLinks,publishedPolicies} from './src/policy-release.mjs';
 import {createHash,randomUUID as chatUUID} from 'node:crypto';
@@ -114,8 +115,12 @@ const server=createServer(async(req,res)=>{
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('Content-Security-Policy',contentSecurityPolicy(authConfig));
   const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/api/live-chat/pass'&&req.method==='POST'&&chatEnabled()){
+   if(req.socket.remoteAddress!=='127.0.0.1'||req.headers.host!=='127.0.0.1:'+port||req.headers.origin||req.headers['sec-fetch-site'])return json(res,403,{});
+   return json(res,200,{person:chatPass.take(req.headers['x-dinn-chat'])});
+  }
   if(path==='/api/live-preview'&&req.method==='GET'&&!isHosted&&process.env.DINN_LIVE_PREVIEW==='1')
-   return json(res,200,{ready:!!(authConfig.enabled&&process.env.DATABASE_URL&&process.env.PRIVY_APP_SECRET&&process.env.DINN_GROUP_PILOT_CREATOR&&process.env.DINN_GROUP_PILOT_LAUNCH&&process.env.DINN_CREATOR_GIFTS_BASE)});
+   return json(res,200,{chat:!!(authConfig.enabled&&(process.env.DATABASE_URL||process.env.DINN_CHAT_MEMORY==='1')&&process.env.PRIVY_APP_SECRET),ready:!!(authConfig.enabled&&process.env.DATABASE_URL&&process.env.PRIVY_APP_SECRET&&process.env.DINN_GROUP_PILOT_CREATOR&&process.env.DINN_GROUP_PILOT_LAUNCH&&process.env.DINN_CREATOR_GIFTS_BASE)});
   if (path === '/dinn-launch-film.mp4' && ['GET','HEAD'].includes(req.method)) return await launchFilm(req,res,resolve(publicDir,'dinn-launch-film.mp4'));
   if (path.startsWith('/api/waitlist') || path === '/waitlist/admin') {
     try {if(await waitlistRoute(req,res,path,{body,json,allowedOrigins})) return;}

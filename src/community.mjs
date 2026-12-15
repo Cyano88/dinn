@@ -1,3 +1,4 @@
+import {chatEnabled,chatPass} from './live-chat.mjs';
 import {liveRequest} from './live-members.mjs';
 import {groupSchema,groupRequest,inbox,enabled,pilotEnabled,pilotClosed} from './group-gifts.mjs';
 import {giftPlanSchema} from './gift-plan.mjs';
@@ -38,6 +39,13 @@ export const communitySchema = `
  ${payoutSchema}
 `;
 let pool, ready, privy;
+let localChatDb;
+async function isolatedProfiles(){
+ const {PGlite}=await import('@electric-sql/pglite');
+ const db=new PGlite();
+ await db.exec(communitySchema);
+ return db;
+}
 async function database(){
  if(!process.env.DATABASE_URL)throw Error('Database unavailable');
  pool??=new Pool({connectionString:process.env.DATABASE_URL,max:2,connectionTimeoutMillis:5000});
@@ -55,14 +63,20 @@ const fields=`p.id,p.handle,p.name,p.avatar,
  (select count(*)::int from dinn_community_follows f where f.follower=p.id) as following,
  exists(select 1 from dinn_community_follows f where f.target=p.id and f.follower=$1) as followed`;
 export async function communityRequest(action,data,req,{db=database,verify=async token=>(await identity().utils().auth().verifyAccessToken(token)).user_id,lookup=id=>identity().users()._get(id)}={}){
- if(!action.startsWith('gift-')&&!['list','profile','join','follow','launch-follow','launch-followers','launch-holders','launch-following'].includes(action))throw fail(404,'Unknown Community action.');
+ if(!action.startsWith('gift-')&&!['live-chat','list','profile','join','follow','launch-follow','launch-followers','launch-holders','launch-following'].includes(action))throw fail(404,'Unknown Community action.');
  const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
  if(!token||token.length>12000)throw fail(401,'Sign in to open Community.');
  let owner;
  try{owner=await verify(token);if(!owner)throw Error();}catch{throw fail(401,'Sign in again to open Community.');}
  if(!data||typeof data!=='object'||Array.isArray(data))throw fail(400,'Invalid Community request.');
  if(action.startsWith('gift-live-')&&(process.env.DINN_LIVE_PREVIEW!=='1'||process.env.RAILWAY_SERVICE_ID||process.env.RENDER))throw fail(404,'LIVE preview is closed.');
- const sql=await db();
+ if(action==='live-chat'&&!chatEnabled())throw fail(404,'LIVE chat is closed.');
+ const isolated=chatEnabled()&&process.env.DINN_CHAT_MEMORY==='1'&&!process.env.DATABASE_URL&&db===database;
+ const sql=isolated?await(localChatDb??=isolatedProfiles()):await db();
+ if(isolated&&action==='live-chat'){
+  await communityRequest('join',{},req,{db:async()=>sql,verify:async()=>owner,lookup});
+ }
+ if(action==='live-chat')return chatPass.issue(data.code,{owner,sql,lookup});
  const self=async()=>(await sql.query('select id from dinn_community_profiles where owner=$1',[owner])).rows[0]?.id??null;
  if(action==='join'){
   const account=await lookup(owner);

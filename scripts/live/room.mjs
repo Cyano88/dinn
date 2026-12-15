@@ -1,7 +1,9 @@
+import {mountChat} from './chat-ui.mjs';
 ﻿import {playerUrl,giftExample} from './catalog.mjs';
 const $=id=>document.getElementById(id);
 const host=!!$('settings');
 let source,key,channel;
+const chat=mountChat($('liveChat'),host,(action,data)=>post(key+'/'+action,data));
 function player(){
  const box=$('video');
  if(!channel||box.clientWidth<400||location.hostname!=='localhost'){
@@ -13,7 +15,7 @@ function player(){
  box.append(frame);
 }
 function ended(){
- source?.close();
+ source?.close();chat.reset();
  $('pollRoom').hidden=true;
  $('roomInfo').textContent='This room has ended.';
  if(host){
@@ -30,6 +32,7 @@ function line(label,value){
 
 let profilesReady=false;
 if(location.hostname==='localhost')fetch('/profile-status').then(r=>r.json()).then(r=>{
+ chat.available(r.chat===true);
  profilesReady=r.ready===true;
  if(host)reviewLink();
  else $('linkProfile').hidden=!seat||!profilesReady;
@@ -152,6 +155,8 @@ function subscribe(id){
  if(!/^[0-9a-f]{36}$/.test(key)){ended();return}
  $('roomInfo').textContent='Connecting…';
  source=new EventSource('/rooms/'+key+'/events');
+ chat.reset();
+ source.addEventListener('chat',e=>chat.receive(JSON.parse(e.data)));
  source.addEventListener('ended',ended);
  source.onerror=()=>{
   if(source.readyState===EventSource.CLOSED)return ended();
@@ -159,7 +164,7 @@ function subscribe(id){
  };
  source.onmessage=e=>{
   const s=JSON.parse(e.data);
-  $('pollRoom').hidden=false;
+  if($('pollRoom').hidden){$('pollRoom').hidden=false;chat.open()}
   displayExample(s);
   $('roomTitle').textContent=s.title;
   $('roomPrompt').textContent=s.prompt;
@@ -173,8 +178,8 @@ function subscribe(id){
   });
   if(!host){
    channel=s.channel;
-   const status={live:'Live',offline:'Offline',unknown:'Status unavailable',checking:'Checking Twitch?',unverified:'Channel unverified'};
-   $('broadcast').textContent='@'+channel+' ? '+(status[s.broadcast]||'Twitch');
+   const status={live:'Live',offline:'Offline',unknown:'Status unavailable',checking:'Checking Twitch\u2026',unverified:'Channel unverified'};
+   $('broadcast').textContent='@'+channel+' \u00b7 '+(status[s.broadcast]||'Twitch');
    $('meta').textContent=s.category+' · Suggested pair '+s.stock;
    $('twitch').href='https://www.twitch.tv/'+channel;
    $('twitch').textContent='Watch @'+channel+' on Twitch';
@@ -185,7 +190,7 @@ function subscribe(id){
 }
 async function post(path,data){
  const r=await fetch((host&&path==='start'&&$('settings').dataset.roomStatus==='verified'?'/twitch':'')+'/rooms/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(8000)});
- if(!r.ok)throw Error('Request failed');
+ if(!r.ok)throw Error((await r.json().catch(()=>null))?.error||'Request failed');
  return r.json();
 }
 if(host){

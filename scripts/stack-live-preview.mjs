@@ -5,19 +5,20 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 export {channelName,playerUrl} from './live/catalog.mjs';
 
-export function createPreview(){
+export function createPreview({resolveChat}={}){
 
   const port = 4178;
   const address=process.env.DINN_VIEWER_IP||'127.0.0.1';
   if(!/^(127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(address))throw Error('Use a private IPv4 address');
   const guestHost=(address==='127.0.0.1'?'localhost':address)+':4179';
-  const rooms=createRooms('http://'+guestHost);
+  const rooms=createRooms('http://'+guestHost,Date.now,resolveChat);
   setInterval(rooms.tick,10000).unref();
   const twitch=twitchApi();
   let reader;
   setInterval(twitch.prune,60000).unref();
   const routes = new Map([
     ['/', ['text/html; charset=utf-8','live/index.html']],
+    ['/chat-ui.mjs',['text/javascript','live/chat-ui.mjs']],
     ['/room.mjs',['text/javascript','live/room.mjs']],
     ['/earnings.mjs',['text/javascript','live/earnings.mjs']],
     ['/app.mjs',['text/javascript','live/app.mjs']],
@@ -30,19 +31,23 @@ export function createPreview(){
     const allowed=owner?['127.0.0.1:'+port,'localhost:'+port].includes(req.headers.host):req.headers.host===guestHost;
     if(!allowed){res.writeHead(403);res.end();return}
     if(req.url==='/profile-status'&&req.method==='GET'){
-      let ready=false;
+      let ready=false,chat=false;
+      try{
+        const response=await fetch('http://127.0.0.1:4328/api/live-preview',{redirect:'error',signal:AbortSignal.timeout(1600)});
+        if(response.ok)chat=(await response.json()).chat===true;
+      }catch{}
       try{
         const response=await fetch('http://127.0.0.1:4317/api/live-preview',{redirect:'error',signal:AbortSignal.timeout(1600)});
-        ready=response.ok&&(await response.json()).ready===true;
+        if(response.ok)ready=(await response.json()).ready===true;
       }catch{}
-      res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({ready}));return;
+      res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({ready,chat}));return;
     }
     if(owner&&req.url==='/twitch/rooms/start'){
       req.url='/rooms/start';
       return rooms.handle(req,res,true,twitch.roomStatus);
     }
     if(req.url.startsWith('/rooms/'))return rooms.handle(req,res,owner);
-    if(!owner&&!['/','/catalog.mjs','/room.mjs','/live.css','/dm.woff2','/mark.svg'].includes(req.url)){
+    if(!owner&&!['/','/chat-ui.mjs','/catalog.mjs','/room.mjs','/live.css','/dm.woff2','/mark.svg'].includes(req.url)){
       res.writeHead(404);res.end();return;
     }
     if(req.url.startsWith('/studio/stack-fees?')){
@@ -66,7 +71,7 @@ export function createPreview(){
     try {
       const file = await readFile(new URL(route[1],import.meta.url));
       res.writeHead(200,{'Content-Type':route[0],'Cache-Control':'no-store','Referrer-Policy':'strict-origin',
-        'Content-Security-Policy':"default-src 'self'; frame-src https://player.twitch.tv; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"});
+        'Content-Security-Policy':"default-src 'self'; img-src 'self' https://pbs.twimg.com; frame-src https://player.twitch.tv; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"});
       res.end(file);
     } catch {res.writeHead(500);res.end();}
   })}

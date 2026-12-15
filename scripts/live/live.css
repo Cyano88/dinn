@@ -78,3 +78,25 @@ progress{width:100%;height:8px;accent-color:#296344;margin-bottom:12px}
 #joinNote{font-size:14px}
 #countLabel[hidden]{display:none}
 .sampleFields:has(#countLabel[hidden]){grid-template-columns:1fr}
+
+#liveChat{margin:16px 0 24px;border:1px solid #dce6df;border-radius:18px;background:#fff;overflow:hidden}
+.chatHead,.chatWrite{display:flex;align-items:center;gap:8px;padding:12px 14px;flex-wrap:wrap}
+.chatHead{justify-content:space-between;border-bottom:1px solid #eef1ee}
+.chatHead h2{font-size:18px;margin:0}
+.chatLog{min-height:104px;max-height:clamp(180px,33vh,380px);overflow:auto;overscroll-behavior:contain;padding:4px 14px;scrollbar-width:thin}
+.chatRow{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:6px 10px;align-items:start;padding:9px 0;font-size:14px;overflow-wrap:anywhere}
+.chatRow p{margin:3px 0 0;line-height:1.4;color:#29362f}
+.chatRow small{font-size:10px;letter-spacing:.4px;margin-left:6px;border-radius:6px;background:#e5f4e9;padding:2px 6px;color:#246342}
+.chatAvatar{border-radius:50%;display:grid;place-items:center;background:#eaf1ea;width:32px;height:32px;position:relative;font-weight:650}
+.chatAvatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.chatWrite{border-top:1px solid #eef1ee;color:#58695e;font-size:13px}
+.chatWrite input{flex:1;min-width:100px;font-size:16px;padding:9px 12px}
+#liveChat button{margin:0;font-size:13px;padding:8px 12px}
+#liveChat .chatRow>button,#liveChat .chatHead button{border:0;color:#57665c;padding:6px 8px}
+.chatActions{grid-column:2/-1;display:flex;gap:6px;flex-wrap:wrap}
+.chatNote,.chatEmpty{font-size:14px;margin:0 14px 12px}
+.chatEmpty{text-align:center;margin:34px auto}
+.chatNote:empty{display:none}
+.chatLink{color:#194529;padding:6px 0;font-size:14px}
+
+.chatHead details{font-size:13px;max-width:100%;max-height:120px;overflow:auto}.chatHead summary{cursor:pointer}.chatHead details button{display:block}
