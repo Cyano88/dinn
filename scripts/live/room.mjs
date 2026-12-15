@@ -27,15 +27,36 @@ function line(label,value){
  name.textContent=label;amount.textContent=value+' '+stock;
  row.append(name,amount);return row;
 }
+
+let viewers=[],picked=new Set(),locked=false,seat;
+function renderAudience(){
+ const room=$('mode').value==='room';
+ $('countLabel').hidden=room;$('audience').hidden=!room;
+ $('everyone').disabled=locked||!viewers.length;
+ $('everyone').textContent=viewers.length&&viewers.every(n=>picked.has(n))?'Clear selection':'Select all';
+ const list=$('seats');
+ list.replaceChildren();
+ for(const n of viewers){
+  const b=document.createElement('button');b.type='button';b.textContent='Viewer '+n;
+  b.disabled=locked;b.setAttribute('aria-pressed',picked.has(n));
+  b.onclick=()=>{if(picked.has(n))picked.delete(n);else picked.add(n);renderAudience();calculate();list.children[viewers.indexOf(n)]?.focus()};
+  list.append(b);
+ }
+ if(!viewers.length)list.textContent='Waiting for viewers to join the preview.';
+ $('showGift').textContent=room?'Show preview to selected viewers':'Show example in room';
+}
 function inputs(){
+ if($('mode').value==='room')return {amount:$('sampleFees').value.trim(),targets:[...picked],count:picked.size};
  return {amount:$('sampleFees').value.trim(),count:Number($('sampleCount').value)};
 }
 function calculate(){
  const {amount,count}=inputs();
  const out=$('breakdown');
  try{
+  if($('mode').value==='room'&&!count){out.textContent='Select viewers to preview the split.';$('showGift').disabled=true;return}
   const g=giftExample(amount,count);
-  out.replaceChildren(line('You keep',g.creator),line('Community pool',g.pool),
+  const selected=document.createElement('small');selected.textContent=count+' recipient'+(count===1?'':'s');
+  out.replaceChildren(selected,line('You keep',g.creator),line('Community pool',g.pool),
     line('Per person',g.each));
   if(g.leftover!=='0')out.append(line('Left in pool',g.leftover));
   if(g.creator!==g.pool)out.append('One extra unit stays with you after rounding.');
@@ -44,6 +65,16 @@ function calculate(){
 }
 function displayExample(s){
  if(host){
+  locked=!!s.example;$('mode').disabled=locked;
+  const changed=String(viewers)!==String(s.viewers);
+  viewers=s.viewers;
+  if(locked){$('mode').value=s.targets?'room':'sample';picked=new Set(s.targets||[])}
+  else if([...picked].some(n=>!viewers.includes(n))){
+   picked.clear();
+   $('exampleState').textContent='Someone left. Select your viewers again to review the split.';
+  }
+  if(changed||locked||lastExample!==s.example?.round||stock!==s.stock){renderAudience();calculate()}
+  lastExample=s.example?.round;
   if(stock!==s.stock){
    stock=s.stock;$('sampleSymbol').textContent=stock;calculate();
   }
@@ -52,8 +83,11 @@ function displayExample(s){
   if(s.example){
    $('sampleFees').value=s.example.total;$('sampleCount').value=s.example.count;calculate();
   }
-  $('exampleState').textContent=s.example?'Example visible to viewers. No funds moved.':'Only you can see this estimate.';
+  if(s.example||!changed||!$('exampleState').textContent) $('exampleState').textContent=s.example?(s.targets?'Only selected viewers can open this preview.':'Example visible to everyone. No funds moved.'):'Only you can see this estimate.';
  }else{
+  seat=s.seat;
+  $('join').textContent=seat?'Leave gift preview':'Join gift preview';
+  $('joinNote').textContent=seat?'You joined as Viewer '+seat+'. This is a demo.':'Join anonymously to try a sample gift. No money is sent.';
   const g=s.example;
   $('example').hidden=!g;
   if(!g){lastExample=null;return}
@@ -67,22 +101,30 @@ function displayExample(s){
  }
 }
 if(host){
+ $('mode').onchange=()=>{renderAudience();calculate()};
+ $('everyone').onclick=()=>{picked=new Set(picked.size===viewers.length?[]:viewers);renderAudience();calculate()};
  $('sampleFees').oninput=$('sampleCount').oninput=calculate;
  async function publish(clear){
   const button=clear?$('hideGift'):$('showGift');
   button.disabled=true;
   try{await post(key+'/example',clear?{clear:true}:inputs())}
-  catch{$('exampleState').textContent='Could not update the room. Check your connection.'}
-  finally{button.disabled=false}
+  catch{$('exampleState').textContent='Check who is still here and try again.'}
+  finally{button.disabled=false;if(!locked)calculate()}
  }
  $('showGift').onclick=()=>publish(false);
  $('hideGift').onclick=()=>publish(true);
 }else{
+ $('join').onclick=async()=>{
+  $('join').disabled=true;
+  try{await post(key+'/join',{join:!seat})}
+  catch{$('joinNote').textContent='Could not update your selection. Try again.'}
+  finally{$('join').disabled=false}
+ };
  $('unbox').onclick=()=>{$('unbox').hidden=true;$('reveal').hidden=false};
 }
 
 function subscribe(id){
- stock='';
+ stock='';viewers=[];picked.clear();lastExample=null;
  key=id;source?.close();
  if(!/^[0-9a-f]{36}$/.test(key)){ended();return}
  $('roomInfo').textContent='Connecting…';

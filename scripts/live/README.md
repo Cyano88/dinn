@@ -36,7 +36,7 @@ Run `node --test scripts/live/twitch.test.mjs` for offline checks with simulated
 
 ## Sample creator gifts
 
-In an open room, expand Creator gifts. Enter an example creator fee amount and sample recipient count. The breakdown is private until you select Show example in room. Hide example removes the demo from all connected viewers. Only a host can change it. The example never reads a wallet, determines eligibility or transfers assets.
+In an open room, expand Creator gifts. Viewers can choose Join gift preview. Pick individual viewer numbers or Select all, then review the per-person amount. Each browser has one seat across tabs. Only selected viewers see the sample gift. The split stays fixed until you hide it. For a public illustration instead, choose Example audience and enter a sample recipient count. The breakdown is private until you select Show example in room. Hide example removes the demo from all connected viewers. Only a host can change it. The example never reads a wallet, determines eligibility or transfers assets.
 
 The illustration assumes eight decimals. The community pool is half the entered amount rounded down to the nearest base unit. The creator keeps the difference. Equal shares round down and any remainder is shown separately in the pool. Before funded use, verify asset precision, available fees, recipient eligibility and actual distribution costs separately.
 

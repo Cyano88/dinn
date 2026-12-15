@@ -77,3 +77,30 @@ test('gift preview is optional, creator-only and independent of votes',async()=>
  assert.equal(client.data.example.pool,'0.05');
  assert.equal(client.data.example.leftover,'0');
 });
+
+test('only selected viewers see gifts, with one seat per browser and a fixed split',async()=>{
+ const {send}=harness();
+ const {key,link}=JSON.parse((await send(true,'start',draft)).endData);
+ const guest=link.split('#')[1],host=await send(true,key+'/events');
+ const a=await send(false,guest+'/events'),b=await send(false,guest+'/events'),c=await send(false,guest+'/events');
+ const tab=await send(false,guest+'/events',null,a.cookie);
+ for(const person of [a,a,b,c])assert.equal((await send(false,guest+'/join',{join:true},person.cookie)).status,200);
+ assert.deepEqual(host.data.viewers,[1,2,3]);
+ assert.equal(c.data.viewers,undefined);
+ const publish=targets=>send(true,key+'/example',{amount:'0.1',count:77,targets});
+ assert.equal((await publish([1,1])).status,400);
+ b.emit('close');
+ assert.equal((await publish([1,2])).status,409);
+ a.emit('close');
+ assert.deepEqual(host.data.viewers,[1,3]);
+ assert.equal((await publish([1])).status,200);
+ assert.equal(tab.data.example.each,'0.05');
+ assert.equal(c.data.example,null);
+ assert.equal(c.data.targets,undefined);
+ await send(true,key+'/example',{clear:true});
+ await publish([1,3]);
+ await send(false,guest+'/join',{join:false},c.cookie);
+ assert.equal(c.data.example,null);
+ assert.equal(tab.data.example.each,'0.025');
+ assert.equal(host.data.example.count,2);
+});
