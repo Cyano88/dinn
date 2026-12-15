@@ -65,7 +65,7 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now}={}){
    sessions.set(id,{state,until:now()+600000});cookie(id,600);
    return json(200,{url:auth+'authorize?'+new URLSearchParams({client_id,redirect_uri:callback,response_type:'code',scope:'',state,force_verify:'true'})});
   }
-  if(!s?.state||s.state!==url.searchParams.get('state'))return redirect('/?twitch=expired#studio');
+  if(!s?.state||s.until<=now()||s.state!==url.searchParams.get('state'))return redirect('/?twitch=expired#studio');
   sessions.delete(key);cookie('',0);
   const code=url.searchParams.get('code');
   if(!code||url.searchParams.has('error'))return redirect('/?twitch=cancelled#studio');

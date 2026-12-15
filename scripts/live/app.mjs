@@ -161,6 +161,11 @@ observer.observe(stage);observer.observe($('viewerStage'));
 let linked='',version=0,timer;
 const connect=$('connect'),identity=$('identity');
 const result=new URLSearchParams(location.search).get('twitch');
+let connectionNote=({
+ expired:'Twitch sign-in expired. Connect again.',
+ cancelled:'Twitch sign-in cancelled.',
+ failed:'Could not verify your Twitch account. Connect again.'
+})[result]||'';
 if(result){
  history.replaceState(null,'',location.pathname+'#studio');
  const saved=sessionStorage.getItem('dinn-show');
@@ -183,9 +188,10 @@ function showConnection(s){
  }
  identity.dataset.live=String(s.status==='live');
  identity.textContent=login?'@'+login+' · '+({live:'Live',offline:'Offline',unknown:'Status unavailable'}[s.status]||'Status unavailable'):
-  s.configured?'Twitch disconnected':'Manual preview · Twitch setup required';
+  s.configured?(connectionNote||'Twitch disconnected'):'Manual preview · Twitch setup required';
+ if(login)connectionNote='';
  connect.hidden=!s.configured;
- connect.textContent=login?'Disconnect':'Connect Twitch';
+ connect.textContent=login?'Disconnect':connectionNote?'Reconnect Twitch':'Connect Twitch';
 }
 async function poll(initial=false){
  clearTimeout(timer);

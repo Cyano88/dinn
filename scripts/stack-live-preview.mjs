@@ -5,7 +5,8 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 export {channelName,playerUrl} from './live/catalog.mjs';
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+export function createPreview(){
+
   const port = 4178;
   const address=process.env.DINN_VIEWER_IP||'127.0.0.1';
   if(!/^(127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(address))throw Error('Use a private IPv4 address');
@@ -54,7 +55,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       return;
     }
     if(req.url.startsWith('/twitch/'))return twitch(req,res);
-    const route = !owner&&req.url==='/'?['text/html; charset=utf-8','live/guest.html']:routes.get(req.url);
+    // Only strip the query for static files. OAuth handlers need the original state and code.
+    const path=req.url.split('?',1)[0];
+    const route = !owner&&path==='/'?['text/html; charset=utf-8','live/guest.html']:routes.get(path);
     if (!route) {res.writeHead(404);res.end();return;}
     try {
       const file = await readFile(new URL(route[1],import.meta.url));
@@ -63,6 +66,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       res.end(file);
     } catch {res.writeHead(500);res.end();}
   })}
-  serve(false).listen(4179,address);
-  serve(true).listen(port,'127.0.0.1',()=>console.log('http://localhost:'+port));
+  return {guest:serve(false),studio:serve(true),port,address};
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const {guest,studio,port,address}=createPreview();
+  guest.listen(4179,address);
+  studio.listen(port,'127.0.0.1',()=>console.log('http://localhost:'+port));
 }

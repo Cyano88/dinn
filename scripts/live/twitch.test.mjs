@@ -60,3 +60,23 @@ test('disconnect drops local session and stops stream checks',async()=>{
  const f=fixture();await f.call(await f.start());await f.call('disconnect');
  assert.equal((await f.call('status')).body.login,undefined);assert.equal(f.reads(),0);
 });
+
+test('callback results load the studio, while expired state cannot sign in',async t=>{
+ const {createPreview}=await import('../stack-live-preview.mjs');
+ const {studio}=createPreview();
+ await new Promise(resolve=>studio.listen(0,'127.0.0.1',resolve));
+ t.after(()=>studio.close());
+ const {request}=await import('node:http');
+ const get=path=>new Promise((resolve,reject)=>{
+  request({hostname:'127.0.0.1',port:studio.address().port,path,headers:{host:'localhost:4178'}},res=>{
+   let html='';res.on('data',chunk=>html+=chunk);res.on('end',()=>resolve({status:res.statusCode,html}));
+  }).on('error',reject).end();
+ });
+ const f=fixture(),cb=await f.start();f.expire();
+ assert.match((await f.call(cb)).location,/expired/);
+ for(const result of ['expired','connected','failed','cancelled']){
+  const page=await get('/?twitch='+result);
+  assert.equal(page.status,200);assert.match(page.html,/id="studio"/);
+ }
+ assert.equal((await get('/unknown?twitch=connected')).status,404);
+});
