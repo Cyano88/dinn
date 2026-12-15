@@ -1,0 +1,79 @@
+﻿import {randomBytes} from 'node:crypto';
+import {channelName,shows} from './catalog.mjs';
+const id=()=>randomBytes(18).toString('hex');
+export function createRooms(viewerOrigin,now=Date.now){
+ const rooms=new Map();
+ function finish(r){
+  rooms.delete(r.key);
+  for(const res of r.listeners.keys())res.end('event: ended\ndata: {}\n\n');
+  r.listeners.clear();
+ }
+ function tick(){
+  for(const r of rooms.values()){
+   if(now()>=r.until)finish(r);
+   else for(const res of r.listeners.keys())res.write(': ping\n\n');
+  }
+ }
+ function update(r,res,voter){
+  res.write('data: '+JSON.stringify({...r.show,counts:r.counts,selected:r.votes.get(voter)??-1,until:r.until})+'\n\n');
+ }
+ async function handle(req,res,owner){
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('Referrer-Policy','no-referrer');
+  const reply=(code,data={})=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(data))};
+  const [,prefix,key,action]=req.url.split('/');
+  if(prefix!=='rooms')return reply(404);
+  const post=req.method==='POST';
+  if(post&&(req.headers.origin!==(owner?'http://'+req.headers.host:viewerOrigin)||req.headers['content-type']!=='application/json'))return reply(403);
+  if(!post&&req.method!=='GET')return reply(405);
+  if(req.headers['sec-fetch-site']==='cross-site')return reply(403);
+  let data;
+  if(post){
+   try{
+    let raw='';req.setEncoding('utf8');
+    for await(const chunk of req){raw+=chunk;if(raw.length>2048)return reply(413)}
+    data=JSON.parse(raw);
+    if(!data||typeof data!=='object')return reply(400);
+   }catch{return reply(400)}
+  }
+  if(owner&&req.url==='/rooms/start'&&post){
+   if(rooms.size>=10)return reply(429);
+   const clean=(v,max)=>typeof v==='string'&&v.trim().length<=max?v.trim():'';
+   const title=clean(data.title,58),prompt=clean(data.prompt,160);
+   const choices=[clean(data.first,60),clean(data.second,60)];
+   const show=Number.isInteger(data.category)&&shows[data.category];
+   if(!title||!prompt||choices.includes('')||choices[0].toLowerCase()===choices[1].toLowerCase()||!show)return reply(400);
+   let channel;try{channel=channelName(data.channel)}catch{return reply(400)}
+   const key=id();
+   const room={key,admin:id(),show:{title,prompt,choices,channel,category:show.category,stock:show.stock},
+    counts:[0,0],votes:new Map(),listeners:new Map(),until:now()+3600000};
+   rooms.set(key,room);
+   return reply(201,{key:room.admin,link:viewerOrigin+'/#'+key});
+  }
+  const r=owner?[...rooms.values()].find(item=>item.admin===key):rooms.get(key);
+  if(!r||r.until<=now()){if(r)finish(r);return reply(410)}
+  if(owner&&post&&action==='end'){finish(r);return reply(200)}
+  let voter=req.headers.cookie?.match(/(?:^|; *)dinn_viewer=([a-f0-9]{36})(?:;|$)/)?.[1];
+  if(!post&&action==='events'){
+   if(r.listeners.size>=100)return reply(429);
+   if(!owner&&!voter){
+    voter=id();res.setHeader('Set-Cookie','dinn_viewer='+voter+'; HttpOnly; SameSite=Strict; Path=/rooms; Max-Age=7200');
+   }
+   res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
+   r.listeners.set(res,voter);res.on('close',()=>r.listeners.delete(res));update(r,res,voter);return;
+  }
+  if(!owner&&post&&action==='vote'){
+   if(!voter||![0,1].includes(data.choice))return reply(400);
+   const previous=r.votes.get(voter);
+   if(previous===undefined&&r.votes.size>=500)return reply(429);
+   if(previous!==data.choice){
+    if(previous!==undefined)r.counts[previous]--;
+    r.votes.set(voter,data.choice);r.counts[data.choice]++;
+    for(const [client,who] of r.listeners)update(r,client,who);
+   }
+   return reply(200);
+  }
+  return reply(404);
+ }
+ return {handle,tick};
+}

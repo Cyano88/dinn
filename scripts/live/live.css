@@ -46,3 +46,10 @@ input:read-only{background:#eef3ee}
 #vote button[aria-pressed=true]::before{content:"✓ ";margin-right:5px}
 #viewerInfo,#question{overflow-wrap:anywhere}
 #voteStatus{font-size:14px}
+
+[hidden]{display:none!important}
+.answers{display:grid;gap:6px;margin:18px 0}
+.answers>*{min-width:0;overflow-wrap:anywhere;text-align:left}
+progress{width:100%;height:8px;accent-color:#296344;margin-bottom:12px}
+#twitch{display:inline-block;margin-top:10px;text-decoration:underline}
+#roomPrompt{overflow-wrap:anywhere}

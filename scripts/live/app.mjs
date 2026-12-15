@@ -141,12 +141,17 @@ form.oninput=e=>{
 form.onsubmit=e=>{
  e.preventDefault();stop();
  if(!fields.title.value.trim()){$('status').textContent='Give your show a name.';return}
- if(e.submitter?.value==='viewer'&&!validPoll()){
+ if(e.submitter?.value!=='player'&&!validPoll()){
   $('pollEditor').open=true;
   $('status').textContent='Enter a question and two different choices.';fields.prompt.focus();return;
  }
  try{channel=channelName(fields.channel.value)}catch(error){$('status').textContent=error.message;return}
  saveDraft();
+ if(e.submitter?.value==='room'){
+  channel='';
+  if(!$('startRoom').hidden)form.dispatchEvent(new Event('room-start'));
+  return;
+ }
  if(e.submitter?.value==='viewer'){location.hash='viewer';return}
  $('watch').href='https://www.twitch.tv/'+channel;$('watch').hidden=$('close').hidden=false;layout();
 };

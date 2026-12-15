@@ -1,0 +1,12 @@
+﻿<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Dinn LIVE · Audience</title>
+<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/live.css"></head>
+<body><header><nav><div class="brand"><img src="/mark.svg" alt="">Dinn <span>LIVE</span></div><small>Private room</small></nav></header>
+<main><div id="pollRoom" class="split" hidden>
+<article><div id="video"></div><a id="twitch" target="_blank" rel="noopener noreferrer"></a></article>
+<article><small id="meta"></small><h1 id="roomTitle"></h1><p>Channel unverified</p><hr>
+<h2 id="roomPrompt"></h2>
+<div class="answers"><button id="pick0"></button><progress id="bar0" max="1" aria-label="First choice"></progress>
+<button id="pick1"></button><progress id="bar1" max="1" aria-label="Second choice"></progress></div>
+<p role="status" id="feedback"></p></article></div>
+<p id="roomInfo" role="status"></p></main><script type="module" src="/room.mjs"></script></body></html>

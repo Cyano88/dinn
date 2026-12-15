@@ -1,4 +1,5 @@
-﻿import {twitchApi} from './live/twitch.mjs';
+﻿import {createRooms} from './live/rooms.mjs';
+import {twitchApi} from './live/twitch.mjs';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
@@ -6,19 +7,31 @@ export {channelName,playerUrl} from './live/catalog.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = 4178;
+  const address=process.env.DINN_VIEWER_IP||'127.0.0.1';
+  if(!/^(127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(address))throw Error('Use a private IPv4 address');
+  const guestHost=(address==='127.0.0.1'?'localhost':address)+':4179';
+  const rooms=createRooms('http://'+guestHost);
+  setInterval(rooms.tick,10000).unref();
   const twitch=twitchApi();
   setInterval(twitch.prune,60000).unref();
   const routes = new Map([
     ['/', ['text/html; charset=utf-8','live/index.html']],
+    ['/room.mjs',['text/javascript','live/room.mjs']],
     ['/app.mjs',['text/javascript','live/app.mjs']],
     ['/catalog.mjs',['text/javascript','live/catalog.mjs']],
     ['/live.css',['text/css','live/live.css']],
     ['/dm.woff2',['font/woff2','../public/fonts/dm-sans-latin-wght-normal.woff2']],
     ['/mark.svg',['image/svg+xml','../public/brand/dinn-mark-dark.svg']]
   ]);
-  createServer(async(req,res)=>{
+  function serve(owner){return createServer(async(req,res)=>{
+    const allowed=owner?['127.0.0.1:'+port,'localhost:'+port].includes(req.headers.host):req.headers.host===guestHost;
+    if(!allowed){res.writeHead(403);res.end();return}
+    if(req.url.startsWith('/rooms/'))return rooms.handle(req,res,owner);
+    if(!owner&&!['/','/catalog.mjs','/room.mjs','/live.css','/dm.woff2','/mark.svg'].includes(req.url)){
+      res.writeHead(404);res.end();return;
+    }
     if(req.url.startsWith('/twitch/'))return twitch(req,res);
-    const route = ['127.0.0.1:'+port,'localhost:'+port].includes(req.headers.host) && routes.get(req.url);
+    const route = !owner&&req.url==='/'?['text/html; charset=utf-8','live/guest.html']:routes.get(req.url);
     if (!route) {res.writeHead(404);res.end();return;}
     try {
       const file = await readFile(new URL(route[1],import.meta.url));
@@ -26,5 +39,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         'Content-Security-Policy':"default-src 'self'; frame-src https://player.twitch.tv; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"});
       res.end(file);
     } catch {res.writeHead(500);res.end();}
-  }).listen(port,'127.0.0.1',()=>console.log('http://localhost:'+port));
+  })}
+  serve(false).listen(4179,address);
+  serve(true).listen(port,'127.0.0.1',()=>console.log('http://localhost:'+port));
 }

@@ -1,12 +1,22 @@
 ﻿# Dinn LIVE private preview
 
-Run `node scripts/stack-live-preview.mjs` and open http://localhost:4178. This standalone loopback server serves six fixed files. The optional Twitch connection is local and temporary. The preview has no Dinn login, production routes, wallet commands or database writes.
+Run `node scripts/stack-live-preview.mjs` and open http://localhost:4178. Both servers default to loopback. The optional Twitch connection is local and temporary. The preview has no Dinn login, production routes, wallet commands or database writes.
 
 ## Walkthrough
 
 1. Filter by Dating & reality or search for NFLXc. Open Match Night and choose an icebreaker. Votes are per tab and reset on reload.
 2. Select Create a similar show. Enter a name and choose a category. Stock pairs are illustrative editorial suggestions. They do not confirm availability, sponsorship or a real launch.
-3. Enter a Twitch channel you control. Open Audience poll to customize the question and two distinct answers. Choose Preview as viewer to see the show and vote. Back to studio returns to the draft. Drafts and preview votes survive refresh in this tab only. No cross-device voting or public link is enabled. Test player checks the standalone video. Desktop loads the official player on demand. Under 400px of available player width use Watch on Twitch. Close or leave the studio to unload the player.
+3. Enter a Twitch channel you control. Open Audience poll to customize the question and two distinct answers. Choose Preview as viewer to see the show and vote. Back to studio returns to the draft. Drafts and preview votes survive refresh in this tab only. This single-tab preview is independent of the shared room. Test player checks the standalone video. Desktop loads the official player on demand. Under 400px of available player width use Watch on Twitch. Close or leave the studio to unload the player.
+
+## Private audience rooms
+
+Select Open private room in the studio and copy the viewer link. Open it in another Chrome profile. The studio stays on port 4178. The audience server on 4179 only serves the viewer page, presentation assets and voting endpoints. Keep the link private. Each browser cookie gets one changeable vote, so counts represent browser sessions, not verified individuals. Do not use votes for prizes, gifts or financial decisions.
+
+A room uses a snapshot of your show. The studio and viewers receive totals via server-sent events. End room closes the stream. Data stays in server memory until closure, a server restart or the one-hour limit. Keep the original studio tab to retain access to End room.
+
+Optional device test on a trusted private network only: set DINN_VIEWER_IP to the computer's private IPv4 address before starting the preview. The viewer link then points to that address. Local network traffic is HTTP. Keep personal data out of polls. Use Watch on Twitch on LAN. No router forwarding is needed. Do not expose these development servers publicly.
+
+Run `node --test scripts/live/*.test.mjs` to check the local services.
 
 ## Before a public pilot
 

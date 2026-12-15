@@ -44,11 +44,18 @@
 <label>First choice<input name="first" maxlength="60"></label>
 <label>Second choice<input name="second" maxlength="60"></label>
 </details>
-<button class="primary" value="viewer">Preview as viewer</button>
+<button class="primary" id="startRoom" value="room">Open private room</button>
+<button value="viewer">Preview as viewer</button>
 <button value="player">Test player</button><button type="button" id="close" hidden>Close player</button>
 <p role="status" id="status"></p>
 </form>
 <article><div id="cover"></div><div id="stage"></div><a id="watch" target="_blank" rel="noopener noreferrer" hidden>Watch on Twitch</a>
-<h2 id="draft"></h2><p id="pair"></p></article></div>
+<h2 id="draft"></h2><p id="pair"></p>
+<p id="roomInfo" role="status"></p>
+<section id="pollRoom" hidden><hr><small>Open room</small><h2 id="roomTitle"></h2>
+<p id="roomPrompt"></p><div class="answers"><strong id="pick0"></strong><progress id="bar0" max="1" aria-label="First choice"></progress>
+<strong id="pick1"></strong><progress id="bar1" max="1" aria-label="Second choice"></progress></div>
+<label>Viewer link<input readonly id="invite"></label><p>Anyone with this link on a connected device can vote. Edits apply to your next room.</p>
+<button class="primary" id="copyRoom">Copy link</button><button id="endRoom">End room</button></section></article></div>
 </section>
-</main><script type="module" src="/app.mjs"></script></body></html>
+</main><script type="module" src="/app.mjs"></script><script type="module" src="/room.mjs"></script></body></html>
