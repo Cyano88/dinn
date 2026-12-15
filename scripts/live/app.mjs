@@ -124,7 +124,7 @@ function layout(){
  const cover=watching?$('viewerCover'):$('cover');
  if(target.clientWidth<400){
   target.replaceChildren();cover.hidden=false;
-  if(!watching)$('status').textContent='Open Twitch to watch on this screen.';
+  if(!watching)$('status').textContent='Turn your phone sideways to watch here, or open Twitch.';
   return;
  }
  if(target.firstElementChild)return;

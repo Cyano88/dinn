@@ -100,3 +100,13 @@ progress{width:100%;height:8px;accent-color:#296344;margin-bottom:12px}
 .chatLink{color:#194529;padding:6px 0;font-size:14px}
 
 .chatHead details{font-size:13px;max-width:100%;max-height:120px;overflow:auto}.chatHead summary{cursor:pointer}.chatHead details button{display:block}
+
+/* Preserve Twitch's 400 x 300 minimum without shrinking the actual video. */
+@media (min-width:400px) and (max-width:600px){
+ #video,#viewerStage,#stage{width:100vw;margin-inline:calc(50% - 50vw)}
+}
+#video:not(:empty)+#twitch{display:inline-block;margin-top:12px}
+.rotateHint{display:none}
+@media (max-width:399.98px){
+ #video:empty~.rotateHint,#viewerStage:empty~.rotateHint{display:block;margin:8px 0 0;font-size:14px}
+}
