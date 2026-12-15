@@ -28,6 +28,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   function serve(owner){return createServer(async(req,res)=>{
     const allowed=owner?['127.0.0.1:'+port,'localhost:'+port].includes(req.headers.host):req.headers.host===guestHost;
     if(!allowed){res.writeHead(403);res.end();return}
+    if(req.url==='/profile-status'&&req.method==='GET'){
+      let ready=false;
+      try{
+        const response=await fetch('http://127.0.0.1:4317/api/live-preview',{redirect:'error',signal:AbortSignal.timeout(1600)});
+        ready=response.ok&&(await response.json()).ready===true;
+      }catch{}
+      res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({ready}));return;
+    }
     if(req.url.startsWith('/rooms/'))return rooms.handle(req,res,owner);
     if(!owner&&!['/','/catalog.mjs','/room.mjs','/live.css','/dm.woff2','/mark.svg'].includes(req.url)){
       res.writeHead(404);res.end();return;

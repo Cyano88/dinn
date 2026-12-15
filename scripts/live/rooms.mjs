@@ -1,4 +1,4 @@
-﻿import {randomBytes} from 'node:crypto';
+﻿import {randomBytes,createHash} from 'node:crypto';
 import {channelName,shows,giftExample} from './catalog.mjs';
 const id=()=>randomBytes(18).toString('hex');
 export function createRooms(viewerOrigin,now=Date.now){
@@ -19,7 +19,8 @@ export function createRooms(viewerOrigin,now=Date.now){
  }
  function update(r,res,voter){
   const seat=r.seats.get(voter);
-  const audience=voter?{seat}:{viewers:online(r),targets:r.targets};
+  const audience=voter?{seat,code:r.codes.get(seat)}:{viewers:online(r),targets:r.targets};
+  if(!voter)audience.keys=Object.fromEntries(audience.viewers.map(n=>[n,createHash('sha256').update(r.codes.get(n)).digest('hex')]));
   const example=!voter||!r.targets||r.targets.includes(seat)?r.example:null;
   res.write('data: '+JSON.stringify({...r.show,...audience,example,counts:r.counts,selected:r.votes.get(voter)??-1,until:r.until})+'\n\n');
  }
@@ -29,6 +30,16 @@ export function createRooms(viewerOrigin,now=Date.now){
   res.setHeader('Referrer-Policy','no-referrer');
   const reply=(code,data={})=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(data))};
   const [,prefix,key,action]=req.url.split('/');
+  if(req.url==='/rooms/active'&&owner&&req.method==='GET'&&!req.headers.origin&&(!req.headers['sec-fetch-site']||req.headers['sec-fetch-site']==='none')){
+   const requested=req.headers['x-dinn-seats']?.split(',')||[];
+   if(!requested.length||requested.length>20)return reply(400);
+   for(const room of rooms.values()){
+    if(room.until<=now())continue;
+    const active=new Set(online(room).map(n=>createHash('sha256').update(room.codes.get(n)).digest('hex')));
+    if(requested.every(k=>active.has(k)))return reply(200,{active:true});
+   }
+   return reply(410);
+  }
   if(prefix!=='rooms')return reply(404);
   const post=req.method==='POST';
   if(post&&(req.headers.origin!==(owner?'http://'+req.headers.host:viewerOrigin)||req.headers['content-type']!=='application/json'))return reply(403);
@@ -53,7 +64,7 @@ export function createRooms(viewerOrigin,now=Date.now){
    let channel;try{channel=channelName(data.channel)}catch{return reply(400)}
    const key=id();
    const room={key,admin:id(),show:{title,prompt,choices,channel,category:show.category,stock:show.stock},
-    counts:[0,0],votes:new Map(),seats:new Map(),next:1,listeners:new Map(),until:now()+3600000};
+    counts:[0,0],votes:new Map(),codes:new Map(),seats:new Map(),next:1,listeners:new Map(),until:now()+3600000};
    rooms.set(key,room);
    return reply(201,{key:room.admin,link:viewerOrigin+'/#'+key});
   }
@@ -79,8 +90,8 @@ export function createRooms(viewerOrigin,now=Date.now){
   let voter=owner?undefined:req.headers.cookie?.match(/(?:^|; *)dinn_viewer=([a-f0-9]{36})(?:;|$)/)?.[1];
   if(!owner&&post&&action==='join'){
    if(!voter||![...r.listeners.values()].includes(voter)||typeof data.join!=='boolean')return reply(400);
-   if(data.join&&!r.seats.has(voter))r.seats.set(voter,r.next++);
-   if(!data.join)r.seats.delete(voter);
+   if(data.join&&!r.seats.has(voter)){r.codes.set(r.next,id());r.seats.set(voter,r.next++)}
+   if(!data.join){r.codes.delete(r.seats.get(voter));r.seats.delete(voter)}
    notify(r);return reply(200);
   }
   if(!post&&action==='events'){

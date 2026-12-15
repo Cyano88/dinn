@@ -87,6 +87,11 @@ test('only selected viewers see gifts, with one seat per browser and a fixed spl
  for(const person of [a,a,b,c])assert.equal((await send(false,guest+'/join',{join:true},person.cookie)).status,200);
  assert.deepEqual(host.data.viewers,[1,2,3]);
  assert.equal(c.data.viewers,undefined);
+ assert.equal(c.data.keys,undefined);
+ assert.equal(host.data.code,undefined);
+ assert.notEqual(a.data.code,b.data.code);
+ assert.equal(a.data.code,tab.data.code);
+ assert.match(host.data.keys[1],/^[a-f0-9]{64}$/);
  const publish=targets=>send(true,key+'/example',{amount:'0.1',count:77,targets});
  assert.equal((await publish([1,1])).status,400);
  b.emit('close');

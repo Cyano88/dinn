@@ -1,3 +1,4 @@
+import {liveRequest} from './live-members.mjs';
 import {groupSchema,groupRequest,inbox,enabled,pilotEnabled,pilotClosed} from './group-gifts.mjs';
 import {giftPlanSchema} from './gift-plan.mjs';
 import {audiencePreview} from './gift-audience.mjs';
@@ -60,6 +61,7 @@ export async function communityRequest(action,data,req,{db=database,verify=async
  let owner;
  try{owner=await verify(token);if(!owner)throw Error();}catch{throw fail(401,'Sign in again to open Community.');}
  if(!data||typeof data!=='object'||Array.isArray(data))throw fail(400,'Invalid Community request.');
+ if(action.startsWith('gift-live-')&&(process.env.DINN_LIVE_PREVIEW!=='1'||process.env.RAILWAY_SERVICE_ID||process.env.RENDER))throw fail(404,'LIVE preview is closed.');
  const sql=await db();
  const self=async()=>(await sql.query('select id from dinn_community_profiles where owner=$1',[owner])).rows[0]?.id??null;
  if(action==='join'){
@@ -74,6 +76,9 @@ export async function communityRequest(action,data,req,{db=database,verify=async
    if(!rows.length)throw fail(409,'This account is linked to a different Community profile.');
    return {id:rows[0].id};
   }catch(e){if(e.code==='23505')throw fail(409,'This X account already has a Community profile.');throw e;}
+ }
+ if(action.startsWith('gift-live-')){
+  return liveRequest(action,data,{sql,owner,lookup});
  }
  if(action.startsWith('gift-santa-')){
   const drop=santaConfig(process.env.DINN_SANTA_DROPS).find(d=>d.id===data.drop);

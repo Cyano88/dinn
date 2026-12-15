@@ -65,6 +65,37 @@ async function signGroup(review,{wallet,provider,sendTransaction},current,handof
  if(!/^0x[0-9a-f]{64}$/i.test(hash))throw Error('Check your wallet before retrying.');
  return hash;
 }
+export function openLiveJoin(current){
+ const code=/^#live-join=([a-f0-9]{36})$/.exec(location.hash)?.[1];
+ if(!code)return;
+ history.replaceState(history.state,'',location.pathname+location.search);
+ const dialog=document.createElement('dialog');dialog.className='fee-gift';
+ const add=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;dialog.append(node);return node};
+ add('h2','Join the STACK gift review');
+ const note=add('p','Share your X handle and Base wallet address with the STACK creator for 10 minutes. You can watch without joining. A gift is not guaranteed.');
+ note.setAttribute('role','status');
+ const join=add('button','Share my profile');join.className='primary';
+ const close=add('button','Close');close.className='subtle';close.onclick=()=>dialog.close();
+ dialog.onclose=()=>dialog.remove();
+ join.onclick=async()=>{
+  join.disabled=true;
+  try{
+   if(!current())throw Error('Sign in again from LIVE.');
+   const result=await giftRequest('gift-live-join',{code});
+   if(!current())return dialog.close();
+   note.textContent='@'+result.handle+' is linked until '+new Date(result.until).toLocaleTimeString()+'. Return to LIVE.';
+   join.remove();
+  }catch(e){note.textContent=e.message;join.disabled=false}
+ };
+ document.body.append(dialog);dialog.showModal();
+}
+export function liveSelection(url,item){
+ if(url.hostname!=='localhost'||Number(item.chainId)!==8453||
+  new URLSearchParams(url.search).get('launch')?.toLowerCase()!==item.token?.toLowerCase()||
+  !/^#live-review=([1-9]\d?|100)(-[1-9]\d{0,8}\.[a-f0-9]{64}){1,20}$/.test(url.hash))return null;
+ const [percent,...seats]=url.hash.slice(13).split('-');
+ return {percent:Number(percent),seats:seats.map(v=>v.split('.')[0]),keys:seats.map(v=>v.split('.')[1])};
+}
 export function giftHandoff(url,item){
  const percent=/^#creator-gift=([1-9]\d?|100)$/.exec(url.hash);
  const launch=new URLSearchParams(url.search).get('launch');
@@ -278,15 +309,26 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   }
   search.oninput=()=>{searchRun++;list.replaceChildren();clearTimeout(timer);timer=setTimeout(load,250);};await load();
  }
- async function pick(p){
+ async function pick(p,live=null){
   const to=await call('gift-recipient',{id:p.id});check();if(onWalletRecipient){await onWalletRecipient({...to,id:p.id});dialog.close();return;}cleared();
   selected.set(p.id,p);
   if(selected.size===1){body.append(identity(to));line('Base wallet '+to.wallet);}
   else line([...selected.values()].map(person=>'@'+person.handle).join(', '));
   line('Available to gift: '+stock.amount+' '+stock.symbol+(stock.usd?' ('+stock.usd+')':''));
   const label=make('label',(selected.size>1?'Total to split in ':'Gift amount in ')+stock.symbol),amount=make('input','');amount.inputMode='decimal';amount.placeholder='0';label.append(amount);body.append(label);
+  if(live){
+   amount.value=creatorGiftAmount(stock,live.percent)||'';
+   line(live.percent+'% of available fees. Check each viewer before continuing.');
+   if(selected.size>1)for(const person of selected.values())line('@'+person.handle+' ? '+person.wallet);
+  }
   const note=make('input','');note.maxLength=180;note.placeholder='Add a note (optional)';note.setAttribute('aria-label',note.placeholder);body.append(note);
-  button('Review gift',async()=>{gift=(await call('gift-create',{id:p.id,ids:[...selected.keys()],amount:amount.value.trim(),poolId:item.curve,pairToken:item.pairToken,note:note.value})).gift;await render();},true);
+  button('Review gift',async()=>{
+   if(live){
+    const {people}=await call('gift-live-review',{keys:live.keys});
+    if(!people||people.length!==selected.size||people.some(person=>selected.get(person.id)?.wallet!==person.wallet))
+     throw Error('The audience changed. Return to LIVE to review it again.');
+   }
+   gift=(await call('gift-create',{id:p.id,ids:[...selected.keys()],amount:amount.value.trim(),poolId:item.curve,pairToken:item.pairToken,note:note.value})).gift;await render();},true);
   button('Edit recipients',choose);
  }
  const staleClaim=claim=>!Number.isSafeInteger(claim.expiresAt)||claim.expiresAt<=Date.now()+10000;
@@ -379,6 +421,15 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
    const active=await call('gift-group-active');
    if(active.digest)return groupReview(active.digest);
    if(!recipient){
+    const live=liveSelection(location,item);
+    if(live){
+     const {people,missing}=await call('gift-live-review',{keys:live.keys});check();
+     if(missing?.length)throw Error('Ask these viewers to link their Dinn profile, then reopen Gift fees. '+missing.map(i=>'Viewer '+live.seats[i]).join(', '));
+     for(const person of people)selected.set(person.id,person);
+     await pick(people[0],live);
+     history.replaceState(history.state,'',location.pathname+location.search);
+     return;
+    }
     const percent=giftHandoff(location,item);
     if(percent){
      history.replaceState(history.state,'',location.pathname+location.search);

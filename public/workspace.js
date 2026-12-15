@@ -2,7 +2,7 @@ import {policyLink} from './policy-link.js';
 import {approvesReview,requestsFreshQuote,changedStockTerms,cancelsReview,cancelStockReviewMessage} from './trade-replies.js';
 import {createBaseAssets} from './base-creator-assets.js';
 import {fundingDeposit,stockFundingReply,readOpeningPurchase,submitBankrPermission,bankrRecordKey,submitBankrLaunch,refreshBankrLaunch} from './bankr-launch-action.js';
-import {openFeeGift,giftRequest,mountGiftInbox,shareGift} from './fee-gifts.js';
+import {openLiveJoin,openFeeGift,giftRequest,mountGiftInbox,shareGift} from './fee-gifts.js';
 import {accountRecords} from './account-records.js';
 import {loadAuthConfig} from './auth-boot.js';
 import {setupInvite,researchWatch,stockPairInputs,ideaInvite,ideaChoice,ideaReply,bankrBrief,awaitingValuation,valuationQuestion,launchAngle,selectLaunchStory,asksForLaunchIdeas,watchIntent,snapshot,watchReply} from './stock-watch.js';
@@ -1702,6 +1702,11 @@ window.addEventListener('launchflow:auth',()=>{
  if(!user){restoredPageOwner=null;return;}
  if(restoredPageOwner===user)return;
  restoredPageOwner=user;
+ if(location.hostname==='localhost'&&location.hash.startsWith('#live-join=')){
+  const owner=user;
+  openLiveJoin(()=>owner===user);
+  return;
+ }
  const params=new URLSearchParams(location.search);
  if(/^0x[a-f0-9]{40}$/i.test(params.get('launch')||'')||params.has('launches')){view('launches');return;}
  const page=window.history.state?.dinnPage;

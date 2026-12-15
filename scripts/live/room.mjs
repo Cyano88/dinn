@@ -28,8 +28,27 @@ function line(label,value){
  row.append(name,amount);return row;
 }
 
+let profilesReady=false;
+if(location.hostname==='localhost')fetch('/profile-status').then(r=>r.json()).then(r=>{
+ profilesReady=r.ready===true;
+ if(host)reviewLink();
+ else $('linkProfile').hidden=!seat||!profilesReady;
+}).catch(()=>{});
+const localDinn='http://localhost:4317/';
+const stack='0x71662ff274749699ff26113ccb8d32584fd767ad';
+let keys={};
+function reviewLink(){
+ const percent=Number($('percentage').value),link=$('reviewLive');
+ const seats=[...picked];
+ const valid=profilesReady&&$('mode').value==='room'&&seats.length&&seats.length<=20&&Number.isInteger(percent)&&percent>=1&&percent<=100&&seats.every(n=>keys[n]);
+ link.hidden=!valid;
+ link.removeAttribute('href');
+ if(valid)link.href=localDinn+'?launch='+stack+'#live-review='+percent+'-'+seats.map(n=>n+'.'+keys[n]).join('-');
+ $('selectionNote').textContent=valid?'Open STACK and choose Gift fees to review '+percent+'% of available fees. Only linked Dinn profiles qualify.':seats.length>20?'Select up to 20 viewers for a Dinn review.':'';
+}
 let viewers=[],picked=new Set(),locked=false,seat;
 function renderAudience(){
+ reviewLink();
  const room=$('mode').value==='room';
  $('countLabel').hidden=room;$('audience').hidden=!room;
  $('everyone').disabled=locked||!viewers.length;
@@ -65,7 +84,7 @@ function calculate(){
 }
 function displayExample(s){
  if(host){
-  locked=!!s.example;$('mode').disabled=locked;
+  keys=s.keys;locked=!!s.example;$('mode').disabled=locked;
   const changed=String(viewers)!==String(s.viewers);
   viewers=s.viewers;
   if(locked){$('mode').value=s.targets?'room':'sample';picked=new Set(s.targets||[])}
@@ -86,6 +105,9 @@ function displayExample(s){
   if(s.example||!changed||!$('exampleState').textContent) $('exampleState').textContent=s.example?(s.targets?'Only selected viewers can open this preview.':'Example visible to everyone. No funds moved.'):'Only you can see this estimate.';
  }else{
   seat=s.seat;
+  const link=$('linkProfile');
+  link.hidden=!seat||!profilesReady;
+  if(!seat)link.removeAttribute('href');else link.href=localDinn+'#live-join='+s.code;
   $('join').textContent=seat?'Leave gift preview':'Join gift preview';
   $('joinNote').textContent=seat?'You joined as Viewer '+seat+'. This is a demo.':'Join anonymously to try a sample gift. No money is sent.';
   const g=s.example;
@@ -101,6 +123,7 @@ function displayExample(s){
  }
 }
 if(host){
+ $('percentage').addEventListener('input',reviewLink);
  $('mode').onchange=()=>{renderAudience();calculate()};
  $('everyone').onclick=()=>{picked=new Set(picked.size===viewers.length?[]:viewers);renderAudience();calculate()};
  $('sampleFees').oninput=$('sampleCount').oninput=calculate;

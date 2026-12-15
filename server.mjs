@@ -114,6 +114,8 @@ const server=createServer(async(req,res)=>{
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('Content-Security-Policy',contentSecurityPolicy(authConfig));
   const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/api/live-preview'&&req.method==='GET'&&!isHosted&&process.env.DINN_LIVE_PREVIEW==='1')
+   return json(res,200,{ready:!!(authConfig.enabled&&process.env.DATABASE_URL&&process.env.PRIVY_APP_SECRET&&process.env.DINN_GROUP_PILOT_CREATOR&&process.env.DINN_GROUP_PILOT_LAUNCH&&process.env.DINN_CREATOR_GIFTS_BASE)});
   if (path === '/dinn-launch-film.mp4' && ['GET','HEAD'].includes(req.method)) return await launchFilm(req,res,resolve(publicDir,'dinn-launch-film.mp4'));
   if (path.startsWith('/api/waitlist') || path === '/waitlist/admin') {
     try {if(await waitlistRoute(req,res,path,{body,json,allowedOrigins})) return;}

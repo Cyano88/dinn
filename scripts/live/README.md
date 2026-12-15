@@ -1,6 +1,6 @@
 ﻿# Dinn LIVE private preview
 
-Run `node scripts/stack-live-preview.mjs` and open http://localhost:4178. Both servers default to loopback. The optional Twitch connection is local and temporary. The preview has no Dinn login, production routes, wallet commands or database writes.
+Run `node scripts/stack-live-preview.mjs` and open http://localhost:4178. Both servers default to loopback. The optional Twitch connection is local and temporary. The private room does not receive Dinn access tokens, wallet addresses or payment instructions.
 
 ## Walkthrough
 
@@ -45,3 +45,11 @@ The illustration assumes eight decimals. The community pool is half the entered 
 Open the creator studio to check the verified STACK creator wallet on Base. The panel reads GOOGLc fees on demand, shares one read across requests for 30 seconds and hides results after 60 seconds. Only the host can request this breakdown. It is never broadcast to the room.
 
 Choose a whole percentage from 1 to 100. The gift budget rounds down to the nearest GOOGLc unit. The creator keeps the remainder. Network costs are separate. Opening Dinn passes only the launch address and percentage. On builds with gift handoff support, choose Gift fees to review the amount calculated from the connected creator's fee data. On older builds, use Copy amount and verify the current fees in Dinn. Recipients and wallet approval are still required.
+
+## Optional STACK audience review
+
+Run the Dinn app on localhost:4317 with DINN_LIVE_PREVIEW=1, its local database, Privy configuration and STACK pilot settings. Use localhost for both room tabs. The room checks configuration on page load. Reload after enabling the local app. Hosted builds disable this feature.
+
+Join the sample audience first. Link my Dinn profile opens the Dinn sign-in and consent flow in another tab. Keep the viewer tab open. For 10 minutes the signed-in STACK creator can review the linked handle and Base wallet. The server retains the link in memory only. Leaving the preview or ending the room invalidates the seat.
+
+In the studio select up to 20 people, choose Review selected viewers in Dinn and open Gift fees. The amount comes from the STACK percentage field and Dinn's fee data, not the example. Confirm the recipients and amounts separately. No transfer happens on opening a link. Sample gifts remain independent of any actual payout.
