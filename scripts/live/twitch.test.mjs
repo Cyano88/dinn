@@ -32,7 +32,7 @@ function fixture(){
   assert.equal(url.searchParams.get('scope'),'');
   return 'callback?state='+url.searchParams.get('state')+'&code=demo';
  }
- return {call,start,reads:()=>reads,tick:m=>{mode=m;now+=31000},expire:()=>{now+=2700001}};
+ return {call,start,bind:channel=>api.roomStatus({headers:{cookie}},channel),reads:()=>reads,tick:m=>{mode=m;now+=31000},expire:()=>{now+=2700001}};
 }
 test('OAuth state and client identity are verified and callbacks cannot replay',async()=>{
  const f=fixture();
@@ -79,4 +79,19 @@ test('callback results load the studio, while expired state cannot sign in',asyn
   assert.equal(page.status,200);assert.match(page.html,/id="studio"/);
  }
  assert.equal((await get('/unknown?twitch=connected')).status,404);
+});
+
+test('only the authorized channel shares status and the guest reuses the studio read',async()=>{
+ const f=fixture();
+ assert.equal(f.bind('example_user'),null);
+ await f.call(await f.start());
+ assert.equal(f.bind('other_user'),null);
+ const read=f.bind('example_user');
+ assert.equal(await read(),'live');
+ await f.call('status');
+ assert.equal(f.reads(),1);
+ f.tick('offline');assert.equal(await read(),'offline');
+ f.tick('error');assert.equal(await read(),'unknown');
+ f.tick('live');assert.equal(await read(),'live');
+ await f.call('disconnect');assert.equal(await read(),'unverified');
 });

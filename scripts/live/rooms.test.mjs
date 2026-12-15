@@ -6,7 +6,7 @@ import {createRooms} from './rooms.mjs';
 
 const viewer='http://localhost:4179';
 const draft={title:'Match Night',channel:'test',category:0,prompt:'Where?',first:'Cafe',second:'Park'};
-function harness(){
+function harness(bind){
  let now=0;
  const service=createRooms(viewer,()=>now);
  async function send(owner,path,body,cookie='',origin=owner?'http://localhost:4178':viewer){
@@ -19,10 +19,10 @@ function harness(){
    write(data){if(data.startsWith('data: '))this.data=JSON.parse(data.slice(6))},
    end(data){this.endData=data}
   });
-  await service.handle(req,res,owner);
+  await service.handle(req,res,owner,bind);
   return res;
  }
- return {send,expire:()=>{now+=3600000;service.tick()}};
+ return {send,tick:service.tick,expire:()=>{now+=3600000;service.tick()}};
 }
 test('two viewers can change votes and reconnect without increasing counts',async()=>{
  const {send}=harness();
@@ -108,4 +108,16 @@ test('only selected viewers see gifts, with one seat per browser and a fixed spl
  assert.equal(c.data.example,null);
  assert.equal(tab.data.example.each,'0.025');
  assert.equal(host.data.example.count,2);
+});
+
+test('guest receives broadcast changes without receiving session credentials',async()=>{
+ let status='offline';
+ const {send,tick}=harness((req,channel)=>channel===draft.channel?async()=>status:null);
+ const {link}=JSON.parse((await send(true,'start',{...draft,broadcast:'live'})).endData);
+ const guest=await send(false,link.split('#')[1]+'/events');
+ for(const expected of ['offline','live','unknown','unverified']){
+  status=expected;tick();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(guest.data.broadcast,expected);
+  assert.equal(guest.data.token,undefined);
+ }
 });

@@ -25,6 +25,16 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now}={}){
   if(stream.user_id!==s.id||stream.user_login!==s.login||stream.type!=='live')throw Error('Channel mismatch');
   return 'live';
  }
+ function sessionKey(req){return req.headers.cookie?.match(/(?:^|;\s*)dinn_twitch=([a-f0-9]{64})(?:;|$)/)?.[1];}
+ async function refresh(key,s){
+   if(!s.pending&&(!s.checked||now()-s.checked>=retryMs)){
+    s.pending=readStream(s).then(status=>{s.status=status}).catch(e=>{
+     s.status='unknown';
+     if(e.status===401)sessions.delete(key);
+    }).finally(()=>{s.checked=now();s.pending=null});
+   }
+   await s.pending;
+ }
  const handle=async(req,res)=>{
   const url=new URL(req.url,origin);
   res.setHeader('Cache-Control','no-store');
@@ -39,19 +49,13 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now}={}){
   if(!get&&!['/twitch/start','/twitch/disconnect'].includes(path))return json(404,{});
   if(get?req.method!=='GET':req.method!=='POST'||req.headers.origin!==origin)return json(403,{});
   prune();
-  const key=req.headers.cookie?.match(/(?:^|;\s*)dinn_twitch=([a-f0-9]{64})(?:;|$)/)?.[1];
+  const key=sessionKey(req);
   const s=sessions.get(key);
   if(path==='/twitch/status'){
    if(!s?.token)return json(200,{configured});
-   if(!s.pending&&(!s.checked||now()-s.checked>=retryMs)){
-    s.pending=readStream(s).then(status=>{s.status=status}).catch(e=>{
-     s.status='unknown';
-     if(e.status===401)sessions.delete(key);
-    }).finally(()=>{s.checked=now();s.pending=null});
-   }
-   await s.pending;
+   await refresh(key,s);
    if(!sessions.has(key)||s.until<=now())return json(200,{configured});
-   return json(200,{configured,login:s.login,status:s.status,checked:s.checked});
+   return json(200,{configured,roomStatus:true,login:s.login,status:s.status,checked:s.checked});
   }
   if(path==='/twitch/disconnect'){
    sessions.delete(key);cookie('',0);return json(200,{configured});
@@ -80,6 +84,17 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now}={}){
    cookie(id,age);
    return redirect('/?twitch=connected#studio');
   }catch{return redirect('/?twitch=failed#studio')}
+ };
+ handle.roomStatus=(req,channel)=>{
+  const key=sessionKey(req);
+  const valid=()=>{const s=sessions.get(key);return s?.token&&s.until>now()&&s.login===channel?s:null};
+  if(!valid())return null;
+  return async()=>{
+   const session=valid();
+   if(!session)return 'unverified';
+   await refresh(key,session);
+   return valid()?session.status:'unverified';
+  };
  };
  handle.prune=prune;
  return handle;

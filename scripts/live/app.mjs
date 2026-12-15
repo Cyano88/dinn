@@ -182,6 +182,7 @@ async function request(action){
  return r.json();
 }
 function showConnection(s){
+ form.dataset.roomStatus=s.roomStatus?'verified':'manual';
  const login=s.login||'';
  if(linked!==login){
   stop();linked=login;fields.channel.value=login;fields.channel.readOnly=!!login;saveDraft();

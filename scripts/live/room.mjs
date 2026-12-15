@@ -173,6 +173,8 @@ function subscribe(id){
   });
   if(!host){
    channel=s.channel;
+   const status={live:'Live',offline:'Offline',unknown:'Status unavailable',checking:'Checking Twitch?',unverified:'Channel unverified'};
+   $('broadcast').textContent='@'+channel+' ? '+(status[s.broadcast]||'Twitch');
    $('meta').textContent=s.category+' · Suggested pair '+s.stock;
    $('twitch').href='https://www.twitch.tv/'+channel;
    $('twitch').textContent='Watch @'+channel+' on Twitch';
@@ -182,7 +184,7 @@ function subscribe(id){
  };
 }
 async function post(path,data){
- const r=await fetch('/rooms/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(8000)});
+ const r=await fetch((host&&path==='start'&&$('settings').dataset.roomStatus==='verified'?'/twitch':'')+'/rooms/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(8000)});
  if(!r.ok)throw Error('Request failed');
  return r.json();
 }

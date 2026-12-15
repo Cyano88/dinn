@@ -11,7 +11,7 @@ export function createRooms(viewerOrigin,now=Date.now){
  function tick(){
   for(const r of rooms.values()){
    if(now()>=r.until)finish(r);
-   else for(const res of r.listeners.keys())res.write(': ping\n\n');
+   else {void refreshRoom(r);for(const res of r.listeners.keys())res.write(': ping\n\n')}
   }
  }
  function online(r){
@@ -22,10 +22,19 @@ export function createRooms(viewerOrigin,now=Date.now){
   const audience=voter?{seat,code:r.codes.get(seat)}:{viewers:online(r),targets:r.targets};
   if(!voter)audience.keys=Object.fromEntries(audience.viewers.map(n=>[n,createHash('sha256').update(r.codes.get(n)).digest('hex')]));
   const example=!voter||!r.targets||r.targets.includes(seat)?r.example:null;
-  res.write('data: '+JSON.stringify({...r.show,...audience,example,counts:r.counts,selected:r.votes.get(voter)??-1,until:r.until})+'\n\n');
+  res.write('data: '+JSON.stringify({...r.show,...audience,broadcast:r.broadcast,example,counts:r.counts,selected:r.votes.get(voter)??-1,until:r.until})+'\n\n');
  }
  function notify(r){for(const [client,who] of r.listeners)update(r,client,who)}
- async function handle(req,res,owner){
+ async function refreshRoom(r){
+  if(!r.readStatus||r.checking||!r.listeners.size)return;
+  r.checking=true;
+  try{
+   const status=await r.readStatus().catch(()=>'unknown');
+   if(status==='unverified')r.readStatus=null;
+   if(r.broadcast!==status&&rooms.has(r.key)){r.broadcast=status;notify(r)}
+  }finally{r.checking=false}
+ }
+ async function handle(req,res,owner,bind){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('Referrer-Policy','no-referrer');
   const reply=(code,data={})=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(data))};
@@ -65,6 +74,8 @@ export function createRooms(viewerOrigin,now=Date.now){
    const key=id();
    const room={key,admin:id(),show:{title,prompt,choices,channel,category:show.category,stock:show.stock},
     counts:[0,0],votes:new Map(),codes:new Map(),seats:new Map(),next:1,listeners:new Map(),until:now()+3600000};
+   room.readStatus=bind?.(req,channel);
+   room.broadcast=room.readStatus?'checking':'unverified';
    rooms.set(key,room);
    return reply(201,{key:room.admin,link:viewerOrigin+'/#'+key});
   }

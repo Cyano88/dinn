@@ -37,6 +37,10 @@ export function createPreview(){
       }catch{}
       res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({ready}));return;
     }
+    if(owner&&req.url==='/twitch/rooms/start'){
+      req.url='/rooms/start';
+      return rooms.handle(req,res,true,twitch.roomStatus);
+    }
     if(req.url.startsWith('/rooms/'))return rooms.handle(req,res,owner);
     if(!owner&&!['/','/catalog.mjs','/room.mjs','/live.css','/dm.woff2','/mark.svg'].includes(req.url)){
       res.writeHead(404);res.end();return;

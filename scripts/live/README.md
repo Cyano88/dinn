@@ -30,7 +30,7 @@ Run `node --test scripts/live/*.test.mjs` to check the local services.
 
 Register a confidential Website Integration with the exact callback `http://localhost:4178/twitch/callback`. Set TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET on the server only. With an ignored .env.local file use `node --env-file=.env.local scripts/stack-live-preview.mjs`. Open http://localhost:4178/#studio and connect. The 127.0.0.1 alias supports manual preview only.
 
-The server validates the account after OAuth, requests no extra scopes and keeps the user token in memory for at most 45 minutes. Disconnect clears the local session. To revoke Twitch authorization, use Twitch account settings. The preview checks the verified channel through Helix every 30 seconds while the studio is visible. Other viewers cannot see this session. A typed channel name only opens the player.
+The server validates the account after OAuth, requests no extra scopes and keeps the user token in memory for at most 45 minutes. Disconnect clears the local session. To revoke Twitch authorization, use Twitch account settings. The preview checks the verified channel through Helix every 30 seconds while the studio is visible or its linked room has listeners. Open a room after connecting Twitch to share the verified channel status. Guests see only the status. Disconnecting or letting the session expire removes verification on the next room check. A typed channel name only opens the player.
 
 Run `node --test scripts/live/twitch.test.mjs` for offline checks with simulated Twitch responses. Verify a real broadcast separately before publishing live status.
 
