@@ -67,3 +67,7 @@ progress{width:100%;height:8px;accent-color:#296344;margin-bottom:12px}
 @media(prefers-reduced-motion:no-preference){#reveal:not([hidden]){animation:giftRise .3s ease-out}}
 @keyframes giftRise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 #meta{text-transform:none;letter-spacing:.04em}
+#earnings dl{display:grid;grid-template-columns:auto 1fr;gap:10px;font-size:14px}#earnings dd{margin:0;text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
+.feeControls{display:flex;align-items:end;gap:10px}.feeControls label{margin:0;flex:1;min-width:0}
+#earnings button{margin:0;flex:none}#giftActions a{display:inline-block;background:#1c3326;color:white;border-radius:24px;padding:12px 16px;font-size:14px;margin:4px 6px 4px 0}
+@media(max-width:500px){#earnings dl{grid-template-columns:1fr;gap:4px}#earnings dd{text-align:left;margin-bottom:6px}}

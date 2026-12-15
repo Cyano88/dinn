@@ -13,10 +13,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const rooms=createRooms('http://'+guestHost);
   setInterval(rooms.tick,10000).unref();
   const twitch=twitchApi();
+  let reader;
   setInterval(twitch.prune,60000).unref();
   const routes = new Map([
     ['/', ['text/html; charset=utf-8','live/index.html']],
     ['/room.mjs',['text/javascript','live/room.mjs']],
+    ['/earnings.mjs',['text/javascript','live/earnings.mjs']],
     ['/app.mjs',['text/javascript','live/app.mjs']],
     ['/catalog.mjs',['text/javascript','live/catalog.mjs']],
     ['/live.css',['text/css','live/live.css']],
@@ -29,6 +31,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if(req.url.startsWith('/rooms/'))return rooms.handle(req,res,owner);
     if(!owner&&!['/','/catalog.mjs','/room.mjs','/live.css','/dm.woff2','/mark.svg'].includes(req.url)){
       res.writeHead(404);res.end();return;
+    }
+    if(req.url.startsWith('/studio/stack-fees?')){
+      res.setHeader('Cache-Control','no-store');
+      res.setHeader('Content-Type','application/json');
+      const match=/^\/studio\/stack-fees\?percent=([1-9]\d?|100)$/.exec(req.url);
+      if(req.method!=='GET'||req.headers['sec-fetch-site']!=='same-origin'||!match){
+        res.writeHead(403);res.end('{}');return;
+      }
+      try{
+        reader??=(await import('./live/fee-reader.mjs')).feeReader();
+        res.end(JSON.stringify(await reader(Number(match[1]))));
+      }catch{res.writeHead(503);res.end('{}')}
+      return;
     }
     if(req.url.startsWith('/twitch/'))return twitch(req,res);
     const route = !owner&&req.url==='/'?['text/html; charset=utf-8','live/guest.html']:routes.get(req.url);

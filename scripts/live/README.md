@@ -39,3 +39,9 @@ Run `node --test scripts/live/twitch.test.mjs` for offline checks with simulated
 In an open room, expand Creator gifts. Enter an example creator fee amount and sample recipient count. The breakdown is private until you select Show example in room. Hide example removes the demo from all connected viewers. Only a host can change it. The example never reads a wallet, determines eligibility or transfers assets.
 
 The illustration assumes eight decimals. The community pool is half the entered amount rounded down to the nearest base unit. The creator keeps the difference. Equal shares round down and any remainder is shown separately in the pool. Before funded use, verify asset precision, available fees, recipient eligibility and actual distribution costs separately.
+
+## Private STACK fees
+
+Open the creator studio to check the verified STACK creator wallet on Base. The panel reads GOOGLc fees on demand, shares one read across requests for 30 seconds and hides results after 60 seconds. Only the host can request this breakdown. It is never broadcast to the room.
+
+Choose a whole percentage from 1 to 100. The gift budget rounds down to the nearest GOOGLc unit. The creator keeps the remainder. Network costs are separate. Opening Dinn passes only the launch address and percentage. On builds with gift handoff support, choose Gift fees to review the amount calculated from the connected creator's fee data. On older builds, use Copy amount and verify the current fees in Dinn. Recipients and wallet approval are still required.

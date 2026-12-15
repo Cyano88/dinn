@@ -51,12 +51,27 @@
 </form>
 <article><div id="cover"></div><div id="stage"></div><a id="watch" target="_blank" rel="noopener noreferrer" hidden>Watch on Twitch</a>
 <h2 id="draft"></h2><p id="pair"></p>
+<details class="giftDemo" id="earnings">
+<summary>STACK creator fees</summary>
+<p>Base · STACK / GOOGLc · Creator 0x1e63…d496</p>
+<div class="feeControls"><label>Share with community (%)
+<input type="number" id="percentage" value="50" min="1" max="100" step="1"></label>
+<button id="feeCheck">Check fees</button></div>
+<p role="status" id="feeNote"></p>
+<div id="estimate" hidden>
+<dl><dt>Available</dt><dd id="available"></dd>
+<dt>You keep</dt><dd id="keep"></dd><dt>Community budget</dt><dd id="share"></dd></dl>
+<div id="giftActions" hidden>
+<p>In Dinn, choose Gift fees and select launch followers or holders. Review the final split before approving.</p>
+<a id="continueGift" target="_blank" rel="noopener noreferrer">Open STACK in Dinn</a>
+<button id="copyShare">Copy amount</button>
+</div></div></details>
 <p id="roomInfo" role="status"></p>
 <section id="pollRoom" hidden><hr><small>Open room</small><h2 id="roomTitle"></h2>
 <p id="roomPrompt"></p><div class="answers"><strong id="pick0"></strong><progress id="bar0" max="1" aria-label="First choice"></progress>
 <strong id="pick1"></strong><progress id="bar1" max="1" aria-label="Second choice"></progress></div>
 <details class="giftDemo">
-<summary>Creator gifts · 50/50 preview</summary>
+<summary>Sample gift for viewers</summary>
 <p>Try a split using sample fees. No gifts will be sent.</p>
 <div class="sampleFields">
 <label>Fees in <span id="sampleSymbol"></span><input id="sampleFees" inputmode="decimal" value="0.1" maxlength="21"></label>
@@ -69,4 +84,4 @@
 <label>Viewer link<input readonly id="invite"></label><p>Anyone with this link on a connected device can vote. Edits apply to your next room.</p>
 <button class="primary" id="copyRoom">Copy link</button><button id="endRoom">End room</button></section></article></div>
 </section>
-</main><script type="module" src="/app.mjs"></script><script type="module" src="/room.mjs"></script></body></html>
+</main><script type="module" src="/app.mjs"></script><script type="module" src="/room.mjs"></script><script type="module" src="/earnings.mjs"></script></body></html>

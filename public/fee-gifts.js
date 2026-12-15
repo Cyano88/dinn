@@ -65,6 +65,23 @@ async function signGroup(review,{wallet,provider,sendTransaction},current,handof
  if(!/^0x[0-9a-f]{64}$/i.test(hash))throw Error('Check your wallet before retrying.');
  return hash;
 }
+export function giftHandoff(url,item){
+ const percent=/^#creator-gift=([1-9]\d?|100)$/.exec(url.hash);
+ const launch=new URLSearchParams(url.search).get('launch');
+ return percent&&Number(item.chainId)===8453&&launch?.toLowerCase()===item.token?.toLowerCase()&&launch?Number(percent[1]):0;
+}
+export function creatorGiftAmount(stock,percent){
+ if(!Number.isInteger(percent)||percent<1||percent>100||!Number.isInteger(stock.decimals)||stock.decimals<0||stock.decimals>36||
+    typeof stock.amount!=='string'||!/^\d{1,78}(?:\.\d+)?$/.test(stock.amount))return null;
+ const [whole,part='']=stock.amount.split('.');
+ if(part.length>stock.decimals)return null;
+ const unit=10n**BigInt(stock.decimals);
+ const total=BigInt(whole)*unit+BigInt(part.padEnd(stock.decimals,'0'));
+ const amount=total*BigInt(percent)/100n;
+ if(!amount)return null;
+ const fraction=String(amount%unit).padStart(stock.decimals,'0').replace(/0+$/,'');
+ return String(amount/unit)+(fraction?'.'+fraction:'');
+}
 export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTransaction,send,refresh,onWalletRecipient}){
  const dialog=document.createElement('dialog');dialog.className='fee-gift';
  const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
@@ -171,7 +188,8 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   },true);
   button(step<2?'Cancel review':'Stop remaining gifts',async()=>{await call('gift-group-cancel',{digest});dialog.close();});
  }
- function groupPreview(){
+ function groupPreview(percent=0){
+  if(typeof percent!=='number')percent=0;
   cleared();
   line('Each eligible wallet gets one share, even if it appears in both groups.');
   function audience(label){
@@ -183,6 +201,13 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   const label=make('label','Total in '+stock.symbol),amount=make('input','');
   amount.inputMode='decimal';amount.placeholder='0';label.append(amount);body.append(label);
   line('Available: '+stock.amount+' '+stock.symbol);
+  if(percent){
+   const preset=creatorGiftAmount(stock,percent);
+   if(preset){
+    amount.value=preset;
+    line(percent+'% of available '+stock.symbol+' fees. You can edit this amount.');
+   }else line('Too little for this split. Save fees for later.');
+  }
   const timing=make('label','Dinn wallets receive their gift'),duration=make('select','');
   for(const months of [0,1,3,6,12])duration.add(new Option(months?'After '+months+(months===1?' month':' months'):'Instantly',String(months)));
   duration.disabled=true;timing.append(duration);body.append(timing);
@@ -353,6 +378,13 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   if(groupEnabled&&!gift){
    const active=await call('gift-group-active');
    if(active.digest)return groupReview(active.digest);
+   if(!recipient){
+    const percent=giftHandoff(location,item);
+    if(percent){
+     history.replaceState(history.state,'',location.pathname+location.search);
+     return groupPreview(percent);
+    }
+   }
   }
   if(recipient&&!gift)return pick(recipient);
   if(gift?.state==='review'&&staleClaim(gift.terms.claim))return refreshClaim();
