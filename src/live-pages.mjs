@@ -1,0 +1,59 @@
+const escape=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+async function body(req){
+ const chunks=[];let size=0;
+ for await(const chunk of req){
+  size+=chunk.length;
+  if(size>1150000)return null;
+  chunks.push(Buffer.from(chunk));
+ }
+ try{return JSON.parse(Buffer.concat(chunks))}catch{return null}
+}
+export async function calendarRoute({req,res,path,site,post,shows,session,now,rooms,reject,profileFor}){
+ const route=path.match(/^\/live\/shows\/([a-f0-9-]{36})(?:\/(cover|status))?$/);
+ if(!route&&!['/live/program','/live/studio/schedule'].includes(path))return false;
+ const send=(value,code=200,type='application/json')=>{
+  res.writeHead(code,{'Content-Type':type});
+  res.end(type==='application/json'?JSON.stringify(value):value);
+  return true;
+ };
+ try{
+  if(path==='/live/studio/schedule'){
+   if(!session||session.until<=now())return send({error:'Reopen Creator Studio to reconnect.'},403);
+   const store=await shows();
+   if(!post)return send({events:await store.mine(session.owner)});
+   const data=await body(req);
+   if(!data||typeof data!=='object'||data.token||data.launch)return send({error:'Check your show details.'},400);
+   if(data.listed&&!await profileFor(session.owner))return send({error:'Link your X profile to schedule a public show.'},403);
+   if(session.until<=now())return send({error:'Reopen Creator Studio to reconnect.'},403);
+   return send(await store.schedule(session.owner,data));
+  }
+  if(post){reject(405);return true}
+  const store=await shows();
+  if(!route){
+   const {upcoming,recent}=await store.program();
+   const live=rooms.directory();
+   const profiles=await store.profiles(live.map(r=>r.showId));
+   return send({upcoming,recent:recent.filter(e=>!rooms.liveEvent(e.id)),profiles});
+  }
+  const [,id,kind]=route;
+  if(kind==='cover'){
+   const data=await store.cover(id);
+   if(!data){reject();return true}
+   return send(Buffer.from(data),200,'image/jpeg');
+  }
+  const event=await store.event(id);
+  if(!event){reject();return true}
+  if(kind==='status')return send({event,watch:rooms.liveEvent(id)});
+  const title=escape(event.title),url=site+path;
+  const desc=escape(event.description||event.categoryName);
+  return send('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+   '<title>'+title+' · Dinn LIVE</title><meta property="og:title" content="'+title+' · Dinn LIVE"><meta property="og:description" content="'+desc+'">'+
+   '<meta property="og:url" content="'+url+'">'+(event.cover?'<meta property="og:image" content="'+url+'/cover"><meta name="twitter:card" content="summary_large_image">':'')+
+   '<link rel="stylesheet" href="/live/episode.css"><body><main><a href="/?live=discover"><img width="24" src="/brand/dinn-mark-dark.svg" alt=""> Dinn LIVE</a>'+
+   (event.cover?'<img class="cover" src="'+path+'/cover" alt="">':'')+'<p>'+escape(event.handle?'@'+event.handle+' · ':'')+escape(event.categoryName)+'</p>'+
+   '<h1>'+title+'</h1><p>'+desc+'</p><time></time><strong role="status"></strong><footer><a id="action" hidden></a><button>Share show</button></footer></main>'+
+   '<script type="module" src="/live/episode.mjs"></script></body></html>',200,'text/html; charset=utf-8');
+ }catch(e){
+  return e.status===400?send({error:e.message},400):send({error:'Schedule unavailable. Try again shortly.'},503);
+ }
+}

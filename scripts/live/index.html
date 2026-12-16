@@ -30,6 +30,8 @@
 <div class="split">
 <form id="settings">
 <div class="studio-title"><h1>Creator Studio</h1><a class="studio-link" href="#browse"><svg class="direction-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z"/></svg>Show templates</a></div>
+<div id="scheduleModes" hidden><button type="button" aria-pressed="true" id="goNow">Go live now</button><button type="button" aria-pressed="false" id="goLater">Schedule for later</button></div>
+<div id="episodes" hidden></div><p role="status" id="calendarMessage"></p>
 <label id="showSelector" hidden>My shows<select name="showId" id="showId"><option value="">Start a new show</option></select></label>
 <label><span id="titleLabel">Show name</span><input name="title" required maxlength="58" placeholder="Name your show"></label>
 <p id="showHint" role="status"></p>
@@ -48,6 +50,12 @@
 </details>
 <label class="enable-poll" id="giftOption" hidden><input type="checkbox" name="giftSource" id="giftSource" value="stack"> Offer gifts from STACK fees</label>
 <label id="listingOption">Stream visibility<select id="listed"><option value="link">Link only</option><option value="public">Public</option></select><small id="visibilityNote">Anyone with your link can watch.</small></label>
+<div id="scheduleDetails" hidden>
+<label>Start time · <span id="zone"></span><input type="datetime-local" id="scheduleTime"></label>
+<div id="dateOnly"><label>Description (optional)<textarea rows="2" id="synopsis" maxlength="320"></textarea></label>
+<label>Cover (optional) · 16:9<input type="file" id="episodePhoto" accept="image/jpeg,image/webp,image/png"></label></div>
+<p>Start your stream on Twitch, then go live here at the scheduled time.</p></div>
+<button type="button" id="scheduleSave" class="primary" hidden>Schedule show</button>
 <div class="studioActions"><button class="primary" id="startRoom" value="room">Go live on Dinn</button>
 <button value="viewer">View as viewer</button>
 <button value="player">Test video</button><button type="button" id="close" hidden>Close player</button></div>

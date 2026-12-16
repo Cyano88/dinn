@@ -135,7 +135,7 @@ async function loadShows(){
   }
  }catch{$('showHint').textContent='Could not load your shows. Reopen Studio to try again.'}
 }
-window.addEventListener('DOMContentLoaded',loadShows,{once:true});
+window.addEventListener('DOMContentLoaded',async()=>{await loadShows();if(hostedRoom&&!location.pathname.includes('/watch/')){const m=await import('./schedule.mjs');m.mountSchedule(form,loadShows,draft)}},{once:true});
 function viewer(){
  $('samplePoll').hidden=!$('enablePoll').checked;
  const s=shows[fields.category.value];
@@ -261,7 +261,7 @@ function readiness(s={}){
 }
 readiness();
 function showConnection(s){
- if(linked!==(s.login||'')){$('listed').value='link';listing()}
+ if(!form.dataset.eventId&&!form.classList.contains('scheduling')&&linked!==(s.login||'')){$('listed').value='link';listing()}
  readiness(s);
  form.dataset.roomStatus=s.roomStatus?'verified':'manual';
  const login=s.login||'';

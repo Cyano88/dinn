@@ -27,6 +27,14 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   }
   return null;
  }
+ function liveEvent(id){
+  if(!id)return null;
+  for(const r of rooms.values()){
+   if(r.show.eventId===id&&r.broadcast==='live'&&r.until>now()&&r.readStatus?.snapshot?.()&&[...r.listeners.values()].includes(undefined))
+    return '/live/watch/#'+r.key;
+  }
+  return null;
+ }
  function directory(){
   const entries=[];
   for(const r of rooms.values()){
@@ -34,7 +42,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
    const stream=r.readStatus?.snapshot?.();
    if(!stream)continue;
    const {title,category,stock,channel}=r.show;
-   entries.push({title,category,showName:r.show.showName,showId:r.show.showId,channel,profile:r.profile,link:'/live/watch/#'+r.key,
+   entries.push({title,category,eventId:r.show.eventId,showName:r.show.showName,showId:r.show.showId,channel,profile:r.profile,link:'/live/watch/#'+r.key,
     attendance:attendance(r),twitchViewers:stream.viewers,thumbnail:stream.thumbnail});
   }
   return entries.sort((a,b)=>b.attendance-a.attendance);
@@ -153,9 +161,15 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
       room.creator=host.owner;
      }else if(data.giftSource)return reply(400);
      if(data.token||data.launch||data.showId&&typeof data.showId!=='string')return reply(400);
+     if(data.eventId&&!data.showId)return reply(400);
      const saved=await host.save({id:data.showId,title,category:data.category});
      if(!saved)return reply(409,{error:'Choose an existing show or use a different show name.'});
      if(!host.valid()||!room.readStatus.snapshot()||rooms.size>=10)return reply(409);
+     if(host.startEvent){
+      const event=await host.startEvent({id:data.eventId,showId:saved.id,title,listed:room.listed,revision:data.revision});
+      if(!event)return reply(409,{error:'Schedule changed. Reopen Studio before going live.'});
+      room.show.eventId=event.id;
+     }
      room.owner=host.owner;room.category=data.category;
      room.show.showId=saved.id;
      room.show.showName=saved.title;
@@ -227,5 +241,5 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   }
   return reply(404);
  }
- return {handle,current,tick,directory,activeSeats,syncLinks};
+ return {handle,current,liveEvent,tick,directory,activeSeats,syncLinks};
 }

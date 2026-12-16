@@ -1,0 +1,117 @@
+const $=id=>document.getElementById(id);
+const local=ms=>new Date(ms-new Date(ms).getTimezoneOffset()*60000).toISOString().slice(0,16);
+async function photo(file){
+ if(!file)return;
+ const bitmap=await createImageBitmap(file);
+ const canvas=document.createElement('canvas');canvas.width=960;canvas.height=540;
+ const w=bitmap.width,h=bitmap.height,k=Math.max(960/w,540/h);
+ canvas.getContext('2d').drawImage(bitmap,(960-w*k)/2,(540-h*k)/2,w*k,h*k);
+ bitmap.close();return canvas.toDataURL('image/jpeg',.84);
+}
+export function mountSchedule(form,loadShows,draft){
+ const fields=form.elements,info=$('calendarMessage'),list=$('episodes'),save=$('scheduleSave');
+ $('scheduleModes').hidden=false;
+ $('zone').textContent=Intl.DateTimeFormat().resolvedOptions().timeZone;
+ let moving,version=0;
+ const query=new URLSearchParams(location.search);
+ let selected=query.get('episode');
+ function reset(){
+  delete form.dataset.eventId;delete form.dataset.revision;
+  fields.title.readOnly=$('listed').disabled=false;
+ }
+ function mode(later,event){
+  reset();moving=event;
+  form.classList.toggle('scheduling',later);
+  $('goNow').setAttribute('aria-pressed',String(!later));
+  $('goLater').setAttribute('aria-pressed',String(later));
+  $('scheduleDetails').hidden=save.hidden=!later;
+  $('dateOnly').hidden=!!event;
+  fields.channel.required=!later;
+  $('showHint').hidden=later;
+  info.textContent='';
+  if(later)$('scheduleTime').value=local(event?.starts||Date.now()+7200000);
+  save.textContent=event?'Save new time':'Schedule show';
+  if(event){
+   $('showId').value=event.showId;
+   $('showId').dispatchEvent(new Event('change'));
+   fields.title.value=event.title;
+   $('listed').value=event.listed?'public':'link';
+   $('listed').dispatchEvent(new Event('change'));
+   fields.title.readOnly=$('listed').disabled=true;
+   form.dataset.eventId=event.id;form.dataset.revision=event.revision;
+   draft();
+   info.textContent=later?'Reschedule '+event.title:'Ready to start '+event.title+'. Check Twitch below.';
+   form.scrollIntoView({block:'start'});
+  }
+ }
+ $('showId').addEventListener('change',()=>{reset();if(moving&&$('showId').value!==moving.showId)mode(true);info.textContent=''});
+ $('goNow').onclick=()=>mode(false);
+ $('goLater').onclick=()=>mode(true);
+ async function request(data){
+  const res=await fetch('/live/studio/schedule',{method:data?'POST':'GET',body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(12000)});
+  const value=await res.json();
+  if(!res.ok)throw Error(value.error||'Reopen Creator Studio.');
+  return value;
+ }
+ const button=(label,click)=>{
+  const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=click;return b;
+ };
+ async function refresh(){
+  const v=++version;
+  try{
+   const {events}=await request();
+   if(v!==version)return;
+   list.replaceChildren();list.hidden=!events.length;
+   for(const event of events){
+    const item=document.createElement('article'),date=document.createElement('p'),link=document.createElement('a');
+    link.textContent=event.title;link.href='/live/shows/'+event.id;link.target='_blank';link.rel='noopener';
+    date.textContent=(event.listed?'Public':'Link only')+' · '+new Date(event.starts).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+    const cancel=button('Cancel',async()=>{
+     if(!confirm('Cancel '+event.title+'? Anyone with a reminder will see the cancellation.'))return;
+     cancel.disabled=true;
+     try{
+      await request({action:'cancel',id:event.id,revision:event.revision});
+      if(form.dataset.eventId===event.id)mode(false);
+      await refresh();
+     }catch(e){info.textContent=e.message;cancel.disabled=false}
+    });
+    const copy=button('Share',async()=>{
+     try{
+      if(navigator.share)await navigator.share({title:event.title,url:link.href});
+      else{await navigator.clipboard.writeText(link.href);copy.textContent='Copied';setTimeout(()=>copy.textContent='Share',1800)}
+     }catch(e){if(e.name!=='AbortError')info.textContent='Open the show title to share its link.'}
+    });
+    item.append(link,date,button('Set up stream',()=>mode(false,event)),copy,button('Reschedule',()=>mode(true,event)),cancel);
+    list.append(item);
+    if(selected===event.id){selected=null;mode(false,event)}
+   }
+  }catch{info.textContent='Schedule unavailable. Reopen Studio to try again.'}
+ }
+ save.onclick=async()=>{
+  const starts=new Date($('scheduleTime').value).getTime();
+  if(!fields.title.reportValidity())return;
+  if(!Number.isFinite(starts)||starts<=Date.now()){info.textContent='Choose a future time.';return}
+  if(save.disabled)return;
+  save.disabled=true;
+  try{
+   const data=moving?{action:'move',id:moving.id,revision:moving.revision,starts}:
+    {action:'create',starts,showId:$('showId').value,title:fields.title.value,category:Number(fields.category.value),
+    description:$('synopsis').value,listed:$('listed').value==='public'};
+   if(!moving)data.cover=await photo($('episodePhoto').files[0]);
+   const result=await request(data);
+   $('synopsis').value=$('episodePhoto').value='';
+   mode(false);
+   await Promise.all([loadShows(),refresh()]);
+   if(result.showId){$('showId').value=result.showId;$('showId').dispatchEvent(new Event('change'))}
+   info.textContent='Scheduled. Open the show to share it.';
+  }catch(e){info.textContent=e.message||'Check your connection and reopen Studio.'}
+  finally{save.disabled=false}
+ };
+ form.addEventListener('submit',e=>{if(form.classList.contains('scheduling')){e.preventDefault();e.stopImmediatePropagation();save.click()}},true);
+ form.addEventListener('show-opened',()=>{mode(false);void refresh()});
+ if(query.has('show')&&Array.from($('showId').options).some(o=>o.value===query.get('show'))){
+  $('showId').value=query.get('show');$('showId').dispatchEvent(new Event('change'));
+ }
+ if(query.has('plan'))mode(true);
+ void refresh();
+}

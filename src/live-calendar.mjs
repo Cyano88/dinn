@@ -1,0 +1,146 @@
+import {randomUUID} from 'node:crypto';
+import {shows} from '../scripts/live/catalog.mjs';
+
+export const calendarSchema=`
+ CREATE TABLE IF NOT EXISTS dinn_live_events(
+  id uuid PRIMARY KEY,show_id uuid NOT NULL REFERENCES dinn_live_shows(id),
+  title text NOT NULL,description text NOT NULL,starts bigint NOT NULL,
+  listed boolean NOT NULL,cover bytea,revision integer NOT NULL DEFAULT 1,
+  state text NOT NULL DEFAULT 'scheduled',updated bigint NOT NULL
+ );
+ CREATE INDEX IF NOT EXISTS dinn_live_event_time ON dinn_live_events(state,starts);
+ CREATE INDEX IF NOT EXISTS dinn_live_event_show ON dinn_live_events(show_id);
+ CREATE TABLE IF NOT EXISTS dinn_live_reminders(
+  viewer text NOT NULL,event_id uuid NOT NULL REFERENCES dinn_live_events(id),
+  enrolled integer NOT NULL,seen text,PRIMARY KEY(viewer,event_id)
+ );`;
+const idPattern=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const valid=id=>typeof id==='string'&&idPattern.test(id);
+const grace=900000;
+const bad=message=>{throw Object.assign(Error(message),{status:400})};
+const fields=`e.id,e.title,e.description,e.starts,e.listed,e.state,e.revision,
+ e.cover IS NOT NULL AS cover,s.id AS "showId",s.title AS "showName",s.category,
+ p.handle,p.avatar`;
+const join=` FROM dinn_live_events e JOIN dinn_live_shows s ON s.id=e.show_id
+ LEFT JOIN dinn_community_profiles p ON p.owner=s.owner `;
+function clean(row){
+ return {...row,starts:Number(row.starts),categoryName:shows[row.category]?.category||'Other'};
+}
+async function image(value){
+ if(!value)return null;
+ if(typeof value!=='string'||value.length>1100000||!/^data:image\/jpeg;base64,/.test(value))bad('Choose a smaller cover.');
+ try{
+  const sharp=(await import('sharp')).default;
+  const input=sharp(Buffer.from(value.split(',')[1],'base64'),{limitInputPixels:5000000});
+  if((await input.metadata()).format!=='jpeg')throw Error();
+  return await input.rotate().resize(960,540).jpeg({quality:84}).toBuffer();
+ }catch{bad('Choose a valid photo.')}
+}
+export function calendar(db,now=Date.now){
+ return {
+  async schedule(owner,data){
+   const {action,id,revision,starts}=data;
+   const sql=await db(),at=now();
+   if(action!=='cancel'&&(!Number.isSafeInteger(starts)||starts<=at||starts>8640000000000000))bad('Choose a future date and time.');
+   if(action==='cancel'||action==='move'){
+    if(!valid(id)||!Number.isInteger(revision))bad('Select a scheduled show.');
+    const result=await sql.query(`UPDATE dinn_live_events e SET revision=e.revision+1,updated=$4,
+     state=$5,starts=COALESCE($6::bigint,e.starts) FROM dinn_live_shows s
+     WHERE s.id=e.show_id AND s.owner=$1 AND e.id=$2 AND e.revision=$3 AND e.state='scheduled' RETURNING e.id`,
+     [owner,id,revision,at,action==='cancel'?'cancelled':'scheduled',action==='cancel'?null:starts]);
+    if(!result.rows.length)bad('This schedule changed. Reopen Studio to refresh.');
+    return result.rows[0];
+   }
+   const {showId,category,listed}=data;
+   const title=typeof data.title==='string'?data.title.trim():'';
+   const description=typeof data.description==='string'?data.description.trim():'';
+   if(action!=='create'||!title||title.length>58||description.length>320||typeof listed!=='boolean'||
+      !Number.isInteger(category)||!shows[category]||(showId&&!valid(showId)))bad('Check the show details.');
+   const cover=await image(data.cover);
+   if(starts<=now())bad('Choose a future date and time.');
+   const q=showId?'SELECT id FROM dinn_live_shows WHERE id=$1 AND owner=$2 AND category=$3':
+    'INSERT INTO dinn_live_shows(id,owner,category,title) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id';
+   const result=await sql.query(`WITH target AS (${q})
+     INSERT INTO dinn_live_events(id,show_id,title,description,starts,listed,cover,updated)
+     SELECT $5,id,$4,$6,$7,$8,$9,$10 FROM target RETURNING id,show_id AS "showId"`,
+     [showId||randomUUID(),owner,category,title,randomUUID(),description,starts,listed,cover,at]);
+   if(!result.rows.length)bad('Choose your existing show or enter a new name.');
+   return result.rows[0];
+  },
+  async mine(owner){
+   return (await (await db()).query('SELECT '+fields+join+"WHERE s.owner=$1 AND e.state='scheduled' ORDER BY starts",[owner])).rows.map(clean);
+  },
+  async profiles(ids){
+   if(!ids.length)return {};
+   const {rows}=await (await db()).query('SELECT s.id,p.handle,p.avatar FROM dinn_live_shows s JOIN dinn_community_profiles p ON p.owner=s.owner WHERE s.id=ANY($1::uuid[])',[ids]);
+   return Object.fromEntries(rows.map(r=>[r.id,{handle:r.handle,avatar:r.avatar}]));
+  },
+  async followed(viewer){
+   const {rows}=await (await db()).query('SELECT s.id,s.title,p.handle FROM dinn_show_follows f JOIN dinn_live_shows s ON s.id=f.show_id LEFT JOIN dinn_community_profiles p ON p.owner=s.owner WHERE f.follower=$1 ORDER BY s.title',[viewer]);
+   return rows;
+  },
+  async program(){
+   const sql=await db();
+   const read=async(condition,cutoff)=>(await sql.query('SELECT '+fields+join+'WHERE e.listed AND '+condition,[cutoff])).rows.map(clean);
+   const upcoming=await read("e.state='scheduled' AND e.starts>$1 ORDER BY e.starts",now()-grace);
+   const recent=await read("e.state='started' AND e.updated>$1 ORDER BY e.updated DESC LIMIT 12",now()-7*86400000);
+   return {upcoming,recent};
+  },
+  async event(id){
+   if(!valid(id))return null;
+   const row=(await (await db()).query('SELECT '+fields+join+'WHERE e.id=$1',[id])).rows[0]??null;
+   return row?clean(row):null;
+  },
+  async cover(id){
+   if(!valid(id))return null;
+   return (await (await db()).query('SELECT cover FROM dinn_live_events WHERE id=$1',[id])).rows[0]?.cover;
+  },
+  async startEvent(owner,{id,showId,title,listed,revision}){
+   if(!valid(showId))return null;
+   const sql=await db();
+   if(!id){
+    return (await sql.query(`INSERT INTO dinn_live_events(id,show_id,title,description,starts,listed,updated,state)
+     SELECT $1,id,$2,'',$3,$4,$3,'started' FROM dinn_live_shows WHERE id=$5 AND owner=$6 RETURNING id`,
+     [randomUUID(),title,now(),listed,showId,owner])).rows[0]??null;
+   }
+   if(!valid(id)||!Number.isInteger(revision))return null;
+   return (await sql.query(`UPDATE dinn_live_events e SET state='started',updated=$1
+    FROM dinn_live_shows s WHERE e.show_id=s.id AND s.id=$2 AND s.owner=$3 AND e.id=$4
+    AND e.title=$5 AND e.listed=$6 AND e.revision=$7 AND e.state='scheduled' RETURNING e.id`,
+    [now(),showId,owner,id,title,listed,revision])).rows[0]??null;
+  },
+  async remind(viewer,{id,enabled}){
+   if(!valid(id)||typeof enabled!=='boolean')bad('Choose a show.');
+   const sql=await db();
+   if(!enabled)await sql.query('DELETE FROM dinn_live_reminders WHERE viewer=$1 AND event_id=$2',[viewer,id]);
+   else{
+    const result=await sql.query(`INSERT INTO dinn_live_reminders(viewer,event_id,enrolled)
+     SELECT $1,id,revision FROM dinn_live_events WHERE id=$2 AND state='scheduled' AND starts>$3
+     ON CONFLICT(viewer,event_id) DO UPDATE SET viewer=EXCLUDED.viewer RETURNING event_id`,[viewer,id,now()-grace]);
+    if(!result.rows.length)bad('This episode is no longer scheduled.');
+   }
+   return {enabled};
+  },
+  async alerts(viewer,live,read=[]){
+   const sql=await db();
+   const rows=(await sql.query('SELECT '+fields+',r.enrolled,r.seen'+join+`JOIN dinn_live_reminders r ON r.event_id=e.id
+    WHERE r.viewer=$1 AND (e.starts>$2 OR e.updated>$2) ORDER BY e.starts`,[viewer,now()-7*86400000])).rows;
+   const alerts=[],ids=[];
+   for(const row of rows){
+    const e=clean(row),left=e.starts-now();
+    if(e.state==='scheduled'&&left>-grace)ids.push(e.id);
+    const kind=e.state==='cancelled'?'cancelled':live(e.id)?'live':
+     e.state==='started'||left<=-grace?null:left<=grace?'soon':e.enrolled<e.revision?'moved':null;
+    if(!kind)continue;
+    if(!ids.includes(e.id))ids.push(e.id);
+    const stamp=e.id+'-'+e.revision+'-'+kind;
+    if(e.seen!==stamp&&read.includes(stamp)){
+     await sql.query('UPDATE dinn_live_reminders SET seen=$1 WHERE viewer=$2 AND event_id=$3',[stamp,viewer,e.id]);
+     e.seen=stamp;
+    }
+    alerts.push({id:e.id,title:e.title,starts:e.starts,kind,stamp,unread:e.seen!==stamp});
+   }
+   return {ids,alerts};
+  }
+ };
+}

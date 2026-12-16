@@ -5,7 +5,7 @@ import {liveRouter} from '../../src/hosted-live.mjs';
 
 const site='https://dinnlabs.com';
 function harness(config={},host="dinnlabs.com",online=false){
- const router=liveRouter({store:{list:async()=>[],start:async(owner,data)=>({...data,id:'test'})},canGift:async()=>false,verify:async t=>t==='operator',env:{...config,TWITCH_CLIENT_ID:'demo',TWITCH_CLIENT_SECRET:'private'},
+ const router=liveRouter({store:{startEvent:async()=>({id:"broadcast"}),list:async()=>[],start:async(owner,data)=>({...data,id:'test'})},canGift:async()=>false,verify:async t=>t==='operator',env:{...config,TWITCH_CLIENT_ID:'demo',TWITCH_CLIENT_SECRET:'private'},
  request:async(url,opts)=>{
   if(url.endsWith('/token')){
    assert.equal(opts.body.get('redirect_uri'),site+'/live/twitch/callback');

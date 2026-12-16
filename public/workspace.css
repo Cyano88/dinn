@@ -778,3 +778,27 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
  .stream-bar button{font-size:13px}
  .stream-bar .studio-link{padding:10px 12px}
 }
+
+.stream-grid.solo{grid-template-columns:min(100%,680px)}
+.stream-card{position:relative}
+.stream-card:has(.stream-avatar)>:is(strong,span){margin-left:46px}
+.stream-avatar{position:absolute;width:36px;height:36px;object-fit:cover;border-radius:50%;bottom:5px;left:0}
+#live-view .stream-state:not(:empty){min-height:118px;gap:4px;text-align:center;background:#f5f8f5;border-radius:16px}
+.air-filter{margin:0 0 16px;border:1px solid #dbe5dc;background:#fff;color:inherit;padding:9px 12px;border-radius:12px;font:inherit;font-size:14px}
+.air-list h2,.air-dialog h2{font-size:20px;letter-spacing:-.035em;margin:26px 0 14px}
+.air-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,275px),1fr));gap:14px}
+.air-grid article{border-radius:16px;padding:16px;border:1px solid #e0e8e0;overflow-wrap:anywhere}
+.air-grid img{width:100%;aspect-ratio:16/9;border-radius:10px;display:block;margin-bottom:12px}
+.air-grid strong{font-size:13px;color:#2c7047}
+.air-grid a,.air-dialog a{display:block;text-decoration:none;color:#192f21;font-weight:650;margin:5px 0}
+.air-grid span,.air-dialog span{display:block;font-size:14px;color:#5c7163;font-weight:400}
+.air-grid button,.air-dialog button{padding:10px 14px;font:inherit;font-size:14px;font-weight:600;border:none;border-radius:12px;background:#eef4ef;color:#21462c;margin:14px 6px 0 0}
+.air-grid button[aria-pressed=false]{background:#1c2b22;color:white}
+.air-dialog{width:min(400px,90vw);padding:22px;border:0;border-radius:20px;color:#1c2b22}
+.air-dialog h2{margin-top:0}
+.air-dialog a{padding:10px 0;border-bottom:1px solid #e4ebe5}
+.air-dialog::backdrop{background:#0d271c55}
+.air-bell{position:relative}
+.air-bell.unread:after{content:'';position:absolute;right:6px;top:6px;background:#097940;border:2px solid white;width:9px;height:9px;border-radius:50%}
+.air-bell svg{width:22px;height:22px}
+@media(max-width:530px){.stream-bar .stream-tabs{gap:12px}.stream-bar .stream-tabs button{font-size:13px}.stream-bar .studio-link{padding:9px 10px}}

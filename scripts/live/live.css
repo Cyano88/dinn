@@ -327,3 +327,17 @@ button[aria-busy=true]::before{
 @media(prefers-reduced-motion:no-preference){button[aria-busy=true]::before{animation:dinn-ring .75s linear infinite}}
 
 #showHint{color:#516257;font-size:14px;line-height:1.4;margin:6px 0}#showHint:empty{display:none}
+
+#scheduleModes{display:flex;background:#eff3ef;padding:4px;border-radius:14px;gap:4px}
+#scheduleModes button{background:none;border:0;flex:1;margin:0;font-size:14px;min-height:42px;padding:6px;color:#44594a}
+#scheduleModes [aria-pressed=true]{background:white;color:#182f22;box-shadow:0 1px 5px #10291914}
+#settings.scheduling :is(#connection,label:has(input[name=channel]),#streamHint,.enable-poll,#pollEditor,.studioActions,#status){display:none!important}
+#calendarMessage:empty{display:none}
+#episodes{max-height:280px;overflow:auto;margin-top:12px}
+#episodes article{padding:12px 2px;box-shadow:none;border:0;border-bottom:1px solid #e4ebe5;border-radius:0;overflow-wrap:anywhere}
+#episodes p{margin:4px 0;font-size:13px}
+#episodes button{font-size:13px;margin:4px 6px 0 0;padding:8px;background:#eef3ef;color:#23402c}
+#episodes a{font-weight:650;color:inherit}
+#scheduleDetails textarea{display:block;font:inherit;font-weight:400;resize:vertical;width:100%;padding:12px;margin-top:6px;border-radius:12px;border:1px solid #d5ded8}
+#scheduleDetails input{min-width:0;max-width:100%}
+#scheduleSave{width:100%;margin:8px 0}

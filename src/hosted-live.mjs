@@ -1,3 +1,4 @@
+import {calendarRoute} from './live-pages.mjs';
 import {readFile} from 'node:fs/promises';
 import {randomBytes} from 'node:crypto';
 import {liveOperatorId} from './waitlist.mjs';
@@ -7,7 +8,7 @@ import {createRooms} from '../scripts/live/rooms.mjs';
 import {twitchApi} from '../scripts/live/twitch.mjs';
 
 
-const assets=new Set(['player.html','player.mjs','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
+const assets=new Set(['player.html','player.mjs','schedule.mjs','episode.mjs','episode.css','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
 async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
@@ -61,6 +62,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
    res.setHeader('Set-Cookie','dinn_studio='+id+'; Secure; HttpOnly; SameSite=Lax; Path=/live; Max-Age=3600');
    return reject(204);
   }
+  if(await calendarRoute({req,res,path,site,post,shows,session:sessions.get(cookie),now,rooms,reject,profileFor}))return;
   if(path==='/live/directory'&&!post){
    res.writeHead(200,{'Content-Type':'application/json'});
    return res.end(JSON.stringify({rooms:rooms.directory()}));
@@ -93,6 +95,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
    const host={
     owner:session.owner,
     canGift:()=>canGift(session.owner),
+    startEvent:async data=>(await shows()).startEvent(session.owner,data),
     save:async data=>(await shows()).start(session.owner,data),
     valid:()=>session===sessions.get(cookie)&&session.until>now()
    };
@@ -134,6 +137,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
   res.writeHead(200,{'Content-Type':(asset?(file.endsWith('.css')?'text/css':'text/javascript'):'text/html')+'; charset=utf-8'});
   res.end(data);
  }
+ route.liveEvent=id=>rooms.liveEvent(id);
  route.publicShow=id=>rooms.directory().some(r=>r.showId===id);
  route.review=async(action,data,context)=>{
   const result=await members(action,data,context);
@@ -143,6 +147,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
  return route;
 }
 let active;
+export const liveEvent=id=>active?.liveEvent(id)||null;
 export const publicShow=id=>active?.publicShow(id)===true;
 export function hostedGiftRequest(...args){
  if(!active)throw Object.assign(Error('Reopen the stream on Dinn.'),{status:409});

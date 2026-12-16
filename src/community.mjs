@@ -70,7 +70,7 @@ export async function canGiftStack(owner){
  return giftWallet(await identity().users()._get(owner))?.toLowerCase()===stack.account;
 }
 export async function communityRequest(action,data,req,{db=database,verify=async token=>(await identity().utils().auth().verifyAccessToken(token)).user_id,lookup=id=>identity().users()._get(id)}={}){
- if(!action.startsWith('gift-')&&!['show-follow','show-following','live-chat','list','profile','join','follow','launch-follow','launch-followers','launch-holders','launch-following'].includes(action))throw fail(404,'Unknown Community action.');
+ if(!action.startsWith('gift-')&&!['show-alerts','show-remind','show-follow','show-following','live-chat','list','profile','join','follow','launch-follow','launch-followers','launch-holders','launch-following'].includes(action))throw fail(404,'Unknown Community action.');
  const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
  if(!token||token.length>12000)throw fail(401,'Sign in to open Community.');
  let owner;
@@ -83,7 +83,12 @@ export async function communityRequest(action,data,req,{db=database,verify=async
  if(isolated&&action==='live-chat'){
   await communityRequest('join',{},req,{db:async()=>sql,verify:async()=>owner,lookup});
  }
- if(action==='show-following')return {ids:await creatorShows.following(owner)};
+ if(action==='show-remind')return creatorShows.remind(owner,data);
+ if(action==='show-alerts'){
+  const {liveEvent}=await import('./hosted-live.mjs');
+  return creatorShows.alerts(owner,liveEvent,Array.isArray(data.read)?data.read.slice(0,50):[]);
+ }
+ if(action==='show-following'){const shows=await creatorShows.followed(owner);return {ids:shows.map(s=>s.id),shows}}
  if(action==='show-follow'){
   if(typeof data.id!=='string'||!uuid.test(data.id)||typeof data.follow!=='boolean')throw fail(400,'Choose a show.');
   if(data.follow){

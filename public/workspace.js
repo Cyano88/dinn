@@ -140,7 +140,7 @@ function savePage(name,community=null){
  if(!user)return;
  const url=new URL(location.href);
  if(name!=='community'||(typeof community==='object'?community?.selected:community)!==url.searchParams.get('member'))url.searchParams.delete('member');
- url.searchParams.delete('community');url.searchParams.delete('live');url.searchParams.delete('reconnect');url.searchParams.delete('studioError');
+ url.searchParams.delete('episode');url.searchParams.delete('community');url.searchParams.delete('live');url.searchParams.delete('reconnect');url.searchParams.delete('studioError');
  if(name!=='assistant'){
   url.searchParams.delete('research');
   if(url.hash.startsWith('#idea='))url.hash='';
@@ -1754,7 +1754,7 @@ let restoredPageOwner=null;
 window.addEventListener('launchflow:auth',()=>{
  if(!user){showLive(false);restoredPageOwner=null;return;}
  if(restoredPageOwner===user)return;
- restoredPageOwner=user;
+ restoredPageOwner=user;showLive(false);
  if(new URLSearchParams(location.search).get('studioError')==='session'){
   linkedMember=null;view('assistant');
   recordSetupReply('Open Dinn LIVE','Your studio session could not start. Allow site cookies and reopen the studio.');

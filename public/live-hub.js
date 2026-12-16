@@ -1,20 +1,62 @@
+import {programUI} from './live-program.js';
 import {icon} from './rail.js';
 const keyPattern=/^[a-f0-9]{36}$/;
 function el(tag,cls,text){
  const n=document.createElement(tag);n.className=cls;if(text)n.textContent=text;return n;
 }
 export function mountLive(root,navigate,community,getOwner){
+ const program=programUI(root,community,getOwner,navigate);
+ const mine=el('button','','My shows');
+ let mineOpen=false,selection=null;
+ mine.hidden=true;mine.onclick=()=>{if(!mineOpen){filter(false,true)}};
+ function prepare(key,id){
+  selection={key,id};navigate('studio');
+ }
+ async function myShows(run){
+  program.filter.hidden=true;grid.replaceChildren();status.replaceChildren();program.sections.replaceChildren();
+  try{
+   if(!await access(true)||run!==version)throw Error();
+   const [info,schedule]=await Promise.all(['shows','schedule'].map(async name=>{
+    const res=await fetch('/live/studio/'+name,{signal:AbortSignal.timeout(9000)});
+    if(!res.ok)throw Error();return res.json();
+   }));
+   if(run!==version)return;
+   const group=(title,items,episode)=>{
+    if(!items.length)return;
+    const row=el('div','air-grid');
+    for(const item of items){
+     const tile=el('article',''),name=el(episode?'a':'b','',item.title);
+     if(episode){
+      name.href='/live/shows/'+item.id;
+      tile.append(el('strong','',new Date(item.starts).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})));
+     }
+     const action=el('button','',episode?'Manage episode':'Set up stream');
+     action.onclick=()=>prepare(episode?'episode':'show',item.id);
+     tile.append(name,el('span','',episode?(item.listed?'Public':'Link only'):'Saved show'),action);row.append(tile);
+    }
+    program.sections.append(el('h2','',title),row);
+   };
+   group('Your schedule',schedule.events,true);group('Your shows',info.shows,false);
+   const plan=el('button','','Schedule a show');plan.onclick=()=>prepare('plan','new');
+   status.replaceChildren(el('strong','',info.shows.length?'Plan your next episode':'Create your first show'),plan);
+  }catch{
+   if(run!==version)return;
+   const retry=el('button','','Try again');retry.onclick=()=>myShows(run);
+   status.replaceChildren(el('strong','','Could not load your shows.'),retry);
+  }
+ }
+ program.filter.onchange=()=>{if(!mineOpen){signature='';scroll=0;void refresh()}};
  const bar=el('div','stream-bar'), heading=el('div','stream-tabs');
  const discover=el('button','','Discover'),following=el('button','','Following');
- heading.append(discover,following);
+ heading.append(discover,following,mine);
  let onlyFollowing=false,owner=null;
- function filter(value){
+ function filter(value,own=false){mineOpen=own;mine.setAttribute("aria-pressed",String(own));program.filter.value="";
   onlyFollowing=value;
-  discover.setAttribute('aria-pressed',String(!value));following.setAttribute('aria-pressed',String(value));
+  discover.setAttribute('aria-pressed',String(!value&&!own));following.setAttribute('aria-pressed',String(value));
   show(true,null,true);
  }
  discover.setAttribute('aria-pressed','true');following.setAttribute('aria-pressed','false');
- discover.onclick=()=>{if(onlyFollowing)filter(false)};
+ discover.onclick=()=>{if(onlyFollowing||mineOpen)filter(false)};
  following.onclick=()=>{if(!onlyFollowing)filter(true)};
  async function followControl(target,run){
   try{
@@ -45,11 +87,11 @@ export function mountLive(root,navigate,community,getOwner){
    };
   }catch{/* Playback remains available during a Community outage. */}
  }
- const studio=el('button','studio-link','Creator Studio'),back=el('button','stream-back','All streams');
+ const studio=el('button','studio-link','Go live'),back=el('button','stream-back','All streams');
  back.prepend(icon('back'));
  const grid=el('div','stream-grid'),status=el('div','stream-state');
  status.setAttribute('role','status');
- bar.append(heading,studio);root.append(bar,grid,status);
+ bar.append(heading,studio);root.append(bar,program.filter,grid,status,program.sections);
  studio.onclick=()=>navigate('studio');back.onclick=()=>navigate(null);
  let loader,updated=0,timer,request,frame,version=0,scroll=0,signature='',last='',active=false;
  async function access(open){
@@ -85,8 +127,13 @@ export function mountLive(root,navigate,community,getOwner){
     img.src=url;
    }else thumb.querySelector('img')?.remove();
   }
-  const viewers=Number.isInteger(r.twitchViewers)?r.twitchViewers+' on Twitch':r.attendance+' on Dinn';
-  for(const [node,text] of [[thumb.lastElementChild,viewers],[title,r.title],[meta,['@'+r.channel,r.showName!==r.title?r.showName:null,r.category].filter(Boolean).join(' · ')]]){
+  const count=n=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n);
+  const viewers=Number.isInteger(r.twitchViewers)?count(r.twitchViewers)+' on Twitch':count(r.attendance)+' on Dinn';
+  if(r.avatar?.startsWith('https://pbs.twimg.com/')&&a.dataset.photo!==r.avatar){
+   a.querySelector('.stream-avatar')?.remove();a.dataset.photo=r.avatar;
+   const img=new Image();img.className='stream-avatar';img.alt='';img.onerror=()=>img.remove();img.src=r.avatar;a.append(img);
+  }
+  for(const [node,text] of [[thumb.lastElementChild,viewers],[title,r.title],[meta,['@'+(r.handle||r.channel),r.showName!==r.title?r.showName:null,r.category].filter(Boolean).join(' · ')]]){
    if(node.textContent!==text)node.textContent=text;
   }
   return a;
@@ -104,28 +151,41 @@ export function mountLive(root,navigate,community,getOwner){
   status.replaceChildren(el('strong','',message),retry);
  }
  async function refresh(){
-  if(!active||last||request||(document.hidden&&signature))return;
+  if(mineOpen||!active||last||request||(document.hidden&&signature))return;
   const run=version,controller=request=new AbortController();
   const deadline=setTimeout(()=>controller.abort(),9000);
   clearTimeout(timer);
   try{
-   const res=await fetch('/live/directory',{signal:controller.signal,cache:'no-store'});
+   const [res,data]=await Promise.all([fetch('/live/directory',{signal:controller.signal,cache:'no-store'}),program.read(controller.signal)]);
    if(!res.ok)throw Error();
    let rooms=(await res.json()).rooms.filter(r=>/^\/live\/watch\/#[a-f0-9]{36}$/.test(r.link));
    if(run!==version)return;
-   if(onlyFollowing&&rooms.length){
-    const ids=new Set((await community('show-following',{})).ids);
+   let offline=[];
+   rooms=rooms.map(r=>({...r,...data.profiles[r.showId]}));
+   if(onlyFollowing){
+    const followed=await community('show-following',{});
     if(run!==version)return;
+    const ids=new Set(followed.ids);
     rooms=rooms.filter(item=>ids.has(item.showId));
+    offline=(followed.shows||[]).filter(e=>!rooms.some(r=>r.showId===e.id));
+    for(const k of ['upcoming','recent'])data[k]=data[k].filter(e=>ids.has(e.showId));
+   }
+   const choices=[...new Set([...rooms.map(r=>r.category),...data.upcoming.concat(data.recent).map(r=>r.categoryName)].filter(Boolean))].sort();
+   const filter=program.filter.value;
+   if(choices.includes(filter)&&choices.length>1){
+    rooms=rooms.filter(r=>r.category===filter);
+    for(const k of ['upcoming','recent'])data[k]=data[k].filter(e=>e.categoryName===filter);
    }
    updated=Date.now();
-   const next=JSON.stringify(rooms)+(rooms.length?Math.floor(Date.now()/60000):'');
+   const next=JSON.stringify([rooms,data,offline,choices,Math.floor(updated/60000)]);
    if(next!==signature){
     if(signature)scroll=root.scrollTop;
     const focused=grid.contains(document.activeElement)?document.activeElement.href:null;
     reconcile(rooms);signature=next;
+    grid.classList.toggle('solo',rooms.length===1);
+    program.render(data,onlyFollowing,offline,choices);
     if(focused)Array.from(grid.children).find(a=>a.href===focused)?.focus({preventScroll:true});
-    if(!rooms.length)notice(onlyFollowing?'No shows you follow are live right now.':'No one is live right now.');
+    if(!rooms.length)notice(filter?'No live streams in this category.':onlyFollowing?'No shows you follow are live right now.':'No one is live right now.');
     else status.replaceChildren();
     root.scrollTop=scroll;scroll=0;
    }
@@ -138,7 +198,8 @@ export function mountLive(root,navigate,community,getOwner){
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh()});
  async function show(visible,target,force=false){
-  if(owner!==getOwner()){owner=getOwner();onlyFollowing=false;signature='';force=true;discover.setAttribute('aria-pressed','true');following.setAttribute('aria-pressed','false')}
+  program.account();
+  if(owner!==getOwner()){owner=getOwner();selection=null;mineOpen=false;mine.removeAttribute("aria-pressed");onlyFollowing=false;signature='';force=true;discover.setAttribute('aria-pressed','true');following.setAttribute('aria-pressed','false')}
   if(force){signature='';scroll=0}
   if(!force&&active===visible&&last===(target||''))return;
   const run=++version;
@@ -147,13 +208,17 @@ export function mountLive(root,navigate,community,getOwner){
   request?.abort();request=null;clearTimeout(timer);
   frame?.remove();frame=null;
   root.classList.remove('opening');
-  if(!visible){scroll=0;studio.hidden=true;return}
+  if(!visible){scroll=0;mine.hidden=studio.hidden=true;return}
   clearTimeout(loader);
-  grid.hidden=status.hidden=!!target;
+  grid.hidden=status.hidden=program.sections.hidden=!!target;
+  if(target||!signature)program.filter.hidden=true;
+  if(!signature)program.sections.replaceChildren();
   if(!target&&signature&&Date.now()-updated>30000){signature='';grid.replaceChildren();status.replaceChildren()}
   bar.replaceChildren(...(target?[back]:[heading,studio]));
   root.classList.toggle('watching',!!target);
   if(!target){
+   if(mineOpen){mine.hidden=studio.hidden=false;await myShows(run);return}
+   program.filter.hidden=!signature||program.filter.options.length<3;
    if(!signature){
     grid.replaceChildren();status.replaceChildren();studio.hidden=true;
     loader=setTimeout(()=>{
@@ -162,7 +227,7 @@ export function mountLive(root,navigate,community,getOwner){
    }else requestAnimationFrame(()=>{if(run===version)root.scrollTop=scroll});
    void refresh();
    const allowed=await access(false).catch(()=>false);
-   if(run===version)studio.hidden=!allowed;
+   if(run===version)mine.hidden=studio.hidden=!allowed;
    return;
   }
   root.classList.add('opening');
@@ -175,7 +240,7 @@ export function mountLive(root,navigate,community,getOwner){
    if(!ok){root.classList.remove('opening');signature='';status.hidden=false;status.textContent='Creator Studio requires an authorized Dinn account.';return}
    const url=new URL(location.href),result=url.searchParams.get('twitch');
    if(result){url.searchParams.delete('twitch');history.replaceState(history.state,'',url)}
-   src='/live/?dashboard=1'+(result?'&twitch='+encodeURIComponent(result):'')+'#studio';
+   src='/live/?dashboard=1'+(selection?'&'+selection.key+'='+encodeURIComponent(selection.id):'')+(result?'&twitch='+encodeURIComponent(result):'')+'#studio';selection=null;
   }else if(keyPattern.test(target))src='/live/watch/?dashboard=1#'+target;
   else {navigate(null);return}
   frame=el('iframe','stream-frame');

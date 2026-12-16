@@ -1,3 +1,4 @@
+import {calendar,calendarSchema} from './live-calendar.mjs';
 import {randomUUID} from 'node:crypto';
 
 // A show outlives any one broadcast. Never persist stream keys or private invite links.
@@ -10,15 +11,16 @@ export const showSchema=`
  ON dinn_live_shows(owner,lower(title));
  CREATE TABLE IF NOT EXISTS dinn_show_follows (follower text NOT NULL, show_id uuid NOT NULL REFERENCES dinn_live_shows(id), PRIMARY KEY(follower,show_id));`;
 
-export function showStore(database){
+export function showStore(database,now=Date.now){
  let ready;
  async function db(){
   const sql=await database();
-  ready??=sql.query(showSchema).catch(e=>{ready=null;throw e});
+  ready??=sql.query(showSchema+calendarSchema).catch(e=>{ready=null;throw e});
   await ready;
   return sql;
  }
  return {
+  ...calendar(db,now),
   async following(owner){
    const sql=await db();
    return (await sql.query('SELECT show_id FROM dinn_show_follows WHERE follower=$1',[owner])).rows.map(r=>r.show_id);

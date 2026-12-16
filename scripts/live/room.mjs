@@ -392,6 +392,10 @@ if(host){
  if(saved){try{open(JSON.parse(saved))}catch{ended()}}
  $('settings').addEventListener('room-start',async()=>{
   const data=Object.fromEntries(new FormData($('settings')));
+  if($('settings').dataset.eventId){
+   data.eventId=$('settings').dataset.eventId;
+   data.revision=Number($('settings').dataset.revision);
+  }
   data.poll=$('enablePoll').checked;
   data.category=Number($('settings').elements.category.value);data.listed=$('listed').value==='public';
   if($('settings').dataset.busy==='true'||$('settings').dataset.ready!=='true')return;
@@ -401,7 +405,7 @@ if(host){
    $('listed').value='link';$('listed').dispatchEvent(new Event('change'));
   }catch(e){
    starting(false);
-   $('status').textContent=['Connect Twitch','End your previous','Start streaming','Twitch could','Choose an existing','Could not save','Creator fees unavailable'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.';
+   $('status').textContent=['Schedule changed','Connect Twitch','End your previous','Start streaming','Twitch could','Choose an existing','Could not save','Creator fees unavailable'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.';
   }
 
  });
