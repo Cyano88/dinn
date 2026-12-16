@@ -6,23 +6,23 @@ import {createRooms} from './rooms.mjs';
 
 const viewer='http://localhost:4179';
 const draft={title:'Match Night',channel:'test',category:0,prompt:'Where?',first:'Cafe',second:'Park'};
-function harness(bind,resolveChat){
+function harness(bind,resolveChat,hosted=false,profile=null){
  let now=0;
- const service=createRooms(viewer,()=>now,resolveChat);
+ const service=createRooms(viewer,()=>now,resolveChat,hosted);
  async function send(owner,path,body,cookie='',origin=owner?'http://localhost:4178':viewer){
   const req=Readable.from(body?[JSON.stringify(body)]:[]);
   req.url='/rooms/'+path;req.method=body?'POST':'GET';
-  req.headers={origin,host:owner?'localhost:4178':'localhost:4179',cookie,'content-type':'application/json'};
+  req.headers={origin:hosted?viewer:origin,host:owner?'localhost:4178':'localhost:4179',cookie,'content-type':'application/json'};
   const res=Object.assign(new EventEmitter(),{
    setHeader(k,v){if(k==='Set-Cookie')this.cookie=v.split(';')[0]},
    writeHead(status){this.status=status},
    write(data){if(data.startsWith('event: chat'))this.chat=JSON.parse(data.split('data: ')[1]);if(data.startsWith('data: '))this.data=JSON.parse(data.slice(6))},
    end(data){this.endData=data}
   });
-  await service.handle(req,res,owner,bind);
+  await service.handle(req,res,owner,bind,()=>profile);
   return res;
  }
- return {send,advance:ms=>{now+=ms},tick:service.tick,expire:()=>{now+=3600000;service.tick()}};
+ return {send,directory:service.directory,advance:ms=>{now+=ms},tick:service.tick,expire:()=>{now+=3600000;service.tick()}};
 }
 test('two viewers can change votes and reconnect without increasing counts',async()=>{
  const {send}=harness();
@@ -166,4 +166,46 @@ test('chat enforces one-use identity, rate limits, reconnect, moderation and roo
  assert.equal(other.chat.muted,false);
  await post('leave');assert.equal(other.chat.me,null);
  expire();assert.equal((await post('send',{text:'ended'})).status,410);
+});
+
+test('attendance counts guest sessions once and ignores host, poll votes and gift seats',async()=>{
+ const {send}=harness();
+ const {key,link}=JSON.parse((await send(true,'start',draft)).endData);
+ const route=link.split('#')[1]+'/events',host=await send(true,key+'/events');
+ assert.equal(host.data.attendance,0);
+ const a=await send(false,route),tab=await send(false,route,null,a.cookie);
+ assert.equal(host.data.attendance,1);
+ const b=await send(false,route);
+ assert.equal(a.data.attendance,2);
+ assert.deepEqual(host.data.viewers,[]);
+ tab.emit('close');assert.equal(b.data.attendance,2);
+ a.emit('close');assert.equal(b.data.attendance,1);
+ b.emit('close');assert.equal(host.data.attendance,0);
+});
+
+test('only explicitly listed rooms with a host, owner profile and live stream appear',async()=>{
+ let state='offline',count=0;
+ const read=async()=>state;
+ read.snapshot=()=>state==='live'?{viewers:count,thumbnail:null}:null;
+ const {send,directory,tick}=harness(()=>read,null,true,'profile1');
+ const settle=async()=>{tick();await new Promise(resolve=>setImmediate(resolve))};
+ const privateRoom=JSON.parse((await send(true,'start',draft)).endData);
+ await send(true,privateRoom.key+'/events');
+ const info=JSON.parse((await send(true,'start',{...draft,listed:true,profile:'spoof'})).endData);
+ const host=await send(true,info.key+'/events');
+ await settle();assert.deepEqual(directory(),[]);
+ state='live';await settle();
+ assert.equal(directory().length,1);
+ const entry=directory()[0];assert.equal(entry.profile,'profile1');assert.equal(entry.twitchViewers,0);
+ assert.equal(entry.link,'/live/watch/#'+info.link.split('#')[1]);
+ assert.ok(!JSON.stringify(entry).includes(info.key));
+ assert.equal(entry.prompt,undefined);assert.equal(entry.viewers,undefined);
+ count=45;await settle();assert.equal(host.data.twitchViewers,45);
+ state='unknown';await settle();assert.deepEqual(directory(),[]);assert.equal(host.data.twitchViewers,null);
+ state='live';await settle();assert.equal(directory().length,1);
+ host.emit('close');assert.deepEqual(directory(),[]);
+ await send(true,info.key+'/events');await send(true,info.key+'/end',{});assert.deepEqual(directory(),[]);
+ for(const unauthorized of [harness(()=>read,null,true),harness(null,null,true,'profile1')]){
+  assert.equal((await unauthorized.send(true,'start',{...draft,listed:true})).status,403);
+ }
 });

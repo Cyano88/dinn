@@ -19,6 +19,52 @@ export function mountCommunity(root,getOwner,onLocation){
   if(!res.ok)throw Object.assign(Error(payload.error||'Community is unavailable. Try again.'),{status:res.status});
   return payload;
  }
+ const live=node('section',undefined,'community-live');
+ live.hidden=true;live.setAttribute('aria-label','Live on Dinn');tabs.after(live);
+ let broadcasts=[],refreshTimer,requestId=0;
+ function decorate(row){
+  const room=broadcasts.find(r=>r.profile===row.dataset.profile);
+  const old=row.querySelector('.member-live');
+  if(old?.getAttribute('href')===room?.link)return;
+  old?.remove();
+  if(!room)return;
+  const badge=node('a','LIVE','member-live');
+  badge.href=room.link;badge.setAttribute('aria-label','Watch '+room.title);
+  row.querySelector('.member-identity').after(badge);
+ }
+ function displayRooms(){
+  for(const row of results.querySelectorAll('.member-row'))decorate(row);
+  live.hidden=!!selected||own||tab!=='discover'||offset>0||!!search.value.trim()||!broadcasts.length;
+  if(live.hidden){live.replaceChildren();return}
+  const cards=node('div',undefined,'live-cards');
+  for(const r of broadcasts){
+   const link=node('a',undefined,'live-card');link.href=r.link;
+   const thumb=node('div',undefined,'stream-thumb');
+   if(r.thumbnail){
+    const img=node('img');img.alt='';img.referrerPolicy='no-referrer';img.loading='lazy';img.src=r.thumbnail;
+    img.onerror=()=>img.remove();thumb.append(img);
+   }
+   thumb.append(node('span','LIVE'));
+   const info=node('div');
+   info.append(node('strong',r.title),node('span','@'+r.channel+' · '+r.category),node('span',r.stock+' · '+r.attendance+' in room'));
+   link.append(thumb,info);cards.append(link);
+  }
+  live.replaceChildren(node('h3','Live on Dinn'),cards);
+ }
+ async function refreshRooms(){
+  clearTimeout(refreshTimer);
+  const generation=++requestId;
+  if(!visible||document.hidden)return;
+  let rooms=[];
+  try{
+   const response=await fetch('/live/directory',{cache:'no-store',signal:AbortSignal.timeout(5000)});
+   if(response.ok)rooms=(await response.json()).rooms.filter(r=>/^\/live\/watch\/#[a-f0-9]{36}$/.test(r.link)&&r.profile);
+  }catch{}
+  if(generation!==requestId||!visible)return;
+  if(JSON.stringify(rooms)!==JSON.stringify(broadcasts)){broadcasts=rooms;displayRooms()}
+  refreshTimer=setTimeout(refreshRooms,20000);
+ }
+ document.addEventListener('visibilitychange',()=>{if(visible)void refreshRooms()});
  const current=id=>visible&&run===id&&viewer===getOwner();
  function profileRow(p,detail){
   const row=node('div',undefined,'member-row');
@@ -35,11 +81,11 @@ export function mountCommunity(root,getOwner,onLocation){
   if(!detail&&tab==='discover'&&p.rank)identity.append(node('small','#'+p.rank,'member-rank'));
   const info=node('div',undefined,'member-info');
   const handle=xLink('@'+p.handle);
-  const summary=format=>format(p.followers)+' '+(p.followers===1?'follower':'followers')+' on Dinn'+(detail?' ? '+format(p.following)+' following':'');
+  const summary=format=>format(p.followers)+' '+(p.followers===1?'follower':'followers')+' on Dinn'+(detail?' · '+format(p.following)+' following':'');
   const count=node('span',summary(compactMemberCount));
   count.title=summary(n=>n.toLocaleString('en-US'));
   info.append(handle,count);
-  row.append(identity,info);
+  row.dataset.profile=p.id;row.append(identity,info);decorate(row);
   if(detail)info.append(xLink('Public profile'));
   if(me&&me!==p.id){
    const btn=node('button',undefined,'member-follow');btn.append(node('span',p.followed?'Following':'Follow'));btn.type='button';btn.setAttribute('aria-pressed',String(p.followed));
@@ -54,6 +100,7 @@ export function mountCommunity(root,getOwner,onLocation){
   return row;
  }
  async function load(){
+  displayRooms();
   onLocation({tab,offset,selected:own?null:selected,own,query:search.value});
   const id=++run;clearTimeout(timer);notice.textContent='';pages.hidden=true;
   const detail=own||!!selected;
@@ -100,7 +147,10 @@ export function mountCommunity(root,getOwner,onLocation){
  search.oninput=()=>{++run;clearTimeout(timer);offset=0;timer=setTimeout(load,250);};
  window.addEventListener('dinn:linked-identities',()=>{profileCheck=null;if(visible)load();});
  return (active,member)=>{
+  const entering=active&&!visible;
   visible=active;clearTimeout(timer);run++;
+  if(!active){clearTimeout(refreshTimer);requestId++;broadcasts=[];live.hidden=true;live.replaceChildren()}
+  if(entering)void refreshRooms();
   if(viewer!==getOwner()){viewer=getOwner();tab='discover';own=false;selected=null;offset=0;search.value='';me=null;}
   if(active&&member&&typeof member==='object'){
    tab=member.tab==='following'?'following':'discover';offset=member.offset||0;own=!!member.own;selected=own?me:member.selected;search.value=member.query||'';

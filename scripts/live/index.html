@@ -7,10 +7,10 @@
 <button class="primary" id="setup">Create a show</button></nav></header>
 <main>
 <section id="browse">
-<div class="heading"><div><small>Private preview</small><h1>Explore shows</h1></div>
+<div class="heading"><div><small>Private preview</small><h1>Show templates</h1></div>
 <input type="search" id="search" placeholder="Search shows or stock tickers" aria-label="Search shows or stock tickers"></div>
 <div id="filters" role="group" aria-label="Categories"></div>
-<p class="hint">Sample shows and suggested stock pairs. No broadcasts are live.</p>
+<p class="hint">Show templates · Choose a format to try in your studio.</p>
 <div id="grid"></div>
 <div id="empty" hidden><p>No shows match your search.</p><button id="clear">Clear filters</button></div>
 </section>
@@ -44,6 +44,7 @@
 <label>First choice<input name="first" maxlength="60"></label>
 <label>Second choice<input name="second" maxlength="60"></label>
 </details>
+<label id="listingOption" hidden><input type="checkbox" id="listed"><span>List on Dinn Community<small>Show your Twitch channel and Dinn profile while live. Anyone with the link can join and read chat until the room ends.</small></span></label>
 <div class="studioActions"><button class="primary" id="startRoom" value="room">Open private room</button>
 <button value="viewer">Preview as viewer</button>
 <button value="player">Test player</button><button type="button" id="close" hidden>Close player</button></div>
@@ -68,7 +69,7 @@
 </div></div></details>
 <p id="roomInfo" role="status"></p>
 <section id="pollRoom" hidden>
-<div class="hostTop"><div><small>Private room</small><h2 id="roomTitle"></h2><p id="hostStatus"></p></div>
+<div class="hostTop"><div><small id="roomAccess">Private room</small><h2 id="roomTitle"></h2><p id="hostStatus"></p><p class="attendance" id="attendance"></p></div>
 <div class="hostControls">
 <button class="primary" id="copyRoom">Copy link</button><button id="endRoom">End room</button>
 </div></div>

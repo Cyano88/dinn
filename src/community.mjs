@@ -188,6 +188,11 @@ export async function communityRequest(action,data,req,{db=database,verify=async
  if(!rows.length)throw fail(404,'Profile unavailable.');
  return {me,profile:rows[0]};
 }
+export async function liveProfileId(owner){
+ const {rows}=await (await database()).query('select id from dinn_community_profiles where owner=$1',[owner]);
+ return rows[0]?.id??null;
+}
+
 export async function publicMemberUrl(id,db=database){
  if(!uuid.test(id))return null;
  const {rows}=await (await db()).query('select handle from dinn_community_profiles where id=$1',[id]);

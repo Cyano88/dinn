@@ -228,3 +228,9 @@ body:has(#studio:not([hidden]) #pollRoom:not([hidden])) nav{width:min(1380px,94%
  #video:empty+#hostWatch,#video:empty~.streamInfo #twitch{display:block;text-align:center;background:#1c3326;color:white;width:100%;border-radius:24px;padding:12px 16px;line-height:22px;margin-top:8px}
  #video:empty~.rotateHint{text-align:center;font-size:13px}
 }
+
+#listingOption{display:flex;align-items:flex-start;gap:10px;margin:16px 0 20px;cursor:pointer}
+#listed{width:18px;height:18px;flex:none;margin:1px 0;accent-color:#215c3e;cursor:pointer}
+#listingOption small{display:block;font:400 13px/1.5 DM,sans-serif;color:#53665a;text-transform:none;letter-spacing:normal;margin-top:4px}
+.attendance{font-size:13px;margin:3px 0;font-variant-numeric:tabular-nums}
+#roomAccess{letter-spacing:.6px;text-align:right;font-size:11px}

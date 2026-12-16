@@ -21,16 +21,18 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
   const data=await api('https://api.twitch.tv/helix/streams?user_id='+s.id,
     {headers:{Authorization:'Bearer '+s.token,'Client-Id':client_id}});
   if(!Array.isArray(data.data))throw Error('Invalid stream response');
-  if(!data.data.length)return 'offline';
+  if(!data.data.length)return {status:'offline'};
   const stream=data.data[0];
   if(stream.user_id!==s.id||stream.user_login!==s.login||stream.type!=='live')throw Error('Channel mismatch');
-  return 'live';
+  const viewers=Number.isSafeInteger(stream.viewer_count)&&stream.viewer_count>=0?stream.viewer_count:null;
+  const thumbnail=stream.thumbnail_url?.replace('{width}','640').replace('{height}','360');
+  return {status:'live',viewers,thumbnail:thumbnail==='https://static-cdn.jtvnw.net/previews-ttv/live_user_'+s.login+'-640x360.jpg'?thumbnail:null};
  }
  function sessionKey(req){return req.headers.cookie?.match(/(?:^|;\s*)dinn_twitch=([a-f0-9]{64})(?:;|$)/)?.[1];}
  async function refresh(key,s){
    if(!s.pending&&(!s.checked||now()-s.checked>=retryMs)){
-    s.pending=readStream(s).then(status=>{s.status=status}).catch(e=>{
-     s.status='unknown';
+    s.pending=readStream(s).then(result=>{s.status=result.status;s.stream=result}).catch(e=>{
+     s.status='unknown';s.stream=null;
      if(e.status===401)sessions.delete(key);
     }).finally(()=>{s.checked=now();s.pending=null});
    }
@@ -90,12 +92,17 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
   const key=sessionKey(req);
   const valid=()=>{const s=sessions.get(key);return s?.token&&s.until>now()&&s.login===channel?s:null};
   if(!valid())return null;
-  return async()=>{
+  const read=async()=>{
    const session=valid();
    if(!session)return 'unverified';
    await refresh(key,session);
    return valid()?session.status:'unverified';
   };
+  read.snapshot=()=>{
+   const s=valid();
+   return s?.status==='live'&&now()-s.checked<45000?s.stream:null;
+  };
+  return read;
  };
  handle.prune=prune;
  return handle;

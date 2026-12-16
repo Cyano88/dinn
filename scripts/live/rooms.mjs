@@ -15,6 +15,21 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
    else {void refreshRoom(r);for(const res of r.listeners.keys())res.write(': ping\n\n')}
   }
  }
+ function attendance(r){
+  return new Set([...r.listeners.values()].filter(Boolean)).size;
+ }
+ function directory(){
+  const entries=[];
+  for(const r of rooms.values()){
+   if(!r.listed||r.until<=now()||r.broadcast!=='live'||![...r.listeners.values()].includes(undefined))continue;
+   const stream=r.readStatus?.snapshot?.();
+   if(!stream)continue;
+   const {title,category,stock,channel}=r.show;
+   entries.push({title,category,stock,channel,profile:r.profile,link:'/live/watch/#'+r.key,
+    attendance:attendance(r),twitchViewers:stream.viewers,thumbnail:stream.thumbnail});
+  }
+  return entries.sort((a,b)=>b.attendance-a.attendance);
+ }
  function online(r){
   return [...new Set([...r.listeners.values()].map(v=>r.seats.get(v)).filter(Boolean))].sort((a,b)=>a-b);
  }
@@ -23,7 +38,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
   const audience=voter?{seat,code:r.codes.get(seat)}:{viewers:online(r),targets:r.targets};
   if(!voter)audience.keys=Object.fromEntries(audience.viewers.map(n=>[n,createHash('sha256').update(r.codes.get(n)).digest('hex')]));
   const example=!voter||!r.targets||r.targets.includes(seat)?r.example:null;
-  res.write('data: '+JSON.stringify({...r.show,...audience,broadcast:r.broadcast,example,counts:r.counts,selected:r.votes.get(voter)??-1,until:r.until})+'\n\n');
+  res.write('data: '+JSON.stringify({...r.show,...audience,broadcast:r.broadcast,listed:r.listed,attendance:attendance(r),twitchViewers:r.broadcast==='live'?r.readStatus?.snapshot?.()?.viewers??null:null,example,counts:r.counts,selected:r.votes.get(voter)??-1,until:r.until})+'\n\n');
  }
  function notify(r){for(const [client,who] of r.listeners)update(r,client,who)}
  async function refreshRoom(r){
@@ -31,11 +46,12 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
   r.checking=true;
   try{
    const status=await r.readStatus().catch(()=>'unknown');
+   const count=status==='live'?r.readStatus?.snapshot?.()?.viewers??null:null;
    if(status==='unverified')r.readStatus=null;
-   if(r.broadcast!==status&&rooms.has(r.key)){r.broadcast=status;notify(r)}
+   if((r.broadcast!==status||r.lastCount!==count)&&rooms.has(r.key)){r.lastCount=count;r.broadcast=status;notify(r)}
   }finally{r.checking=false}
  }
- async function handle(req,res,owner,bind){
+ async function handle(req,res,owner,bind,resolveProfile){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('Referrer-Policy','no-referrer');
   const reply=(code,data={})=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(data))};
@@ -77,6 +93,15 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
     counts:[0,0],votes:new Map(),codes:new Map(),seats:new Map(),next:1,listeners:new Map(),until:now()+3600000};
    room.chat=roomChat(room,now,resolveChat);
    room.readStatus=bind?.(req,channel);
+   room.listed=data.listed===true;
+   if(room.listed){
+    let profile;
+    try{profile=await resolveProfile?.()}catch{return reply(503,{error:"Could not check your Dinn profile. Try again."})}
+    if(rooms.size>=10)return reply(429);
+    if(!hosted||!room.readStatus?.snapshot||!profile)return reply(403,{error:'Connect Twitch and your Dinn profile to list this room.'});
+    if([...rooms.values()].some(r=>r.listed&&r.profile===profile))return reply(409,{error:'End your previous public room first.'});
+    room.profile=profile;
+   }
    room.broadcast=room.readStatus?'checking':'unverified';
    rooms.set(key,room);
    return reply(201,{key:room.admin,link:viewerOrigin+(hosted?'/live/watch/':'/')+'#'+key});
@@ -117,9 +142,14 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
     voter=id();res.setHeader('Set-Cookie','dinn_viewer='+voter+'; HttpOnly; SameSite=Strict; '+(hosted?'Secure; Path=/live/watch/rooms':'Path=/rooms')+'; Max-Age=7200');
    }
    res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
+   const before=attendance(r);
    r.listeners.set(res,voter);r.chat.seed(res,voter);
-   res.on('close',()=>{if(r.listeners.delete(res)&&r.seats.has(voter))notify(r)});
-   if(r.seats.has(voter))notify(r);else update(r,res,voter);
+   res.on('close',()=>{
+    const previous=attendance(r);
+    if(r.listeners.delete(res)&&rooms.has(r.key)&&attendance(r)!==previous)notify(r);
+   });
+   if(attendance(r)!==before)notify(r);else update(r,res,voter);
+   if(r.listed&&r.broadcast==='checking')void refreshRoom(r);
    return;
   }
   if(!owner&&post&&action==='vote'){
@@ -135,5 +165,5 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
   }
   return reply(404);
  }
- return {handle,tick};
+ return {handle,tick,directory};
 }

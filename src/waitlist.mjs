@@ -22,10 +22,11 @@ async function verifySession(token) {
   privy ??= new PrivyClient({appId:process.env.PRIVY_APP_ID,appSecret:process.env.PRIVY_APP_SECRET});
   return (await privy.utils().auth().verifyAccessToken(token)).user_id;
 }
-export async function isLiveOperator(token){
+export async function liveOperatorId(token){
  const owner=await verifySession(token);
- return typeof owner==='string'&&createHash('sha256').update(owner).digest('hex')===adminFingerprint;
+ return typeof owner==='string'&&createHash('sha256').update(owner).digest('hex')===adminFingerprint?owner:null;
 }
+export async function isLiveOperator(token){return Boolean(await liveOperatorId(token))}
 export async function waitlistRoute(req,res,path,{body,json,allowedOrigins,verify=verifySession}) {
   if (path === '/waitlist/admin') {
     res.writeHead(302,{location:'/?manage=waitlist','cache-control':'no-store'});

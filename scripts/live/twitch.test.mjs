@@ -16,7 +16,7 @@ function fixture(){
   reads++;
   if(mode==='denied')return new Response('',{status:401});
   if(mode==='error')throw Error('No connection');
-  return Response.json({data:mode==='offline'?[]:[{type:'live',user_id:mode==='other'?'43':'42',user_login:'example_user'}]});
+  return Response.json({data:mode==='offline'?[]:[{type:'live',viewer_count:37,thumbnail_url:'https://static-cdn.jtvnw.net/previews-ttv/live_user_example_user-{width}x{height}.jpg',user_id:mode==='other'?'43':'42',user_login:'example_user'}]});
  }});
  async function call(path,from=origin){
   const out={};
@@ -88,9 +88,10 @@ test('only the authorized channel shares status and the guest reuses the studio 
  assert.equal(f.bind('other_user'),null);
  const read=f.bind('example_user');
  assert.equal(await read(),'live');
+ assert.deepEqual(read.snapshot(),{status:'live',viewers:37,thumbnail:'https://static-cdn.jtvnw.net/previews-ttv/live_user_example_user-640x360.jpg'});
  await f.call('status');
  assert.equal(f.reads(),1);
- f.tick('offline');assert.equal(await read(),'offline');
+ f.tick('offline');assert.equal(await read(),'offline');assert.equal(read.snapshot(),null);
  f.tick('error');assert.equal(await read(),'unknown');
  f.tick('live');assert.equal(await read(),'live');
  await f.call('disconnect');assert.equal(await read(),'unverified');

@@ -222,6 +222,9 @@ function subscribe(id){
   channel=s.channel;
   player();
   const state={live:'Live',offline:'Offline',unknown:'Status unavailable',checking:'Checking Twitch…',unverified:'Channel unverified'}[s.broadcast]||'Twitch';
+  $('roomAccess').textContent=s.listed?(s.broadcast==='live'?'Public room':'Public room · Unlisted'):'Private room';
+  const present=s.attendance.toLocaleString('en-US')+' in room';
+  $('attendance').textContent=Number.isInteger(s.twitchViewers)?present+' · '+s.twitchViewers.toLocaleString('en-US')+' watching on Twitch':present;
   if(host){
    $('hostWatch').href='https://www.twitch.tv/'+channel;
    $('hostStatus').textContent='@'+channel+' · '+state+' · '+s.category+' · Suggested pair '+s.stock;
@@ -250,10 +253,14 @@ if(host){
  if(saved){try{open(JSON.parse(saved))}catch{ended()}}
  $('settings').addEventListener('room-start',async()=>{
   const data=Object.fromEntries(new FormData($('settings')));
-  data.category=Number(data.category);
+  data.category=Number(data.category);data.listed=$('listed').checked;
   $('startRoom').disabled=true;
-  try{open(await post('start',data))}
-  catch{$('roomInfo').textContent='Could not open this room. Check your show details.'}
+  try{
+   open(await post('start',data));
+   $('listed').checked=false;$('startRoom').textContent='Open private room';
+  }catch(e){
+   $('roomInfo').textContent=data.listed&&['Connect Twitch','End your previous'].some(t=>e.message.startsWith(t))?e.message:'Could not open this room. Check your show details.';
+  }
   finally{$('startRoom').disabled=false}
  });
  $('copyRoom').onclick=async()=>{

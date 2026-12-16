@@ -183,7 +183,14 @@ async function request(action){
  if(!r.ok)throw Error('Twitch unavailable');
  return r.json();
 }
+function listing(){
+ $('startRoom').textContent=$('listed').checked?'Open public room':'Open private room';
+}
+$('listed').onchange=listing;
 function showConnection(s){
+ $('listingOption').hidden=!hostedRoom||!s.roomStatus||!s.login;
+ if($('listingOption').hidden||linked!==s.login){$('listed').checked=false;listing()}
+
  form.dataset.roomStatus=s.roomStatus?'verified':'manual';
  const login=s.login||'';
  if(linked!==login){
