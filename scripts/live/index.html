@@ -117,4 +117,10 @@
 <p id="exampleState" role="status"></p></details></div></div>
 </section></article></div>
 </section>
-</main><script type="module" src="/app.mjs"></script><script type="module" src="/room.mjs"></script><script type="module" src="/earnings.mjs"></script></body></html>
+</main>
+<dialog id="cancelEpisode" aria-labelledby="cancelEpisodeTitle" aria-describedby="cancelEpisodeDetail">
+<h2 id="cancelEpisodeTitle">Cancel this episode?</h2>
+<p id="cancelEpisodeDetail"><strong id="episodeName"></strong><span id="episodeDate"></span>Anyone with a reminder will see that this episode was cancelled.</p>
+<p role="alert" id="cancelError"></p>
+<div><button type="button" id="keepEpisode" autofocus>Keep episode</button><button type="button" id="removeEpisode">Cancel episode</button></div>
+</dialog><script type="module" src="/app.mjs"></script><script type="module" src="/room.mjs"></script><script type="module" src="/earnings.mjs"></script></body></html>

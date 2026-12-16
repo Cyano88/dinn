@@ -58,7 +58,7 @@ export function calendar(db,now=Date.now){
       !Number.isInteger(category)||!shows[category]||(showId&&!valid(showId)))bad('Check the show details.');
    const cover=await image(data.cover);
    if(starts<=now())bad('Choose a future date and time.');
-   const q=showId?'SELECT id FROM dinn_live_shows WHERE id=$1 AND owner=$2 AND category=$3':
+   const q=showId?'SELECT id FROM dinn_live_shows WHERE id=$1 AND owner=$2 AND category=$3 AND NOT archived':
     'INSERT INTO dinn_live_shows(id,owner,category,title) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id';
    const result=await sql.query(`WITH target AS (${q})
      INSERT INTO dinn_live_events(id,show_id,title,description,starts,listed,cover,updated)
@@ -76,12 +76,12 @@ export function calendar(db,now=Date.now){
    return Object.fromEntries(rows.map(r=>[r.id,{handle:r.handle,avatar:r.avatar}]));
   },
   async followed(viewer){
-   const {rows}=await (await db()).query('SELECT s.id,s.title,p.handle FROM dinn_show_follows f JOIN dinn_live_shows s ON s.id=f.show_id LEFT JOIN dinn_community_profiles p ON p.owner=s.owner WHERE f.follower=$1 ORDER BY s.title',[viewer]);
+   const {rows}=await (await db()).query('SELECT s.id,s.title,p.handle FROM dinn_show_follows f JOIN dinn_live_shows s ON s.id=f.show_id LEFT JOIN dinn_community_profiles p ON p.owner=s.owner WHERE f.follower=$1 AND NOT s.archived ORDER BY s.title',[viewer]);
    return rows;
   },
   async program(){
    const sql=await db();
-   const read=async(condition,cutoff)=>(await sql.query('SELECT '+fields+join+'WHERE e.listed AND '+condition,[cutoff])).rows.map(clean);
+   const read=async(condition,cutoff)=>(await sql.query('SELECT '+fields+join+'WHERE e.listed AND NOT s.archived AND '+condition,[cutoff])).rows.map(clean);
    const upcoming=await read("e.state='scheduled' AND e.starts>$1 ORDER BY e.starts",now()-grace);
    const recent=await read("e.state='started' AND e.updated>$1 ORDER BY e.updated DESC LIMIT 12",now()-7*86400000);
    return {upcoming,recent};
@@ -100,12 +100,12 @@ export function calendar(db,now=Date.now){
    const sql=await db();
    if(!id){
     return (await sql.query(`INSERT INTO dinn_live_events(id,show_id,title,description,starts,listed,updated,state)
-     SELECT $1,id,$2,'',$3,$4,$3,'started' FROM dinn_live_shows WHERE id=$5 AND owner=$6 RETURNING id`,
+     SELECT $1,id,$2,'',$3,$4,$3,'started' FROM dinn_live_shows WHERE id=$5 AND owner=$6 AND NOT archived RETURNING id`,
      [randomUUID(),title,now(),listed,showId,owner])).rows[0]??null;
    }
    if(!valid(id)||!Number.isInteger(revision))return null;
    return (await sql.query(`UPDATE dinn_live_events e SET state='started',updated=$1
-    FROM dinn_live_shows s WHERE e.show_id=s.id AND s.id=$2 AND s.owner=$3 AND e.id=$4
+    FROM dinn_live_shows s WHERE e.show_id=s.id AND s.id=$2 AND s.owner=$3 AND NOT s.archived AND e.id=$4
     AND e.title=$5 AND e.listed=$6 AND e.revision=$7 AND e.state='scheduled' RETURNING e.id`,
     [now(),showId,owner,id,title,listed,revision])).rows[0]??null;
   },

@@ -241,5 +241,5 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   }
   return reply(404);
  }
- return {handle,current,liveEvent,tick,directory,activeSeats,syncLinks};
+ return {handle,current,starting:owner=>starting.has(owner),liveEvent,tick,directory,activeSeats,syncLinks};
 }

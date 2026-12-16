@@ -24,6 +24,13 @@ test('shows survive new sessions, isolate owners and retain their original names
   assert.equal(await second.start('alice',{...show,category:3}),null);
   assert.equal(await second.start('alice',{...draft,title:'FRIDAY NIGHT'}),null);
   assert.deepEqual(await second.start('alice',{...show,title:'Episode 2'}),show);
+  assert.equal(await first.archive('bob',show.id,true),false);
+  assert.equal(await first.archive('alice',show.id,true),true);
+  assert.deepEqual(await second.list('alice'),[]);
+  assert.deepEqual(await second.list('alice',true),[show]);
+  assert.equal(await second.start('alice',show),null);
+  assert.equal(await second.archive('alice',show.id,false),true);
+  assert.deepEqual(await first.list('alice'),[show]);
   assert.notEqual((await second.start('bob',draft)).id,show.id);
  }finally{await db.close()}
 });

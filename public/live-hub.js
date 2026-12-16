@@ -31,7 +31,37 @@ export function mountLive(root,navigate,community,getOwner){
     if(!res.ok)throw Error();return res.json();
    }));
    if(run!==version)return;
-   const group=(title,items,episode)=>{
+   async function changeVisibility(item,restore){
+    if(run!==version)return;
+    const dialog=el('dialog','air-dialog show-review');
+    dialog.setAttribute('aria-labelledby','show-review-title');
+    const heading=el('h2','',restore?'Restore this show?':'Remove from My shows?');
+    heading.id='show-review-title';
+    const scheduled=schedule.events.some(e=>e.showId===item.id);
+    const active=info.current?.showId===item.id;
+    const message=restore?'This show will be available in Creator Studio again.':active?'End the stream before removing this show.':scheduled?'Cancel the scheduled episodes first.':'You can restore this show from Archived shows. Its history stays saved.';
+    const keep=el('button','',active||scheduled?'Close':'Cancel'),confirmAction=el('button','',restore?'Restore show':'Remove show');
+    const error=el('p','');error.setAttribute('role','alert');
+    dialog.append(heading,el('strong','',item.title),el('p','',message),error,keep);
+    if(!active&&!scheduled)dialog.append(confirmAction);
+    dialog.onclose=()=>dialog.remove();
+    dialog.oncancel=e=>{if(confirmAction.disabled)e.preventDefault()};
+    keep.onclick=()=>dialog.close();
+    confirmAction.onclick=async()=>{
+     if(run!==version||getOwner()!==owner){dialog.close();return}
+     error.textContent='';
+     try{
+      const res=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id,action:restore?'restore':'archive'}),signal:AbortSignal.timeout(12000)});
+      const result=await res.json();
+      if(!res.ok||!result.ok)throw Error(result.error||'Could not update your shows.');
+      dialog.close();
+      if(run===version){mine.focus();await myShows(run)}
+     }catch(e){error.textContent=e.message||'Try again.'}
+    };
+    spin(confirmAction,[keep]);
+    root.append(dialog);dialog.showModal();
+   }
+   const group=(title,items,episode,archived=false)=>{
     if(!items.length)return;
     const row=el('div','air-grid');
     for(const item of items){
@@ -42,11 +72,20 @@ export function mountLive(root,navigate,community,getOwner){
      }
      const action=el('button','',episode?'Manage episode':'Set up stream');
      action.onclick=()=>prepare(action,episode?'episode':'show',item.id);
-     tile.append(name,el('span','',episode?(item.listed?'Public':'Link only'):'Saved show'),action);row.append(tile);
+     tile.append(name);
+     if(episode)tile.append(el('span','',item.listed?'Public':'Link only'));
+     else tile.append(document.createElement('br'));
+     if(!archived)tile.append(action);
+     if(!episode){
+      const remove=el('button','',archived?'Restore':'Remove');
+      remove.onclick=()=>changeVisibility(item,archived);tile.append(remove);
+     }
+     row.append(tile);
     }
     program.sections.append(el('h2','',title),row);
    };
    group('Your schedule',schedule.events,true);group('Your shows',info.shows,false);
+   group('Archived shows',schedule.archived||[],false,true);
    const plan=el('button','','Schedule a show');plan.onclick=()=>prepare(plan,'plan','new');
    status.replaceChildren(el('strong','',info.shows.length?'Plan your next episode':'Create your first show'),plan);
   }catch{
@@ -209,6 +248,7 @@ export function mountLive(root,navigate,community,getOwner){
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh()});
  async function show(visible,target,force=false){
+  root.querySelector(".show-review")?.close();
   program.account();
   if(owner!==getOwner()){owner=getOwner();selection=null;mineOpen=false;mine.removeAttribute("aria-pressed");onlyFollowing=false;signature='';force=true;discover.setAttribute('aria-pressed','true');following.setAttribute('aria-pressed','false')}
   if(force){signature='';scroll=0}

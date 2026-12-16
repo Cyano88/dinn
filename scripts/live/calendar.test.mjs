@@ -14,6 +14,7 @@ test('episode visibility, ownership, clock, reminders and single start',async()=
  assert.equal((await store.profiles([showId]))[showId].handle,'alice');
  await store.follow('v',showId,true);
  assert.equal((await store.followed('v'))[0].id,showId);
+ assert.equal(await store.archive('a',showId,true),false);
  const link=await store.schedule('a',{...base,showId,listed:false});
  assert.equal((await store.mine('a')).length,2);
  assert.deepEqual((await store.program()).upcoming.map(e=>e.id),[id]);

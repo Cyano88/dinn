@@ -57,6 +57,25 @@ export function mountSchedule(form,loadShows,draft){
  const button=(label,click)=>{
   const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=click;return b;
  };
+ const dialog=$('cancelEpisode'),remove=$('removeEpisode'),keep=$('keepEpisode');
+ let target;
+ keep.onclick=()=>dialog.close();
+ dialog.oncancel=e=>{if(remove.disabled)e.preventDefault()};
+ dialog.onclose=()=>{target=null};
+ remove.onclick=async()=>{
+  if(!target)return;
+  const {id,revision}=target;
+  $('cancelError').textContent='';
+  try{
+   await request({action:'cancel',id,revision});
+   if(form.dataset.eventId===id)mode(false);
+   dialog.close();
+   info.textContent='Episode cancelled.';
+   $('goNow').focus({preventScroll:true});
+   await refresh();
+  }catch(e){$('cancelError').textContent=e.message||'Could not cancel. Try again.'}
+ };
+ spin(remove,[keep]);
  async function refresh(){
   const v=++version;
   try{
@@ -67,14 +86,12 @@ export function mountSchedule(form,loadShows,draft){
     const item=document.createElement('article'),date=document.createElement('p'),link=document.createElement('a');
     link.textContent=event.title;link.href='/live/shows/'+event.id;link.target='_blank';link.rel='noopener';
     date.textContent=(event.listed?'Public':'Link only')+' · '+new Date(event.starts).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
-    const cancel=button('Cancel',async()=>{
-     if(!confirm('Cancel '+event.title+'? Anyone with a reminder will see the cancellation.'))return;
-     cancel.disabled=true;
-     try{
-      await request({action:'cancel',id:event.id,revision:event.revision});
-      if(form.dataset.eventId===event.id)mode(false);
-      await refresh();
-     }catch(e){info.textContent=e.message;cancel.disabled=false}
+    const cancel=button('Cancel',()=>{
+     target=event;
+     $('episodeName').textContent=event.title;
+     $('episodeDate').textContent=new Date(event.starts).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+     $('cancelError').textContent='';
+     dialog.showModal();
     });
     const copy=button('Share',async()=>{
      try{
@@ -82,7 +99,7 @@ export function mountSchedule(form,loadShows,draft){
       else{await navigator.clipboard.writeText(link.href);copy.textContent='Copied';setTimeout(()=>copy.textContent='Share',1800)}
      }catch(e){if(e.name!=='AbortError')info.textContent='Open the show title to share its link.'}
     });
-    spin(copy);spin(cancel);
+    spin(copy);
     item.append(link,date,button('Set up stream',()=>mode(false,event)),copy,button('Reschedule',()=>mode(true,event)),cancel);
     list.append(item);
     if(selected===event.id){selected=null;mode(false,event)}

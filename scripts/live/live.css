@@ -353,3 +353,16 @@ button.live-pending[aria-busy=true]::before{
 }
 @keyframes live-ring{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:no-preference){button.live-pending[aria-busy=true]::before{animation:live-ring .75s linear infinite}}
+
+#cancelEpisode{width:min(410px,calc(100vw - 32px));box-sizing:border-box;max-height:90dvh;border:none;border-radius:20px;padding:24px;color:#1c2b22;background:#fff;box-shadow:0 22px 64px #13251924}
+#cancelEpisode::backdrop{background:#10211970}
+#cancelEpisode h2{margin:0;font-size:21px;letter-spacing:-.035em}
+#cancelEpisode p{font-size:14px;line-height:1.5;color:#526458;margin:14px 0}
+#episodeName,#episodeDate{display:block;overflow-wrap:anywhere}
+#episodeName{color:#1c2b22;font-size:16px}
+#episodeDate{margin:2px 0 12px}
+#cancelEpisode #cancelError{color:#a22b37}
+#cancelError:empty{display:none}
+#cancelEpisode div{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+#cancelEpisode button{flex:1 0 auto;margin:0;font-size:14px;min-height:44px;padding:10px 14px;border-radius:12px;border:none;color:#1c2b22;background:#edf3ee}
+#cancelEpisode #removeEpisode{color:white;background:#ac2c3e}

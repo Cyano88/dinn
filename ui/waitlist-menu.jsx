@@ -44,7 +44,7 @@ function Tracker({close}) {
   const dialog=useRef(null);
   const [page,setPage]=useState(1),[revision,setRevision]=useState(0);
   const [data,setData]=useState(null),[error,setError]=useState('');
-  const [busy,setBusy]=useState(false);
+  const [review,setReview]=useState(null);
   useEffect(()=>{const element=dialog.current;element.showModal();return ()=>element.close();},[]);
   useEffect(()=>{
     const controller=new AbortController();
@@ -54,35 +54,45 @@ function Tracker({close}) {
       .catch(problem=>{if(!controller.signal.aborted)setError(problem.message);});
     return ()=>controller.abort();
   },[page,revision]);
-  async function addAnswer(email) {
-    const idea=window.prompt('After verifying ownership by email, enter the research answer supplied by '+email+' (up to 500 characters).');
-    if(!idea?.trim() || busy)return;
-    setBusy(true);
-    try {
-      await request('answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,idea})});
-      setRevision(n=>n+1);
-    } catch(problem){setError(problem.message);setData(null);}
-    finally{setBusy(false);}
-  }
-  async function selectMember(email) {
-    if(busy || !window.confirm('Select '+email+' for a VIP invitation?'))return;
-    setBusy(true);
-    try {
-      await request('select',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
-      setRevision(n=>n+1);
-    } catch(problem){setError(problem.message);setData(null);}
-    finally{setBusy(false);}
-  }
   return <dialog ref={dialog} className="waitlist-tracker" aria-labelledby="waitlist-title" onCancel={close}>
     <div className="waitlist-bar"><h2 id="waitlist-title">Waitlist</h2><button type="button" onClick={close}>Close</button></div>
     {error && <p role="alert">{error} <button onClick={()=>setRevision(n=>n+1)}>Retry</button></p>}
     {!data && !error && <p role="status">Loading registrations…</p>}
     {data && <><p>{data.total} registered · {data.selected} selected for VIP</p>
       {data.rows.length>0 ? <div className="waitlist-scroll"><table><thead><tr><th>Email</th><th>X handle</th><th>Joined</th><th>Research idea</th><th>VIP</th></tr></thead><tbody>
-      {data.rows.map(row=><tr key={row.email}><td>{row.email}</td><td>{row.x_handle?'@'+row.x_handle:'—'}</td><td>{new Date(row.joined_at).toLocaleDateString()}</td><td className="waitlist-answer">{row.research_idea || <button disabled={busy} onClick={()=>addAnswer(row.email)}>Add verified answer</button>}</td><td>{row.selected_at?'Selected':data.live && row.research_idea?<button disabled={busy} onClick={()=>selectMember(row.email)}>Select</button>:'—'}</td></tr>)}
+      {data.rows.map(row=><tr key={row.email}><td>{row.email}</td><td>{row.x_handle?'@'+row.x_handle:'—'}</td><td>{new Date(row.joined_at).toLocaleDateString()}</td><td className="waitlist-answer">{row.research_idea || <button onClick={()=>setReview({email:row.email,action:"answer"})}>Add verified answer</button>}</td><td>{row.selected_at?'Selected':data.live && row.research_idea?<button onClick={()=>setReview({email:row.email,action:"select"})}>Select</button>:'—'}</td></tr>)}
       </tbody></table></div> : <p>No registrations yet.</p>}
       {data.total>25 && <div className="waitlist-bar"><button disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button><span>Page {page} of {Math.ceil(data.total/25)}</span><button disabled={page*25>=data.total} onClick={()=>setPage(page+1)}>Next</button></div>}
       {!data.live && <p>VIP selection opens at launch.</p>}
     </>}
+    {review && <Review {...review} close={()=>setReview(null)} saved={()=>{setReview(null);setRevision(n=>n+1)}}/>}
+  </dialog>;
+}
+function Review({email,action,close,saved}){
+  const dialog=useRef(null);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[idea,setIdea]=useState('');
+  const answer=action==='answer';
+  useEffect(()=>{const el=dialog.current;el.showModal();return ()=>el.close()},[]);
+  async function submit(e){
+    e.preventDefault();
+    if(busy||(answer&&!idea.trim()))return;
+    setBusy(true);setError('');
+    try{
+      await request(action,{method:'POST',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json'},body:JSON.stringify(answer?{email,idea:idea.trim()}:{email})});
+      saved();
+    }catch(problem){setError(problem.message);setBusy(false)}
+  }
+  return <dialog className="waitlist-review" ref={dialog} aria-labelledby="review-title" onCancel={e=>{e.preventDefault();e.stopPropagation();if(!busy)close()}}>
+    <form onSubmit={submit}>
+      <h2 id="review-title">{answer?'Add verified answer':'Select for a VIP invitation?'}</h2>
+      <p>{email}</p>
+      {answer&&<label>Verify email ownership first, then enter their research answer.
+        <textarea autoFocus required maxLength={500} value={idea} disabled={busy} onChange={e=>setIdea(e.target.value)} rows={4}/>
+        <small>{idea.length} / 500</small>
+      </label>}
+      {error&&<p role="alert">{error}</p>}
+      <footer><button type="button" onClick={close} disabled={busy}>Cancel</button>
+      <button type="submit" disabled={busy||(answer&&!idea.trim())} className={busy?'live-pending':''} aria-busy={busy}>{answer?'Save answer':'Select for VIP'}</button></footer>
+    </form>
   </dialog>;
 }
