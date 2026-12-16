@@ -30,7 +30,9 @@
 <div class="split">
 <form id="settings">
 <div class="studio-title"><h1>Creator Studio</h1><a class="studio-link" href="#browse"><svg class="direction-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z"/></svg>Show templates</a></div>
-<label>Stream title<input name="title" required maxlength="58" value="Jeff Dean’s Silicon Stack"></label>
+<label id="showSelector" hidden>My shows<select name="showId" id="showId"><option value="">Start a new show</option></select></label>
+<label><span id="titleLabel">Show name</span><input name="title" required maxlength="58" placeholder="Name your show"></label>
+<p id="showHint" role="status"></p>
 <label>Category<select name="category"></select></label>
 <div id="connection">
 <span id="identity" role="status">Checking Twitch…</span>
@@ -44,6 +46,7 @@
 <label>First choice<input name="first" maxlength="60"></label>
 <label>Second choice<input name="second" maxlength="60"></label>
 </details>
+<label class="enable-poll" id="giftOption" hidden><input type="checkbox" name="giftSource" id="giftSource" value="stack"> Offer gifts from STACK fees</label>
 <label id="listingOption">Stream visibility<select id="listed"><option value="link">Link only</option><option value="public">Public</option></select><small id="visibilityNote">Anyone with your link can watch.</small></label>
 <div class="studioActions"><button class="primary" id="startRoom" value="room">Go live on Dinn</button>
 <button value="viewer">View as viewer</button>
@@ -52,11 +55,11 @@
 </form>
 <article><div id="cover"></div><div id="stage"></div><a id="watch" target="_blank" rel="noopener noreferrer" hidden>Watch on Twitch</a>
 <h2 id="draft"></h2><p id="pair"></p>
-<details class="giftDemo" id="earnings">
+<details class="giftDemo" id="earnings" hidden>
 <summary>STACK creator fees</summary>
-<p>Base · STACK / GOOGLc · Creator 0x1e63…d496</p>
-<div class="feeControls"><label>Share with community (%)
-<input type="number" id="percentage" value="50" min="1" max="100" step="1"></label>
+<p>Optional gifts from existing STACK fees. No automatic split.</p>
+<div class="feeControls"><label>Gift share (50–100%)
+<input type="number" id="percentage" value="50" min="50" max="100" step="1"></label>
 <button id="feeCheck">Check fees</button></div>
 <p role="status" id="feeNote"></p>
 <div id="estimate" hidden>
@@ -89,7 +92,7 @@
 
 <section id="liveChat" aria-label="Live chat"></section><details class="hostPoll"><summary>Audience poll</summary><p id="roomPrompt"></p><div class="answers"><strong id="pick0"></strong><progress id="bar0" max="1" aria-label="First choice"></progress>
 <strong id="pick1"></strong><progress id="bar1" max="1" aria-label="Second choice"></progress></div></details>
-<details class="giftDemo">
+<details class="giftDemo" id="sampleTools">
 <summary>Sample gift</summary>
 <p>Try a 50/50 split. No funds are sent.</p>
 <label>Recipients<select id="mode"><option value="room">Viewers who joined</option><option value="sample">Example audience</option></select></label>

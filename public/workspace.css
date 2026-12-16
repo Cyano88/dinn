@@ -692,7 +692,7 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
  .rail-closed .sidebar .rail-glyph{display:block}
 }
 @media(max-width:600px){
- #workspace #mobile-dock{grid-template-columns:1fr 1fr .68fr .8fr 1.18fr .6fr}
+ #workspace #mobile-dock{grid-template-columns:1fr 1fr .68fr 1.18fr .8fr .6fr}
  #workspace #mobile-dock button{font-size:clamp(9px,2.55vw,12px)}
  #mobile-dock [data-view=live]{font-size:0!important;line-height:0}
  #mobile-dock [data-view=live]:after{content:'LIVE';line-height:1.25;font-size:clamp(9px,2.55vw,12px)}
@@ -760,4 +760,21 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
 @media(min-width:601px) and (max-width:900px){
  #workspace .sidebar>nav .nav:has(.vip-status){font-size:11px;padding-inline:3px}
  #workspace .sidebar>nav .nav:has(.vip-status) .rail-glyph{margin-right:2px}
+}
+
+#sidebar-extras:not([hidden]){display:flex;flex-direction:column;gap:3px}
+#sidebar-more[aria-expanded=true]{background:#edf2ed}
+#sidebar-more svg{fill:currentColor}
+#sidebar-more svg circle{stroke-width:1.4}
+
+.stream-tabs{display:flex;align-items:center;gap:16px}
+.stream-bar .stream-tabs button{border-radius:0;background:transparent;color:#657269;padding:12px 0;min-height:44px;border-bottom:2px solid transparent}
+.stream-bar .stream-tabs button[aria-pressed=true]{border-color:#1c3326;color:#1c3326}
+.stream-bar .stream-follow{margin-right:16px}
+.stream-bar .stream-follow[aria-pressed=true]{background:#e9f1eb;color:#1c3326}
+@media(max-width:600px){
+ .stream-bar{gap:8px;flex-wrap:wrap}
+ .stream-tabs{gap:12px}
+ .stream-bar button{font-size:13px}
+ .stream-bar .studio-link{padding:10px 12px}
 }

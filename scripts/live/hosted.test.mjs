@@ -5,7 +5,7 @@ import {liveRouter} from '../../src/hosted-live.mjs';
 
 const site='https://dinnlabs.com';
 function harness(config={},host="dinnlabs.com",online=false){
- const router=liveRouter({verify:async t=>t==='operator',env:{...config,TWITCH_CLIENT_ID:'demo',TWITCH_CLIENT_SECRET:'private'},
+ const router=liveRouter({store:{list:async()=>[],start:async(owner,data)=>({...data,id:'test'})},canGift:async()=>false,verify:async t=>t==='operator',env:{...config,TWITCH_CLIENT_ID:'demo',TWITCH_CLIENT_SECRET:'private'},
  request:async(url,opts)=>{
   if(url.endsWith('/token')){
    assert.equal(opts.body.get('redirect_uri'),site+'/live/twitch/callback');
@@ -93,7 +93,17 @@ test('hosted stream creation requires a matching live Twitch broadcast even for 
   assert.equal((await send('different')).status,403);
   const result=await send('tester');
   assert.equal(result.status,online?201:409);
-  if(online)assert.ok(JSON.parse(result.body).link.startsWith(site+'/live/watch/#'));
+  if(online){
+   const receipt=JSON.parse(result.body);
+   assert.ok(receipt.link.startsWith(site+'/live/watch/#'));
+   const current=JSON.parse((await call('/live/studio/shows',{cookie})).body);
+   assert.equal(current.current.key,receipt.key);
+   assert.equal(current.current.showName,'Test');
+   assert.equal((await call('/live/studio/shows')).status,403);
+   assert.equal((await call('/live/studio/stack-fees?percent=50',{cookie})).status,403);
+   assert.equal((await call('/live/rooms/'+receipt.key+'/end',{cookie,body:{}})).status,200);
+   assert.equal(JSON.parse((await call('/live/studio/shows',{cookie})).body).current,null);
+  }
   else assert.match(result.body,/Start streaming on Twitch first/);
  }
 });

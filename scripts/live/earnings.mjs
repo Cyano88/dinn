@@ -10,8 +10,8 @@ function invalidate(){
 async function check(){
  invalidate();
  const current=revision,value=Number(percent.value);
- if(!Number.isInteger(value)||value<1||value>100){
-  note.textContent='Choose a whole percentage from 1 to 100.';return;
+ if(!Number.isInteger(value)||value<50||value>100){
+  note.textContent='Choose a whole percentage from 50 to 100.';return;
  }
  $('feeCheck').disabled=true;$('feeCheck').setAttribute('aria-busy','true');note.setAttribute('aria-label','Checking STACK fees');
  try{

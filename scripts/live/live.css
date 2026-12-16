@@ -325,3 +325,5 @@ button[aria-busy=true]::before{
 #startRoom[aria-busy=true]::before{position:static;margin:0;border-color:#ffffff50;border-top-color:white;border-right-color:white}
 @keyframes dinn-ring{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:no-preference){button[aria-busy=true]::before{animation:dinn-ring .75s linear infinite}}
+
+#showHint{color:#516257;font-size:14px;line-height:1.4;margin:6px 0}#showHint:empty{display:none}

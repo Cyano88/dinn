@@ -214,8 +214,8 @@ test('hosted fee recipients require the same active STACK room, host and viewer 
  let until=null;
  const read=async()=>'live';
  read.snapshot=()=>({viewers:4});
- const {send,service}=harness(()=>read,null,true,null,'creator',()=>until);
- const info=JSON.parse((await send(true,'start',{...draft,category:3})).endData);
+ const {send,service}=harness(()=>read,null,true,null,{owner:'creator',valid:()=>true,canGift:async()=>true,save:async d=>({...d,id:'show'})},()=>until);
+ const info=JSON.parse((await send(true,'start',{...draft,category:3,giftSource:'stack'})).endData);
  const room=info.link.split('#')[1];
  const host=await send(true,info.key+'/events');
  await new Promise(r=>setImmediate(r));
@@ -238,7 +238,7 @@ test('hosted fee recipients require the same active STACK room, host and viewer 
 });
 test('unrelated show pairs do not advertise STACK creator gifting',async()=>{
  const read=async()=>'live';read.snapshot=()=>({viewers:4});
- const {send}=harness(()=>read,null,true,null,'creator');
+ const {send}=harness(()=>read,null,true,null,{owner:'creator',valid:()=>true,canGift:async()=>true,save:async d=>({...d,id:'show'})});
  const info=JSON.parse((await send(true,'start',draft)).endData);
  const host=await send(true,info.key+'/events');
  assert.equal(host.data.liveGifts,undefined);
@@ -252,4 +252,25 @@ test('opting out omits the entire template poll and rejects votes',async()=>{
  assert.equal(viewer.data.prompt,'');
  assert.deepEqual(viewer.data.choices,[]);
  assert.equal((await send(false,id+'/vote',{choice:0},viewer.cookie)).status,400);
+});
+
+test('a category never grants gifts and a creator has one recoverable broadcast across visibility modes',async()=>{
+ const read=async()=>'live';read.snapshot=()=>({viewers:3});
+ const host={owner:'alice',valid:()=>true,canGift:async()=>false,save:async d=>({...d,id:'saved'})};
+ const {send,service}=harness(()=>read,null,true,'profile',host);
+ const ai={...draft,category:3};
+ assert.equal((await send(true,'start',{...ai,giftSource:'stack'})).status,403);
+ const starts=await Promise.all([send(true,'start',ai),send(true,'start',ai)]);
+ assert.deepEqual(starts.map(r=>r.status).sort(),[201,409]);
+ const {key,link}=JSON.parse(starts.find(r=>r.status===201).endData);
+ assert.equal(service.current('bob'),null);
+ assert.equal(service.current('alice').key,key);
+ assert.equal((await send(true,'start',{...ai,listed:true})).status,409);
+ await send(true,key+'/events');
+ const guest=await send(false,link.split('#')[1]+'/events');
+ assert.equal(guest.data.liveGifts,undefined);
+ assert.equal(guest.data.showId,'saved');
+ assert.equal(guest.data.owner,undefined);
+ await send(true,key+'/end',{});
+ assert.equal(service.current('alice'),null);
 });

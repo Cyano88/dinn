@@ -1,3 +1,4 @@
+import {showStore} from './live-shows.mjs';
 import {chatEnabled,chatPass} from './live-chat.mjs';
 import {stack} from '../scripts/live/fee-reader.mjs';
 import {liveRequest} from './live-members.mjs';
@@ -63,12 +64,13 @@ const fields=`p.id,p.handle,p.name,p.avatar,
  (select count(*)::int from dinn_community_follows f where f.target=p.id) as followers,
  (select count(*)::int from dinn_community_follows f where f.follower=p.id) as following,
  exists(select 1 from dinn_community_follows f where f.target=p.id and f.follower=$1) as followed`;
+export const creatorShows=showStore(database);
 export async function canGiftStack(owner){
  if(!pilotEnabled(stack.account,stack.token))return false;
  return giftWallet(await identity().users()._get(owner))?.toLowerCase()===stack.account;
 }
 export async function communityRequest(action,data,req,{db=database,verify=async token=>(await identity().utils().auth().verifyAccessToken(token)).user_id,lookup=id=>identity().users()._get(id)}={}){
- if(!action.startsWith('gift-')&&!['live-chat','list','profile','join','follow','launch-follow','launch-followers','launch-holders','launch-following'].includes(action))throw fail(404,'Unknown Community action.');
+ if(!action.startsWith('gift-')&&!['show-follow','show-following','live-chat','list','profile','join','follow','launch-follow','launch-followers','launch-holders','launch-following'].includes(action))throw fail(404,'Unknown Community action.');
  const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
  if(!token||token.length>12000)throw fail(401,'Sign in to open Community.');
  let owner;
@@ -80,6 +82,17 @@ export async function communityRequest(action,data,req,{db=database,verify=async
  const sql=isolated?await(localChatDb??=isolatedProfiles()):await db();
  if(isolated&&action==='live-chat'){
   await communityRequest('join',{},req,{db:async()=>sql,verify:async()=>owner,lookup});
+ }
+ if(action==='show-following')return {ids:await creatorShows.following(owner)};
+ if(action==='show-follow'){
+  if(typeof data.id!=='string'||!uuid.test(data.id)||typeof data.follow!=='boolean')throw fail(400,'Choose a show.');
+  if(data.follow){
+   const {publicShow}=await import('./hosted-live.mjs');
+   if(!publicShow(data.id))throw fail(409,'This show is no longer live.');
+  }
+  const following=await creatorShows.follow(owner,data.id,data.follow);
+  if(data.follow&&!following)throw fail(409,'You already manage this show.');
+  return {following};
  }
  if(action==='live-chat')return chatPass.issue(data.code,{owner,sql,lookup});
  const self=async()=>(await sql.query('select id from dinn_community_profiles where owner=$1',[owner])).rows[0]?.id??null;

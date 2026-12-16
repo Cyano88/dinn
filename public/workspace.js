@@ -128,7 +128,7 @@ mountGiftInbox($('gift-inbox'),()=>({user,wallet:account,provider,sendTransactio
  const {signature}=await walletSignTypedData(typed,{address:account});
  return signature;
 });
-const showLive=mountLive($('live-view'),target=>view('live',target));
+const showLive=mountLive($('live-view'),target=>view('live',target),giftRequest,()=>user);
 $('community-view').addEventListener('click',e=>{
  const a=e.target.closest('a.member-live,a.live-card');
  if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
@@ -451,18 +451,38 @@ function positionHeaderActions() {
 const dock=$('mobile-dock'),more=$('more-pages'),sheet=$('more-sheet');
 mountRail(sidebarNav);
 const pages=[...sidebarNav.children];
-const primary=['assistant','launches','live','wallet','community'];
+const primary=['assistant','launches','live','community','wallet'];
+const secondary=pages.filter(b=>!primary.includes(b.dataset.view));
+const desktopMore=more.cloneNode(true);
+desktopMore.id='sidebar-more';desktopMore.className='nav';desktopMore.title='More';desktopMore.setAttribute('aria-label','More');
+desktopMore.removeAttribute('aria-haspopup');desktopMore.removeAttribute('aria-controls');
+desktopMore.querySelector('svg').setAttribute('class','rail-glyph');
+const extras=document.createElement('div');extras.id='sidebar-extras';extras.hidden=true;
+desktopMore.setAttribute('aria-controls',extras.id);
+function expandMore(open){
+ extras.hidden=!open;
+ desktopMore.setAttribute('aria-expanded',String(open));
+}
+desktopMore.onclick=()=>expandMore(extras.hidden);
+extras.addEventListener('keydown',e=>{if(e.key==='Escape'){expandMore(false);desktopMore.focus()}});
+
 const compact=phoneHeader;
 function revealActiveMobileTab(){
+ desktopMore.classList.toggle('active',!!extras.querySelector('[aria-current="page"]'));
  more.classList.toggle('active',!!sheet.querySelector('[aria-current="page"]'));
 }
 function positionNavigation(){
  sheet.close();
  dock.hidden=!compact.matches;sidebarNav.hidden=compact.matches;
  if(compact.matches){
+  desktopMore.remove();extras.remove();
   for(const key of primary)more.before(pages.find(b=>b.dataset.view===key));
-  sheet.querySelector('nav').append(...pages.filter(b=>!primary.includes(b.dataset.view)));
- }else sidebarNav.append(...pages);
+  sheet.querySelector('nav').append(...secondary);
+ }else{
+  extras.replaceChildren(...secondary);
+  sidebarNav.replaceChildren(...primary.map(key=>pages.find(b=>b.dataset.view===key)),desktopMore,extras);
+  if(extras.querySelector('[aria-current="page"]'))expandMore(true);
+ }
  revealActiveMobileTab();
 }
 more.onclick=()=>{sheet.showModal();more.setAttribute('aria-expanded','true')};

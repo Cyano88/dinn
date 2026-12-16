@@ -3,7 +3,7 @@ import {roomChat} from './chat.mjs';
 import {channelName,shows,giftExample} from './catalog.mjs';
 const id=()=>randomBytes(18).toString('hex');
 export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,linked=()=>null){
- const rooms=new Map();
+ const rooms=new Map(),starting=new Set();
  function finish(r){
   rooms.delete(r.key);
   for(const res of r.listeners.keys())res.end('event: ended\ndata: {}\n\n');
@@ -19,6 +19,14 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
  function attendance(r){
   return new Set([...r.listeners.values()].filter(Boolean)).size;
  }
+ function current(owner){
+  if(!owner)return null;
+  for(const r of rooms.values()){
+   if(r.owner===owner&&r.until>now())return {key:r.admin,link:viewerOrigin+'/live/watch/#'+r.key,
+    showId:r.show.showId,showName:r.show.showName,category:r.category};
+  }
+  return null;
+ }
  function directory(){
   const entries=[];
   for(const r of rooms.values()){
@@ -26,7 +34,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
    const stream=r.readStatus?.snapshot?.();
    if(!stream)continue;
    const {title,category,stock,channel}=r.show;
-   entries.push({title,category,stock,channel,profile:r.profile,link:'/live/watch/#'+r.key,
+   entries.push({title,category,showName:r.show.showName,showId:r.show.showId,channel,profile:r.profile,link:'/live/watch/#'+r.key,
     attendance:attendance(r),twitchViewers:stream.viewers,thumbnail:stream.thumbnail});
   }
   return entries.sort((a,b)=>b.attendance-a.attendance);
@@ -76,7 +84,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
    if((r.broadcast!==status||r.lastCount!==count)&&rooms.has(r.key)){r.lastCount=count;r.broadcast=status;notify(r)}
   }finally{r.checking=false}
  }
- async function handle(req,res,owner,bind,resolveProfile,creator){
+ async function handle(req,res,owner,bind,resolveProfile,host){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('Referrer-Policy','no-referrer');
   const reply=(code,data={})=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(data))};
@@ -119,7 +127,6 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
     counts:[0,0],votes:new Map(),codes:new Map(),seats:new Map(),next:1,listeners:new Map(),until:now()+3600000};
    room.chat=roomChat(room,now,resolveChat);
    room.readStatus=bind?.(req,channel);
-   if(hosted&&room.readStatus?.snapshot&&show.stock==='GOOGLc'&&typeof creator==='string'&&creator)room.creator=creator;
    if(hosted){
     if(!room.readStatus?.snapshot)return reply(403,{error:'Connect Twitch to go live on Dinn.'});
     const status=await room.readStatus(true).catch(()=>'unknown');
@@ -135,11 +142,33 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
     if([...rooms.values()].some(r=>r.listed&&r.profile===profile))return reply(409,{error:'End your previous public stream on Dinn first.'});
     room.profile=profile;
    }
+   if(hosted&&host){
+    if(!host.owner||!host.valid())return reply(403);
+    if(starting.has(host.owner)||[...rooms.values()].some(r=>r.owner===host.owner&&r.until>now()))
+     return reply(409,{error:'End your previous stream on Dinn first.'});
+    starting.add(host.owner);
+    try{
+     if(data.giftSource==='stack'){
+      if(!await host.canGift())return reply(403,{error:'Creator fees unavailable for this wallet.'});
+      room.creator=host.owner;
+     }else if(data.giftSource)return reply(400);
+     if(data.token||data.launch||data.showId&&typeof data.showId!=='string')return reply(400);
+     const saved=await host.save({id:data.showId,title,category:data.category});
+     if(!saved)return reply(409,{error:'Choose an existing show or use a different show name.'});
+     if(!host.valid()||!room.readStatus.snapshot()||rooms.size>=10)return reply(409);
+     room.owner=host.owner;room.category=data.category;
+     room.show.showId=saved.id;
+     room.show.showName=saved.title;
+    }catch{return reply(503,{error:'Could not save your show. Try again.'})}
+    finally{starting.delete(host.owner)}
+   }
    room.broadcast=room.readStatus?'checking':'unverified';
    rooms.set(key,room);
-   return reply(201,{key:room.admin,link:viewerOrigin+(hosted?'/live/watch/':'/')+'#'+key});
+   return reply(201,{key:room.admin,showId:room.show.showId,showName:room.show.showName,category:data.category,link:viewerOrigin+(hosted?'/live/watch/':'/')+'#'+key});
   }
   const r=owner?[...rooms.values()].find(item=>item.admin===key):rooms.get(key);
+  if(hosted&&action==='example')return reply(403);
+  if(owner&&r?.owner&&r.owner!==host?.owner)return reply(403);
   if(!r||r.until<=now()){if(r)finish(r);return reply(410)}
   if(owner&&post&&action==='end'){finish(r);return reply(200)}
   if(owner&&post&&action==='example'){
@@ -198,5 +227,5 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   }
   return reply(404);
  }
- return {handle,tick,directory,activeSeats,syncLinks};
+ return {handle,current,tick,directory,activeSeats,syncLinks};
 }

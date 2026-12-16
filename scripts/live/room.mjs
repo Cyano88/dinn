@@ -76,6 +76,7 @@ function ended(message){
  if(host){
   recipients.clear();$('liveRecipients').hidden=true;giftLink();
   starting(false);$('setup').textContent='Creator Studio';sessionStorage.removeItem('activeRoom');$('startRoom').hidden=false;
+  if(hosted){$('giftSource').checked=false;$('giftSource').onchange()}
   $('endDialog').close();$('roomInfo').before($('earnings'));$('fallbackInvite').hidden=true;
  }
  channel=null;player();
@@ -110,7 +111,7 @@ function giftLink(){
   $('shareLabel').textContent='Community budget';
  }
  if(!count||$('liveRecipients').hidden)return;
- if(!Number.isInteger(percent)||percent<1||percent>100){note.textContent='Choose 1 to 100%.';return}
+ if(!Number.isInteger(percent)||percent<50||percent>100){note.textContent='Choose 50 to 100%.';return}
  if(!budget||budget.percent!==percent||budget.until<=Date.now()){
   note.textContent=$('estimate').hidden?'Check fees to continue.':'No fees available for this split.';return;
  }
@@ -151,7 +152,7 @@ function reviewLink(){
  if(hosted){giftLink();return}
  const percent=Number($('percentage').value),link=$('reviewLive');
  const seats=[...picked];
- const valid=profilesReady&&$('mode').value==='room'&&seats.length&&seats.length<=20&&Number.isInteger(percent)&&percent>=1&&percent<=100&&seats.every(n=>keys[n]);
+ const valid=profilesReady&&$('mode').value==='room'&&seats.length&&seats.length<=20&&Number.isInteger(percent)&&percent>=50&&percent<=100&&seats.every(n=>keys[n]);
  link.hidden=!valid;
  link.removeAttribute('href');
  if(valid)link.href=localDinn+'?launch='+stack+'#live-review='+percent+'-'+seats.map(n=>n+'.'+keys[n]).join('-');
@@ -323,8 +324,16 @@ function subscribe(id){
     if(!$('studio').hidden){$('copyRoom').focus({preventScroll:true});window.scrollTo(0,0)}
    }
   }
+  if(hosted){
+   if(host)$('earnings').hidden=!s.liveGifts;
+   else{
+    $('giftsTab').hidden=!s.liveGifts;
+    if(!s.liveGifts&&!$('giftPanel').hidden)$('chatTab').click();
+   }
+  }
   displayExample(s);
   $('roomTitle').textContent=s.title;
+  const description=[s.showName!==s.title?s.showName:null,s.category].filter(Boolean).join(' · ');
   const hasPoll=s.choices.length>0;
   if(host)$('roomPrompt').closest('details').hidden=!hasPoll;
   else $('pollTab').hidden=!hasPoll;
@@ -345,10 +354,10 @@ function subscribe(id){
   $('attendance').textContent=Number.isInteger(s.twitchViewers)?present+' · '+s.twitchViewers.toLocaleString('en-US')+' watching on Twitch':present;
   if(host){
    $('hostWatch').href='https://www.twitch.tv/'+channel;
-   $('hostStatus').textContent='@'+channel+' · '+state+' · '+s.category+' · Suggested pair '+s.stock;
+   $('hostStatus').textContent='@'+channel+' · '+state+' · '+description;
   }else{
    $('broadcast').textContent='@'+channel+' \u00b7 '+state;
-   $('meta').textContent=s.category+' · Suggested pair '+s.stock;
+   $('meta').textContent=description;
    const mobile=$('mobileWatch'),image=mobile.querySelector('img');
 
    mobile.href=$('twitch').href='https://www.twitch.tv/'+channel;
@@ -372,17 +381,19 @@ async function post(path,data){
 }
 if(host){
  function open(room){
-  sessionStorage.setItem('activeRoom',JSON.stringify(room));
+  if(!hosted)sessionStorage.setItem('activeRoom',JSON.stringify(room));
+  $('settings').dispatchEvent(new CustomEvent('show-opened',{detail:room}));
   starting(true);$('setup').textContent='Return to stream';
   $('invite').value=room.link;
   subscribe(room.key);
  }
- const saved=sessionStorage.getItem('activeRoom');
+ $('settings').addEventListener('resume-broadcast',e=>{if(!source)open(e.detail)});
+ const saved=!hosted&&sessionStorage.getItem('activeRoom');
  if(saved){try{open(JSON.parse(saved))}catch{ended()}}
  $('settings').addEventListener('room-start',async()=>{
   const data=Object.fromEntries(new FormData($('settings')));
   data.poll=$('enablePoll').checked;
-  data.category=Number(data.category);data.listed=$('listed').value==='public';
+  data.category=Number($('settings').elements.category.value);data.listed=$('listed').value==='public';
   if($('settings').dataset.busy==='true'||$('settings').dataset.ready!=='true')return;
   $('roomInfo').textContent='';starting(true);
   try{
@@ -390,7 +401,7 @@ if(host){
    $('listed').value='link';$('listed').dispatchEvent(new Event('change'));
   }catch(e){
    starting(false);
-   $('status').textContent=['Connect Twitch','End your previous','Start streaming','Twitch could'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.';
+   $('status').textContent=['Connect Twitch','End your previous','Start streaming','Twitch could','Choose an existing','Could not save','Creator fees unavailable'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.';
   }
 
  });

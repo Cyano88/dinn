@@ -46,7 +46,7 @@ export function mountCommunity(root,getOwner,onLocation){
    }
    thumb.append(node('span','LIVE'));
    const info=node('div');
-   info.append(node('strong',r.title),node('span','@'+r.channel+' · '+r.category),node('span',r.stock+' · '+r.attendance+' on Dinn'));
+   info.append(node('strong',r.title),node('span','@'+r.channel+' · '+r.category),node('span',r.attendance+' on Dinn'));
    link.append(thumb,info);cards.append(link);
   }
   live.replaceChildren(node('h3','Live on Dinn'),cards);

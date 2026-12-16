@@ -12,7 +12,7 @@ async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
 }
-export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
+export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
  const configured=new URL(env.DINN_PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://dinnlabs.com');
  if(configured.protocol!=='https:'||configured.username||configured.password)throw Error('LIVE requires an HTTPS public URL.');
  const site=configured.origin;
@@ -24,6 +24,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,canGi
   if(!rooms.activeSeats(keys,owner))throw Object.assign(Error('Return to LIVE and check that the host and viewers are still connected.'),{status:409});
  });
  let reader;
+ const shows=async()=>store??(await import('./community.mjs')).creatorShows;
  const timer=setInterval(()=>{
   for(const [id,session] of sessions)if(session.until<=now())sessions.delete(id);
   rooms.tick();twitch.prune();
@@ -77,24 +78,39 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,canGi
   }
   const prefix=guest?'/live/watch':'/live';
   const local=path.slice(prefix.length);
+  if(!guest&&local==='/studio/shows'&&!post){
+   const {owner}=sessions.get(cookie);
+   try{
+    const list=await (await shows()).list(owner);
+    const gifts=await canGift(owner).catch(()=>false);
+    res.writeHead(200,{'Content-Type':'application/json'});
+    return res.end(JSON.stringify({shows:list,gifts:!!gifts,current:rooms.current(owner)}));
+   }catch{return reject(503)}
+  }
   if(!guest&&local==='/twitch/rooms/start'){
    const session=sessions.get(cookie);
    const profile=()=>profileFor(session.owner);
-   const creator=await canGift(session.owner).catch(()=>false)?session.owner:null;
+   const host={
+    owner:session.owner,
+    canGift:()=>canGift(session.owner),
+    save:async data=>(await shows()).start(session.owner,data),
+    valid:()=>session===sessions.get(cookie)&&session.until>now()
+   };
    if(session!==sessions.get(cookie)||session.until<=now())return reject(403);
-   req.url='/rooms/start';return rooms.handle(req,res,true,twitch.roomStatus,profile,creator);
+   req.url='/rooms/start';return rooms.handle(req,res,true,twitch.roomStatus,profile,host);
   }
   if(/^\/rooms\/[a-f0-9]{36}\/(events|join|vote|end|example|chat-(link|connect|send|leave|moderate|report))$/.test(local)||(!guest&&local==='/rooms/start')){
    req.url=local;
-   return rooms.handle(req,res,!guest);
+   return rooms.handle(req,res,!guest,null,null,guest?null:{owner:sessions.get(cookie).owner});
   }
   if(!guest&&local.startsWith('/twitch/')){
    req.url=req.url.slice(prefix.length);
    return twitch(req,res);
   }
   if(!guest&&local==='/studio/stack-fees'&&!post){
+   if(!await canGift(sessions.get(cookie).owner).catch(()=>false))return reject(403);
    const percent=Number(new URL(req.url,site).searchParams.get('percent'));
-   if(!Number.isInteger(percent)||percent<1||percent>100)return reject(400);
+   if(!Number.isInteger(percent)||percent<50||percent>100)return reject(400);
    reader??=(await import('../scripts/live/fee-reader.mjs')).feeReader();
    try{
     const result=await reader(percent);
@@ -118,6 +134,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,canGi
   res.writeHead(200,{'Content-Type':(asset?(file.endsWith('.css')?'text/css':'text/javascript'):'text/html')+'; charset=utf-8'});
   res.end(data);
  }
+ route.publicShow=id=>rooms.directory().some(r=>r.showId===id);
  route.review=async(action,data,context)=>{
   const result=await members(action,data,context);
   if(action==='gift-live-join')rooms.syncLinks();
@@ -126,6 +143,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,canGi
  return route;
 }
 let active;
+export const publicShow=id=>active?.publicShow(id)===true;
 export function hostedGiftRequest(...args){
  if(!active)throw Object.assign(Error('Reopen the stream on Dinn.'),{status:409});
  return active.review(...args);

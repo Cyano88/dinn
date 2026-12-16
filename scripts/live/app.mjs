@@ -53,7 +53,7 @@ function room(show){
 const form=$('settings'), fields=form.elements,stage=$('stage');
 for(const s of shows)fields.category.add(new Option(s.category,s.id));
 fields.category.value='3';
-const storageKey='dinn-private-preview-v1';
+const storageKey='dinn-studio-draft-v2';
 const inputs=['title','category','channel','prompt','first','second'];
 function useCategoryDefaults(){
  const old=JSON.parse(sessionStorage.getItem(storageKey)||'null');
@@ -80,6 +80,62 @@ const savedDraft=JSON.parse(sessionStorage.getItem(storageKey)||'null');
 if(Array.isArray(savedDraft)&&savedDraft.length===inputs.length&&shows[savedDraft[1]]){
  inputs.forEach((k,i)=>fields[k].value=savedDraft[i]);
 }
+let ownedShows=[];
+function selectShow(){
+ stop();$('roomInfo').textContent='';
+ const selected=ownedShows.find(item=>item.id===$('showId').value);
+ fields.category.disabled=!!selected;
+ fields.title.value=selected?.title||'';
+ if(selected)fields.category.value=String(selected.category);
+ $('titleLabel').textContent=selected?'Episode title':'Show name';
+ $('showHint').textContent=selected?'':'Saved in My shows when you go live.';
+ $('listed').value='link';listing();
+ $('giftSource').checked=false;$('giftSource').onchange();
+ suggested();saveDraft();draft();
+}
+$('showId').onchange=selectShow;
+$('giftSource').onchange=()=>{
+ $('earnings').open=false;
+ $('earnings').hidden=!$('giftSource').checked;
+};
+form.addEventListener('show-opened',({detail})=>{
+ if(!detail.showId)return;
+ if(!ownedShows.some(s=>s.id===detail.showId)){
+  ownedShows.unshift({id:detail.showId,title:detail.showName,category:detail.category});
+  $('showId').add(new Option(detail.showName,detail.showId));
+ }
+ $('showSelector').hidden=false;$('showId').value=detail.showId;
+ fields.category.value=String(detail.category);fields.title.value=detail.showName;draft();
+ fields.category.disabled=true;$('titleLabel').textContent='Episode title';$('showHint').textContent='';
+});
+async function loadShows(){
+ if(!hostedRoom){$('earnings').hidden=false;return}
+ $('sampleTools').hidden=true;
+ try{
+  const r=await fetch('/live/studio/shows',{cache:'no-store',signal:AbortSignal.timeout(9000)});
+  if(!r.ok)throw Error();
+  const data=await r.json();
+  for(const item of data.shows){
+   if(ownedShows.some(s=>s.id===item.id))continue;
+   ownedShows.push(item);$('showId').add(new Option(item.title,item.id));
+  }
+  $('showSelector').hidden=!ownedShows.length;
+  $('giftOption').hidden=!data.gifts;
+  if(!$('showId').value)$('showHint').textContent='Saved in My shows when you go live.';
+  if(data.current){
+   sessionStorage.removeItem('dinn-resume-show');
+   fields.category.value=String(data.current.category);
+   form.dispatchEvent(new CustomEvent('resume-broadcast',{detail:data.current}));
+   return;
+  }
+  const restore=sessionStorage.getItem('dinn-resume-show');
+  sessionStorage.removeItem('dinn-resume-show');
+  if(restore&&ownedShows.some(s=>s.id===restore)&&!$('showId').value){
+   const episode=fields.title.value;$('showId').value=restore;selectShow();fields.title.value=episode;draft();
+  }
+ }catch{$('showHint').textContent='Could not load your shows. Reopen Studio to try again.'}
+}
+window.addEventListener('DOMContentLoaded',loadShows,{once:true});
 function viewer(){
  $('samplePoll').hidden=!$('enablePoll').checked;
  const s=shows[fields.category.value];
@@ -112,7 +168,7 @@ function validPoll(){
 }
 function setup(s){
  if(!$('pollRoom').hidden){location.hash='studio';return}
- if(s){fields.category.value=String(s.id);fields.title.value='';suggested();saveDraft();}
+ if(s){$('showId').value='';selectShow();fields.category.value=String(s.id);fields.title.value=s.title;suggested();saveDraft();}
  location.hash='studio';draft();
 }
 $('setup').onclick=()=>setup();
@@ -147,7 +203,7 @@ form.oninput=e=>{
 };
 form.onsubmit=e=>{
  e.preventDefault();if(form.dataset.busy==='true')return;stop();
- if(!fields.title.value.trim()){$('status').textContent='Give your show a name.';return}
+ if(!fields.title.value.trim()){$('status').textContent='Enter a title to continue.';return}
  if(e.submitter?.value!=='player'&&!validPoll()){
   $('pollEditor').open=true;
   $('status').textContent='Enter a question and two different choices.';fields.prompt.focus();return;
@@ -194,7 +250,7 @@ async function request(action){
  return r.json();
 }
 function listing(){
- $('visibilityNote').textContent=$('listed').value==='public'?'Your stream and Dinn profile appear in Community while live.':'Anyone with your link can watch. Your stream stays out of Community.';
+ $('visibilityNote').textContent=$('listed').value==='public'?'Your stream appears in LIVE and Community.':'Only people with the link can find this stream on Dinn.';
 }
 $('listed').onchange=listing;
 function readiness(s={}){
@@ -254,6 +310,7 @@ connect.onclick=async()=>{
    const s=await request('disconnect');
    if(run===version)showConnection(s);
   }else{
+   sessionStorage.setItem('dinn-resume-show',$('showId').value);
    sessionStorage.setItem('dinn-show',JSON.stringify([fields.title.value,fields.category.value]));
    const s=await request('start');
    if(run===version){
