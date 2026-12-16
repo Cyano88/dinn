@@ -1,20 +1,20 @@
 ﻿<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="/mark.svg"><title>Dinn LIVE · Private preview</title>
+<link rel="icon" href="/mark.svg"><title>Creator Studio · Dinn LIVE</title>
 <link rel="stylesheet" href="/live.css"></head>
 <body><header><nav><a class="brand" href="#browse"><img src="/mark.svg" alt="">Dinn <span>LIVE</span></a>
 <button class="primary" id="setup">Create a show</button></nav></header>
 <main>
 <section id="browse">
-<div class="heading"><div><small>Private preview</small><h1>Show templates</h1></div>
+<div class="heading"><div><h1>Show templates</h1></div>
 <input type="search" id="search" placeholder="Search shows or stock tickers" aria-label="Search shows or stock tickers"></div>
 <div id="filters" role="group" aria-label="Categories"></div>
-<p class="hint">Show templates · Choose a format to try in your studio.</p>
+<p class="hint">Choose a template to start your show.</p>
 <div id="grid"></div>
 <div id="empty" hidden><p>No shows match your search.</p><button id="clear">Clear filters</button></div>
 </section>
-<section id="detail" hidden><a href="#browse">‹ Explore shows</a><div id="room"></div></section>
+<section id="detail" hidden><a href="#browse">‹ Show templates</a><div id="room"></div></section>
 <section id="viewer" hidden>
 <a href="#studio">‹ Back to studio</a>
 <div class="split">
@@ -26,10 +26,10 @@
 <div id="vote" role="group" aria-labelledby="question"></div>
 <p role="status" id="voteStatus"></p>
 </article></div></section>
-<section id="studio" hidden><a href="#browse">‹ Explore shows</a>
+<section id="studio" hidden><a href="#browse">‹ Show templates</a>
 <div class="split">
 <form id="settings">
-<small>Creator studio · Private preview</small><h1>Create a show</h1>
+<h1>Creator Studio</h1>
 <label>Show name<input name="title" required maxlength="58" value="Jeff Dean’s Silicon Stack"></label>
 <label>Category<select name="category"></select></label>
 <div id="connection">
@@ -38,16 +38,16 @@
 <a id="local" href="http://localhost:4178/#studio" hidden>Open studio on localhost</a>
 </div>
 <label>Twitch username<input name="channel" placeholder="@username" required autocomplete="off"></label>
-<p>Broadcast on Twitch. Share the room link with viewers to chat and vote on Dinn.</p>
+<p>Stream on Twitch. Anyone with the link can enter your Dinn room.</p>
 <details id="pollEditor"><summary>Audience poll</summary>
 <label>Question<input name="prompt" maxlength="160"></label>
 <label>First choice<input name="first" maxlength="60"></label>
 <label>Second choice<input name="second" maxlength="60"></label>
 </details>
-<label id="listingOption" hidden><input type="checkbox" id="listed"><span>List on Dinn Community<small>Show your Twitch channel and Dinn profile while live. Anyone with the link can join and read chat until the room ends.</small></span></label>
-<div class="studioActions"><button class="primary" id="startRoom" value="room">Open private room</button>
-<button value="viewer">Preview as viewer</button>
-<button value="player">Test player</button><button type="button" id="close" hidden>Close player</button></div>
+<label id="listingOption" hidden><input type="checkbox" id="listed"><span>List in Community<small>Show your channel and Dinn profile while you’re live.</small></span></label>
+<div class="studioActions"><button class="primary" id="startRoom" value="room">Open link-only room</button>
+<button value="viewer">View as viewer</button>
+<button value="player">Test video</button><button type="button" id="close" hidden>Close player</button></div>
 <p role="status" id="status"></p>
 </form>
 <article><div id="cover"></div><div id="stage"></div><a id="watch" target="_blank" rel="noopener noreferrer" hidden>Watch on Twitch</a>
@@ -78,7 +78,7 @@
 </div></details>
 <p id="roomInfo" role="status"></p>
 <section id="pollRoom" hidden>
-<div class="hostTop"><div><small id="roomAccess">Private room</small><h2 id="roomTitle"></h2><p id="hostStatus"></p><p class="attendance" id="attendance"></p></div>
+<div class="hostTop"><div><small id="roomAccess">Link only</small><h2 id="roomTitle"></h2><p id="hostStatus"></p><p class="attendance" id="attendance"></p></div>
 <div class="hostControls">
 <button class="primary" id="copyRoom">Copy link</button><button id="endRoom">End room</button>
 </div></div>
@@ -93,7 +93,7 @@
 <strong id="pick1"></strong><progress id="bar1" max="1" aria-label="Second choice"></progress></div></details>
 <details class="giftDemo">
 <summary>Sample gift</summary>
-<p>Preview a 50/50 split of sample fees. No funds move.</p>
+<p>Try a 50/50 split. No funds are sent.</p>
 <label>Recipients<select id="mode"><option value="room">Viewers who joined</option><option value="sample">Example audience</option></select></label>
 <div id="audience"><button id="everyone" type="button">Select all</button><div id="seats"></div>
 <a id="reviewLive" hidden rel="noopener noreferrer" target="_blank">Review selected viewers in Dinn</a>
@@ -103,8 +103,8 @@
 <label id="countLabel">Sample recipients<input id="sampleCount" type="number" min="1" max="500" value="5"></label>
 </div>
 <div id="breakdown" aria-live="polite"></div>
-<button id="showGift" class="primary" disabled>Show example in room</button>
-<button id="hideGift" hidden>Hide example</button>
+<button id="showGift" class="primary" disabled>Show sample gift</button>
+<button id="hideGift" hidden>Hide sample gift</button>
 <p id="exampleState" role="status"></p></details></div></div>
 </section></article></div>
 </section>

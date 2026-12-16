@@ -165,8 +165,8 @@ function renderAudience(){
   b.onclick=()=>{if(picked.has(n))picked.delete(n);else picked.add(n);renderAudience();calculate();list.children[viewers.indexOf(n)]?.focus()};
   list.append(b);
  }
- if(!viewers.length)list.textContent='Waiting for viewers to join the preview.';
- $('showGift').textContent=room?'Show preview to selected viewers':'Show example in room';
+ if(!viewers.length)list.textContent='Waiting for viewers to join.';
+ $('showGift').textContent=room?'Show sample to selected viewers':'Show sample gift';
 }
 function inputs(){
  if($('mode').value==='room')return {amount:$('sampleFees').value.trim(),targets:[...picked],count:picked.size};
@@ -176,7 +176,7 @@ function calculate(){
  const {amount,count}=inputs();
  const out=$('breakdown');
  try{
-  if($('mode').value==='room'&&!count){out.textContent='Select viewers to preview the split.';$('showGift').disabled=true;return}
+  if($('mode').value==='room'&&!count){out.textContent='Select viewers to see the split.';$('showGift').disabled=true;return}
   const g=giftExample(amount,count);
   const selected=document.createElement('small');selected.textContent=count+' recipient'+(count===1?'':'s');
   out.replaceChildren(selected,line('You keep',g.creator),line('Community pool',g.pool),
@@ -206,7 +206,7 @@ function displayExample(s){
   if(s.example){
    $('sampleFees').value=s.example.total;$('sampleCount').value=s.example.count;calculate();
   }
-  if(s.example||!changed||!$('exampleState').textContent) $('exampleState').textContent=s.example?(s.targets?'Only selected viewers can open this preview.':'Example visible to everyone. No funds moved.'):'Only you can see this estimate.';
+  if(s.example||!changed||!$('exampleState').textContent) $('exampleState').textContent=s.example?(s.targets?'Only selected viewers can open this sample.':'Sample visible to everyone. No funds sent.'):'Only you can see this estimate.';
  }else{
   seat=s.seat;
   const link=$('linkProfile');
@@ -234,7 +234,7 @@ function displayExample(s){
   }
   $('join').hidden=!!s.liveGifts&&!seat;
   if(!seat)link.removeAttribute('href');else link.href=localDinn+'#live-join='+s.code;
-  $('join').textContent=s.liveGifts?'Leave gift list':seat?'Leave gift preview':'Join gift preview';
+  $('join').textContent=s.liveGifts?'Leave gift list':seat?'Leave sample':'Try sample gift';
   $('joinNote').textContent=s.liveGifts?'':seat?'Joined as Viewer '+seat+'.':'Join anonymously to take part.';
   const g=s.example;
   $('example').hidden=!g;
@@ -329,7 +329,7 @@ function subscribe(id){
   channel=s.channel;
   player();
   const state={live:'Live',offline:'Offline',unknown:'Status unavailable',checking:'Checking Twitch…',unverified:'Channel unverified'}[s.broadcast]||'Twitch';
-  $('roomAccess').textContent=s.listed?(s.broadcast==='live'?'Public room':'Public room · Unlisted'):'Private room';
+  $('roomAccess').textContent=s.listed?(s.broadcast==='live'?'Public':'Unlisted'):'Link only';
   const present=s.attendance.toLocaleString('en-US')+' in room';
   $('attendance').textContent=Number.isInteger(s.twitchViewers)?present+' · '+s.twitchViewers.toLocaleString('en-US')+' watching on Twitch':present;
   if(host){
@@ -374,7 +374,7 @@ if(host){
   $('startRoom').disabled=true;
   try{
    open(await post('start',data));
-   $('listed').checked=false;$('startRoom').textContent='Open private room';
+   $('listed').checked=false;$('startRoom').textContent='Open link-only room';
   }catch(e){
    $('roomInfo').textContent=data.listed&&['Connect Twitch','End your previous'].some(t=>e.message.startsWith(t))?e.message:'Could not open this room. Check your show details.';
   }

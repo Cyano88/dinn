@@ -41,11 +41,11 @@ function room(show){
  const choices=show.choices.map(c=>el('button',c));
  function select(choice){
    for(const b of choices)b.setAttribute('aria-pressed',b===choice);
-   feedback.textContent=choice?'Preview vote selected. Only you can see it.':'Try the audience vote.';
+   feedback.textContent=choice?'Only you can see this vote.':'Try the poll.';
  }
  for(const b of choices)b.onclick=()=>{votes.set(show.id,b.textContent);select(b)};
  select(choices.find(b=>b.textContent===votes.get(show.id)));
- const create=el('button','Create a similar show');create.className='primary';
+ const create=el('button','Use this template');create.className='primary';
  create.onclick=()=>setup(show);
  info.append(...choices,feedback,el('hr',''),el('p','Suggested stock pair · '+show.stock),create);
  $('room').className='split';$('room').replaceChildren(art(show.id),info);
@@ -76,7 +76,7 @@ if(Array.isArray(savedDraft)&&savedDraft.length===inputs.length&&shows[savedDraf
 }
 function viewer(){
  const s=shows[fields.category.value];
- $('viewerCategory').textContent=s.category+' · Private preview';
+ $('viewerCategory').textContent=s.category+' · Audience view';
  $('viewerTitle').textContent=fields.title.value.trim();
  $('viewerInfo').textContent='@'+channel+' · Channel unverified';
  $('viewerPair').textContent='Suggested stock pair · '+s.stock;
@@ -88,7 +88,7 @@ function viewer(){
  const buttons=values.map(value=>el('button',value));
  function mark(index){
   buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===index));
-  $('voteStatus').textContent=index<0?'Try a vote in this tab.':'Preview vote saved in this tab. Tap another option to change it.';
+  $('voteStatus').textContent=index<0?'Try the poll.':'Only you can see this vote.';
  }
  buttons.forEach((b,i)=>b.onclick=()=>{
   sessionStorage.setItem('dinn-preview-vote',JSON.stringify([key,i]));mark(i);
@@ -133,7 +133,7 @@ function layout(){
  const frame=el('iframe','');frame.src=playerUrl(channel,location.hostname);
  frame.title=channel+' on Twitch';frame.allowFullscreen=true;
  cover.hidden=true;target.append(frame);
- if(!watching)$('status').textContent='Channel preview · '+(linked?'Connected to Twitch':'Live status unverified');
+ if(!watching)$('status').textContent=linked?'Twitch connected':'Channel unverified';
 }
 form.oninput=e=>{
  if(e.target===fields.channel)stop();
@@ -184,7 +184,7 @@ async function request(action){
  return r.json();
 }
 function listing(){
- $('startRoom').textContent=$('listed').checked?'Open public room':'Open private room';
+ $('startRoom').textContent=$('listed').checked?'Open public room':'Open link-only room';
 }
 $('listed').onchange=listing;
 function showConnection(s){
@@ -198,7 +198,7 @@ function showConnection(s){
  }
  identity.dataset.live=String(s.status==='live');
  identity.textContent=login?'@'+login+' · '+({live:'Live',offline:'Offline',unknown:'Status unavailable'}[s.status]||'Status unavailable'):
-  s.configured?(connectionNote||'Twitch disconnected'):'Manual preview · Twitch setup required';
+  s.configured?(connectionNote||'Twitch not connected'):'Twitch connection unavailable';
  if(login)connectionNote='';
  connect.hidden=!s.configured;
  connect.textContent=login?'Disconnect':connectionNote?'Reconnect Twitch':'Connect Twitch';
@@ -255,6 +255,7 @@ function route(){
   if(active==='studio')history.replaceState(null,'','#studio');
  }
  for(const id of ['browse','detail','studio','viewer'])$(id).hidden=id!==active;
+ $('setup').hidden=active==='studio';
  if(active==='viewer')viewer();else if(show)room(show);else if(active==='studio')draft();else browse();
  void poll(true);window.scrollTo(0,0);
 }
