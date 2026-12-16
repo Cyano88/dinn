@@ -1,3 +1,4 @@
+import {mountGuestWatch} from './guest-watch.js';
 import {mountLive} from './live-hub.js';
 import {mountRail} from './rail.js';
 import {policyLink} from './policy-link.js';
@@ -1651,6 +1652,7 @@ function renderAgentAccess(manifest,checking=false){
   marketCard('OKX AI Marketplace','Coming soon','Dinn research is coming to OKX AI.','','okx');if(selectedAgentMarketplace)showDetail(selectedAgentMarketplace);
 }
 
+mountGuestWatch();
 startAuthBootTimer();
 async function startSignIn(){
  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));

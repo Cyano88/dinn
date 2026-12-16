@@ -39,7 +39,9 @@ test('production studio requires admin and isolates guest permissions',async()=>
  const page=await call('/live/?dashboard=1',{cookie});
  assert.match(page.body,/src="\/live\/app.mjs"/);
  assert.doesNotMatch(page.body,/http:\/\/localhost/);
- const guest=await call('/live/watch/');
+ assert.equal((await call('/live/watch/')).headers.location,'/?live=watch');
+ const guest=await call('/live/watch/?dashboard=1&guest=1');
+ assert.doesNotMatch(guest.body,/<header hidden>/);
  assert.equal(guest.status,200);
  assert.match(guest.body,/liveChat/);
  assert.match(guest.body,/Back to Dinn LIVE/);

@@ -44,10 +44,12 @@ export function mountChat(root,host,post){
   clearInterval(watch);pending=false;challenge=null;popup=null;
  }
  const embedded=hostedRoom&&window.parent!==window;
+ const guest=embedded&&!!window.frameElement?.openChatSignIn;
  const consent=make('p','Your X handle and photo will appear beside your messages.');
  consent.className='chatConsent';
  const link=button(hostedRoom?'Join chat':'Join chat with Dinn',async()=>{
   if(hostedRoom){
+   if(guest){window.frameElement.openChatSignIn();return}
    if(!embedded){
     if(!/^#[a-f0-9]{36}$/.test(location.hash))throw Error('Reopen the stream to join chat.');
     try{sessionStorage.setItem('dinn-chat-return',JSON.stringify({stream:location.hash.slice(1),expires:Date.now()+600000}))}catch{}
@@ -109,7 +111,7 @@ export function mountChat(root,host,post){
    footer.append(input,send);
   }else if(ready){
    if(pending)footer.append(make('span','Continue in Dinn…'),button('Cancel',()=>{popup?.close();cancel();controls()}));
-   else {if(hostedRoom){if(!embedded)consent.textContent='Continue with X or Google. Your linked X profile appears in chat.';footer.append(consent)}footer.append(link)}
+   else {if(embedded&&!guest)footer.append(consent);footer.append(link)}
   }else footer.append(make('span','Read only \u00b7 Dinn sign-in unavailable'));
  }
  function append(m){

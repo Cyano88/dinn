@@ -36,12 +36,20 @@ async function alternatives(id){
 if(!host){
  $('communityExit').hidden=!hosted;
  const expand=$('expandWatch');
- expand.hidden=!hosted||window.parent!==window||!document.fullscreenEnabled;
+ const guestFrame=window.frameElement?.openChatSignIn;
+ if(guestFrame){
+  $('communityExit').target='_top';
+  $('nextRoom').target='_top';
+ }
+ expand.hidden=!hosted||(!guestFrame&&window.parent!==window)||!document.fullscreenEnabled;
  expand.onclick=async()=>{
-  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
+  try{const page=guestFrame?parent.document:document;if(page.fullscreenElement)await page.exitFullscreen();else await page.documentElement.requestFullscreen()}
   catch{$('roomInfo').textContent='Full screen is unavailable in this browser.'}
  };
- document.addEventListener('fullscreenchange',()=>{expand.textContent=document.fullscreenElement?'Exit full screen':'Full screen'});
+ const fullPage=guestFrame?parent.document:document;
+ const sizeLabel=()=>{expand.textContent=fullPage.fullscreenElement?'Exit full screen':'Full screen'};
+ fullPage.addEventListener('fullscreenchange',sizeLabel);
+ window.addEventListener('pagehide',()=>fullPage.removeEventListener('fullscreenchange',sizeLabel),{once:true});
  document.addEventListener('visibilitychange',()=>alternatives(key));
  const tabs=Array.from(document.querySelectorAll('[role="tab"]'));
  function select(tab){

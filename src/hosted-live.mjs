@@ -74,6 +74,8 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
    return redirect('/?live=studio'+(['connected','cancelled','expired','failed'].includes(result)?'&twitch='+result:''));
   }
   if(!post&&path==='/live/watch')return redirect('/live/watch/');
+  // The browser preserves the private stream fragment across this same-origin redirect.
+  if(!post&&path==='/live/watch/'&&!dashboard)return redirect('/?live=watch');
   const guest=path.startsWith('/live/watch/');
   const file=path.slice('/live/'.length);
   const asset=assets.has(file);
@@ -135,7 +137,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://player.twitch.tv/js/embed/v1.js; frame-src https://player.twitch.tv; frame-ancestors 'self'; form-action 'none'; base-uri 'none'");
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(data);
   }
-  if(dashboard)data=data.replace('<header>','<header hidden>');
+  if(dashboard&&!(guest&&new URL(req.url,site).searchParams.get('guest')==='1'))data=data.replace('<header>','<header hidden>');
   if(name==='index.html'){
    data=data.replace('<main>','<main data-studio-boot aria-busy="true">')
     .replace('<details class="giftDemo" id="sampleTools">','<details class="giftDemo" id="sampleTools" hidden inert>')
