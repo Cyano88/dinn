@@ -56,6 +56,14 @@ if(!host){
   };
  });
 }
+function starting(busy){
+ const button=$('startRoom');
+ $('settings').dataset.busy=String(busy);
+ button.disabled=busy||$('settings').dataset.ready!=='true';
+ if(busy)button.setAttribute('aria-busy','true');
+ else button.removeAttribute('aria-busy');
+ button.textContent=busy?'Going live…':'Go live on Dinn';
+}
 function connected(){
  $('roomInfo').removeAttribute('aria-busy');$('roomInfo').removeAttribute('aria-label');
 }
@@ -67,7 +75,7 @@ function ended(message){
  $('roomInfo').textContent=typeof message==='string'?message:'This stream has ended on Dinn.';
  if(host){
   recipients.clear();$('liveRecipients').hidden=true;giftLink();
-  $('setup').textContent='Creator Studio';sessionStorage.removeItem('activeRoom');$('startRoom').hidden=false;
+  starting(false);$('setup').textContent='Creator Studio';sessionStorage.removeItem('activeRoom');$('startRoom').hidden=false;
   $('endDialog').close();$('roomInfo').before($('earnings'));$('fallbackInvite').hidden=true;
  }
  channel=null;player();
@@ -310,6 +318,7 @@ function subscribe(id){
   if($('pollRoom').hidden){
    $('pollRoom').hidden=false;chat.open();
    if(host){
+    starting(false);$('startRoom').hidden=true;
     $('feeSlot').append($('earnings'));
     if(!$('studio').hidden){$('copyRoom').focus({preventScroll:true});window.scrollTo(0,0)}
    }
@@ -364,7 +373,7 @@ async function post(path,data){
 if(host){
  function open(room){
   sessionStorage.setItem('activeRoom',JSON.stringify(room));
-  $('startRoom').hidden=true;$('setup').textContent='Return to stream';
+  starting(true);$('setup').textContent='Return to stream';
   $('invite').value=room.link;
   subscribe(room.key);
  }
@@ -375,15 +384,15 @@ if(host){
   data.poll=$('enablePoll').checked;
   data.category=Number(data.category);data.listed=$('listed').value==='public';
   if($('settings').dataset.busy==='true'||$('settings').dataset.ready!=='true')return;
-  $('settings').dataset.busy='true';
-  $('startRoom').disabled=true;
+  $('roomInfo').textContent='';starting(true);
   try{
    open(await post('start',data));
    $('listed').value='link';$('listed').dispatchEvent(new Event('change'));
   }catch(e){
-   $('roomInfo').textContent=['Connect Twitch','End your previous','Start streaming','Twitch could'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.';
+   starting(false);
+   $('status').textContent=['Connect Twitch','End your previous','Start streaming','Twitch could'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.';
   }
-  finally{$('settings').dataset.busy='false';$('startRoom').disabled=$('settings').dataset.ready!=='true'}
+
  });
  $('copyRoom').onclick=async()=>{
   try{await navigator.clipboard.writeText($('invite').value);$('copyRoom').textContent='Copied';setTimeout(()=>$('copyRoom').textContent='Share stream',1600)}

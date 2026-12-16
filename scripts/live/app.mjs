@@ -146,7 +146,7 @@ form.oninput=e=>{
  saveDraft();draft();
 };
 form.onsubmit=e=>{
- e.preventDefault();stop();
+ e.preventDefault();if(form.dataset.busy==='true')return;stop();
  if(!fields.title.value.trim()){$('status').textContent='Give your show a name.';return}
  if(e.submitter?.value!=='player'&&!validPoll()){
   $('pollEditor').open=true;
@@ -248,7 +248,7 @@ async function poll(initial=false){
  if(!document.hidden)timer=setTimeout(poll,30000);
 }
 connect.onclick=async()=>{
- const run=++version;clearTimeout(timer);connect.disabled=true;readiness();
+ const run=++version;clearTimeout(timer);connect.disabled=true;connect.setAttribute('aria-busy','true');readiness();
  try{
   if(linked){
    const s=await request('disconnect');
@@ -262,7 +262,7 @@ connect.onclick=async()=>{
    }
   }
  }catch{identity.textContent='Unable to update Twitch. Try again.';identity.dataset.live='false'}
- finally{connect.disabled=false}
+ finally{connect.disabled=false;connect.removeAttribute('aria-busy')}
 };
 document.addEventListener('visibilitychange',poll);
 function route(){

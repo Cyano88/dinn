@@ -216,10 +216,10 @@ body:has(#studio:not([hidden]) #pollRoom:not([hidden])) nav{width:min(1380px,94%
  .tools #liveChat{min-height:clamp(230px,calc(100dvh - 355px),440px)}
 }
 
-#feeNote[aria-busy=true],#roomInfo[aria-busy=true]{width:min(78%,310px);height:16px;border-radius:6px;background:#e0e9e2;opacity:0;animation:showPending .12s .25s forwards}
+body.audience #roomInfo[aria-busy=true]{width:min(78%,310px);height:16px;border-radius:6px;background:#e0e9e2;opacity:0;animation:showPending .12s .25s forwards}
 @keyframes showPending{to{opacity:1}}
 @media(prefers-reduced-motion:no-preference){
- #feeNote[aria-busy=true],#roomInfo[aria-busy=true]{background:linear-gradient(100deg,#e1eae3 35%,#f5f8f6 50%,#e1eae3 65%);background-size:240% 100%;animation:showPending .12s .25s forwards,sweep 1.6s .25s linear infinite}
+ body.audience #roomInfo[aria-busy=true]{background:linear-gradient(100deg,#e1eae3 35%,#f5f8f6 50%,#e1eae3 65%);background-size:240% 100%;animation:showPending .12s .25s forwards,sweep 1.6s .25s linear infinite}
  @keyframes sweep{to{background-position:-175% 0}}
 }
 
@@ -310,3 +310,18 @@ header[hidden]+main{padding-top:12px}
 @media(max-width:600px){.heading{flex-wrap:wrap}}
 
 .enable-poll{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.enable-poll input{width:18px;height:18px;accent-color:#1c3326;margin:0}
+
+/* Keep the original button footprint throughout each network request. */
+#startRoom[aria-busy=true],#connect[aria-busy=true],#feeCheck[aria-busy=true]{
+ position:relative;opacity:1;cursor:progress
+}
+#startRoom[aria-busy=true]{display:flex;align-items:center;justify-content:center;gap:9px}
+#connect[aria-busy=true],#feeCheck[aria-busy=true]{color:transparent;background:#f5f8f6}
+button[aria-busy=true]::before{
+ content:"";display:block;box-sizing:border-box;width:17px;height:17px;
+ border:2px solid #1c33263d;border-top-color:#1c3326;border-right-color:#1c3326;
+ border-radius:50%;position:absolute;inset:0;margin:auto
+}
+#startRoom[aria-busy=true]::before{position:static;margin:0;border-color:#ffffff50;border-top-color:white;border-right-color:white}
+@keyframes dinn-ring{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:no-preference){button[aria-busy=true]::before{animation:dinn-ring .75s linear infinite}}
