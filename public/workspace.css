@@ -836,3 +836,6 @@ button.live-pending[aria-busy=true]::before{
 .archived-shows summary::after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
 .archived-shows[open] summary::after{transform:rotate(225deg)}
 .air-grid .delete-show{background:transparent;color:#a22b37}
+
+/* Retained for draft migration only. Never paint legacy launch forms or bridge controls. */
+#launch-settings,#drafts-view,#wallet-bridge,#pons-review-dialog{display:none!important}

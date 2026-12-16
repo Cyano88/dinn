@@ -370,3 +370,10 @@ button.live-pending[aria-busy=true]::before{
 #discardDraft{display:block;margin:10px auto 0;background:transparent;border:0;color:#762b39;min-height:42px}
 #discardDraft:hover{background:#fff1f1}
 #settings[data-busy=true] #discardDraft,#settings:has(#scheduleSave:disabled) #discardDraft,#discardDraft[hidden]{display:none}
+
+main[data-studio-boot] > section{visibility:hidden}
+main[data-studio-boot]::before{content:'';position:absolute;inset:5% 6% auto;height:164px;border-radius:16px;background:#eff3ef;opacity:0;animation:showPending .15s .22s forwards}
+#sampleTools[inert],#example[inert],#sampleIntro[inert]{display:none!important}
+
+#studio[data-resuming] :is(#settings,#cover,#stage,#draft,#pair,#watch,.rotateHint,#earnings){display:none!important}
+#studio[data-resuming] #roomInfo[aria-busy=true]{min-height:120px;border-radius:16px;background:#eff3ef;animation:showPending .2s ease}

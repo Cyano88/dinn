@@ -67,7 +67,12 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
    res.writeHead(200,{'Content-Type':'application/json'});
    return res.end(JSON.stringify({rooms:rooms.directory()}));
   }
-  if(path==='/live')return redirect('/live/#studio');
+  if(!post&&(path==='/live'||path==='/live/'&&!dashboard)){
+   const params=new URL(req.url,site).searchParams;
+   if(params.has('authorized')&&!(sessions.get(cookie)?.until>now()))return redirect('/?studioError=session');
+   const result=params.get('twitch');
+   return redirect('/?live=studio'+(['connected','cancelled','expired','failed'].includes(result)?'&twitch='+result:''));
+  }
   if(!post&&path==='/live/watch')return redirect('/live/watch/');
   const guest=path.startsWith('/live/watch/');
   const file=path.slice('/live/'.length);
@@ -75,7 +80,6 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
   if(!guest&&!asset&&!(sessions.get(cookie)?.until>now())){
    if(!post&&path==='/live/twitch/callback')return redirect('/?live=studio&reconnect=twitch');
    if(dashboard)return reject(403);
-   if(!post&&path==='/live/')return redirect(new URL(req.url,site).searchParams.has('authorized')?'/?studioError=session':'/?live=studio');
    return reject(403);
   }
   const prefix=guest?'/live/watch':'/live';
@@ -132,6 +136,19 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(data);
   }
   if(dashboard)data=data.replace('<header>','<header hidden>');
+  if(name==='index.html'){
+   data=data.replace('<main>','<main data-studio-boot aria-busy="true">')
+    .replace('<details class="giftDemo" id="sampleTools">','<details class="giftDemo" id="sampleTools" hidden inert>')
+    .replace('<button value="viewer">View as viewer</button>','')
+    .replace('<label>Twitch username','<label hidden>Twitch username');
+  }
+  if(name==='guest.html'){
+   data=data.replace('<div id="sampleIntro">','<div id="sampleIntro" hidden inert>')
+    .replace('id="example" class="giftDemo"','id="example" inert class="giftDemo"')
+    .replace('id="giftsTab"','id="giftsTab" hidden')
+    .replace('id="pollTab"','id="pollTab" hidden')
+    .replace('<button id="join">Try sample gift</button>','<button id="join" hidden>Leave gift list</button>');
+  }
   if(!asset)data=data.replaceAll('/mark.svg','/brand/dinn-mark-dark.svg').replaceAll('src="/','src="/live/').replaceAll('href="/live.css','href="/live/live.css').replaceAll('/live/brand/','/brand/').replace('http://localhost:4178/#studio','/live/#studio');
   if(name==='live.css')data=data.replace('/dm.woff2','/fonts/dm-sans-latin-wght-normal.woff2');
   res.writeHead(200,{'Content-Type':(asset?(file.endsWith('.css')?'text/css':'text/javascript'):'text/html')+'; charset=utf-8'});

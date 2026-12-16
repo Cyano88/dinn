@@ -36,7 +36,7 @@ test('production studio requires admin and isolates guest permissions',async()=>
  assert.equal((await call('/live/access',{token:'viewer',body:{}})).status,403);
  assert.equal((await call('/live/access',{token:'operator',body:{},origin:'https://other.example'})).status,403);
  const {cookie}=await call('/live/access',{token:'operator',body:{}});
- const page=await call('/live/',{cookie});
+ const page=await call('/live/?dashboard=1',{cookie});
  assert.match(page.body,/src="\/live\/app.mjs"/);
  assert.doesNotMatch(page.body,/http:\/\/localhost/);
  const guest=await call('/live/watch/');
@@ -48,6 +48,11 @@ test('production studio requires admin and isolates guest permissions',async()=>
  const out=await call('/live/rooms/start',{cookie,body:{title:'Test',prompt:'Test?',first:'One',second:'Two',category:0,channel:'tester'}});
  assert.equal(out.status,403);
  assert.match(page.body,/Go live on Dinn/);
+ assert.match(page.body,/data-studio-boot/);
+ assert.match(page.body,/id="sampleTools" hidden inert/);
+ assert.doesNotMatch(page.body,/View as viewer/);
+ assert.match(guest.body,/id="sampleIntro" hidden inert/);
+ assert.match(guest.body,/id="giftsTab" hidden/);
  assert.doesNotMatch(page.body,/Private preview|Open link-only room/);
 });
 test('Twitch consent and the token exchange both use the HTTPS callback',async()=>{
@@ -58,10 +63,10 @@ test('Twitch consent and the token exchange both use the HTTPS callback',async()
  const url=new URL(JSON.parse(start.body).url);
  assert.equal(url.searchParams.get('redirect_uri'),site+'/live/twitch/callback');
  const linked=await call('/live/twitch/callback?code=demo&state='+url.searchParams.get('state'),{cookie:cookie+'; '+start.cookie});
- assert.equal(linked.headers.Location,'/live/?twitch=connected#studio');
+ assert.equal(linked.headers.Location,'/?live=studio&twitch=connected');
  const status=await call('/live/twitch/status',{cookie:cookie+'; '+linked.cookie});
  assert.equal(JSON.parse(status.body).login,'tester');
- assert.equal((await call('/live/?twitch=connected',{cookie})).status,200);
+ assert.equal((await call('/live/?twitch=connected',{cookie})).headers.location,'/?live=studio&twitch=connected');
 });
 
 test('room links stay in audience mode and a lost session cannot redirect forever',async()=>{
@@ -70,7 +75,7 @@ test('room links stay in audience mode and a lost session cannot redirect foreve
  assert.equal((await call('/live/?authorized=1')).headers.location,'/?studioError=session');
  assert.equal((await call('/live/twitch/callback?code=unused')).headers.location,'/?live=studio&reconnect=twitch');
  const {cookie}=await call('/live/access',{token:'operator',body:{}});
- assert.equal((await call('/live/?authorized=1',{cookie})).status,200);
+ assert.equal((await call('/live/?authorized=1',{cookie})).headers.location,'/?live=studio');
 });
 
 test('LIVE uses a configured origin and never trusts an arbitrary request host',async()=>{

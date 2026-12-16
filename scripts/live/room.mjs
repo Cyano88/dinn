@@ -76,6 +76,7 @@ function ended(message){
  $('roomInfo').textContent=typeof message==='string'?message:'This stream has ended on Dinn.';
  if(host){
   recipients.clear();$('liveRecipients').hidden=true;giftLink();
+  delete $('studio').dataset.resuming;
   starting(false);$('setup').textContent='Creator Studio';sessionStorage.removeItem('activeRoom');$('startRoom').hidden=false;
   if(hosted){$('giftSource').checked=false;$('giftSource').onchange()}
   $('endDialog').close();$('roomInfo').before($('earnings'));$('fallbackInvite').hidden=true;
@@ -197,7 +198,8 @@ function calculate(){
 }
 function displayExample(s){
  if(host){
-  linkedViewers(s);locked=!!s.example;$('mode').disabled=locked;
+  linkedViewers(s);if(hosted)return;
+  locked=!!s.example;$('mode').disabled=locked;
   const changed=String(viewers)!==String(s.viewers);
   viewers=s.viewers;
   if(locked){$('mode').value=s.targets?'room':'sample';picked=new Set(s.targets||[])}
@@ -221,7 +223,7 @@ function displayExample(s){
   const link=$('linkProfile');
   const controlParent=s.liveGifts?$('viewerOptIn'):$('giftPanel');
   if($('seatControls').parentElement!==controlParent)controlParent.append($('seatControls'));
-  $('sampleIntro').hidden=!!s.liveGifts&&!s.example;
+  $('sampleIntro').hidden=hosted||!!s.liveGifts&&!s.example;
   $('viewerOptIn').hidden=!s.liveGifts&&!profilesReady;
   $('participate').hidden=!!seat||!s.liveGifts;
   clearInterval(expiryTimer);
@@ -241,11 +243,11 @@ function displayExample(s){
    };
    expiryTimer=setInterval(update,1000);update();
   }
-  $('join').hidden=!!s.liveGifts&&!seat;
+  $('join').hidden=hosted?(!s.liveGifts||!seat):!!s.liveGifts&&!seat;
   if(!seat)link.removeAttribute('href');else link.href=localDinn+'#live-join='+s.code;
   $('join').textContent=s.liveGifts?'Leave gift list':seat?'Leave sample':'Try sample gift';
   $('joinNote').textContent=s.liveGifts?'':seat?'Joined as Viewer '+seat+'.':'Join anonymously to take part.';
-  const g=s.example;
+  const g=hosted?null:s.example;
   $('example').hidden=!g;
   if(!g){lastExample=null;$('unread').hidden=true;return}
   if(lastExample===g.round)return;
@@ -318,6 +320,7 @@ function subscribe(id){
   if($('pollRoom').hidden){
    $('pollRoom').hidden=false;chat.open();
    if(host){
+    delete $('studio').dataset.resuming;
     starting(false);$('startRoom').hidden=true;
     $('feeSlot').append($('earnings'));
     if(!$('studio').hidden){$('copyRoom').focus({preventScroll:true});window.scrollTo(0,0)}
@@ -386,7 +389,7 @@ if(host){
   $('invite').value=room.link;
   subscribe(room.key);
  }
- $('settings').addEventListener('resume-broadcast',e=>{if(!source)open(e.detail)});
+ $('settings').addEventListener('resume-broadcast',e=>{if(!source){$('studio').dataset.resuming='true';open(e.detail)}});
  const saved=!hosted&&sessionStorage.getItem('activeRoom');
  if(saved){try{open(JSON.parse(saved))}catch{ended()}}
  $('settings').addEventListener('room-start',async()=>{

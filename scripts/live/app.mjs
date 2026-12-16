@@ -160,7 +160,17 @@ async function loadShows(){
   }
  }catch{$('showHint').textContent='Could not load your shows. Reopen Studio to try again.'}
 }
-window.addEventListener('DOMContentLoaded',async()=>{await loadShows();if(hostedRoom&&!location.pathname.includes('/watch/')){const m=await import('./schedule.mjs');m.mountSchedule(form,loadShows,draft)}},{once:true});
+window.addEventListener('DOMContentLoaded',async()=>{
+ const main=document.querySelector('main');
+ try{
+  const schedule=hostedRoom?import('./schedule.mjs').catch(()=>null):null;
+  const [module]=await Promise.all([schedule,loadShows(),initialStatus]);
+  if(module)module.mountSchedule(form,loadShows,draft);
+  else if(hostedRoom)$('calendarMessage').textContent='Schedule unavailable. Reopen Studio to retry.';
+ }finally{
+  main.removeAttribute('data-studio-boot');main.removeAttribute('aria-busy');
+ }
+},{once:true});
 function viewer(){
  $('samplePoll').hidden=!$('enablePoll').checked;
  const s=shows[fields.category.value];
@@ -241,7 +251,7 @@ form.onsubmit=e=>{
   if(!$('startRoom').hidden&&!$('startRoom').disabled)form.dispatchEvent(new Event('room-start'));
   return;
  }
- if(e.submitter?.value==='viewer'){location.hash='viewer';return}
+ if(!hostedRoom&&e.submitter?.value==='viewer'){location.hash='viewer';return}
  $('watch').href='https://www.twitch.tv/'+channel;$('watch').hidden=$('close').hidden=false;layout();
 };
 $('close').onclick=stop;
@@ -250,17 +260,13 @@ observer.observe(stage);observer.observe($('viewerStage'));
 let linked='',version=0,timer,streamState;
 const connect=$('connect'),identity=$('identity');
 const result=new URLSearchParams(location.search).get('twitch');
-const returningToDashboard=hostedRoom&&result&&window.top===window&&sessionStorage.getItem('dinn-studio-return');
-if(returningToDashboard){
- sessionStorage.removeItem('dinn-studio-return');
- location.replace('/?live=studio&twitch='+encodeURIComponent(result));
-}
+if(result)sessionStorage.removeItem('dinn-studio-return');
 let connectionNote=({
  expired:'Twitch sign-in expired. Connect again.',
  cancelled:'Twitch sign-in cancelled.',
  failed:'Could not verify your Twitch account. Connect again.'
 })[result]||'';
-if(result&&!returningToDashboard){
+if(result){
  history.replaceState(null,'',location.pathname+(window.top===window?'':'?dashboard=1')+'#studio');
  const saved=sessionStorage.getItem('dinn-show');
  sessionStorage.removeItem('dinn-show');
@@ -348,8 +354,11 @@ connect.onclick=async()=>{
  finally{connect.disabled=false;connect.removeAttribute('aria-busy')}
 };
 document.addEventListener('visibilitychange',poll);
+let initialStatus;
 function route(){
  stop();
+ if(hostedRoom&&$('studio').dataset.resuming&&location.hash!=='#studio')history.replaceState(null,'','#studio');
+ if(hostedRoom&&!['#studio','#browse'].includes(location.hash)&&!shows.some(s=>location.hash==='#show-'+s.id))history.replaceState(null,'','#studio');
  const show=shows.find(s=>location.hash==='#show-'+s.id);
  let active=show?'detail':location.hash==='#studio'?'studio':'browse';
  if(location.hash==='#viewer'){
@@ -362,7 +371,7 @@ function route(){
  for(const id of ['browse','detail','studio','viewer'])$(id).hidden=id!==active;
  $('setup').hidden=active==='studio';
  if(active==='viewer')viewer();else if(show)room(show);else if(active==='studio')draft();else browse();
- void poll(true);window.scrollTo(0,0);
+ initialStatus=poll(true);window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);route();
 if(result&&result!=='connected')$('status').textContent=result==='cancelled'?'Connection cancelled.':'Connection failed. Please try again.';

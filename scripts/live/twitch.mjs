@@ -44,7 +44,7 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'");
   const json=(status,body)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body))};
-  const redirect=path=>{res.writeHead(303,{Location:base+path});res.end()};
+  const redirect=path=>{res.writeHead(303,{Location:base==='/live'?'/?live=studio&twitch='+new URL(path,origin).searchParams.get('twitch'):base+path});res.end()};
   const cookie=(id,age)=>res.setHeader('Set-Cookie','dinn_twitch='+id+'; Path='+base+'/twitch; '+(site.startsWith('https:')?'Secure; ':'')+'HttpOnly; SameSite=Lax; Max-Age='+age);
   const path=url.pathname;
   if(req.headers.host!==new URL(site).host||url.origin!==origin)return json(403,{error:'Invalid Twitch host'});
