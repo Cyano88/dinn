@@ -802,3 +802,15 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
 .air-bell.unread:after{content:'';position:absolute;right:6px;top:6px;background:#097940;border:2px solid white;width:9px;height:9px;border-radius:50%}
 .air-bell svg{width:22px;height:22px}
 @media(max-width:530px){.stream-bar .stream-tabs{gap:12px}.stream-bar .stream-tabs button{font-size:13px}.stream-bar .studio-link{padding:9px 10px}}
+
+button.live-pending[aria-busy=true]{
+ position:relative!important;cursor:progress!important;opacity:1!important;
+ color:transparent!important;background:#eaf1ec!important;text-shadow:none!important
+}
+button.live-pending[aria-busy=true]::before{
+ content:"";display:block;box-sizing:border-box;width:17px;height:17px;
+ position:absolute;inset:0;margin:auto;border-radius:50%;
+ border:2px solid #1c332635;border-top-color:#1c3326;border-right-color:#1c3326
+}
+@keyframes live-ring{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:no-preference){button.live-pending[aria-busy=true]::before{animation:live-ring .75s linear infinite}}

@@ -341,3 +341,15 @@ button[aria-busy=true]::before{
 #scheduleDetails textarea{display:block;font:inherit;font-weight:400;resize:vertical;width:100%;padding:12px;margin-top:6px;border-radius:12px;border:1px solid #d5ded8}
 #scheduleDetails input{min-width:0;max-width:100%}
 #scheduleSave{width:100%;margin:8px 0}
+
+button.live-pending[aria-busy=true]{
+ position:relative!important;cursor:progress!important;opacity:1!important;
+ color:transparent!important;background:#eaf1ec!important;text-shadow:none!important
+}
+button.live-pending[aria-busy=true]::before{
+ content:"";display:block;box-sizing:border-box;width:17px;height:17px;
+ position:absolute;inset:0;margin:auto;border-radius:50%;
+ border:2px solid #1c332635;border-top-color:#1c3326;border-right-color:#1c3326
+}
+@keyframes live-ring{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:no-preference){button.live-pending[aria-busy=true]::before{animation:live-ring .75s linear infinite}}

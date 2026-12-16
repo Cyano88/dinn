@@ -1,3 +1,4 @@
+import {spin} from './pending.mjs';
 import {hostedRoom} from './catalog.mjs';
 export function mountChat(root,host,post){
  const signIn=!hostedRoom&&location.hostname==='localhost'?'http://localhost:4328':location.origin;
@@ -25,7 +26,7 @@ export function mountChat(root,host,post){
    try{await fn(b)}catch(e){if(current===generation)note.textContent=e.message}
    finally{b.disabled=false}
   };
-  return b;
+  spin(b);return b;
  }
  const send=button('Send',async()=>{
   const text=input.value.trim(),current=generation;
@@ -34,6 +35,8 @@ export function mountChat(root,host,post){
   if(current===generation&&text===input.value.trim())input.value='';
   input.focus();
  });
+ const submit=send.onclick;
+ send.onclick=async e=>{try{await submit(e)}finally{send.disabled=!!muted||send.hasAttribute('aria-busy')}};
  send.className='primary';
  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();send.click()}};
  let popup,challenge,watch;
@@ -81,7 +84,7 @@ export function mountChat(root,host,post){
   if(me){
    if(!host)header.append(make('span','@'+me));
    header.append(button('Leave chat',()=>post('chat-leave',{})));
-   input.disabled=send.disabled=muted;
+   input.disabled=muted;send.disabled=muted||send.hasAttribute('aria-busy');
    input.placeholder=muted?'Muted by the host':host?'Message as @'+me:'Send a message';
    footer.append(input,send);
   }else if(ready){

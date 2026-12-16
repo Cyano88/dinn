@@ -18,6 +18,7 @@ export function createPreview({resolveChat}={}){
   setInterval(twitch.prune,60000).unref();
   const routes = new Map([
     ['/', ['text/html; charset=utf-8','live/index.html']],
+    ['/pending.mjs',['text/javascript','live/pending.mjs']],
     ['/chat-ui.mjs',['text/javascript','live/chat-ui.mjs']],
     ['/room.mjs',['text/javascript','live/room.mjs']],
     ['/earnings.mjs',['text/javascript','live/earnings.mjs']],
@@ -49,7 +50,7 @@ export function createPreview({resolveChat}={}){
       return rooms.handle(req,res,true,twitch.roomStatus);
     }
     if(req.url.startsWith('/rooms/'))return rooms.handle(req,res,owner);
-    if(!owner&&!['/','/player.mjs','/player.html','/chat-ui.mjs','/catalog.mjs','/room.mjs','/live.css','/dm.woff2','/mark.svg'].includes(req.url)){
+    if(!owner&&!['/','/player.mjs','/player.html','/pending.mjs','/chat-ui.mjs','/catalog.mjs','/room.mjs','/live.css','/dm.woff2','/mark.svg'].includes(req.url)){
       res.writeHead(404);res.end();return;
     }
     if(req.url.startsWith('/studio/stack-fees?')){

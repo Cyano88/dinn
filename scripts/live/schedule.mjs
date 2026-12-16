@@ -1,3 +1,4 @@
+import {spin} from './pending.mjs';
 const $=id=>document.getElementById(id);
 const local=ms=>new Date(ms-new Date(ms).getTimezoneOffset()*60000).toISOString().slice(0,16);
 async function photo(file){
@@ -81,6 +82,7 @@ export function mountSchedule(form,loadShows,draft){
       else{await navigator.clipboard.writeText(link.href);copy.textContent='Copied';setTimeout(()=>copy.textContent='Share',1800)}
      }catch(e){if(e.name!=='AbortError')info.textContent='Open the show title to share its link.'}
     });
+    spin(copy);spin(cancel);
     item.append(link,date,button('Set up stream',()=>mode(false,event)),copy,button('Reschedule',()=>mode(true,event)),cancel);
     list.append(item);
     if(selected===event.id){selected=null;mode(false,event)}
@@ -91,8 +93,7 @@ export function mountSchedule(form,loadShows,draft){
   const starts=new Date($('scheduleTime').value).getTime();
   if(!fields.title.reportValidity())return;
   if(!Number.isFinite(starts)||starts<=Date.now()){info.textContent='Choose a future time.';return}
-  if(save.disabled)return;
-  save.disabled=true;
+
   try{
    const data=moving?{action:'move',id:moving.id,revision:moving.revision,starts}:
     {action:'create',starts,showId:$('showId').value,title:fields.title.value,category:Number(fields.category.value),
@@ -105,8 +106,9 @@ export function mountSchedule(form,loadShows,draft){
    if(result.showId){$('showId').value=result.showId;$('showId').dispatchEvent(new Event('change'))}
    info.textContent='Scheduled. Open the show to share it.';
   }catch(e){info.textContent=e.message||'Check your connection and reopen Studio.'}
-  finally{save.disabled=false}
+
  };
+ spin(save,[$('goNow'),$('goLater')]);
  form.addEventListener('submit',e=>{if(form.classList.contains('scheduling')){e.preventDefault();e.stopImmediatePropagation();save.click()}},true);
  form.addEventListener('show-opened',()=>{mode(false);void refresh()});
  if(query.has('show')&&Array.from($('showId').options).some(o=>o.value===query.get('show'))){

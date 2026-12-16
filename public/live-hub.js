@@ -1,3 +1,4 @@
+import {pending,spin} from '../scripts/live/pending.mjs';
 import {programUI} from './live-program.js';
 import {icon} from './rail.js';
 const keyPattern=/^[a-f0-9]{36}$/;
@@ -9,8 +10,17 @@ export function mountLive(root,navigate,community,getOwner){
  const mine=el('button','','My shows');
  let mineOpen=false,selection=null;
  mine.hidden=true;mine.onclick=()=>{if(!mineOpen){filter(false,true)}};
- function prepare(key,id){
-  selection={key,id};navigate('studio');
+ let opening=false,authorized=false;
+ async function prepare(button,key,id){
+  if(opening)return;
+  const run=version;
+  opening=true;
+  try{
+   const ok=await pending(button,()=>access(true).catch(()=>false));
+   if(version!==run)return;
+   if(!ok){status.textContent='Could not open Studio. Try again.';return}
+   selection=key?{key,id}:null;authorized=true;navigate('studio');
+  }finally{opening=false}
  }
  async function myShows(run){
   program.filter.hidden=true;grid.replaceChildren();status.replaceChildren();program.sections.replaceChildren();
@@ -31,13 +41,13 @@ export function mountLive(root,navigate,community,getOwner){
       tile.append(el('strong','',new Date(item.starts).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})));
      }
      const action=el('button','',episode?'Manage episode':'Set up stream');
-     action.onclick=()=>prepare(episode?'episode':'show',item.id);
+     action.onclick=()=>prepare(action,episode?'episode':'show',item.id);
      tile.append(name,el('span','',episode?(item.listed?'Public':'Link only'):'Saved show'),action);row.append(tile);
     }
     program.sections.append(el('h2','',title),row);
    };
    group('Your schedule',schedule.events,true);group('Your shows',info.shows,false);
-   const plan=el('button','','Schedule a show');plan.onclick=()=>prepare('plan','new');
+   const plan=el('button','','Schedule a show');plan.onclick=()=>prepare(plan,'plan','new');
    status.replaceChildren(el('strong','',info.shows.length?'Plan your next episode':'Create your first show'),plan);
   }catch{
    if(run!==version)return;
@@ -74,7 +84,7 @@ export function mountLive(root,navigate,community,getOwner){
    }
    label();bar.append(button);
    button.onclick=async()=>{
-    if(run!==version||button.disabled)return;
+    if(run!==version)return;
     button.disabled=true;
     try{
      const result=await community('show-follow',{id:item.showId,follow:!selected});
@@ -85,6 +95,7 @@ export function mountLive(root,navigate,community,getOwner){
      setTimeout(label,2400);
     }finally{button.disabled=false}
    };
+   spin(button);
   }catch{/* Playback remains available during a Community outage. */}
  }
  const studio=el('button','studio-link','Go live'),back=el('button','stream-back','All streams');
@@ -92,7 +103,7 @@ export function mountLive(root,navigate,community,getOwner){
  const grid=el('div','stream-grid'),status=el('div','stream-state');
  status.setAttribute('role','status');
  bar.append(heading,studio);root.append(bar,program.filter,grid,status,program.sections);
- studio.onclick=()=>navigate('studio');back.onclick=()=>navigate(null);
+ studio.onclick=()=>prepare(studio);back.onclick=()=>navigate(null);
  let loader,updated=0,timer,request,frame,version=0,scroll=0,signature='',last='',active=false;
  async function access(open){
   const {getAccessToken}=await import('/auth/entry.js');
@@ -147,7 +158,7 @@ export function mountLive(root,navigate,community,getOwner){
   while(grid.children.length>rooms.length)grid.lastChild.remove();
  }
  function notice(message){
-  const retry=el('button','','Refresh');retry.onclick=refresh;
+  const retry=el('button','','Refresh');retry.onclick=refresh;spin(retry);
   status.replaceChildren(el('strong','',message),retry);
  }
  async function refresh(){
@@ -217,7 +228,7 @@ export function mountLive(root,navigate,community,getOwner){
   bar.replaceChildren(...(target?[back]:[heading,studio]));
   root.classList.toggle('watching',!!target);
   if(!target){
-   if(mineOpen){mine.hidden=studio.hidden=false;await myShows(run);return}
+   if(mineOpen){mine.hidden=studio.hidden=false;await pending(mine,()=>myShows(run));return}
    program.filter.hidden=!signature||program.filter.options.length<3;
    if(!signature){
     grid.replaceChildren();status.replaceChildren();studio.hidden=true;
@@ -225,7 +236,7 @@ export function mountLive(root,navigate,community,getOwner){
      if(run===version&&!signature&&request)for(let i=0;i<3;i++)grid.append(el('div','stream-cover waiting'));
     },180);
    }else requestAnimationFrame(()=>{if(run===version)root.scrollTop=scroll});
-   void refresh();
+   if(force)void pending(onlyFollowing?following:discover,refresh);else void refresh();
    const allowed=await access(false).catch(()=>false);
    if(run===version)mine.hidden=studio.hidden=!allowed;
    return;
@@ -235,7 +246,7 @@ export function mountLive(root,navigate,community,getOwner){
   let src;
   if(target==='studio'){
 
-   const ok=await access(true).catch(()=>false);
+   const ok=authorized||await access(true).catch(()=>false);authorized=false;
    if(run!==version)return;
    if(!ok){root.classList.remove('opening');signature='';status.hidden=false;status.textContent='Creator Studio requires an authorized Dinn account.';return}
    const url=new URL(location.href),result=url.searchParams.get('twitch');

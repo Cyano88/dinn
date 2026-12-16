@@ -1,3 +1,4 @@
+import {spin} from './pending.mjs';
 const action=document.querySelector('#action'),status=document.querySelector('strong');
 const button=document.querySelector('button');
 button.onclick=async()=>{
@@ -6,6 +7,7 @@ button.onclick=async()=>{
   else{await navigator.clipboard.writeText(location.href);button.textContent='Copied';setTimeout(()=>button.textContent='Share show',1800)}
  }catch(e){if(e.name!=='AbortError')button.textContent='Copy the address above'}
 };
+spin(button);
 let running=false;
 async function refresh(){
  if(document.hidden||running)return;

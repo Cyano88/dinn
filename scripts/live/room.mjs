@@ -1,3 +1,4 @@
+import {pending,spin} from './pending.mjs';
 import {hostedRoom,viewerSplit} from './catalog.mjs';
 import {mountChat} from './chat-ui.mjs';
 import {syncPlayer,giftExample} from './catalog.mjs';
@@ -267,16 +268,14 @@ if(host){
  $('sampleFees').oninput=$('sampleCount').oninput=calculate;
  async function publish(clear){
   const button=clear?$('hideGift'):$('showGift');
-  button.disabled=true;
-  try{await post(key+'/example',clear?{clear:true}:inputs())}
+  try{await pending(button,()=>post(key+'/example',clear?{clear:true}:inputs()))}
   catch{$('exampleState').textContent='Check who is still here and try again.'}
-  finally{button.disabled=false;if(!locked)calculate()}
+  finally{if(!locked)calculate()}
  }
  $('showGift').onclick=()=>publish(false);
  $('hideGift').onclick=()=>publish(true);
 }else{
- $('participate').onclick=()=>$('join').click();
- $('join').onclick=async()=>{
+ $('participate').onclick=$('join').onclick=async()=>{
   $('participate').disabled=$('join').disabled=true;
   try{await post(key+'/join',{join:!seat})}
   catch{$('joinNote').textContent='Could not update your selection. Try again.'}
@@ -416,14 +415,17 @@ if(host){
  $('endRoom').onclick=()=>$('endDialog').showModal();
  $('cancelEnd').onclick=()=>$('endDialog').close();
  $('confirmEnd').onclick=async()=>{
-  $('endDialog').close();
-  try{await post(key+'/end',{});ended()}catch{$('roomInfo').textContent='Could not end the stream on Dinn. Try again.'}
+  try{await post(key+'/end',{});ended()}catch{$('endDialog').close();$('roomInfo').textContent='Could not end the stream on Dinn. Try again.'}
  };
+ spin($('confirmEnd'),[$('cancelEnd')]);
+ spin($('copyRoom'));
 }else{
 
  for(const i of [0,1])$('pick'+i).onclick=async()=>{
   try{await post(key+'/vote',{choice:i})}catch{$('feedback').textContent='Vote unconfirmed. Try again.'}
  };
+ spin($('pick0'),[$('pick1')]);spin($('pick1'),[$('pick0')]);
+ spin($('join'),[$('participate')]);spin($('participate'),[$('join')]);
  window.addEventListener('hashchange',()=>{ended();window.scrollTo(0,0);seat=null;$('chatTab').click();subscribe(location.hash.slice(1))});
  subscribe(location.hash.slice(1));
 }

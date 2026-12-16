@@ -1,3 +1,4 @@
+import {spin} from '../scripts/live/pending.mjs';
 function node(tag,text,cls=''){
  const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;
 }
@@ -80,7 +81,7 @@ export function programUI(root,community,getOwner,navigate){
      await navigator.clipboard.writeText(url);share.textContent='Copied';setTimeout(()=>share.textContent='Share',1800);
     }catch(err){if(err.name!=='AbortError')location.assign(url)}
    });
-   item.append(share);
+   spin(opt);spin(share);item.append(share);
   }
   return item;
  }
@@ -120,7 +121,7 @@ export function programUI(root,community,getOwner,navigate){
     try{await community('show-follow',{id:e.id,follow:false});item.remove();filter.onchange()}
     catch{unfollow.textContent='Try again';unfollow.disabled=false}
    });
-   unfollow.setAttribute('aria-label','Unfollow '+e.title);item.append(unfollow);return item;
+   spin(unfollow);unfollow.setAttribute('aria-label','Unfollow '+e.title);item.append(unfollow);return item;
   }));
   sync();
  }
