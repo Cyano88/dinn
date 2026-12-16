@@ -143,7 +143,7 @@ function savePage(name,community=null){
  url.searchParams.delete('episode');url.searchParams.delete('community');url.searchParams.delete('live');url.searchParams.delete('reconnect');url.searchParams.delete('studioError');
  if(name!=='assistant'){
   url.searchParams.delete('research');
-  if(url.hash.startsWith('#idea='))url.hash='';
+  if(url.hash.startsWith('#idea=')||(name==='live'&&url.hash==='#'+community))url.hash='';
  }
  window.history.replaceState({...window.history.state,dinnPage:{name,community,owner:user}},'',url);
 }
@@ -1769,9 +1769,8 @@ window.addEventListener('launchflow:auth',()=>{
     if(pending?.expires>Date.now())stream=pending.stream;
    }catch{}
   }
-  if(!/^[a-f0-9]{36}$/.test(stream)){view('live',null);return}
-  history.replaceState(history.state,'',location.pathname+location.search);
-  linkedMember=null;view('live',stream);return;
+  if(/^[a-f0-9]{36}$/.test(stream)){linkedMember=null;view('live',stream);return}
+  view('live',null);return
  }
  if(['discover','studio'].includes(liveRoute)){
   if(new URLSearchParams(location.search).get('reconnect')==='twitch'){
