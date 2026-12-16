@@ -43,7 +43,27 @@ export function mountChat(root,host,post){
  function cancel(){
   clearInterval(watch);pending=false;challenge=null;popup=null;
  }
- const link=button('Join chat with Dinn',async()=>{
+ const embedded=hostedRoom&&window.parent!==window;
+ const consent=make('p','Your X handle and photo will appear beside your messages.');
+ consent.className='chatConsent';
+ const link=button(hostedRoom?'Join chat':'Join chat with Dinn',async()=>{
+  if(hostedRoom){
+   if(!embedded){
+    if(!/^#[a-f0-9]{36}$/.test(location.hash))throw Error('Reopen the stream to join chat.');
+    try{sessionStorage.setItem('dinn-chat-return',JSON.stringify({stream:location.hash.slice(1),expires:Date.now()+600000}))}catch{}
+    location.assign('/?live=watch'+location.hash);
+    return;
+   }
+   const version=generation,frame=window.frameElement;
+   if(!frame?.requestChatPass)throw Error('Reopen this stream in Dinn LIVE.');
+   const {code}=await post('chat-link',{});
+   if(version!==generation)return;
+   const {pass}=await frame.requestChatPass(code);
+   if(version!==generation)return;
+   await post('chat-connect',{pass});
+   if(version===generation&&me)input.focus({preventScroll:true});
+   return;
+  }
   const current=generation;
   const tab=window.open('about:blank','_blank');
   if(!tab)throw Error('Allow pop-ups to sign in with Dinn.');
@@ -89,7 +109,7 @@ export function mountChat(root,host,post){
    footer.append(input,send);
   }else if(ready){
    if(pending)footer.append(make('span','Continue in Dinn…'),button('Cancel',()=>{popup?.close();cancel();controls()}));
-   else footer.append(link);
+   else {if(hostedRoom){if(!embedded)consent.textContent='Continue with X or Google. Your linked X profile appears in chat.';footer.append(consent)}footer.append(link)}
   }else footer.append(make('span','Read only \u00b7 Dinn sign-in unavailable'));
  }
  function append(m){
@@ -128,6 +148,7 @@ export function mountChat(root,host,post){
    data.messages.forEach(append);
    if(!data.messages.length){const empty=make('p',me?'Start the conversation.':'No messages yet.');empty.className='chatEmpty';log.append(empty)}
   }else if(data.message)append(data.message);
+  if(embedded&&data.messages&&ready&&window.frameElement?.resumeChat?.(location.hash.slice(1))&&!me)link.click();
   if(focused&&!input.disabled&&me)input.focus({preventScroll:true});
   if(atEnd)resume();else if(data.messages)log.scrollTop=previous;else latest.hidden=false;
  }

@@ -42,6 +42,9 @@ test('production studio requires admin and isolates guest permissions',async()=>
  const guest=await call('/live/watch/');
  assert.equal(guest.status,200);
  assert.match(guest.body,/liveChat/);
+ assert.match(guest.body,/Back to Dinn LIVE/);
+ assert.match(guest.body,/id="expandWatch"/);
+ assert.doesNotMatch(guest.body,/community=discover/);
  assert.equal((await call('/live/watch/rooms/start',{body:{}})).status,404);
  assert.equal((await call('/live/rooms/start',{body:{}})).status,403);
  assert.equal((await call('/live/watch/twitch/start',{body:{}})).status,404);

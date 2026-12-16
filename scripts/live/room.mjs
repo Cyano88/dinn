@@ -35,6 +35,13 @@ async function alternatives(id){
 }
 if(!host){
  $('communityExit').hidden=!hosted;
+ const expand=$('expandWatch');
+ expand.hidden=!hosted||window.parent!==window||!document.fullscreenEnabled;
+ expand.onclick=async()=>{
+  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
+  catch{$('roomInfo').textContent='Full screen is unavailable in this browser.'}
+ };
+ document.addEventListener('fullscreenchange',()=>{expand.textContent=document.fullscreenElement?'Exit full screen':'Full screen'});
  document.addEventListener('visibilitychange',()=>alternatives(key));
  const tabs=Array.from(document.querySelectorAll('[role="tab"]'));
  function select(tab){
@@ -80,6 +87,8 @@ function ended(message){
   starting(false);$('setup').textContent='Creator Studio';sessionStorage.removeItem('activeRoom');$('startRoom').hidden=false;
   if(hosted){$('giftSource').checked=false;$('giftSource').onchange()}
   $('endDialog').close();$('roomInfo').before($('earnings'));$('fallbackInvite').hidden=true;
+  $('hostStatus').textContent='';
+  if(hosted)$('settings').dispatchEvent(new Event('refresh-broadcast'));
  }
  channel=null;player();
 }

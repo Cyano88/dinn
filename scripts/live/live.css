@@ -238,8 +238,7 @@ body.audience #roomInfo[aria-busy=true]{width:min(78%,310px);height:16px;border-
 /* Audience navigation and playback */
 .roomFoot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 #communityExit,#nextRoom,#backChat{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;font-weight:650;text-decoration:none;color:#1c3326}
-#communityExit:before,#nextRoom:after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(135deg)}
-#nextRoom:after{transform:rotate(-45deg)}
+#nextRoom:after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(-45deg)}
 #communityExit:hover,#nextRoom:hover{text-decoration:underline}
 .audience #roomAccess{color:#53665a;font-size:12px;letter-spacing:0;text-transform:none}
 .audience #roomAccess:after{content:' · '}
@@ -304,7 +303,13 @@ header[hidden]+main{padding-top:12px}
 .stream-offline{display:grid;place-items:center;align-content:center;gap:10px;aspect-ratio:16/9;background:radial-gradient(ellipse at top,#30483c,#121e19);color:#fff;text-align:center;padding:20px;border-radius:16px}
 .stream-offline strong{font-size:clamp(20px,2.2vw,30px);letter-spacing:-.035em}
 .stream-offline span{color:#cedbd3;font-size:14px}
-.stream-offline button{margin:6px 0 0;min-height:44px}
+.stream-offline button{margin:6px 0 0;min-height:44px;background:#fff;color:#1c3326;border-color:#fff}
+.stream-offline button:is(:hover,:focus-visible){background:#dceee2;color:#13261b}
+.stream-offline button:focus-visible{outline:2px solid #fff;outline-offset:4px}
+.chatWrite .chatConsent{font-size:13px;margin:0;text-align:center;flex-basis:100%}
+header[hidden]+main{width:100%;padding:12px clamp(14px,2vw,32px) 24px}
+header[hidden]+main #studio .split{margin-top:0}
+header[hidden]+main .studio-title .studio-link{display:none}
 .stream-offline svg{width:32px;height:32px;color:#b3cebc}
 #video:has(.stream-offline){background:none}
 @media(max-width:600px){.heading{flex-wrap:wrap}}
@@ -377,3 +382,11 @@ main[data-studio-boot]::before{content:'';position:absolute;inset:5% 6% auto;hei
 
 #studio[data-resuming] :is(#settings,#cover,#stage,#draft,#pair,#watch,.rotateHint,#earnings){display:none!important}
 #studio[data-resuming] #roomInfo[aria-busy=true]{min-height:120px;border-radius:16px;background:#eff3ef;animation:showPending .2s ease}
+
+.audience nav{height:52px;width:100%;padding:0 12px;font-size:14px}
+#communityExit{display:inline-flex;align-items:center;gap:8px;color:#26553a;min-height:44px}
+#communityExit svg{width:20px;height:20px}
+#expandWatch{background:#eff3ef;border:0;color:#1c3326;border-radius:12px;min-height:44px}
+.audience main{width:100%;padding:12px clamp(14px,2vw,32px) 24px}
+
+@media(max-width:600px){body.audience main{padding:0 0 18px;width:92%}}

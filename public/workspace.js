@@ -1761,6 +1761,18 @@ window.addEventListener('launchflow:auth',()=>{
   return;
  }
  const liveRoute=new URLSearchParams(location.search).get('live');
+ if(liveRoute==='watch'){
+  let stream=location.hash.slice(1);
+  if(!stream){
+   try{
+    const pending=JSON.parse(sessionStorage.getItem('dinn-chat-return'));
+    if(pending?.expires>Date.now())stream=pending.stream;
+   }catch{}
+  }
+  if(!/^[a-f0-9]{36}$/.test(stream)){view('live',null);return}
+  history.replaceState(history.state,'',location.pathname+location.search);
+  linkedMember=null;view('live',stream);return;
+ }
  if(['discover','studio'].includes(liveRoute)){
   if(new URLSearchParams(location.search).get('reconnect')==='twitch'){
    const url=new URL(location.href);url.searchParams.set('twitch','expired');window.history.replaceState(window.history.state,'',url);

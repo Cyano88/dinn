@@ -839,3 +839,11 @@ button.live-pending[aria-busy=true]::before{
 
 /* Retained for draft migration only. Never paint legacy launch forms or bridge controls. */
 #launch-settings,#drafts-view,#wallet-bridge,#pons-review-dialog{display:none!important}
+
+#live-view.expanded,#live-view:fullscreen{position:fixed;inset:0;z-index:1000;width:100%;height:100dvh;background:#fcfdfb}
+.stream-bar .stream-expand{background:#eff3ef;color:#1c3326;margin-right:12px;min-height:44px}
+.stream-bar .stream-back{margin-right:auto}
+@media(max-width:600px){
+ .watching .stream-bar{gap:4px}
+ .watching .stream-bar button{font-size:12px;padding:8px;margin-inline:2px;min-height:44px}
+}

@@ -354,11 +354,11 @@ connect.onclick=async()=>{
  finally{connect.disabled=false;connect.removeAttribute('aria-busy')}
 };
 document.addEventListener('visibilitychange',poll);
+form.addEventListener('refresh-broadcast',()=>{readiness({login:linked});identity.dataset.live='false';identity.textContent='Checking Twitch…';void poll(true)});
 let initialStatus;
 function route(){
  stop();
- if(hostedRoom&&$('studio').dataset.resuming&&location.hash!=='#studio')history.replaceState(null,'','#studio');
- if(hostedRoom&&!['#studio','#browse'].includes(location.hash)&&!shows.some(s=>location.hash==='#show-'+s.id))history.replaceState(null,'','#studio');
+ if(hostedRoom&&location.hash!=='#studio')history.replaceState(null,'','#studio');
  const show=shows.find(s=>location.hash==='#show-'+s.id);
  let active=show?'detail':location.hash==='#studio'?'studio':'browse';
  if(location.hash==='#viewer'){

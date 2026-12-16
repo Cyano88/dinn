@@ -130,7 +130,7 @@ export function mountLive(root,navigate,community,getOwner){
     button.setAttribute('aria-pressed',String(selected));
     button.setAttribute('aria-label',(selected?'Unfollow ':'Follow ')+item.showName);
    }
-   label();bar.append(button);
+   label();bar.insertBefore(button,expand);
    button.onclick=async()=>{
     if(run!==version)return;
     button.disabled=true;
@@ -153,6 +153,24 @@ export function mountLive(root,navigate,community,getOwner){
  status.setAttribute('role','status');
  bar.append(heading,studio);root.append(bar,program.filter,grid,status,program.sections);
  studio.onclick=()=>navigate('studio');back.onclick=()=>navigate(null);
+ const expand=el('button','stream-expand','Full screen');
+ function sizeLabel(){
+  expand.textContent=document.fullscreenElement===root||root.classList.contains('expanded')?'Exit full screen':'Full screen';
+ }
+ document.addEventListener('fullscreenchange',sizeLabel);
+ function collapse(){
+  if(document.fullscreenElement===root)void document.exitFullscreen().catch(()=>{});
+  root.classList.remove('expanded');sizeLabel();
+ }
+ expand.onclick=async()=>{
+  if(document.fullscreenElement===root||root.classList.contains('expanded'))return collapse();
+  const current=version;
+  try{await root.requestFullscreen()}
+  catch{if(current===version)root.classList.add('expanded')}
+  if(current!==version)collapse();
+  sizeLabel();
+ };
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&root.classList.contains('expanded'))collapse()});
  let loader,updated=0,timer,request,frame,version=0,scroll=0,signature='',last='',active=false;
  async function access(open){
   const {getAccessToken}=await import('/auth/entry.js');
@@ -267,7 +285,7 @@ export function mountLive(root,navigate,community,getOwner){
   if(!force&&active&&!last)scroll=root.scrollTop;
   active=visible;last=target||'';
   request?.abort();request=null;clearTimeout(timer);
-  frame?.remove();frame=null;
+  collapse();frame?.remove();frame=null;
   root.classList.remove('opening');
   if(!visible){scroll=0;mine.hidden=studio.hidden=true;return}
   clearTimeout(loader);
@@ -275,7 +293,10 @@ export function mountLive(root,navigate,community,getOwner){
   if(target||!signature)program.filter.hidden=true;
   if(!signature)program.sections.replaceChildren();
   if(!target&&signature&&Date.now()-updated>30000){signature='';grid.replaceChildren();status.replaceChildren()}
-  if(target)bar.replaceChildren(back);else if(heading.parentNode!==bar)bar.replaceChildren(heading,studio);
+  if(target){
+   back.lastChild.textContent='Back to Dinn LIVE';
+   bar.replaceChildren(back,expand);
+  }else if(heading.parentNode!==bar)bar.replaceChildren(heading,studio);
   root.classList.toggle('watching',!!target);
   if(!target){
    if(mineOpen){mine.hidden=studio.hidden=false;await myShows(run);return}
@@ -305,7 +326,23 @@ export function mountLive(root,navigate,community,getOwner){
   }else if(keyPattern.test(target))src='/live/watch/?dashboard=1#'+target;
   else {navigate(null);return}
   frame=el('iframe','stream-frame');
-  const current=frame;
+  const current=frame,account=getOwner();
+  current.resumeChat=stream=>{
+   if(!active||frame!==current||run!==version||account!==getOwner()||target!==stream||!keyPattern.test(stream))return false;
+   try{
+    const pending=JSON.parse(sessionStorage.getItem('dinn-chat-return'));
+    if(pending?.stream!==stream)return false;
+    sessionStorage.removeItem('dinn-chat-return');
+    return pending.expires>Date.now();
+   }catch{return false}
+  };
+  current.requestChatPass=async code=>{
+   const valid=()=>active&&current===frame&&run===version&&account&&account===getOwner();
+   if(!valid()||!/^[a-f0-9]{36}$/.test(code))throw Error('Reopen the stream to join chat.');
+   const result=await community('live-chat',{code});
+   if(!valid())throw Error('Your account changed. Rejoin chat.');
+   return {pass:result.pass};
+  };
   frame.onload=()=>{if(current===frame)root.classList.remove('opening')};
   frame.title=target==='studio'?'Creator Studio':'Dinn LIVE stream';
   frame.allowFullscreen=true;frame.src=src;root.append(frame);
