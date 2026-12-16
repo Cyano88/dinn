@@ -32,6 +32,7 @@ export function mountSchedule(form,loadShows,draft){
   info.textContent='';
   if(later)$('scheduleTime').value=local(event?.starts||Date.now()+7200000);
   save.textContent=event?'Save new time':'Schedule show';
+  draft();
   if(event){
    $('showId').value=event.showId;
    $('showId').dispatchEvent(new Event('change'));
@@ -46,6 +47,7 @@ export function mountSchedule(form,loadShows,draft){
   }
  }
  $('showId').addEventListener('change',()=>{reset();if(moving&&$('showId').value!==moving.showId)mode(true);info.textContent=''});
+ form.addEventListener('discard-draft',()=>{selected=null;mode(false)});
  $('goNow').onclick=()=>mode(false);
  $('goLater').onclick=()=>mode(true);
  async function request(data){

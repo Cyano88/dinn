@@ -12,7 +12,7 @@ footer a{background:#1c2b22;color:white}
 [hidden]{display:none}
 
 button.live-pending[aria-busy=true]{
- position:relative!important;cursor:progress!important;opacity:1!important;
+ position:relative!important;cursor:default!important;opacity:1!important;
  color:transparent!important;background:#eaf1ec!important;text-shadow:none!important
 }
 button.live-pending[aria-busy=true]::before{

@@ -71,7 +71,32 @@ function suggested(){
  fields.prompt.value=s.description;
  [fields.first.value,fields.second.value]=s.choices;
 }
+function updateDiscard(){
+ const category=shows[fields.category.value];
+ $('discardDraft').hidden=!(fields.title.value||fields.showId.value||fields.category.value!=='3'||
+   (!fields.channel.readOnly&&fields.channel.value)||$('enablePoll').checked||$('giftSource').checked||
+   $('listed').value==='public'||$('synopsis').value||$('episodePhoto').value||form.classList.contains('scheduling')||
+   fields.prompt.value!==category.description||fields.first.value!==category.choices[0]||fields.second.value!==category.choices[1]);
+}
+$('discardDraft').onclick=()=>$('discardDialog').showModal();
+$('keepDraft').onclick=()=>$('discardDialog').close();
+$('clearDraft').onclick=()=>{
+ $('discardDialog').close();
+ form.dispatchEvent(new Event('discard-draft'));
+ fields.category.value='3';
+ fields.channel.value=linked||'';
+ $('synopsis').value=$('episodePhoto').value=$('scheduleTime').value='';
+ $('showId').value='';
+ $('showId').dispatchEvent(new Event('change'));
+ for(const k of [storageKey,'dinn-preview-vote','dinn-resume-show','dinn-show'])sessionStorage.removeItem(k);
+ const url=new URL(location.href);
+ for(const k of ['episode','show','plan'])url.searchParams.delete(k);
+ history.replaceState(history.state,'',url);
+ fields.title.focus();
+};
 function saveDraft(){
+ updateDiscard();
+ if($('discardDraft').hidden){sessionStorage.removeItem(storageKey);return}
  const values=inputs.map(k=>fields[k].value);
  sessionStorage.setItem(storageKey,JSON.stringify(values));
 }
@@ -173,6 +198,7 @@ function setup(s){
 }
 $('setup').onclick=()=>setup();
 function draft(){
+ updateDiscard();
  const s=shows[Number(fields.category.value)];
  $('cover').replaceChildren(art(s.id));
  $('draft').textContent=fields.title.value.trim()||'Your show';

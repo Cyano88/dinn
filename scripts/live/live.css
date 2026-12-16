@@ -313,7 +313,7 @@ header[hidden]+main{padding-top:12px}
 
 /* Keep the original button footprint throughout each network request. */
 #startRoom[aria-busy=true],#connect[aria-busy=true],#feeCheck[aria-busy=true]{
- position:relative;opacity:1;cursor:progress
+ position:relative;opacity:1;cursor:default
 }
 #startRoom[aria-busy=true]{display:flex;align-items:center;justify-content:center;gap:9px}
 #connect[aria-busy=true],#feeCheck[aria-busy=true]{color:transparent;background:#f5f8f6}
@@ -343,7 +343,7 @@ button[aria-busy=true]::before{
 #scheduleSave{width:100%;margin:8px 0}
 
 button.live-pending[aria-busy=true]{
- position:relative!important;cursor:progress!important;opacity:1!important;
+ position:relative!important;cursor:default!important;opacity:1!important;
  color:transparent!important;background:#eaf1ec!important;text-shadow:none!important
 }
 button.live-pending[aria-busy=true]::before{
@@ -354,15 +354,19 @@ button.live-pending[aria-busy=true]::before{
 @keyframes live-ring{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:no-preference){button.live-pending[aria-busy=true]::before{animation:live-ring .75s linear infinite}}
 
-#cancelEpisode{width:min(410px,calc(100vw - 32px));box-sizing:border-box;max-height:90dvh;border:none;border-radius:20px;padding:24px;color:#1c2b22;background:#fff;box-shadow:0 22px 64px #13251924}
-#cancelEpisode::backdrop{background:#10211970}
-#cancelEpisode h2{margin:0;font-size:21px;letter-spacing:-.035em}
-#cancelEpisode p{font-size:14px;line-height:1.5;color:#526458;margin:14px 0}
+:is(#cancelEpisode,#discardDialog){width:min(410px,calc(100vw - 32px));box-sizing:border-box;max-height:90dvh;border:none;border-radius:20px;padding:24px;color:#1c2b22;background:#fff;box-shadow:0 22px 64px #13251924}
+:is(#cancelEpisode,#discardDialog)::backdrop{background:#10211970}
+:is(#cancelEpisode,#discardDialog) h2{margin:0;font-size:21px;letter-spacing:-.035em}
+:is(#cancelEpisode,#discardDialog) p{font-size:14px;line-height:1.5;color:#526458;margin:14px 0}
 #episodeName,#episodeDate{display:block;overflow-wrap:anywhere}
 #episodeName{color:#1c2b22;font-size:16px}
 #episodeDate{margin:2px 0 12px}
-#cancelEpisode #cancelError{color:#a22b37}
+:is(#cancelEpisode,#discardDialog) #cancelError{color:#a22b37}
 #cancelError:empty{display:none}
-#cancelEpisode div{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
-#cancelEpisode button{flex:1 0 auto;margin:0;font-size:14px;min-height:44px;padding:10px 14px;border-radius:12px;border:none;color:#1c2b22;background:#edf3ee}
-#cancelEpisode #removeEpisode{color:white;background:#ac2c3e}
+:is(#cancelEpisode,#discardDialog) div{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+:is(#cancelEpisode,#discardDialog) button{flex:1 0 auto;margin:0;font-size:14px;min-height:44px;padding:10px 14px;border-radius:12px;border:none;color:#1c2b22;background:#edf3ee}
+:is(#cancelEpisode,#discardDialog) :is(#removeEpisode,#clearDraft){color:white;background:#ac2c3e}
+
+#discardDraft{display:block;margin:10px auto 0;background:transparent;border:0;color:#762b39;min-height:42px}
+#discardDraft:hover{background:#fff1f1}
+#settings[data-busy=true] #discardDraft,#settings:has(#scheduleSave:disabled) #discardDraft,#discardDraft[hidden]{display:none}

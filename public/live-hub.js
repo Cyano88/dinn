@@ -134,15 +134,16 @@ export function mountLive(root,navigate,community,getOwner){
      setTimeout(label,2400);
     }finally{button.disabled=false}
    };
-   spin(button);
+
   }catch{/* Playback remains available during a Community outage. */}
  }
  const studio=el('button','studio-link','Go live'),back=el('button','stream-back','All streams');
+ studio.hidden=true;
  back.prepend(icon('back'));
  const grid=el('div','stream-grid'),status=el('div','stream-state');
  status.setAttribute('role','status');
  bar.append(heading,studio);root.append(bar,program.filter,grid,status,program.sections);
- studio.onclick=()=>prepare(studio);back.onclick=()=>navigate(null);
+ studio.onclick=()=>navigate('studio');back.onclick=()=>navigate(null);
  let loader,updated=0,timer,request,frame,version=0,scroll=0,signature='',last='',active=false;
  async function access(open){
   const {getAccessToken}=await import('/auth/entry.js');
@@ -265,18 +266,18 @@ export function mountLive(root,navigate,community,getOwner){
   if(target||!signature)program.filter.hidden=true;
   if(!signature)program.sections.replaceChildren();
   if(!target&&signature&&Date.now()-updated>30000){signature='';grid.replaceChildren();status.replaceChildren()}
-  bar.replaceChildren(...(target?[back]:[heading,studio]));
+  if(target)bar.replaceChildren(back);else if(heading.parentNode!==bar)bar.replaceChildren(heading,studio);
   root.classList.toggle('watching',!!target);
   if(!target){
-   if(mineOpen){mine.hidden=studio.hidden=false;await pending(mine,()=>myShows(run));return}
+   if(mineOpen){mine.hidden=studio.hidden=false;await myShows(run);return}
    program.filter.hidden=!signature||program.filter.options.length<3;
    if(!signature){
-    grid.replaceChildren();status.replaceChildren();studio.hidden=true;
+    grid.replaceChildren();status.replaceChildren();
     loader=setTimeout(()=>{
      if(run===version&&!signature&&request)for(let i=0;i<3;i++)grid.append(el('div','stream-cover waiting'));
     },180);
    }else requestAnimationFrame(()=>{if(run===version)root.scrollTop=scroll});
-   if(force)void pending(onlyFollowing?following:discover,refresh);else void refresh();
+   void refresh();
    const allowed=await access(false).catch(()=>false);
    if(run===version)mine.hidden=studio.hidden=!allowed;
    return;

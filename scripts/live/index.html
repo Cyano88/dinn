@@ -59,6 +59,7 @@
 <div class="studioActions"><button class="primary" id="startRoom" value="room">Go live on Dinn</button>
 <button value="viewer">View as viewer</button>
 <button value="player">Test video</button><button type="button" id="close" hidden>Close player</button></div>
+<button type="button" id="discardDraft" hidden>Discard draft</button>
 <p role="status" id="status"></p>
 </form>
 <article><div id="cover"></div><div id="stage"></div><a id="watch" target="_blank" rel="noopener noreferrer" hidden>Watch on Twitch</a>
@@ -118,6 +119,11 @@
 </section></article></div>
 </section>
 </main>
+<dialog id="discardDialog" aria-labelledby="discardTitle" aria-describedby="discardText">
+<h2 id="discardTitle">Discard draft?</h2>
+<p id="discardText">This clears your unsaved changes. Saved shows and scheduled episodes stay in My shows.</p>
+<div><button type="button" id="keepDraft" autofocus>Keep editing</button><button type="button" id="clearDraft">Discard draft</button></div>
+</dialog>
 <dialog id="cancelEpisode" aria-labelledby="cancelEpisodeTitle" aria-describedby="cancelEpisodeDetail">
 <h2 id="cancelEpisodeTitle">Cancel this episode?</h2>
 <p id="cancelEpisodeDetail"><strong id="episodeName"></strong><span id="episodeDate"></span>Anyone with a reminder will see that this episode was cancelled.</p>
