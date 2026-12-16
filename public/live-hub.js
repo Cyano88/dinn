@@ -1,3 +1,4 @@
+import {takeGuestWatch} from './guest-watch.js';
 import {pending,spin} from '../scripts/live/pending.mjs';
 import {programUI} from './live-program.js';
 import {icon} from './rail.js';
@@ -325,7 +326,8 @@ export function mountLive(root,navigate,community,getOwner){
    src='/live/?dashboard=1'+(selection?'&'+selection.key+'='+encodeURIComponent(selection.id):'')+(result?'&twitch='+encodeURIComponent(result):'')+'#studio';selection=null;
   }else if(keyPattern.test(target))src='/live/watch/?dashboard=1#'+target;
   else {navigate(null);return}
-  frame=el('iframe','stream-frame');
+  const existing=keyPattern.test(target)&&takeGuestWatch(root,target);
+  frame=existing||el('iframe','stream-frame');
   const current=frame,account=getOwner();
   current.resumeChat=stream=>{
    if(!active||frame!==current||run!==version||account!==getOwner()||target!==stream||!keyPattern.test(stream))return false;
@@ -345,7 +347,12 @@ export function mountLive(root,navigate,community,getOwner){
   };
   frame.onload=()=>{if(current===frame)root.classList.remove('opening')};
   frame.title=target==='studio'?'Creator Studio':'Dinn LIVE stream';
-  frame.allowFullscreen=true;frame.src=src;root.append(frame);
+  if(existing){
+   root.classList.remove('opening');
+   frame.contentWindow.dispatchEvent(new Event('dinn:watch-ready'));
+  }else{
+   frame.allowFullscreen=true;frame.src=src;root.append(frame);
+  }
  }
  return show;
 }

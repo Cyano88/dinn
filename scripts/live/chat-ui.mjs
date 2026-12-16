@@ -44,12 +44,13 @@ export function mountChat(root,host,post){
   clearInterval(watch);pending=false;challenge=null;popup=null;
  }
  const embedded=hostedRoom&&window.parent!==window;
- const guest=embedded&&!!window.frameElement?.openChatSignIn;
+ const guest=()=>embedded&&!!window.frameElement?.openChatSignIn;
+ let seeded=false;
  const consent=make('p','Your X handle and photo will appear beside your messages.');
  consent.className='chatConsent';
  const link=button(hostedRoom?'Join chat':'Join chat with Dinn',async()=>{
   if(hostedRoom){
-   if(guest){window.frameElement.openChatSignIn();return}
+   if(guest()){window.frameElement.openChatSignIn();return}
    if(!embedded){
     if(!/^#[a-f0-9]{36}$/.test(location.hash))throw Error('Reopen the stream to join chat.');
     try{sessionStorage.setItem('dinn-chat-return',JSON.stringify({stream:location.hash.slice(1),expires:Date.now()+600000}))}catch{}
@@ -111,7 +112,7 @@ export function mountChat(root,host,post){
    footer.append(input,send);
   }else if(ready){
    if(pending)footer.append(make('span','Continue in Dinn…'),button('Cancel',()=>{popup?.close();cancel();controls()}));
-   else {if(embedded&&!guest)footer.append(consent);footer.append(link)}
+   else {if(embedded&&!guest())footer.append(consent);footer.append(link)}
   }else footer.append(make('span','Read only \u00b7 Dinn sign-in unavailable'));
  }
  function append(m){
@@ -150,11 +151,16 @@ export function mountChat(root,host,post){
    data.messages.forEach(append);
    if(!data.messages.length){const empty=make('p',me?'Start the conversation.':'No messages yet.');empty.className='chatEmpty';log.append(empty)}
   }else if(data.message)append(data.message);
-  if(embedded&&data.messages&&ready&&window.frameElement?.resumeChat?.(location.hash.slice(1))&&!me)link.click();
+  if(data.messages){seeded=true;resumeJoin()}
   if(focused&&!input.disabled&&me)input.focus({preventScroll:true});
   if(atEnd)resume();else if(data.messages)log.scrollTop=previous;else latest.hidden=false;
  }
+ function resumeJoin(){
+  if(embedded&&seeded&&ready&&window.frameElement?.resumeChat?.(location.hash.slice(1))&&!me)link.click();
+ }
+ if(embedded)window.addEventListener('dinn:watch-ready',()=>{controls();resumeJoin()});
  function reset(){
+  seeded=false;
   generation++;mutedList=[];challenge=popup=null;me=null;pending=muted=false;input.value='';log.replaceChildren();note.textContent='';
   cancel();latest.hidden=true;controls();
  }

@@ -92,7 +92,17 @@ async function accountRequest(action,data,id){
  if(user!==id)throw Error('Account changed.');const {getAccessToken}=await import('/auth/entry.js');const token=await getAccessToken();if(user!==id)throw Error('Account changed.');if(!token)throw Error('Sign in again to sync your draft.');
  const response=await fetch('/api/drafts/'+action,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(action==='creator-idea'?120000:action==='bankr-receipt'?75000:20000)});const result=await response.json();if(!response.ok){const error=Error(result.error||'Could not sync your draft.');error.status=response.status;throw error;}return result;
 }
-let restoringAccount=false;
+let restoringAccount=false,restoreState='';
+function reflectDraftReadiness(live){
+ if(!restoringAccount||!user)return;
+ if(live){
+  $('session-loading').hidden=true;$('workspace').hidden=false;$('workspace').inert=false;
+ }else if(restoreState==='loading'){
+  $('workspace').hidden=true;$('workspace').inert=true;$('session-loading').hidden=false;$('auth-gate').hidden=true;
+ }else if(restoreState==='error'){
+  showAuthRecovery('Your conversation could not load. Retry to open Dinn.');
+ }
+}
 const draftSync=createDraftSync({storage:localStorage,request:async(action,data,id)=>{
  if(action==='get'){
   const [,draft]=await Promise.all([accountRecords.start(id,accountRequest,account,localStorage),accountRequest(action,data,id)]);
@@ -102,11 +112,9 @@ const draftSync=createDraftSync({storage:localStorage,request:async(action,data,
 },onStatus:({state,message})=>{
  if(state==='checking')restoringAccount=!!user;
  if(user&&restoringAccount){
-  if(state==='loading'){
-   $('workspace').hidden=true;$('workspace').inert=true;$('session-loading').hidden=false;$('auth-gate').hidden=true;
-  }else if(state==='error'){
-   showAuthRecovery('Your conversation could not load. Retry to open Dinn.');
-  }else if(state==='saved'){
+  restoreState=state;
+  if(state==='loading'||state==='error')reflectDraftReadiness(!$('live-view').hidden);
+  else if(state==='saved'){
    restoringAccount=false;startWorkspaceServices();$('session-loading').hidden=true;$('auth-gate').hidden=true;$('workspace').hidden=false;$('workspace').inert=false;
   }
  }
@@ -148,7 +156,7 @@ function savePage(name,community=null){
  }
  window.history.replaceState({...window.history.state,dinnPage:{name,community,owner:user}},'',url);
 }
-function view(name,member){if(name!=='launches'&&launchesView&&!$('launches-view').hidden)launchesView.leaveTokenPage();savePage(name,['community','live'].includes(name)?member:null);showLive(name==='live',name==='live'?member:null);showCommunity(name==='community',member);if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','live','tools','agent-access','integrate','community','fee-rewards','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='live'?'Dinn LIVE':name==='fee-rewards'?'Fee rewards':name==='feedback-feed'?'Feedback feed':name==='tools'?'Dinn tools':name==='agent-access'?'Agent access':name==='integrate'?'Integrate Dinn':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh();if(name==='launches'){launchesView?.activate();}else launchesView?.deactivate();requestAnimationFrame(revealActiveMobileTab);}
+function view(name,member){reflectDraftReadiness(name==='live');if(name!=='launches'&&launchesView&&!$('launches-view').hidden)launchesView.leaveTokenPage();savePage(name,['community','live'].includes(name)?member:null);showLive(name==='live',name==='live'?member:null);showCommunity(name==='community',member);if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','live','tools','agent-access','integrate','community','fee-rewards','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='live'?'Dinn LIVE':name==='fee-rewards'?'Fee rewards':name==='feedback-feed'?'Feedback feed':name==='tools'?'Dinn tools':name==='agent-access'?'Agent access':name==='integrate'?'Integrate Dinn':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh();if(name==='launches'){launchesView?.activate();}else launchesView?.deactivate();requestAnimationFrame(revealActiveMobileTab);}
 
 function scrollChat(){requestAnimationFrame(()=>$('chat-thread').scrollTop=$('chat-thread').scrollHeight);}
 

@@ -37,6 +37,14 @@ if(!host){
  $('communityExit').hidden=!hosted;
  const expand=$('expandWatch');
  const guestFrame=window.frameElement?.openChatSignIn;
+ function dashboardReady(){
+  document.querySelector('header').hidden=true;
+  $('nextRoom').removeAttribute('target');
+ }
+ if(hosted&&window.parent!==window){
+  if(!guestFrame)dashboardReady();
+  else window.addEventListener('dinn:watch-ready',dashboardReady,{once:true});
+ }
  if(guestFrame){
   $('communityExit').target='_top';
   $('nextRoom').target='_top';

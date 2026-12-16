@@ -1,3 +1,15 @@
+let handoff;
+export function takeGuestWatch(root,id){
+ const pending=handoff;
+ if(!pending||pending.id!==id||!pending.frame.isConnected||!root.moveBefore)return null;
+ const {frame}=pending;
+ try{root.moveBefore(frame,null)}catch{return null}
+ handoff=null;
+ delete frame.openChatSignIn;
+ frame.className='stream-frame';
+ return frame;
+}
+
 // Keep the public player mounted while the existing Dinn sign-in card opens.
 export function mountGuestWatch(){
  const url=new URL(location.href);
@@ -47,7 +59,10 @@ export function mountGuestWatch(){
    window.removeEventListener('launchflow:auth',auth);
    modal.close();marker.replaceWith(gate);
    title.textContent=originalTitle;description.replaceChildren(...original);
-   frame.remove();modal.remove();document.body.classList.remove('watching-guest');
+   handoff={frame,id};
+   // The dashboard route is restored synchronously by the next auth listener.
+   queueMicrotask(()=>{if(handoff?.frame===frame){handoff=null;frame.remove()}});
+   modal.remove();document.body.classList.remove('watching-guest');
    return;
   }
   if(detail?.state==='policy-review'||(pending?.stream===id&&pending.expires>Date.now()&&detail?.state==='signed-out')){
