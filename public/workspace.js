@@ -440,16 +440,28 @@ function positionHeaderActions() {
   if (phoneHeader.matches) sidebarNav.before(headerActions);
   else workspaceHeader.append(headerActions);
 }
-function revealActiveMobileTab() {
-  if (!phoneHeader.matches || !sidebarNav.clientWidth) return;
-  const active = sidebarNav.querySelector('[aria-current="page"]');
-  if (!active) return;
-  const item = active.getBoundingClientRect();
-  const nav = sidebarNav.getBoundingClientRect();
-  if (item.left < nav.left) sidebarNav.scrollLeft += item.left - nav.left;
-  else if (item.right > nav.right) sidebarNav.scrollLeft += item.right - nav.right;
+const dock=$('mobile-dock'),more=$('more-pages'),sheet=$('more-sheet');
+const pages=[...sidebarNav.children];
+const primary=['assistant','launches','wallet','community'];
+const compact=phoneHeader;
+function revealActiveMobileTab(){
+ more.classList.toggle('active',!!sheet.querySelector('[aria-current="page"]'));
 }
-new ResizeObserver(revealActiveMobileTab).observe(sidebarNav);
+function positionNavigation(){
+ sheet.close();
+ dock.hidden=!compact.matches;sidebarNav.hidden=compact.matches;
+ if(compact.matches){
+  for(const key of primary)more.before(pages.find(b=>b.dataset.view===key));
+  sheet.querySelector('nav').append(...pages.filter(b=>!primary.includes(b.dataset.view)));
+ }else sidebarNav.append(...pages);
+ revealActiveMobileTab();
+}
+more.onclick=()=>{sheet.showModal();more.setAttribute('aria-expanded','true')};
+sheet.onclose=()=>more.setAttribute('aria-expanded','false');
+sheet.onclick=e=>{if(e.target.closest('button,a')||e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)sheet.close()};
+new MutationObserver(()=>{if($('workspace').hidden)sheet.close()}).observe($('workspace'),{attributes:true,attributeFilter:['hidden']});
+compact.addEventListener('change',positionNavigation);
+positionNavigation();
 positionHeaderActions();
 phoneHeader.addEventListener('change', positionHeaderActions);
 
@@ -1615,15 +1627,19 @@ async function startSignIn(){
  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  let reloading=false;
  try{
-  const [config,auth]=await Promise.all([
-   loadAuthConfig(()=>fetch('/api/auth/config',{signal:AbortSignal.timeout(8000)}),wait),
-   import('/auth/entry.js').catch(async error=>{
+  const config=await loadAuthConfig(()=>fetch('/api/auth/config',{signal:AbortSignal.timeout(8000)}),wait);
+  if(config.enabled===false){
+   clearAuthBootTimer();authBootResolved=true;
+   $('session-loading').hidden=true;$('auth-gate').hidden=false;
+   $('auth-recovery').hidden=true;$('signin-unavailable').hidden=false;
+   return;
+  }
+  const auth=await import('/auth/entry.js').catch(async error=>{
     if(authBootResolved)throw error;
     // The browser caches failed imports, including failed dependencies of this entry.
     if(performance.getEntriesByType('navigation')[0]?.type==='reload')throw error;
     reloading=true;await wait(1500);location.reload();throw error;
-   })
-  ]);
+   });
   auth.mountEmbeddedAuth($('embedded-auth'),config,$('account-controls'));
  }catch{if(!reloading){clearAuthBootTimer();authBootResolved=true;showAuthRecovery('Dinn could not reach the sign-in service. Check your connection, then try again.');}}
 
@@ -1715,7 +1731,7 @@ window.addEventListener('launchflow:auth',()=>{
   recordSetupReply('Open Dinn LIVE','Your studio session could not start. Allow site cookies and reopen the studio.');
   return;
  }
- if(location.origin==='https://dinnlabs.com'&&new URLSearchParams(location.search).get('live')==='studio'){
+ if(location.protocol==='https:'&&new URLSearchParams(location.search).get('live')==='studio'){
   linkedMember=null;
   const reconnect=new URLSearchParams(location.search).get('reconnect')==='twitch';
   const owner=user;
@@ -1731,7 +1747,7 @@ window.addEventListener('launchflow:auth',()=>{
   return;
  }
  if((location.hostname==='localhost'&&/^#live-(join|chat)=/.test(location.hash))||
-    (location.origin==='https://dinnlabs.com'&&location.hash.startsWith('#live-chat='))){
+    (location.protocol==='https:'&&location.hash.startsWith('#live-chat='))){
   const owner=user;
   openLiveJoin(()=>owner===user);
   return;

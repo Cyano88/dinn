@@ -12,6 +12,14 @@ test('HTTP preview rejects mutation and preserves draft-only boundaries',async()
   const status=await(await fetch(`${root}/api/status`)).json();assert.equal(status.broadcastEnabled,true);assert.equal(status.aiConfigured,false);assert.equal(status.authChainId,8453);assert.equal(status.onboardingOnly,false);assert.equal(status.walletTransfersEnabled,true);assert.equal(status.swapsEnabled,true);
   const auth=await(await fetch(root+'/api/auth/config')).json();assert.equal(auth.enabled,false);assert.equal(auth.appId,null);assert.equal(auth.rpcUrl,'https://mainnet.base.org/');assert.deepEqual(auth.loginMethods,['twitter','google']);
   assert.equal((await fetch(root+'/ui/auth.jsx')).status,404);
+  for(const path of ['/gift-card/bad','/gift/bad','/community/bad']){
+   const missing=await fetch(root+path);assert.equal(missing.status,404);
+   assert.match(missing.headers.get('content-type'),/text\/html/);
+   assert.match(await missing.text(),/Open Dinn/);
+  }
+  const id='11111111-1111-1111-1111-111111111111';
+  const gift=await fetch(root+'/gift-card/'+id+'?claim=1',{redirect:'manual'});
+  assert.equal(gift.headers.get('location'),'/gift/'+id+'?claim=1');
   const head=await fetch(root,{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');
   const page=await fetch(root);assert.equal(page.status,200);const html=await page.text();assert.match(html,/id="workspace" hidden inert/);assert.match(html,/Continue with Google/);assert.match(html,/id="launches-view"/);assert.match(html,/Explore launches/);assert.match(html,/paste a Bankr token address/);
   const post=(path,data,headers={})=>fetch(root+path,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(data)});

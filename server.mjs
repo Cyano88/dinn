@@ -128,26 +128,36 @@ const server=createServer(async(req,res)=>{
     try {if(await waitlistRoute(req,res,path,{body,json,allowedOrigins})) return;}
     catch {return json(res,503,{error:'Waitlist storage unavailable. Please try again.'});}
   }
+  async function missingLink(kind,status=404){
+   const html=(await readFile(resolve(publicDir,'missing-link.html'),'utf8'))
+    .replaceAll('{{kind}}',kind)
+    .replace('{{help}}',status===503?'Try again in a moment.':'Check the link or ask the sender for a new one.');
+   res.writeHead(status,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-robots-tag':'noindex, nofollow'});
+   res.end(req.method==='HEAD'?undefined:html);
+  }
   if(['GET','HEAD'].includes(req.method)){
    const legacy=path==='/'&&new URL(req.url,'http://localhost').searchParams.get('gift');
    if(legacy&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(legacy)){
     res.writeHead(302,{location:'/gift/'+legacy,'cache-control':'no-store'});return res.end();
    }
-   if(/^\/gift\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/?$/i.test(path)){
+   const giftPath=path.replace(/^\/gift-card\//,'/gift/');
+   if(/^\/gift\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/?$/i.test(giftPath)){
+    if(path!==giftPath){res.writeHead(302,{location:giftPath+new URL(req.url,'http://localhost').search,'cache-control':'no-store'});return res.end()}
     const page=await readFile(resolve(publicDir,'gift-card.html'));
     res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-robots-tag':'noindex, nofollow'});
     return res.end(req.method==='HEAD'?undefined:page);
    }
+   if(/^\/gift(?:-card)?(?:\/|$)/.test(path))return await missingLink('Gift card');
   }
   if(req.method==='GET'&&path.startsWith('/api/gift-card/')){
    res.setHeader('Cache-Control','no-store');
    const card=await publicGiftCard(path.slice('/api/gift-card/'.length));
    return json(res,card?200:404,card||{error:'This gift card is unavailable.'});
   }
-  if(req.method==='GET'&&path.startsWith('/community/')){
+  if(['GET','HEAD'].includes(req.method)&&path.startsWith('/community/')){
    let page;
-   try{page=await publicMemberUrl(path.slice('/community/'.length));}catch{return json(res,503,{error:'Community is unavailable. Try again.'});}
-   if(!page)return json(res,404,{error:'Profile unavailable.'});
+   try{page=await publicMemberUrl(path.slice('/community/'.length).replace(/\/$/,''));}catch{return await missingLink('Profile',503);}
+   if(!page)return await missingLink('Profile');
    res.writeHead(302,{location:page,'cache-control':'no-cache'});return res.end();
   }
   const metadataPath=path.match(/^\/media\/token-metadata\/([0-9a-f]{64})\.json$/);

@@ -1,3 +1,4 @@
+export const hostedRoom=typeof location!=='undefined'&&location.protocol==='https:'&&location.pathname.startsWith('/live/');
 ﻿export function channelName(input) {
   const name = input.trim().replace(/^@/, '').toLowerCase();
   if (!/^[a-z0-9_]{1,25}$/.test(name)) throw Error('Enter a Twitch username, without a link.');

@@ -1,3 +1,4 @@
+import {hostedRoom} from './catalog.mjs';
 ﻿import {shows,selectShows,channelName,playerUrl} from './catalog.mjs';
 const $=id=>document.getElementById(id);
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
@@ -178,7 +179,7 @@ if(result){
  }
 }
 async function request(action){
- const r=await fetch((location.origin==='https://dinnlabs.com'?'/live':'')+'/twitch/'+action,{method:action==='status'?'GET':'POST',signal:AbortSignal.timeout(10000)});
+ const r=await fetch((hostedRoom?'/live':'')+'/twitch/'+action,{method:action==='status'?'GET':'POST',signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw Error('Twitch unavailable');
  return r.json();
 }
@@ -203,7 +204,7 @@ async function poll(initial=false){
   if(linked){identity.dataset.live='false';identity.textContent='Checking Twitch…'}
   return;
  }
- if(location.hostname!=='localhost'&&location.origin!=='https://dinnlabs.com'){
+ if(location.hostname!=='localhost'&&!hostedRoom){
   identity.textContent='Use localhost to connect Twitch.';$('local').hidden=false;return;
  }
  try{

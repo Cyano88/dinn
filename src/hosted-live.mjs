@@ -5,9 +5,12 @@ import {chatPass} from './live-chat.mjs';
 import {createRooms} from '../scripts/live/rooms.mjs';
 import {twitchApi} from '../scripts/live/twitch.mjs';
 
-const site='https://dinnlabs.com';
+
 const assets=new Set(['app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
 export function liveRouter({verify=isLiveOperator,env=process.env,request=fetch,now=Date.now}={}){
+ const configured=new URL(env.DINN_PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://dinnlabs.com');
+ if(configured.protocol!=='https:'||configured.username||configured.password)throw Error('LIVE requires an HTTPS public URL.');
+ const site=configured.origin;
  const sessions=new Map();
  const twitch=twitchApi({env,request,now,site,base:'/live'});
  const rooms=createRooms(site,now,async k=>chatPass.take(k),true);
@@ -24,7 +27,12 @@ export function liveRouter({verify=isLiveOperator,env=process.env,request=fetch,
   res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://pbs.twimg.com; frame-src https://player.twitch.tv; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
   const reject=(code=404)=>{res.writeHead(code);res.end()};
   const redirect=location=>{res.writeHead(303,{location});res.end()};
-  if(req.headers.host!=='dinnlabs.com')return reject(403);
+  if(req.headers.host!==configured.host){
+   if(site==='https://dinnlabs.com'&&req.headers.host==='www.dinnlabs.com'&&req.method==='GET'&&/^\/live(?:[/?]|$)/.test(req.url)){
+    return redirect(site+req.url);
+   }
+   return reject(403);
+  }
   const path=req.url.split('?')[0];
   const post=req.method==='POST';
   if(!post&&req.method!=='GET')return reject(405);
@@ -68,6 +76,9 @@ export function liveRouter({verify=isLiveOperator,env=process.env,request=fetch,
    reader??=(await import('../scripts/live/fee-reader.mjs')).feeReader();
    try{
     const result=await reader(percent);
+    if(result.link){
+     const url=new URL(result.link);result.link=site+url.pathname+url.search+url.hash;
+    }
     res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));
    }catch{reject(503)}
    return;

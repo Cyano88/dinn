@@ -1,5 +1,6 @@
+import {hostedRoom} from './catalog.mjs';
 export function mountChat(root,host,post){
- const signIn=location.origin==='https://dinnlabs.com'?location.origin:'http://localhost:4328';
+ const signIn=!hostedRoom&&location.hostname==='localhost'?'http://localhost:4328':location.origin;
  const make=(tag,text='')=>{const node=document.createElement(tag);node.textContent=text;return node};
  const header=make('div'),log=make('div'),footer=make('div'),note=make('p');
  header.className='chatHead';log.className='chatLog';footer.className='chatWrite';

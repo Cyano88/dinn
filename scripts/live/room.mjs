@@ -1,8 +1,9 @@
+import {hostedRoom} from './catalog.mjs';
 import {mountChat} from './chat-ui.mjs';
 ﻿import {playerUrl,giftExample} from './catalog.mjs';
 const $=id=>document.getElementById(id);
 const host=!!$('settings');
-const hosted=location.origin==='https://dinnlabs.com';
+const hosted=hostedRoom;
 const prefix=hosted?(host?'/live':'/live/watch'):'';
 let source,key,channel;
 const chat=mountChat($('liveChat'),host,(action,data)=>post(key+'/'+action,data));
@@ -67,7 +68,7 @@ else if(location.hostname==='localhost')fetch('/profile-status').then(r=>r.json(
  if(host)reviewLink();
  else $('linkProfile').hidden=!seat||!profilesReady;
 }).catch(()=>{});
-const localDinn=hosted?location.origin+'/':'http://localhost:4317/';
+const localDinn=!hosted&&location.hostname==='localhost'?'http://localhost:4317/':location.origin+'/';
 const stack='0x71662ff274749699ff26113ccb8d32584fd767ad';
 let keys={};
 function reviewLink(){
@@ -222,6 +223,7 @@ function subscribe(id){
   player();
   const state={live:'Live',offline:'Offline',unknown:'Status unavailable',checking:'Checking Twitch…',unverified:'Channel unverified'}[s.broadcast]||'Twitch';
   if(host){
+   $('hostWatch').href='https://www.twitch.tv/'+channel;
    $('hostStatus').textContent='@'+channel+' · '+state+' · '+s.category+' · Suggested pair '+s.stock;
   }else{
    $('broadcast').textContent='@'+channel+' \u00b7 '+state;

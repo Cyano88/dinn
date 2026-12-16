@@ -4,8 +4,8 @@ import {Readable} from 'node:stream';
 import {liveRouter} from '../../src/hosted-live.mjs';
 
 const site='https://dinnlabs.com';
-function harness(){
- const router=liveRouter({verify:async t=>t==='operator',env:{TWITCH_CLIENT_ID:'demo',TWITCH_CLIENT_SECRET:'private'},
+function harness(config={},host="dinnlabs.com"){
+ const router=liveRouter({verify:async t=>t==='operator',env:{...config,TWITCH_CLIENT_ID:'demo',TWITCH_CLIENT_SECRET:'private'},
  request:async(url,opts)=>{
   if(url.endsWith('/token')){
    assert.equal(opts.body.get('redirect_uri'),site+'/live/twitch/callback');
@@ -16,7 +16,7 @@ function harness(){
  }});
  async function call(url,{cookie='',body,token,origin=site}={}){
   const req=Readable.from(body?[JSON.stringify(body)]:[]);
-  Object.assign(req,{url,method:body?'POST':'GET',headers:{origin,host:'dinnlabs.com',cookie,'content-type':'application/json',authorization:'Bearer '+token}});
+  Object.assign(req,{url,method:body?'POST':'GET',headers:{origin,host,cookie,'content-type':'application/json',authorization:'Bearer '+token}});
   const res={headers:{},setHeader(k,v){this.headers[k]=v},writeHead(status,headers){this.status=status;Object.assign(this.headers,headers)},end(data){this.body=data}};
   await router(req,res);
   res.cookie=res.headers['Set-Cookie']?.split(';')[0];
@@ -64,4 +64,18 @@ test('room links stay in audience mode and a lost session cannot redirect foreve
  assert.equal((await call('/live/twitch/callback?code=unused')).headers.location,'/?live=studio&reconnect=twitch');
  const {cookie}=await call('/live/access',{token:'operator',body:{}});
  assert.equal((await call('/live/?authorized=1',{cookie})).status,200);
+});
+
+test('LIVE uses a configured origin and never trusts an arbitrary request host',async()=>{
+ const www=harness({},'www.dinnlabs.com');
+ assert.equal((await www('/live/watch/')).headers.location,site+'/live/watch/');
+ assert.equal((await www('/live/access',{token:'operator',body:{}})).status,403);
+ assert.equal((await harness({},'unexpected.example')('/live/watch/')).status,403);
+ const origin='https://preview.example';
+ const call=harness({DINN_PUBLIC_URL:origin},'preview.example');
+ const {cookie}=await call('/live/access',{token:'operator',body:{},origin});
+ assert.ok(cookie);
+ assert.equal((await call('/live/access',{token:'operator',body:{}})).status,403);
+ const room=await call('/live/rooms/start',{cookie,origin,body:{title:'Preview',prompt:'Vote?',category:0,first:'Yes',second:'No',channel:'tester'}});
+ assert.ok(JSON.parse(room.body).link.startsWith(origin+'/live/watch/#'));
 });
