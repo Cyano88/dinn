@@ -1,4 +1,5 @@
 import {chatEnabled,chatPass} from './live-chat.mjs';
+import {stack} from '../scripts/live/fee-reader.mjs';
 import {liveRequest} from './live-members.mjs';
 import {groupSchema,groupRequest,inbox,enabled,pilotEnabled,pilotClosed} from './group-gifts.mjs';
 import {giftPlanSchema} from './gift-plan.mjs';
@@ -62,6 +63,10 @@ const fields=`p.id,p.handle,p.name,p.avatar,
  (select count(*)::int from dinn_community_follows f where f.target=p.id) as followers,
  (select count(*)::int from dinn_community_follows f where f.follower=p.id) as following,
  exists(select 1 from dinn_community_follows f where f.target=p.id and f.follower=$1) as followed`;
+export async function canGiftStack(owner){
+ if(!pilotEnabled(stack.account,stack.token))return false;
+ return giftWallet(await identity().users()._get(owner))?.toLowerCase()===stack.account;
+}
 export async function communityRequest(action,data,req,{db=database,verify=async token=>(await identity().utils().auth().verifyAccessToken(token)).user_id,lookup=id=>identity().users()._get(id)}={}){
  if(!action.startsWith('gift-')&&!['live-chat','list','profile','join','follow','launch-follow','launch-followers','launch-holders','launch-following'].includes(action))throw fail(404,'Unknown Community action.');
  const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
@@ -69,7 +74,7 @@ export async function communityRequest(action,data,req,{db=database,verify=async
  let owner;
  try{owner=await verify(token);if(!owner)throw Error();}catch{throw fail(401,'Sign in again to open Community.');}
  if(!data||typeof data!=='object'||Array.isArray(data))throw fail(400,'Invalid Community request.');
- if(action.startsWith('gift-live-')&&(process.env.DINN_LIVE_PREVIEW!=='1'||process.env.RAILWAY_SERVICE_ID||process.env.RENDER))throw fail(404,'LIVE preview is closed.');
+ if(action.startsWith('gift-live-')&&process.env.DINN_HOSTED_LIVE!=='1'&&(process.env.DINN_LIVE_PREVIEW!=='1'||process.env.RAILWAY_SERVICE_ID||process.env.RENDER))throw fail(404,'LIVE preview is closed.');
  if(action==='live-chat'&&!chatEnabled())throw fail(404,'LIVE chat is closed.');
  const isolated=chatEnabled()&&process.env.DINN_CHAT_MEMORY==='1'&&!process.env.DATABASE_URL&&db===database;
  const sql=isolated?await(localChatDb??=isolatedProfiles()):await db();
@@ -92,6 +97,11 @@ export async function communityRequest(action,data,req,{db=database,verify=async
   }catch(e){if(e.code==='23505')throw fail(409,'This X account already has a Community profile.');throw e;}
  }
  if(action.startsWith('gift-live-')){
+  if(process.env.DINN_HOSTED_LIVE==='1'){
+   if(!pilotEnabled(stack.account,stack.token))throw pilotClosed();
+   const {hostedGiftRequest}=await import('./hosted-live.mjs');
+   return hostedGiftRequest(action,data,{sql,owner,lookup});
+  }
   return liveRequest(action,data,{sql,owner,lookup});
  }
  if(action.startsWith('gift-santa-')){

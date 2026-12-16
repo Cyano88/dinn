@@ -67,6 +67,7 @@ function ended(message){
  $('pollRoom').hidden=true;
  $('roomInfo').textContent=typeof message==='string'?message:'This room has ended.';
  if(host){
+  recipients.clear();$('liveRecipients').hidden=true;giftLink();
   $('setup').textContent='Create a show';sessionStorage.removeItem('activeRoom');$('startRoom').hidden=false;
   $('endDialog').close();$('roomInfo').before($('earnings'));$('fallbackInvite').hidden=true;
  }
@@ -90,8 +91,52 @@ else if(location.hostname==='localhost')fetch('/profile-status').then(r=>r.json(
 }).catch(()=>{});
 const localDinn=!hosted&&location.hostname==='localhost'?'http://localhost:4317/':location.origin+'/';
 const stack='0x71662ff274749699ff26113ccb8d32584fd767ad';
-let keys={};
+let keys={},linkedSeats=[],recipients=new Set(),budget=null;
+function giftLink(){
+ const link=$('viewerReview'),count=recipients.size,percent=Number($('percentage').value);
+ link.hidden=true;link.removeAttribute('href');
+ const note=$('splitNote');note.textContent='';
+ if(!count||$('liveRecipients').hidden)return;
+ if(!Number.isInteger(percent)||percent<1||percent>100){note.textContent='Choose 1 to 100%.';return}
+ if(!budget||budget.percent!==percent||budget.until<=Date.now()){
+  note.textContent=$('estimate').hidden?'Check fees to continue.':'No fees available for this split.';return;
+ }
+ const amount=budget.share,parts=amount.split('.');
+ if(!/^\d+(?:\.\d{1,8})?$/.test(amount)||BigInt(parts[0]+(parts[1]||'').padEnd(8,'0'))<BigInt(count)){
+  note.textContent='Too little to split. Select fewer viewers or increase the share.';return;
+ }
+ const targets=[...recipients].map(n=>n+'.'+keys[n]);
+ link.href=localDinn+'?launch='+stack+'#live-review='+percent+'-'+targets.join('-');
+ link.textContent='Review '+count+(count===1?' gift':' gifts')+' in Dinn';
+ const raw=BigInt(parts[0]+(parts[1]||'').padEnd(8,'0'))/BigInt(count);
+ const each=(raw/100000000n)+'.'+String(raw%100000000n).padStart(8,'0');
+ note.textContent=each.replace(/0+$/,'').replace(/\.$/,'')+' GOOGLc each. Choose Gift fees on STACK to review '+(count===1?'the recipient.':'each transfer.');
+ link.hidden=false;
+}
+function linkedViewers(s){
+ const panel=$('liveRecipients');panel.hidden=!s.liveGifts;
+ const seats=s.linked||[];
+ recipients=new Set([...recipients].filter(n=>seats.includes(n)&&keys[n]===s.keys[n]));
+ keys=s.keys;
+ if(String(seats)!==String(linkedSeats)){
+  linkedSeats=seats;
+  $('connectedSeats').replaceChildren(...seats.map(n=>{
+   const b=document.createElement('button');b.type='button';b.textContent='Viewer '+n;
+   b.setAttribute('aria-pressed',String(recipients.has(n)));
+   b.onclick=()=>{
+    if(recipients.has(n))recipients.delete(n);
+    else if(recipients.size<20)recipients.add(n);
+    else{$('linkedNote').textContent='Select up to 20 viewers.';return}
+    b.setAttribute('aria-pressed',String(recipients.has(n)));giftLink();
+   };return b;
+  }));
+ }
+ $('linkedNote').textContent=seats.length?'Select up to 20 linked viewers.':'Viewers can link their profile in Gifts.';
+ giftLink();
+}
+if(host)$('earnings').addEventListener('gift-budget',event=>{budget=event.detail;giftLink()});
 function reviewLink(){
+ if(hosted){giftLink();return}
  const percent=Number($('percentage').value),link=$('reviewLive');
  const seats=[...picked];
  const valid=profilesReady&&$('mode').value==='room'&&seats.length&&seats.length<=20&&Number.isInteger(percent)&&percent>=1&&percent<=100&&seats.every(n=>keys[n]);
@@ -138,7 +183,7 @@ function calculate(){
 }
 function displayExample(s){
  if(host){
-  keys=s.keys;locked=!!s.example;$('mode').disabled=locked;
+  linkedViewers(s);locked=!!s.example;$('mode').disabled=locked;
   const changed=String(viewers)!==String(s.viewers);
   viewers=s.viewers;
   if(locked){$('mode').value=s.targets?'room':'sample';picked=new Set(s.targets||[])}
@@ -160,10 +205,17 @@ function displayExample(s){
  }else{
   seat=s.seat;
   const link=$('linkProfile');
-  link.hidden=!seat||!profilesReady;
+  const controlParent=s.liveGifts?$('viewerOptIn'):$('giftPanel');
+  if($('seatControls').parentElement!==controlParent)controlParent.append($('seatControls'));
+  $('sampleIntro').hidden=!!s.liveGifts&&!s.example;
+  $('viewerOptIn').hidden=!s.liveGifts&&!profilesReady;
+  $('participate').hidden=!!seat||!s.liveGifts;
+  $('viewerStatus').textContent=s.linkedUntil?'Linked as Viewer '+seat+' until '+new Date(s.linkedUntil).toLocaleTimeString()+'. Stay in the room.':seat?'Share your profile for 10 minutes to be considered for a gift.':'Join, then link your Dinn profile. Gifts are optional.';
+  link.hidden=!seat||(!profilesReady&&!s.liveGifts)||!!s.linkedUntil;
+  $('join').hidden=!!s.liveGifts&&!seat;
   if(!seat)link.removeAttribute('href');else link.href=localDinn+'#live-join='+s.code;
-  $('join').textContent=seat?'Leave gift preview':'Join gift preview';
-  $('joinNote').textContent=seat?'Joined as Viewer '+seat+'.':'Join anonymously to take part.';
+  $('join').textContent=s.liveGifts?'Leave gift list':seat?'Leave gift preview':'Join gift preview';
+  $('joinNote').textContent=s.liveGifts?'':seat?'Joined as Viewer '+seat+'.':'Join anonymously to take part.';
   const g=s.example;
   $('example').hidden=!g;
   if(!g){lastExample=null;$('unread').hidden=true;return}
@@ -195,11 +247,12 @@ if(host){
  $('showGift').onclick=()=>publish(false);
  $('hideGift').onclick=()=>publish(true);
 }else{
+ $('participate').onclick=()=>$('join').click();
  $('join').onclick=async()=>{
-  $('join').disabled=true;
+  $('participate').disabled=$('join').disabled=true;
   try{await post(key+'/join',{join:!seat})}
   catch{$('joinNote').textContent='Could not update your selection. Try again.'}
-  finally{$('join').disabled=false}
+  finally{$('participate').disabled=$('join').disabled=false}
  };
  $('unbox').onclick=()=>{
   $('unbox').hidden=true;$('reveal').hidden=false;

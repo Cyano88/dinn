@@ -2,7 +2,7 @@ import {roomChat} from './chat.mjs';
 ﻿import {randomBytes,createHash} from 'node:crypto';
 import {channelName,shows,giftExample} from './catalog.mjs';
 const id=()=>randomBytes(18).toString('hex');
-export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
+export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,linked=()=>null){
  const rooms=new Map();
  function finish(r){
   rooms.delete(r.key);
@@ -14,6 +14,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
    if(now()>=r.until)finish(r);
    else {void refreshRoom(r);for(const res of r.listeners.keys())res.write(': ping\n\n')}
   }
+  syncLinks();
  }
  function attendance(r){
   return new Set([...r.listeners.values()].filter(Boolean)).size;
@@ -33,10 +34,34 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
  function online(r){
   return [...new Set([...r.listeners.values()].map(v=>r.seats.get(v)).filter(Boolean))].sort((a,b)=>a-b);
  }
+ const seatKey=(r,n)=>createHash('sha256').update(r.codes.get(n)).digest('hex');
+ function giftsOpen(r){
+  return !!r.creator&&r.until>now()&&r.broadcast==='live'&&!!r.readStatus?.snapshot?.()&&[...r.listeners.values()].includes(undefined);
+ }
+ function activeSeats(keys,owner){
+  for(const r of rooms.values()){
+   if(!giftsOpen(r)||(owner!==undefined&&owner!==r.creator))continue;
+   const connected=new Set(online(r).map(n=>seatKey(r,n)));
+   if(keys.length&&keys.every(k=>connected.has(k)))return true;
+  }
+  return false;
+ }
+ function syncLinks(){
+  for(const r of rooms.values()){
+   if(!r.creator)continue;
+   const state=giftsOpen(r)?online(r).map(n=>n+':'+linked(seatKey(r,n))).join(','):null;
+   if(state!==r.linkState){r.linkState=state;notify(r)}
+  }
+ }
  function update(r,res,voter){
   const seat=r.seats.get(voter);
   const audience=voter?{seat,code:r.codes.get(seat)}:{viewers:online(r),targets:r.targets};
   if(!voter)audience.keys=Object.fromEntries(audience.viewers.map(n=>[n,createHash('sha256').update(r.codes.get(n)).digest('hex')]));
+  if(giftsOpen(r)){
+   audience.liveGifts=true;
+   if(voter){if(seat)audience.linkedUntil=linked(seatKey(r,seat))}
+   else audience.linked=audience.viewers.filter(n=>linked(audience.keys[n]));
+  }
   const example=!voter||!r.targets||r.targets.includes(seat)?r.example:null;
   res.write('data: '+JSON.stringify({...r.show,...audience,broadcast:r.broadcast,listed:r.listed,attendance:attendance(r),thumbnail:r.broadcast==='live'?r.readStatus?.snapshot?.()?.thumbnail??null:null,twitchViewers:r.broadcast==='live'?r.readStatus?.snapshot?.()?.viewers??null:null,example,counts:r.counts,selected:r.votes.get(voter)??-1,until:r.until})+'\n\n');
  }
@@ -51,7 +76,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
    if((r.broadcast!==status||r.lastCount!==count)&&rooms.has(r.key)){r.lastCount=count;r.broadcast=status;notify(r)}
   }finally{r.checking=false}
  }
- async function handle(req,res,owner,bind,resolveProfile){
+ async function handle(req,res,owner,bind,resolveProfile,creator){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('Referrer-Policy','no-referrer');
   const reply=(code,data={})=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(data))};
@@ -93,6 +118,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
     counts:[0,0],votes:new Map(),codes:new Map(),seats:new Map(),next:1,listeners:new Map(),until:now()+3600000};
    room.chat=roomChat(room,now,resolveChat);
    room.readStatus=bind?.(req,channel);
+   if(hosted&&room.readStatus?.snapshot&&show.stock==='GOOGLc'&&typeof creator==='string'&&creator)room.creator=creator;
    room.listed=data.listed===true;
    if(room.listed){
     let profile;
@@ -149,7 +175,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
     if(r.listeners.delete(res)&&rooms.has(r.key)&&attendance(r)!==previous)notify(r);
    });
    if(attendance(r)!==before)notify(r);else update(r,res,voter);
-   if(r.listed&&r.broadcast==='checking')void refreshRoom(r);
+   if((r.listed||r.creator)&&r.broadcast==='checking')void refreshRoom(r);
    return;
   }
   if(!owner&&post&&action==='vote'){
@@ -165,5 +191,5 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
   }
   return reply(404);
  }
- return {handle,tick,directory};
+ return {handle,tick,directory,activeSeats,syncLinks};
 }

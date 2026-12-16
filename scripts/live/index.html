@@ -62,11 +62,20 @@
 <div id="estimate" hidden>
 <dl><dt>Available</dt><dd id="available"></dd>
 <dt>You keep</dt><dd id="keep"></dd><dt>Community budget</dt><dd id="share"></dd></dl>
+</div>
+<section hidden id="liveRecipients">
+<h3>Gift viewers</h3>
+<p id="linkedNote" role="status"></p>
+<div id="connectedSeats"></div>
+<p id="splitNote"></p>
+<a id="viewerReview" target="_blank" rel="noopener noreferrer" hidden>Review in Dinn</a>
+</section>
+
 <div id="giftActions" hidden>
-<p>In Dinn, choose Gift fees and select launch followers or holders. Review the final split before approving.</p>
+<p>For launch followers or holders, choose Gift fees on STACK.</p>
 <a id="continueGift" target="_blank" rel="noopener noreferrer">Open STACK in Dinn</a>
 <button id="copyShare">Copy amount</button>
-</div></div></details>
+</div></details>
 <p id="roomInfo" role="status"></p>
 <section id="pollRoom" hidden>
 <div class="hostTop"><div><small id="roomAccess">Private room</small><h2 id="roomTitle"></h2><p id="hostStatus"></p><p class="attendance" id="attendance"></p></div>
@@ -83,7 +92,7 @@
 <section id="liveChat" aria-label="Live chat"></section><details class="hostPoll"><summary>Audience poll</summary><p id="roomPrompt"></p><div class="answers"><strong id="pick0"></strong><progress id="bar0" max="1" aria-label="First choice"></progress>
 <strong id="pick1"></strong><progress id="bar1" max="1" aria-label="Second choice"></progress></div></details>
 <details class="giftDemo">
-<summary>Gift preview</summary>
+<summary>Sample gift</summary>
 <p>Preview a 50/50 split of sample fees. No funds move.</p>
 <label>Recipients<select id="mode"><option value="room">Viewers who joined</option><option value="sample">Example audience</option></select></label>
 <div id="audience"><button id="everyone" type="button">Select all</button><div id="seats"></div>

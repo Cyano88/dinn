@@ -6,9 +6,9 @@ import {createRooms} from './rooms.mjs';
 
 const viewer='http://localhost:4179';
 const draft={title:'Match Night',channel:'test',category:0,prompt:'Where?',first:'Cafe',second:'Park'};
-function harness(bind,resolveChat,hosted=false,profile=null){
+function harness(bind,resolveChat,hosted=false,profile=null,creator=null,linked){
  let now=0;
- const service=createRooms(viewer,()=>now,resolveChat,hosted);
+ const service=createRooms(viewer,()=>now,resolveChat,hosted,linked);
  async function send(owner,path,body,cookie='',origin=owner?'http://localhost:4178':viewer){
   const req=Readable.from(body?[JSON.stringify(body)]:[]);
   req.url='/rooms/'+path;req.method=body?'POST':'GET';
@@ -19,10 +19,10 @@ function harness(bind,resolveChat,hosted=false,profile=null){
    write(data){if(data.startsWith('event: chat'))this.chat=JSON.parse(data.split('data: ')[1]);if(data.startsWith('data: '))this.data=JSON.parse(data.slice(6))},
    end(data){this.endData=data}
   });
-  await service.handle(req,res,owner,bind,()=>profile);
+  await service.handle(req,res,owner,bind,()=>profile,creator);
   return res;
  }
- return {send,directory:service.directory,advance:ms=>{now+=ms},tick:service.tick,expire:()=>{now+=3600000;service.tick()}};
+ return {send,service,directory:service.directory,advance:ms=>{now+=ms},tick:service.tick,expire:()=>{now+=3600000;service.tick()}};
 }
 test('two viewers can change votes and reconnect without increasing counts',async()=>{
  const {send}=harness();
@@ -208,4 +208,38 @@ test('only explicitly listed rooms with a host, owner profile and live stream ap
  for(const unauthorized of [harness(()=>read,null,true),harness(null,null,true,'profile1')]){
   assert.equal((await unauthorized.send(true,'start',{...draft,listed:true})).status,403);
  }
+});
+
+test('hosted fee recipients require the same active STACK room, host and viewer consent',async()=>{
+ let until=null;
+ const read=async()=>'live';
+ read.snapshot=()=>({viewers:4});
+ const {send,service}=harness(()=>read,null,true,null,'creator',()=>until);
+ const info=JSON.parse((await send(true,'start',{...draft,category:3})).endData);
+ const room=info.link.split('#')[1];
+ const host=await send(true,info.key+'/events');
+ await new Promise(r=>setImmediate(r));
+ const viewer=await send(false,room+'/events');
+ assert.equal(viewer.data.liveGifts,true);
+ await send(false,room+'/join',{join:true},viewer.cookie);
+ const keys=[host.data.keys[1]];
+ assert.equal(service.activeSeats(keys,'creator'),true);
+ assert.equal(service.activeSeats(keys,'other'),false);
+ assert.deepEqual(host.data.linked,[]);
+ until=600000;service.syncLinks();
+ assert.deepEqual(host.data.linked,[1]);assert.equal(viewer.data.linkedUntil,until);
+ assert.equal(viewer.data.keys,undefined);
+ const other=await send(false,room+'/events');
+ assert.equal(other.data.linkedUntil,undefined);assert.equal(other.data.code,undefined);
+ viewer.emit('close');assert.equal(service.activeSeats(keys),false);
+ await send(false,room+'/events',null,viewer.cookie);
+ assert.equal(service.activeSeats(keys),true);
+ host.emit('close');assert.equal(service.activeSeats(keys),false);
+});
+test('unrelated show pairs do not advertise STACK creator gifting',async()=>{
+ const read=async()=>'live';read.snapshot=()=>({viewers:4});
+ const {send}=harness(()=>read,null,true,null,'creator');
+ const info=JSON.parse((await send(true,'start',draft)).endData);
+ const host=await send(true,info.key+'/events');
+ assert.equal(host.data.liveGifts,undefined);
 });

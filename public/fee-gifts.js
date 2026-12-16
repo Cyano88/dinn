@@ -96,7 +96,7 @@ export function openLiveJoin(current){
  document.body.append(dialog);dialog.showModal();
 }
 export function liveSelection(url,item){
- if(url.hostname!=='localhost'||Number(item.chainId)!==8453||
+ if((url.hostname!=='localhost'&&url.protocol!=='https:')||Number(item.chainId)!==8453||
   new URLSearchParams(url.search).get('launch')?.toLowerCase()!==item.token?.toLowerCase()||
   !/^#live-review=([1-9]\d?|100)(-[1-9]\d{0,8}\.[a-f0-9]{64}){1,20}$/.test(url.hash))return null;
  const [percent,...seats]=url.hash.slice(13).split('-');
@@ -323,19 +323,28 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   line('Available to gift: '+stock.amount+' '+stock.symbol+(stock.usd?' ('+stock.usd+')':''));
   const label=make('label',(selected.size>1?'Total to split in ':'Gift amount in ')+stock.symbol),amount=make('input','');amount.inputMode='decimal';amount.placeholder='0';label.append(amount);body.append(label);
   if(live){
-   amount.value=creatorGiftAmount(stock,live.percent)||'';
+   const suggested=creatorGiftAmount(stock,live.percent);
+   if(!suggested)throw Error('Too little to share. Check your fees again later.');
+   amount.value=suggested;
+   amount.readOnly=true;
+   const [whole,fraction='']=suggested.split('.');
+   if(BigInt(whole+fraction.padEnd(stock.decimals,'0'))<BigInt(selected.size))
+    throw Error('Too little to split. Return to Studio and select fewer viewers or increase the percentage.');
    line(live.percent+'% of available fees. Check each viewer before continuing.');
-   if(selected.size>1)for(const person of selected.values())line('@'+person.handle+' ? '+person.wallet);
+   if(selected.size>1){
+    line('Approve each transfer separately. Any rounding remainder stays in your wallet.');
+    for(const person of selected.values())line('@'+person.handle+' · '+person.wallet);
+   }
   }
   const note=make('input','');note.maxLength=180;note.placeholder='Add a note (optional)';note.setAttribute('aria-label',note.placeholder);body.append(note);
   button('Review gift',async()=>{
    if(live){
-    const {people}=await call('gift-live-review',{keys:live.keys});
-    if(!people||people.length!==selected.size||people.some(person=>selected.get(person.id)?.wallet!==person.wallet))
+    const {people}=await call('gift-live-review',{keys:live.keys});check();
+    if(!people||people.length!==selected.size||people.some(person=>selected.get(person.id)?.wallet!==person.wallet||selected.get(person.id)?.handle!==person.handle))
      throw Error('The audience changed. Return to LIVE to review it again.');
    }
    gift=(await call('gift-create',{id:p.id,ids:[...selected.keys()],amount:amount.value.trim(),poolId:item.curve,pairToken:item.pairToken,note:note.value})).gift;await render();},true);
-  button('Edit recipients',choose);
+  if(!live)button('Edit recipients',choose);
  }
  const staleClaim=claim=>!Number.isSafeInteger(claim.expiresAt)||claim.expiresAt<=Date.now()+10000;
  async function refreshClaim(){
@@ -423,6 +432,8 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
  }
  run(async()=>{
   if(!onWalletRecipient)await sync();
+  if(!recipient&&location.hash.startsWith('#live-review=')&&(!groupEnabled||!liveSelection(location,item)))
+   throw Error('Reopen the viewer review from STACK Studio with the creator wallet.');
   if(groupEnabled&&!gift){
    const active=await call('gift-group-active');
    if(active.digest)return groupReview(active.digest);

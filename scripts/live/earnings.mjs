@@ -4,7 +4,7 @@ const panel=$('earnings'),percent=$('percentage'),out=$('estimate'),note=$('feeN
 let revision=0,timer,share;
 function invalidate(){
  revision++;clearTimeout(timer);note.removeAttribute('aria-busy');note.removeAttribute('aria-label');
- share=null;out.hidden=true;$('continueGift').removeAttribute('href');
+ share=null;out.hidden=true;$('giftActions').hidden=true;panel.dispatchEvent(new CustomEvent('gift-budget'));$('continueGift').removeAttribute('href');
  $('feeCheck').disabled=false;note.textContent='';
 }
 async function check(){
@@ -27,6 +27,7 @@ async function check(){
   $('giftActions').hidden=!data.link;
   if(data.link){$('continueGift').href=data.link;share=data.share}
   out.hidden=false;
+  if(share)panel.dispatchEvent(new CustomEvent('gift-budget',{detail:{share,percent:value,until:data.checked+60000}}));
   const time=new Date(data.checked).toLocaleTimeString();
   note.textContent='Checked '+time+' · '+(data.amount==='0'?'No GOOGLc fees available.':
    !data.link?'Too little for this split. Save fees for later.':

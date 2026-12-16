@@ -1747,7 +1747,7 @@ window.addEventListener('launchflow:auth',()=>{
   return;
  }
  if((location.hostname==='localhost'&&/^#live-(join|chat)=/.test(location.hash))||
-    (location.protocol==='https:'&&location.hash.startsWith('#live-chat='))){
+    (location.protocol==='https:'&&/^#live-(join|chat)=/.test(location.hash))){
   const owner=user;
   openLiveJoin(()=>owner===user);
   return;

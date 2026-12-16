@@ -21,7 +21,7 @@ export function liveMembers(now=Date.now,allowed=pilotEnabled,active=checkSeats)
   for(const [key,row] of records)if(now()>=row.until)records.delete(key);
  }
  const timer=setInterval(prune,60000);timer.unref();
- return async function request(action,data,{owner,sql,lookup}){
+ async function request(action,data,{owner,sql,lookup}){
   prune();
   if(action==='gift-live-join'){
    if(typeof data.code!=='string'||!/^[a-f0-9]{36}$/.test(data.code))throw fail(400,'Rejoin the room.');
@@ -31,6 +31,7 @@ export function liveMembers(now=Date.now,allowed=pilotEnabled,active=checkSeats)
    if(!id)throw fail(422,'Link X to your Dinn profile first.');
    const person=await giftRecipient(sql,id,lookup);
    if(allowed(person.wallet,launch))throw fail(403,'Choose a viewer account.');
+   await active([key]);
    const existing=records.get(key);
    if(existing&&existing.id!==id)throw fail(409,'This seat is already linked.');
    if(!existing&&records.size>=500)throw fail(429,'Try again later.');
@@ -44,7 +45,7 @@ export function liveMembers(now=Date.now,allowed=pilotEnabled,active=checkSeats)
     giftWallet(await lookup(owner))?.toLowerCase()!==wallet.toLowerCase())throw fail(403,'Open the STACK creator wallet.');
   if(!Array.isArray(keys)||!keys.length||keys.length>20||new Set(keys).size!==keys.length||
     keys.some(k=>typeof k!=='string'||!/^[a-f0-9]{64}$/.test(k)))throw fail(400,'Select up to 20 different viewers.');
-  await active(keys);
+  await active(keys,owner);
   const rows=keys.map(k=>records.get(k));
   const missing=rows.flatMap((row,i)=>row?[]:[i]);
   if(missing.length)return {missing};
@@ -56,9 +57,11 @@ export function liveMembers(now=Date.now,allowed=pilotEnabled,active=checkSeats)
    wallets.add(row.wallet);
    people.push({id:row.id,...person});
   }
-  await active(keys);
+  await active(keys,owner);
   if(keys.some((key,i)=>records.get(key)!==rows[i]||rows[i].until<=now()))throw fail(409,'Ask viewers to reconnect.');
   return {people};
- };
+ }
+ request.linked=key=>{const record=records.get(key);return record?.until>now()?record.until:null};
+ return request;
 }
 export const liveRequest=liveMembers();

@@ -48,4 +48,8 @@ test('local review requires matching launch and preserves selected order',()=>{
  assert.deepEqual(liveSelection(url,item),{percent:50,seats:['4','2'],keys});
  assert.equal(liveSelection(url,{...item,chainId:1}),null);
  url.hostname='dinnlabs.com';assert.equal(liveSelection(url,item),null);
+ url.protocol='https:';url.port='';
+ assert.deepEqual(liveSelection(url,item),{percent:50,seats:['4','2'],keys});
+ url.hash=url.hash.replace('=50','=101');
+ assert.equal(liveSelection(url,item),null);
 });

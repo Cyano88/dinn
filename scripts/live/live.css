@@ -264,3 +264,21 @@ body:has(#studio:not([hidden]) #pollRoom:not([hidden])) nav{width:min(1380px,94%
  .audience .streamInfo #twitch{flex:none;font-size:13px;padding:7px 10px}
  .audience .tools #liveChat{height:clamp(245px,calc(100dvh - var(--above-chat,545px)),390px)}
 }
+
+#viewerOptIn,#liveRecipients{padding:16px;border-radius:14px;background:#eef5ef;margin:12px 0 20px;color:#1c3326}
+#viewerOptIn h2,#liveRecipients h3{font-size:18px;margin:0}
+#viewerOptIn p,#liveRecipients p{font-size:14px;line-height:1.45;margin:8px 0}
+#liveRecipients p:empty{display:none}
+#connectedSeats{display:flex;gap:8px;flex-wrap:wrap;max-height:160px;overflow:auto}
+#connectedSeats button{padding:9px 14px;margin:0}
+#connectedSeats button[aria-pressed=true]{background:#1c3326;color:white}
+#viewerReview,#viewerOptIn a,#viewerOptIn button{display:inline-flex;align-items:center;border:0;text-decoration:none;margin:10px 0 0;min-height:44px;border-radius:24px;padding:10px 16px;color:white;background:#1c3326;font-size:14px;font-weight:650}
+
+#viewerOptIn #join{background:transparent;color:#354c3f;padding:0;text-decoration:underline;text-underline-offset:3px;margin:0}
+#viewerOptIn #joinNote:empty{display:none}
+#sampleIntro h2{font-size:19px;margin:0}
+#sampleIntro p{font-size:14px;line-height:1.45}
+#earnings #liveRecipients{padding:14px 0;border-block:1px solid #cadbce;margin:12px 0;border-radius:0;background:transparent}
+#earnings #connectedSeats button[aria-pressed=true]{color:#1c3326;border:1px solid #1c3326;background:#dfede1}
+#earnings #connectedSeats button[aria-pressed=true]::before{content:'✓ ';font-weight:700}
+@media(max-width:500px){#earnings dl{grid-template-columns:auto minmax(0,1fr);gap:8px}#earnings dd{text-align:right;margin:0;overflow-wrap:anywhere}}

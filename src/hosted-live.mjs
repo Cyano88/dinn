@@ -1,6 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import {randomBytes} from 'node:crypto';
 import {liveOperatorId} from './waitlist.mjs';
+import {liveMembers} from './live-members.mjs';
 import {chatPass} from './live-chat.mjs';
 import {createRooms} from '../scripts/live/rooms.mjs';
 import {twitchApi} from '../scripts/live/twitch.mjs';
@@ -11,20 +12,24 @@ async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
 }
-export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,env=process.env,request=fetch,now=Date.now}={}){
+export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
  const configured=new URL(env.DINN_PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://dinnlabs.com');
  if(configured.protocol!=='https:'||configured.username||configured.password)throw Error('LIVE requires an HTTPS public URL.');
  const site=configured.origin;
  const sessions=new Map();
  const twitch=twitchApi({env,request,now,site,base:'/live'});
- const rooms=createRooms(site,now,async k=>chatPass.take(k),true);
+ let members;
+ const rooms=createRooms(site,now,async k=>chatPass.take(k),true,key=>members.linked(key));
+ members=liveMembers(now,undefined,async(keys,owner)=>{
+  if(!rooms.activeSeats(keys,owner))throw Object.assign(Error('Return to LIVE and check that the host and viewers are still connected.'),{status:409});
+ });
  let reader;
  const timer=setInterval(()=>{
   for(const [id,session] of sessions)if(session.until<=now())sessions.delete(id);
   rooms.tick();twitch.prune();
  },10000);
  timer.unref();
- return async function route(req,res){
+ async function route(req,res){
   res.setHeader('Cache-Control','private, no-store');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Robots-Tag','noindex, nofollow');
@@ -71,8 +76,9 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,env=p
   if(!guest&&local==='/twitch/rooms/start'){
    const session=sessions.get(cookie);
    const profile=()=>profileFor(session.owner);
+   const creator=await canGift(session.owner).catch(()=>false)?session.owner:null;
    if(session!==sessions.get(cookie)||session.until<=now())return reject(403);
-   req.url='/rooms/start';return rooms.handle(req,res,true,twitch.roomStatus,profile);
+   req.url='/rooms/start';return rooms.handle(req,res,true,twitch.roomStatus,profile,creator);
   }
   if(/^\/rooms\/[a-f0-9]{36}\/(events|join|vote|end|example|chat-(link|connect|send|leave|moderate|report))$/.test(local)||(!guest&&local==='/rooms/start')){
    req.url=local;
@@ -102,9 +108,19 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,env=p
   if(name==='live.css')data=data.replace('/dm.woff2','/fonts/dm-sans-latin-wght-normal.woff2');
   res.writeHead(200,{'Content-Type':(asset?(file.endsWith('.css')?'text/css':'text/javascript'):'text/html')+'; charset=utf-8'});
   res.end(data);
+ }
+ route.review=async(action,data,context)=>{
+  const result=await members(action,data,context);
+  if(action==='gift-live-join')rooms.syncLinks();
+  return result;
  };
+ return route;
 }
 let active;
+export function hostedGiftRequest(...args){
+ if(!active)throw Object.assign(Error('Reopen the LIVE room.'),{status:409});
+ return active.review(...args);
+}
 export function hostedLive(req,res){
  active??=liveRouter();
  return active(req,res);
