@@ -85,8 +85,8 @@ export async function communityRequest(action,data,req,{db=database,verify=async
  }
  if(action==='show-remind')return creatorShows.remind(owner,data);
  if(action==='show-alerts'){
-  const {liveEvent}=await import('./hosted-live.mjs');
-  return creatorShows.alerts(owner,liveEvent,Array.isArray(data.read)?data.read.slice(0,50):[]);
+  const {liveEvent,activeEvent}=await import('./hosted-live.mjs');
+  return creatorShows.alerts(owner,liveEvent,Array.isArray(data.read)?data.read.slice(0,50):[],activeEvent);
  }
  if(action==='show-following'){const shows=await creatorShows.followed(owner);return {ids:shows.map(s=>s.id),shows}}
  if(action==='show-follow'){

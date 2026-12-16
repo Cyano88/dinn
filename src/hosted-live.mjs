@@ -137,6 +137,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
   res.writeHead(200,{'Content-Type':(asset?(file.endsWith('.css')?'text/css':'text/javascript'):'text/html')+'; charset=utf-8'});
   res.end(data);
  }
+ route.activeEvent=id=>rooms.activeEvent(id);
  route.liveEvent=id=>rooms.liveEvent(id);
  route.publicShow=id=>rooms.directory().some(r=>r.showId===id);
  route.review=async(action,data,context)=>{
@@ -147,6 +148,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
  return route;
 }
 let active;
+export const activeEvent=id=>active?.activeEvent(id)===true;
 export const liveEvent=id=>active?.liveEvent(id)||null;
 export const publicShow=id=>active?.publicShow(id)===true;
 export function hostedGiftRequest(...args){

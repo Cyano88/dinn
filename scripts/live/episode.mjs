@@ -15,10 +15,10 @@ async function refresh(){
  try{
   const res=await fetch(location.pathname+'/status',{signal:AbortSignal.timeout(8000)});
   if(!res.ok)throw Error();
-  const {event,watch}=await res.json(),left=event.starts-Date.now();
+  const {event,watch,active}=await res.json(),left=event.starts-Date.now();
   document.querySelector('time').textContent=new Date(event.starts).toLocaleString(undefined,{dateStyle:'full',timeStyle:'short'});
   const pending=event.state==='scheduled'&&left>-900000;
-  status.textContent=watch?'Live now':event.state==='cancelled'?'Cancelled':event.state==='started'?'Stream ended':
+  status.textContent=watch?'Live now':active?'Connecting to the stream…':event.state==='cancelled'?'Cancelled':event.state==='started'?'Stream ended':
    !pending?'Start time passed':left<=0?'Starting soon':left<=3600000?'Starts in '+Math.ceil(left/60000)+' min':'Scheduled';
   action.hidden=!watch&&!pending;
   action.textContent=watch?'Watch live':'Set a reminder in Dinn';

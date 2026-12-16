@@ -44,7 +44,7 @@ export async function calendarRoute({req,res,path,site,post,shows,session,now,ro
    const {upcoming,recent}=await store.program();
    const live=rooms.directory();
    const profiles=await store.profiles(live.map(r=>r.showId));
-   return send({upcoming,recent:recent.filter(e=>!rooms.liveEvent(e.id)),profiles});
+   return send({upcoming,recent:recent.filter(e=>!rooms.activeEvent(e.id)),profiles});
   }
   const [,id,kind]=route;
   if(kind==='cover'){
@@ -54,7 +54,7 @@ export async function calendarRoute({req,res,path,site,post,shows,session,now,ro
   }
   const event=await store.event(id);
   if(!event){reject();return true}
-  if(kind==='status')return send({event,watch:rooms.liveEvent(id)});
+  if(kind==='status')return send({event,watch:rooms.liveEvent(id),active:rooms.activeEvent?.(id)===true});
   const title=escape(event.title),url=site+path;
   const desc=escape(event.description||event.categoryName);
   return send('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+

@@ -54,14 +54,14 @@ export function programUI(root,community,getOwner,navigate){
  }
  document.addEventListener('visibilitychange',()=>void poll());
  setInterval(()=>{if(saved.size)void poll()},30000);
- function card(e,recent=false,watch=null){
+ function card(e,recent=false,watch=null,active=false){
   const item=node('article',''),link=node('a',e.title);
   link.href=watch||path(e.id);
   if(e.cover){
    const img=new Image();img.loading='lazy';img.alt='';img.src=path(e.id)+'/cover';item.append(img);
   }
   const minutes=Math.ceil((e.starts-Date.now())/60000);
-  const when=watch?'Live now':recent?'Ended':e.state==='cancelled'?'Cancelled':e.state==='started'?'Ended':minutes<=-15?'Start time passed':minutes<=0?'Starting soon':minutes<=60?'In '+minutes+' min':time(e.starts);
+  const when=watch?'Live now':active?'Connecting to the stream…':recent?'Ended':e.state==='cancelled'?'Cancelled':e.state==='started'?'Ended':minutes<=-15?'Start time passed':minutes<=0?'Starting soon':minutes<=60?'In '+minutes+' min':time(e.starts);
   item.append(node('strong',when),link,node('span',[e.handle&&'@'+e.handle,e.categoryName].filter(Boolean).join(' · ')));
   if(e.state==='scheduled'&&minutes>-15&&!watch){
    const opt=button('Remind me',async()=>{
@@ -109,7 +109,7 @@ export function programUI(root,community,getOwner,navigate){
   }
   const shared=!following&&data.shared;
   if(shared?.missing)sections.append(node('p','This shared show is unavailable.'));
-  if(shared?.event)group('Shared with you',[card(shared.event,false,shared.watch)]);
+  if(shared?.event)group('Shared with you',[card(shared.event,false,shared.watch,shared.active)]);
   for(const [key,title] of [['upcoming','Upcoming shows'],['recent','Recent shows']]){
    group(title,data[key].filter(e=>e.id!==shared?.event?.id).map(e=>card(e,key==='recent')));
   }

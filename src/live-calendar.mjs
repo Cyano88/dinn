@@ -121,14 +121,14 @@ export function calendar(db,now=Date.now){
    }
    return {enabled};
   },
-  async alerts(viewer,live,read=[]){
+  async alerts(viewer,live,read=[],active=()=>false){
    const sql=await db();
    const rows=(await sql.query('SELECT '+fields+',r.enrolled,r.seen'+join+`JOIN dinn_live_reminders r ON r.event_id=e.id
     WHERE r.viewer=$1 AND (e.starts>$2 OR e.updated>$2) ORDER BY e.starts`,[viewer,now()-7*86400000])).rows;
    const alerts=[],ids=[];
    for(const row of rows){
     const e=clean(row),left=e.starts-now();
-    if(e.state==='scheduled'&&left>-grace)ids.push(e.id);
+    if((e.state==='scheduled'&&left>-grace)||active(e.id))ids.push(e.id);
     const kind=e.state==='cancelled'?'cancelled':live(e.id)?'live':
      e.state==='started'||left<=-grace?null:left<=grace?'soon':e.enrolled<e.revision?'moved':null;
     if(!kind)continue;

@@ -27,6 +27,9 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   }
   return null;
  }
+ function activeEvent(id){
+  return !!id&&[...rooms.values()].some(r=>r.show.eventId===id&&r.until>now());
+ }
  function liveEvent(id){
   if(!id)return null;
   for(const r of rooms.values()){
@@ -225,7 +228,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
     if(r.listeners.delete(res)&&rooms.has(r.key)&&attendance(r)!==previous)notify(r);
    });
    if(attendance(r)!==before)notify(r);else update(r,res,voter);
-   if((r.listed||r.creator)&&r.broadcast==='checking')void refreshRoom(r);
+   if((r.show.eventId||r.listed||r.creator)&&r.broadcast==='checking')void refreshRoom(r);
    return;
   }
   if(!owner&&post&&action==='vote'){
@@ -241,5 +244,5 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   }
   return reply(404);
  }
- return {handle,current,starting:owner=>starting.has(owner),liveEvent,tick,directory,activeSeats,syncLinks};
+ return {handle,current,activeEvent,starting:owner=>starting.has(owner),liveEvent,tick,directory,activeSeats,syncLinks};
 }

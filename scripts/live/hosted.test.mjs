@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
+import {EventEmitter} from 'node:events';
+import {PGlite} from '@electric-sql/pglite';
+import {showStore} from '../../src/live-shows.mjs';
 import {liveRouter} from '../../src/hosted-live.mjs';
 
 const site='https://dinnlabs.com';
-function harness(config={},host="dinnlabs.com",online=false){
+function harness(config={},host="dinnlabs.com",online=false,options={}){
  const router=liveRouter({store:{startEvent:async()=>({id:"broadcast"}),list:async()=>[],start:async(owner,data)=>({...data,id:'test'})},canGift:async()=>false,verify:async t=>t==='operator',env:{...config,TWITCH_CLIENT_ID:'demo',TWITCH_CLIENT_SECRET:'private'},
- request:async(url,opts)=>{
+ ...options,request:async(url,opts)=>{
   if(url.endsWith('/token')){
    assert.equal(opts.body.get('redirect_uri'),site+'/live/twitch/callback');
    return Response.json({access_token:'grant'});
@@ -18,11 +21,14 @@ function harness(config={},host="dinnlabs.com",online=false){
   const req=Readable.from(body?[JSON.stringify(body)]:[]);
   Object.assign(req,{url,method:body?'POST':'GET',headers:{origin,host,cookie,'content-type':'application/json',authorization:'Bearer '+token}});
   const res={headers:{},getHeader(k){return this.headers[k]},setHeader(k,v){this.headers[k]=v},writeHead(status,headers){this.status=status;Object.assign(this.headers,headers)},end(data){this.body=data}};
+  const events=new EventEmitter();
+  res.on=events.on.bind(events);res.write=chunk=>{res.stream=(res.stream||'')+chunk};
+  res.disconnect=()=>events.emit('close');
   await router(req,res);
   res.cookie=res.headers['Set-Cookie']?.split(';')[0];
   return res;
  }
- return call;
+ call.router=router;return call;
 }
 test('production studio requires admin and isolates guest permissions',async()=>{
  const call=harness();
@@ -124,4 +130,54 @@ test('dashboard can embed public streams and authorized studio only',async()=>{
 test('quality follows the stream and deduplicates available resolutions',async()=>{
  const {qualityOptions}=await import('./catalog.mjs');
  assert.deepEqual(qualityOptions(['720p60','auto','720p60',null,'audio_only',{group:'chunked',name:'1080p60 (source)'}]).map(x=>x.label),['Auto','720p60','1080p60 (Source)']);
+});
+
+test('creator and viewer: reminder survives startup, disconnection and reconnect for listed and link-only episodes',async()=>{
+ const db=new PGlite();
+ try{
+  await db.exec('CREATE TABLE dinn_community_profiles(owner text,handle text,avatar text)');
+  let now=Date.now();
+  const store=showStore(async()=>({query:(q,args)=>args?db.query(q,args):db.exec(q)}),()=>now);
+  const call=harness({},'dinnlabs.com',true,{store,now:()=>now,verify:async t=>t==='operator'?'host':null,profileFor:async()=>'profile'});
+  const {cookie}=await call('/live/access',{token:'operator',body:{}});
+  const start=await call('/live/twitch/start',{cookie,body:{}});
+  const state=new URL(JSON.parse(start.body).url).searchParams.get('state');
+  const linked=await call('/live/twitch/callback?code=demo&state='+state,{cookie:cookie+'; '+start.cookie});
+  const alerts=()=>store.alerts('viewer',call.router.liveEvent,[],call.router.activeEvent);
+  const read=async path=>JSON.parse((await call(path)).body);
+  for(const listed of [false,true]){
+   const title=listed?'Friday':'Thursday';
+   const created=await call('/live/studio/schedule',{cookie,body:{action:'create',title,category:0,listed,starts:now+600000}});
+   assert.equal(created.status,200);
+   const {id,showId}=JSON.parse(created.body);
+   const status=()=>read('/live/shows/'+id+'/status');
+   await store.remind('viewer',{id,enabled:true});
+   assert.equal((await alerts()).alerts[0].kind,'soon');
+   assert.equal((await read('/live/program')).upcoming.length,Number(listed));
+   const result=await call('/live/twitch/rooms/start',{cookie:cookie+'; '+linked.cookie,body:{eventId:id,showId,revision:1,title,category:0,listed,channel:'tester',poll:false}});
+   assert.equal(result.status,201);
+   const {key,link}=JSON.parse(result.body);
+   assert.deepEqual((await alerts()).ids,[id]);
+   assert.equal((await status()).watch,null);
+   assert.equal((await status()).active,true);
+   const host=()=>call('/live/rooms/'+key+'/events',{cookie});
+   const first=await host();
+   await new Promise(resolve=>setImmediate(resolve));
+   assert.equal((await alerts()).alerts[0]?.kind,'live');
+   assert.equal((await status()).watch,link.slice(site.length));
+   assert.equal((await read('/live/directory')).rooms.length,Number(listed));
+   const viewer=await call('/live/watch/rooms/'+link.split('#')[1]+'/events');
+   assert.equal(viewer.status,200);
+   assert.ok(viewer.stream.includes('tester'));
+   first.disconnect();
+   assert.deepEqual((await alerts()).ids,[id]);
+   assert.equal((await status()).watch,null);
+   await host();
+   assert.equal((await alerts()).alerts[0]?.kind,'live');
+   assert.equal((await call('/live/rooms/'+key+'/end',{cookie,body:{}})).status,200);
+   assert.equal((await status()).active,false);
+   assert.deepEqual((await alerts()).ids,[]);
+   assert.equal((await read('/live/program')).recent.length,Number(listed));
+  }
+ }finally{await db.close()}
 });
