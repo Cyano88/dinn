@@ -36,7 +36,7 @@ export function mountLive(root,navigate){
   status.replaceChildren(el('strong','',message),retry);
  }
  async function refresh(){
-  if(!active||last||document.hidden||request)return;
+  if(!active||last||request||(document.hidden&&signature))return;
   const run=version,controller=request=new AbortController();
   const deadline=setTimeout(()=>controller.abort(),9000);
   clearTimeout(timer);
@@ -59,7 +59,7 @@ export function mountLive(root,navigate){
    if(run===version){signature='';grid.replaceChildren();notice('Couldn’t load streams.')}
   }finally{
    clearTimeout(deadline);
-   if(run===version){request=null;timer=setTimeout(refresh,20000)}
+   if(run===version){request=null;if(!document.hidden)timer=setTimeout(refresh,20000)}
   }
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh()});
