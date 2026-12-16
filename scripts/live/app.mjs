@@ -1,3 +1,4 @@
+import {pending} from './pending.mjs';
 import {hostedRoom} from './catalog.mjs';
 ﻿import {shows,selectShows,channelName,syncPlayer} from './catalog.mjs';
 const $=id=>document.getElementById(id);
@@ -289,7 +290,8 @@ function readiness(s={}){
  const ready=!!(s.login&&s.roomStatus&&s.status==='live');
  form.dataset.ready=String(!hostedRoom||ready);
  $('startRoom').disabled=form.dataset.busy==='true'||form.dataset.ready!=='true';
- $('streamHint').textContent=!hostedRoom?'Local test. No Twitch broadcast will start.':!s.login?'Connect Twitch to go live on Dinn.':ready?'Your Twitch broadcast is live. Share it on Dinn.':s.status==='offline'?'Start streaming on Twitch first. Dinn checks automatically.':'Waiting for Twitch to confirm your stream.';
+ $('checkBroadcast').hidden=!hostedRoom||ready||(!s.login&&!s.failed);
+ $('streamHint').textContent=!hostedRoom?'Local test. No Twitch broadcast will start.':s.failed||s.status==='unknown'?'Could not verify your Twitch stream.':!s.login?'Connect Twitch to go live on Dinn.':ready?'Your Twitch broadcast is live. Share it on Dinn.':s.status==='offline'?'Start streaming on Twitch first. Dinn checks every 30 seconds.':'Checking Twitch?';
 }
 readiness();
 function showConnection(s){
@@ -313,7 +315,7 @@ async function poll(initial=false){
  const run=++version;
  if(($('studio').hidden&&$('viewer').hidden)||(document.hidden&&initial!==true)){
   if(!$('viewer').hidden)$('viewerInfo').textContent='@'+channel+' · Status unavailable';
-  if(linked)readiness({login:linked});
+  if(linked&&form.dataset.ready==='true')readiness({login:linked});
   return;
  }
  if(location.hostname!=='localhost'&&!hostedRoom){
@@ -331,7 +333,7 @@ async function poll(initial=false){
  }catch{
   if(run!==version)return;
   if(!$('viewer').hidden)$('viewerInfo').textContent='@'+channel+' · Status unavailable';
-  identity.dataset.live='false';identity.textContent='Twitch status unavailable';readiness({login:linked});
+  identity.dataset.live='false';identity.textContent='Twitch status unavailable';readiness({login:linked,failed:true});
  }
  if(!document.hidden)timer=setTimeout(poll,30000);
 }
@@ -353,7 +355,9 @@ connect.onclick=async()=>{
  }catch{identity.textContent='Unable to update Twitch. Try again.';identity.dataset.live='false'}
  finally{connect.disabled=false;connect.removeAttribute('aria-busy')}
 };
-document.addEventListener('visibilitychange',poll);
+const checkBroadcast=$('checkBroadcast');
+checkBroadcast.onclick=()=>pending(checkBroadcast,()=>poll(true),[connect]);
+document.addEventListener('visibilitychange',()=>{if(!connect.hasAttribute('aria-busy'))void poll()});
 form.addEventListener('refresh-broadcast',()=>{readiness({login:linked});identity.dataset.live='false';identity.textContent='Checking Twitch…';void poll(true)});
 let initialStatus;
 function route(){

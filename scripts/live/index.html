@@ -38,11 +38,12 @@
 <label>Category<select name="category"></select></label>
 <div id="connection">
 <span id="identity" role="status">Checking Twitch…</span>
+<button id="checkBroadcast" type="button" hidden>Check status</button>
 <button id="connect" type="button" hidden>Connect Twitch</button>
 <a id="local" href="http://localhost:4178/#studio" hidden>Open studio on localhost</a>
 </div>
 <label>Twitch username<input name="channel" placeholder="@username" required autocomplete="off"></label>
-<p id="streamHint">Connect Twitch to go live on Dinn.</p>
+<p id="streamHint" role="status">Checking Twitch?</p>
 <label class="enable-poll"><input type="checkbox" id="enablePoll"> Add an audience poll</label><details id="pollEditor" hidden><summary>Edit poll</summary>
 <label>Question<input name="prompt" maxlength="160"></label>
 <label>First choice<input name="first" maxlength="60"></label>
