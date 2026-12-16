@@ -1,3 +1,4 @@
+import {feeBudgetUnits} from './catalog.mjs';
 import {formatUnits,parseUnits} from 'viem';
 import {readBankrCreatorFees} from '../../src/bankr-creator-fees.mjs';
 
@@ -19,7 +20,7 @@ export function verifiedStock(record){
 export function splitFees(stock,percentage){
  if(!Number.isInteger(percentage)||percentage<1||percentage>100)throw Error('Choose a whole percentage from 1 to 100.');
  const raw=parseUnits(stock.amount,stock.decimals);
- const gift=raw*BigInt(percentage)/100n;
+ const gift=feeBudgetUnits(raw,percentage);
  const fmt=n=>formatUnits(n,stock.decimals);
  return {share:fmt(gift),keep:fmt(raw-gift),percentage,rounded:raw*BigInt(percentage)%100n!==0n};
 }

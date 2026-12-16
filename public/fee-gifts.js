@@ -1,3 +1,4 @@
+import {feeBudgetUnits,meetsLiveMinimum} from '../scripts/live/catalog.mjs';
 import {santaParcel} from './santa-invitation.js';
 import {mountSantaCard} from './santa-card.js';
 export async function giftRequest(action,data){
@@ -100,6 +101,7 @@ export function liveSelection(url,item){
   new URLSearchParams(url.search).get('launch')?.toLowerCase()!==item.token?.toLowerCase()||
   !/^#live-review=([1-9]\d?|100)(-[1-9]\d{0,8}\.[a-f0-9]{64}){1,20}$/.test(url.hash))return null;
  const [percent,...seats]=url.hash.slice(13).split('-');
+ if(Number(percent)<50)return null;
  return {percent:Number(percent),seats:seats.map(v=>v.split('.')[0]),keys:seats.map(v=>v.split('.')[1])};
 }
 export function giftHandoff(url,item){
@@ -114,7 +116,7 @@ export function creatorGiftAmount(stock,percent){
  if(part.length>stock.decimals)return null;
  const unit=10n**BigInt(stock.decimals);
  const total=BigInt(whole)*unit+BigInt(part.padEnd(stock.decimals,'0'));
- const amount=total*BigInt(percent)/100n;
+ const amount=feeBudgetUnits(total,percent);
  if(!amount)return null;
  const fraction=String(amount%unit).padStart(stock.decimals,'0').replace(/0+$/,'');
  return String(amount/unit)+(fraction?'.'+fraction:'');
@@ -327,10 +329,12 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
    if(!suggested)throw Error('Too little to share. Check your fees again later.');
    amount.value=suggested;
    amount.readOnly=true;
-   const [whole,fraction='']=suggested.split('.');
-   if(BigInt(whole+fraction.padEnd(stock.decimals,'0'))<BigInt(selected.size))
-    throw Error('Too little to split. Return to Studio and select fewer viewers or increase the percentage.');
-   line(live.percent+'% of available fees. Check each viewer before continuing.');
+   const raw=value=>{const [a,b='']=value.split('.');return BigInt(a+b.padEnd(stock.decimals,'0'))};
+   const available=raw(stock.amount),each=raw(suggested)/BigInt(selected.size);
+   if(!each)throw Error('Too little to split. Return to Studio and select fewer viewers or increase the percentage.');
+   if(!meetsLiveMinimum(available,each,selected.size))throw Error('This split would give viewers less than 50%. Increase the percentage or select fewer viewers.');
+   line('Viewers receive '+Number(each*BigInt(selected.size)*10000n/available)/100+'% of available fees after rounding.');
+
    if(selected.size>1){
     line('Approve each transfer separately. Any rounding remainder stays in your wallet.');
     for(const person of selected.values())line('@'+person.handle+' · '+person.wallet);

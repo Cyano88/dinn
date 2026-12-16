@@ -1,3 +1,4 @@
+import {meetsLiveMinimum} from '../scripts/live/catalog.mjs';
 import {anchor,findGiftEvent} from './gift-recovery.mjs';
 import {walletTransaction} from './robinhood-wallet-call.mjs';
 import {santaPilotOwners} from './santa-pilot.mjs';
@@ -211,6 +212,10 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
  const {rows:[row]}=await sql.query("select * from dinn_fee_gifts where owner=$1 and launch=$2 and wallet=$3 and state not in ('done','cancelled')",[owner,launch,wallet]);
  if(action==='gift-active')return {gift:visible(row)};
  if(!same(giftWallet(await lookup(owner)),wallet))throw fail('Choose your Dinn wallet to gift creator fees.');
+ function requireLiveShare(asset,amount,count){
+  if(!meetsLiveMinimum(units(asset.amount,asset.decimals),units(amount,asset.decimals),count))
+   throw fail('LIVE gifts must share at least 50% of available fees after rounding. Review the split in Studio.');
+ }
  async function checkLive(keys,expected,until){
   if(!reviewLive||!Array.isArray(keys)||keys.length!==expected.length)throw fail('Reopen the viewer review from LIVE.');
   const result=await reviewLive(keys);
@@ -247,6 +252,7 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
   const terms={to:people[0].to,note:note.trim(),amount:formatUnits(each,asset.decimals),asset,claim,createdAt:Date.now()};
   if(ids.length>1)Object.assign(terms,{remaining:people.slice(1),count:ids.length,totalSent:formatUnits(each*count,asset.decimals),remainder:formatUnits(raw%count,asset.decimals)});
   if(data.liveKeys!==undefined){
+   requireLiveShare(asset,terms.amount,ids.length);
    const until=await checkLive(data.liveKeys,people);
    terms.live=people.map(({id},i)=>({id,key:data.liveKeys[i],until:until[i]}));
   }
@@ -268,6 +274,7 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
   const marker=await mark(wallet);
   const {live,to,remaining=[]}=row.terms;
   if(live){
+   if(claiming)requireLiveShare(row.terms.asset,row.terms.amount,live.length);
    const targets=[{id:row.recipient,to},...(claiming?remaining:[])];
    const seats=targets.map(t=>live.find(s=>s.id===t.id));
    if(seats.some(s=>!s||s.until<=Date.now()))throw fail('Viewer link expired. Cancel this review and select viewers again in LIVE.');
@@ -285,6 +292,7 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
   if(!asset||asset.decimals!==old.asset.decimals||!Number(asset.amount)||
      units(asset.amount,asset.decimals)<units(old.totalSent??old.amount,asset.decimals))
    throw fail('Your available fees no longer cover this gift. Cancel it to choose a smaller amount.');
+  if(old.live)requireLiveShare(asset,old.amount,old.live.length);
   return transition('review',',terms=$4',[JSON.stringify({...old,asset,claim})]);
  }
  if(action==='gift-claim'&&row.state==='review'){

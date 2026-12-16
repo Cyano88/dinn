@@ -147,6 +147,7 @@ function giftLink(){
  $('keep').textContent=split.keep+' GOOGLc';
  $('share').textContent=split.sent+' GOOGLc';
  if(split.each==='0'){note.textContent='Too little to split. Select fewer viewers or increase the share.';return}
+ if(!split.minimumMet){note.textContent='This split would give viewers less than 50%. Increase the percentage or select fewer viewers.';return}
  const targets=[...recipients].map(n=>n+'.'+keys[n]);
  link.href=localDinn+'?launch='+stack+'#live-review='+percent+'-'+targets.join('-');
  link.textContent='Review '+count+(count===1?' gift':' gifts');

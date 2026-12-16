@@ -31,7 +31,7 @@ async function check(){
   const time=new Date(data.checked).toLocaleTimeString();
   note.textContent='Checked '+time+' · '+(data.amount==='0'?'No GOOGLc fees available.':
    !data.link?'Too little for this split. Save fees for later.':
-   (data.rounded?'Rounded down to the nearest token unit. ':'')+'Network costs are separate.');
+   (data.rounded?'Rounded to whole token units. ':'')+'Network costs are separate.');
   timer=setTimeout(()=>{invalidate();note.textContent='Refresh fees before continuing.'},remaining);
  }catch{if(revision===current)note.textContent='Could not verify STACK fees. Try again.'}
  finally{if(revision===current){note.removeAttribute('aria-busy');note.removeAttribute('aria-label');$('feeCheck').disabled=false;$('feeCheck').removeAttribute('aria-busy')}}

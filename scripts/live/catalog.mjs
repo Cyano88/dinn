@@ -42,6 +42,15 @@ export function giftExample(amount,count){
 }
 
 // GOOGLc uses eight decimal places. Only whole token units can be transferred.
+// Keep rounding in integer token units. A one-unit balance needs an explicit 100% choice.
+export function feeBudgetUnits(total,percent){
+ if(typeof total!=='bigint'||total<0n||!Number.isInteger(percent)||percent<1||percent>100)throw Error('Invalid fee split');
+ const raw=total*BigInt(percent)/100n;
+ return percent>=50&&raw>0n&&raw*2n<total?raw+1n:raw;
+}
+export function meetsLiveMinimum(total,each,count){
+ return total>0n&&each>0n&&each*BigInt(count)*2n>=total;
+}
 export function viewerSplit(available,budget,count){
  const raw=value=>{
   if(typeof value!=='string'||!/^\d{1,70}(?:\.\d{1,8})?$/.test(value))throw Error('Invalid GOOGLc amount');
@@ -52,7 +61,7 @@ export function viewerSplit(available,budget,count){
  const total=raw(available),pool=raw(budget);
  if(pool>total||!Number.isInteger(count)||count<1||count>20)throw Error('Invalid viewer split');
  const each=pool/BigInt(count),sent=each*BigInt(count);
- return {each:fmt(each),sent:fmt(sent),keep:fmt(total-sent),remainder:fmt(pool-sent)};
+ return {minimumMet:meetsLiveMinimum(total,each,count),each:fmt(each),sent:fmt(sent),keep:fmt(total-sent),remainder:fmt(pool-sent)};
 }
 
 export function qualityOptions(list){

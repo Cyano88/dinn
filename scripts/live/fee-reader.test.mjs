@@ -28,7 +28,8 @@ test('the gift handoff carries only the percent and launch and recalculates on r
  }
  assert.equal(creatorGiftAmount({...asset,amount:'0.00000062'},50),'0.00000031');
  assert.equal(creatorGiftAmount({...asset,amount:'0.00000001'},50),null);
- assert.equal((await fees(50)).keep,'0.00000031');
+ assert.equal((await fees(50)).share,'0.00000031');
+ assert.equal((await fees(50)).keep,'0.0000003');
 });
 test('concurrent checks coalesce and failed refresh cannot serve an expired balance',async()=>{
  let t=1000,calls=0;
