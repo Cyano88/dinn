@@ -59,7 +59,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   if(!voter)audience.keys=Object.fromEntries(audience.viewers.map(n=>[n,createHash('sha256').update(r.codes.get(n)).digest('hex')]));
   if(giftsOpen(r)){
    audience.liveGifts=true;
-   if(voter){if(seat)audience.linkedUntil=linked(seatKey(r,seat))}
+   if(voter){if(seat){audience.linkedUntil=linked(seatKey(r,seat));audience.serverTime=now()}}
    else audience.linked=audience.viewers.filter(n=>linked(audience.keys[n]));
   }
   const example=!voter||!r.targets||r.targets.includes(seat)?r.example:null;

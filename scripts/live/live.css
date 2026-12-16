@@ -282,3 +282,6 @@ body:has(#studio:not([hidden]) #pollRoom:not([hidden])) nav{width:min(1380px,94%
 #earnings #connectedSeats button[aria-pressed=true]{color:#1c3326;border:1px solid #1c3326;background:#dfede1}
 #earnings #connectedSeats button[aria-pressed=true]::before{content:'✓ ';font-weight:700}
 @media(max-width:500px){#earnings dl{grid-template-columns:auto minmax(0,1fr);gap:8px}#earnings dd{text-align:right;margin:0;overflow-wrap:anywhere}}
+
+#example.giftDemo{background:#f4f4f4;border:1px dashed #aab4af}
+#linkClock{display:inline-block;margin-top:8px;font-variant-numeric:tabular-nums;color:#205139}

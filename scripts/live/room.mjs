@@ -1,11 +1,11 @@
-import {hostedRoom} from './catalog.mjs';
+import {hostedRoom,viewerSplit} from './catalog.mjs';
 import {mountChat} from './chat-ui.mjs';
 import {playerUrl,giftExample} from './catalog.mjs';
 const $=id=>document.getElementById(id);
 const host=!!$('settings');
 const hosted=hostedRoom;
 const prefix=hosted?(host?'/live':'/live/watch'):'';
-let source,key,channel;
+let source,key,channel,expiryTimer;
 const chat=mountChat($('liveChat'),host,(action,data)=>post(key+'/'+action,data));
 function player(){
  const box=$('video');
@@ -62,6 +62,7 @@ function connected(){
  $('roomInfo').removeAttribute('aria-busy');$('roomInfo').removeAttribute('aria-label');
 }
 function ended(message){
+ clearInterval(expiryTimer);
  connected();
  source?.close();source=null;chat.reset();
  $('pollRoom').hidden=true;
@@ -96,21 +97,25 @@ function giftLink(){
  const link=$('viewerReview'),count=recipients.size,percent=Number($('percentage').value);
  link.hidden=true;link.removeAttribute('href');
  const note=$('splitNote');note.textContent='';
+ if(budget){
+  $('keep').textContent=budget.keep+' GOOGLc';
+  $('share').textContent=budget.share+' GOOGLc';
+  $('shareLabel').textContent='Community budget';
+ }
  if(!count||$('liveRecipients').hidden)return;
  if(!Number.isInteger(percent)||percent<1||percent>100){note.textContent='Choose 1 to 100%.';return}
  if(!budget||budget.percent!==percent||budget.until<=Date.now()){
   note.textContent=$('estimate').hidden?'Check fees to continue.':'No fees available for this split.';return;
  }
- const amount=budget.share,parts=amount.split('.');
- if(!/^\d+(?:\.\d{1,8})?$/.test(amount)||BigInt(parts[0]+(parts[1]||'').padEnd(8,'0'))<BigInt(count)){
-  note.textContent='Too little to split. Select fewer viewers or increase the share.';return;
- }
+ const split=viewerSplit(budget.available,budget.share,count);
+ $('shareLabel').textContent='Viewer total';
+ $('keep').textContent=split.keep+' GOOGLc';
+ $('share').textContent=split.sent+' GOOGLc';
+ if(split.each==='0'){note.textContent='Too little to split. Select fewer viewers or increase the share.';return}
  const targets=[...recipients].map(n=>n+'.'+keys[n]);
  link.href=localDinn+'?launch='+stack+'#live-review='+percent+'-'+targets.join('-');
  link.textContent='Review '+count+(count===1?' gift':' gifts')+' in Dinn';
- const raw=BigInt(parts[0]+(parts[1]||'').padEnd(8,'0'))/BigInt(count);
- const each=(raw/100000000n)+'.'+String(raw%100000000n).padStart(8,'0');
- note.textContent=each.replace(/0+$/,'').replace(/\.$/,'')+' GOOGLc each. Choose Gift fees on STACK to review '+(count===1?'the recipient.':'each transfer.');
+ note.textContent=split.each+' GOOGLc each. '+(split.remainder==='0'?'':split.remainder+' GOOGLc stays with you after rounding. ')+'Choose Gift fees on STACK to review '+(count===1?'the recipient.':'each transfer.');
  link.hidden=false;
 }
 function linkedViewers(s){
@@ -210,8 +215,23 @@ function displayExample(s){
   $('sampleIntro').hidden=!!s.liveGifts&&!s.example;
   $('viewerOptIn').hidden=!s.liveGifts&&!profilesReady;
   $('participate').hidden=!!seat||!s.liveGifts;
-  $('viewerStatus').textContent=s.linkedUntil?'Linked as Viewer '+seat+' until '+new Date(s.linkedUntil).toLocaleTimeString()+'. Stay in the room.':seat?'Share your profile for 10 minutes to be considered for a gift.':'Join, then link your Dinn profile. Gifts are optional.';
+  clearInterval(expiryTimer);
+  const timer=$('linkClock');
+  timer.hidden=!s.linkedUntil;
   link.hidden=!seat||(!profilesReady&&!s.liveGifts)||!!s.linkedUntil;
+  $('viewerStatus').textContent=s.linkedUntil?'Viewer '+seat+' · Stay connected to remain eligible. Gifts aren’t guaranteed.':seat?'Link your profile for 10 minutes. Gifts aren’t guaranteed.':'Join, then link your Dinn profile. Gifts aren’t guaranteed.';
+  if(s.linkedUntil){
+   const deadline=performance.now()+Math.max(0,s.linkedUntil-(s.serverTime??Date.now()));
+   const update=()=>{
+    const left=Math.max(0,Math.ceil((deadline-performance.now())/1000));
+    timer.textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' left';
+    if(!left){
+     clearInterval(expiryTimer);timer.hidden=true;link.hidden=false;
+     $('viewerStatus').textContent='Your link expired. Link again to rejoin.';
+    }
+   };
+   expiryTimer=setInterval(update,1000);update();
+  }
   $('join').hidden=!!s.liveGifts&&!seat;
   if(!seat)link.removeAttribute('href');else link.href=localDinn+'#live-join='+s.code;
   $('join').textContent=s.liveGifts?'Leave gift list':seat?'Leave gift preview':'Join gift preview';
@@ -280,6 +300,8 @@ function subscribe(id){
  stream.onerror=()=>{
   if(source!==stream)return;
   if(source.readyState===EventSource.CLOSED)return ended('Room unavailable. Check the link or try again later.');
+  if(host){recipients.clear();linkedSeats=[];$('connectedSeats').replaceChildren();$('liveRecipients').hidden=true;giftLink()}
+  else{clearInterval(expiryTimer);$('viewerOptIn').hidden=true}
   connected();$('roomInfo').textContent='Reconnecting…';
  };
  stream.onmessage=e=>{

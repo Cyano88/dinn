@@ -53,3 +53,43 @@ test('local review requires matching launch and preserves selected order',()=>{
  url.hash=url.hash.replace('=50','=101');
  assert.equal(liveSelection(url,item),null);
 });
+
+test('viewer splits conserve eight-decimal GOOGLc including retained dust',async()=>{
+ const {viewerSplit}=await import('./catalog.mjs');
+ assert.deepEqual(viewerSplit('0.00000063','0.00000031',3),{each:'0.0000001',keep:'0.00000033',sent:'0.0000003',remainder:'0.00000001'});
+ assert.equal(viewerSplit('1','0.00000001',20).each,'0');
+ assert.equal(viewerSplit('1','1',1).keep,'0');
+ assert.throws(()=>viewerSplit('1','2',1));
+ assert.throws(()=>viewerSplit('1','1',21));
+});
+test('LIVE review binds the original consent through claim and transfer authorizations',async()=>{
+ const {feeGift}=await import('../../src/fee-gifts.mjs');
+ const wallet='0x'+'1'.repeat(40),recipient='0x'+'2'.repeat(40),pairToken='0x'+'3'.repeat(40),poolId='0x'+'4'.repeat(64);
+ const expiresAt=Date.now()+60000,key='a'.repeat(64);
+ const to={handle:'alice',wallet:recipient,id:'alice'};
+ let row,until=expiresAt,offline=false;
+ const sql={query:async(q,args)=>{
+  if(q.includes('dinn_community_profiles'))return {rows:[{owner:'alice',handle:'alice',x_id:'alice'}]};
+  if(q.startsWith('insert'))row={id:args[0],recipient:args[4],state:'review',terms:JSON.parse(args[5])};
+  if(q.startsWith('update'))row={...row,state:args[2]};
+  return {rows:row?[row]:[]};
+ }};
+ const call=(action,extra={})=>feeGift(action,{token:launch,wallet,giftId:row?.id,expiresAt,...extra},{
+  owner:'host',sql,mark:async()=>1,
+  lookup:async id=>({linked_accounts:[{type:'twitter_oauth',subject:id,username:id},{type:'wallet',chain_type:'ethereum',wallet_client_type:'privy',address:id==='host'?wallet:recipient}]}),
+  stockLookup:async()=>({stocks:[{address:pairToken}]}),
+  buildClaim:async()=>({expiresAt,poolId,amounts:[{address:pairToken,amount:'1',decimals:8}]}),
+  reviewLive:async keys=>{assert.deepEqual(keys,[key]);return offline?{missing:[0]}:{people:[to],until:[until]}}
+ });
+ const input={id:'alice',ids:['alice'],amount:'0.5',pairToken,poolId,liveKeys:[key],note:''};
+ offline=true;await assert.rejects(call('gift-create',input),/eligibility/);
+ offline=false;await call('gift-create',input);
+ assert.equal(row.terms.live[0].until,until);
+ until++;await assert.rejects(call('gift-claim'),/eligibility/);assert.equal(row.state,'review');
+ until--;await call('gift-claim');assert.equal(row.state,'claim-signing');
+ row.state='claimed';row.terms.send={expiresAt};offline=true;
+ await assert.rejects(call('gift-send'),/eligibility/);assert.equal(row.state,'claimed');
+ offline=false;row.terms.live[0].until=1;
+ await assert.rejects(call('gift-send'),/expired/);
+ await call('gift-cancel');assert.equal(row.state,'cancelled');
+});

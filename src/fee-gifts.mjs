@@ -125,7 +125,7 @@ export async function santaNotice(sql,owner){
  const displayNumber=santaDisplayNumber(drop.id);
  return displayNumber===drop.id?drop:{...drop,displayNumber};
 }
-export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStockLookup,buildClaim=buildBankrCreatorFeeClaim,checkClaim=claimPaid,mark=anchor,findEvent=findGiftEvent,prepareSend=prepareRobinhoodSend,checkSend=confirmGiftSend}){
+export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStockLookup,buildClaim=buildBankrCreatorFeeClaim,checkClaim=claimPaid,mark=anchor,findEvent=findGiftEvent,prepareSend=prepareRobinhoodSend,checkSend=confirmGiftSend,reviewLive}){
  if(!['gift-drop-enter','gift-collect','gift-share','gift-inbox','gift-read','gift-wallet-review','gift-wallet-hash','gift-recipient','gift-history','gift-active','gift-create','gift-cancel','gift-review-claim','gift-claim','gift-send','gift-submitted','gift-recover','gift-rejected','gift-check','gift-review-send'].includes(action))throw fail('Unknown gift action.',404);
  if(action==='gift-drop-enter'){
   const bound=(await sql.query('select wallet from dinn_santa_wallets where owner=$1',[owner])).rows[0]?.wallet;
@@ -211,6 +211,16 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
  const {rows:[row]}=await sql.query("select * from dinn_fee_gifts where owner=$1 and launch=$2 and wallet=$3 and state not in ('done','cancelled')",[owner,launch,wallet]);
  if(action==='gift-active')return {gift:visible(row)};
  if(!same(giftWallet(await lookup(owner)),wallet))throw fail('Choose your Dinn wallet to gift creator fees.');
+ async function checkLive(keys,expected,until){
+  if(!reviewLive||!Array.isArray(keys)||keys.length!==expected.length)throw fail('Reopen the viewer review from LIVE.');
+  const result=await reviewLive(keys);
+  if(result.people?.length!==expected.length||expected.some(({id,to},i)=>{
+   const person=result.people[i],expiry=result.until?.[i];
+   return !person||person.id!==id||person.handle!==to.handle||!same(person.wallet,to.wallet)||
+    !Number.isSafeInteger(expiry)||expiry<=Date.now()||(until&&expiry!==until[i]);
+  }))throw fail('Viewer eligibility changed. Cancel this review and select viewers again in LIVE.');
+  return result.until;
+ }
  if(action==='gift-create'){
   if(row)throw fail('Resume your existing gift first.');
   const ids=data.ids??[data.id];
@@ -236,6 +246,10 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
   if(each<1n)throw fail('Increase the total so everyone receives a share.');
   const terms={to:people[0].to,note:note.trim(),amount:formatUnits(each,asset.decimals),asset,claim,createdAt:Date.now()};
   if(ids.length>1)Object.assign(terms,{remaining:people.slice(1),count:ids.length,totalSent:formatUnits(each*count,asset.decimals),remainder:formatUnits(raw%count,asset.decimals)});
+  if(data.liveKeys!==undefined){
+   const until=await checkLive(data.liveKeys,people);
+   terms.live=people.map(({id},i)=>({id,key:data.liveKeys[i],until:until[i]}));
+  }
   const {rows:[created]}=await sql.query("insert into dinn_fee_gifts(id,owner,launch,wallet,recipient,state,terms) values($1,$2,$3,$4,$5,'review',$6) on conflict do nothing returning *",[randomUUID(),owner,launch,wallet,ids[0],JSON.stringify(terms)]);
   if(!created)throw fail('Another gift is already open. Resume it first.');
   return {gift:visible(created)};
@@ -250,6 +264,18 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
   if(!next)throw fail('This gift changed in another tab. Reopen it.');
   return {gift:visible(next)};
  };
+ async function signingMarker(claiming){
+  const marker=await mark(wallet);
+  const {live,to,remaining=[]}=row.terms;
+  if(live){
+   const targets=[{id:row.recipient,to},...(claiming?remaining:[])];
+   const seats=targets.map(t=>live.find(s=>s.id===t.id));
+   if(seats.some(s=>!s||s.until<=Date.now()))throw fail('Viewer link expired. Cancel this review and select viewers again in LIVE.');
+   await checkLive(seats.map(s=>s.key),targets,seats.map(s=>s.until));
+   if(data.expiresAt<=Date.now())throw fail('Review expired. Refresh before approving.');
+  }
+  return marker;
+ }
  if(action==='gift-cancel'&&['review','claimed'].includes(row.state))return transition('cancelled');
  if(action==='gift-review-claim'&&row.state==='review'){
   const old=row.terms;
@@ -264,7 +290,7 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
  if(action==='gift-claim'&&row.state==='review'){
   if(!Number.isSafeInteger(data.expiresAt)||data.expiresAt!==row.terms.claim.expiresAt||data.expiresAt<=Date.now())
    throw fail('Your claim review changed. Check the updated amounts before approving.');
-  return transition('claim-signing',',terms=$4',[JSON.stringify({...row.terms,marker:await mark(wallet)})]);
+  return transition('claim-signing',',terms=$4',[JSON.stringify({...row.terms,marker:await signingMarker(true)})]);
  }
  if(action==='gift-recover'&&!data.hash&&['claim-signing','send-signing'].includes(row.state)){
   const claiming=row.state==='claim-signing';
@@ -301,7 +327,7 @@ export async function feeGift(action,data,{sql,owner,lookup,stockLookup=baseStoc
   const to=await giftRecipient(sql,row.recipient,lookup);
   if(!same(to.wallet,row.terms.to.wallet)||to.handle!==row.terms.to.handle)throw fail('The recipient account changed. Review the gift again.');
   if(!row.terms.send||row.terms.send.expiresAt!==data.expiresAt||data.expiresAt<=Date.now())throw fail('Refresh the send review.');
-  return transition('send-signing',',terms=$4',[JSON.stringify({...row.terms,marker:await mark(wallet)})]);
+  return transition('send-signing',',terms=$4',[JSON.stringify({...row.terms,marker:await signingMarker(false)})]);
  }
  if(action==='gift-check'&&row.state==='send-pending'){
   const receipt=await checkSend({hash:row.send_hash,review:row.terms.send,claimHash:row.claim_hash??row.terms.sourceClaim});

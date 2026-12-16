@@ -40,3 +40,17 @@ export function giftExample(amount,count){
  return {total:fmt(total),count,creator:fmt(total-half),pool:fmt(half),each:fmt(each),
   leftover:fmt(half%BigInt(count))};
 }
+
+// GOOGLc uses eight decimal places. Only whole token units can be transferred.
+export function viewerSplit(available,budget,count){
+ const raw=value=>{
+  if(typeof value!=='string'||!/^\d{1,70}(?:\.\d{1,8})?$/.test(value))throw Error('Invalid GOOGLc amount');
+  const [whole,fraction='']=value.split('.');
+  return BigInt(whole+fraction.padEnd(8,'0'));
+ };
+ const fmt=n=>String(n/100000000n)+('.'+String(n%100000000n).padStart(8,'0')).replace(/0+$/,'').replace(/\.$/,'');
+ const total=raw(available),pool=raw(budget);
+ if(pool>total||!Number.isInteger(count)||count<1||count>20)throw Error('Invalid viewer split');
+ const each=pool/BigInt(count),sent=each*BigInt(count);
+ return {each:fmt(each),sent:fmt(sent),keep:fmt(total-sent),remainder:fmt(pool-sent)};
+}

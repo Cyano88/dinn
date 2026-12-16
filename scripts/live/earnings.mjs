@@ -27,7 +27,7 @@ async function check(){
   $('giftActions').hidden=!data.link;
   if(data.link){$('continueGift').href=data.link;share=data.share}
   out.hidden=false;
-  if(share)panel.dispatchEvent(new CustomEvent('gift-budget',{detail:{share,percent:value,until:data.checked+60000}}));
+  if(share)panel.dispatchEvent(new CustomEvent('gift-budget',{detail:{share,available:data.amount,keep:data.keep,percent:value,until:data.checked+60000}}));
   const time=new Date(data.checked).toLocaleTimeString();
   note.textContent='Checked '+time+' · '+(data.amount==='0'?'No GOOGLc fees available.':
    !data.link?'Too little for this split. Save fees for later.':
@@ -41,7 +41,7 @@ percent.oninput=invalidate;
 $('feeCheck').onclick=check;
 $('copyShare').onclick=async()=>{
  if(!share)return;
- try{await navigator.clipboard.writeText(share);$('copyShare').textContent='Copied';setTimeout(()=>$('copyShare').textContent='Copy amount',1600)}
+ try{await navigator.clipboard.writeText($('share').textContent.split(' ')[0]);$('copyShare').textContent='Copied';setTimeout(()=>$('copyShare').textContent='Copy amount',1600)}
  catch{note.textContent='Select the community amount to copy it.'}
 };
 window.addEventListener('hashchange',()=>{panel.open=false;invalidate()});

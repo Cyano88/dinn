@@ -59,7 +59,7 @@ export function liveMembers(now=Date.now,allowed=pilotEnabled,active=checkSeats)
   }
   await active(keys,owner);
   if(keys.some((key,i)=>records.get(key)!==rows[i]||rows[i].until<=now()))throw fail(409,'Ask viewers to reconnect.');
-  return {people};
+  return {people,until:rows.map(row=>row.until)};
  }
  request.linked=key=>{const record=records.get(key);return record?.until>now()?record.until:null};
  return request;

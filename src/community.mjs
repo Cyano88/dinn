@@ -121,7 +121,8 @@ export async function communityRequest(action,data,req,{db=database,verify=async
   if(['gift-recipient','gift-create','gift-wallet-review'].includes(action)&&!uuid.test(String(data.id)))throw fail(400,'Choose a Community member.');
   if(action==='gift-wallet-hash'&&!uuid.test(String(data.giftId)))throw fail(400,'Invalid gift.');
   if(action==='gift-create'&&data.ids!==undefined&&(!Array.isArray(data.ids)||data.ids[0]!==data.id||data.ids.length>20||!data.ids.every(id=>typeof id==='string'&&uuid.test(id))))throw fail(400,'Choose up to 20 Dinn members.');
-  const result=await feeGift(action,data,{sql,owner,lookup});
+  const reviewLive=keys=>communityRequest('gift-live-review',{wallet:data.wallet,token:data.token,keys},req,{db:async()=>sql,verify:async()=>owner,lookup});
+  const result=await feeGift(action,data,{sql,owner,lookup,reviewLive});
   if(action==='gift-inbox'&&enabled()){
    const wallet=String(data.wallet).toLowerCase();
    const extra=await inbox(sql,wallet);

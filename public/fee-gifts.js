@@ -343,7 +343,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
     if(!people||people.length!==selected.size||people.some(person=>selected.get(person.id)?.wallet!==person.wallet||selected.get(person.id)?.handle!==person.handle))
      throw Error('The audience changed. Return to LIVE to review it again.');
    }
-   gift=(await call('gift-create',{id:p.id,ids:[...selected.keys()],amount:amount.value.trim(),poolId:item.curve,pairToken:item.pairToken,note:note.value})).gift;await render();},true);
+   gift=(await call('gift-create',{liveKeys:live?.keys,id:p.id,ids:[...selected.keys()],amount:amount.value.trim(),poolId:item.curve,pairToken:item.pairToken,note:note.value})).gift;await render();},true);
   if(!live)button('Edit recipients',choose);
  }
  const staleClaim=claim=>!Number.isSafeInteger(claim.expiresAt)||claim.expiresAt<=Date.now()+10000;
@@ -356,6 +356,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
  async function render(){
   check();cleared();if(!gift)return choose();
   const {state,terms,claimHash,sendHash}=gift,{to,amount,asset,claim}=terms;
+  if(terms.live&&state==='review')line('LIVE viewer gifts · Keep the room open until all transfers are approved.');
   if(terms.count){
    if(state==='review'){
     line(terms.totalSent+' '+asset.symbol+' split equally among '+terms.count+' people.');
