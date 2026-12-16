@@ -1,5 +1,5 @@
 import {pending,spin} from './pending.mjs';
-import {hostedRoom,viewerSplit} from './catalog.mjs';
+import {hostedRoom,viewerSplit,syncViewerSelection} from './catalog.mjs';
 import {mountChat} from './chat-ui.mjs';
 import {syncPlayer,giftExample} from './catalog.mjs';
 const $=id=>document.getElementById(id);
@@ -156,10 +156,10 @@ function giftLink(){
 }
 function linkedViewers(s){
  const panel=$('liveRecipients');panel.hidden=!s.liveGifts;
- const seats=s.linked||[];
- recipients=new Set([...recipients].filter(n=>seats.includes(n)&&keys[n]===s.keys[n]));
- keys=s.keys;
- if(String(seats)!==String(linkedSeats)){
+ const next=syncViewerSelection({keys,seats:linkedSeats},recipients,s);
+ keys=next.keys;recipients=next.recipients;
+ const seats=next.seats;
+ if(next.redraw){
   linkedSeats=seats;
   $('connectedSeats').replaceChildren(...seats.map(n=>{
    const b=document.createElement('button');b.type='button';b.textContent='Viewer '+n;

@@ -134,3 +134,12 @@ export function mountPlayer(box,channel){
  });
  cleanup.observe(box,{childList:true});
 }
+
+export function syncViewerSelection(previous, selected, state) {
+ const keys = state.keys ?? {};
+ const seats = state.liveGifts ? (state.linked ?? []).filter(n => keys[n]) : [];
+ const recipients = new Set([...selected].filter(n => seats.includes(n) && previous.keys[n] === keys[n]));
+ const redraw = seats.length !== previous.seats.length ||
+   seats.some((n,i) => n !== previous.seats[i] || previous.keys[n] !== keys[n]);
+ return {keys, seats, recipients, redraw};
+}

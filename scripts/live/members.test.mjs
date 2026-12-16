@@ -116,3 +116,20 @@ test('the viewer minimum applies after splitting and never exceeds the fee balan
   }
  }
 });
+
+import {syncViewerSelection} from './catalog.mjs';
+test('Studio drops stale selections and redraws reused viewer numbers',()=>{
+ const state={keys:{1:'first',2:'second'},linked:[1,2],liveGifts:true};
+ const previous={keys:state.keys,seats:state.linked};
+ const selected=new Set([1,2]);
+ assert.equal(syncViewerSelection(previous,selected,state).redraw,false);
+ const next=syncViewerSelection(previous,selected,{...state,keys:{1:'replacement',2:'second'}});
+ assert.equal(next.redraw,true);
+ assert.deepEqual([...next.recipients],[2]);
+ for(const change of [{liveGifts:false},{keys:{}},{linked:[]}]){
+  const cleared=syncViewerSelection(previous,selected,{...state,...change});
+  assert.equal(cleared.redraw,true);
+  assert.equal(cleared.recipients.size,0);
+  assert.deepEqual(cleared.seats,[]);
+ }
+});
