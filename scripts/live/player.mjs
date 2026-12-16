@@ -35,7 +35,7 @@ script.onload=()=>{
   for(const event of [Player.READY,Player.PLAYING,Player.ONLINE])player.addEventListener(event,()=>{
    read();clearInterval(interval);interval=setInterval(read,2000);
   });
-  player.addEventListener(Player.OFFLINE,()=>{clearInterval(interval);send()});
+  player.addEventListener(Player.OFFLINE,()=>{clearInterval(interval);send();parent.postMessage({type:'dinn-offline'},location.origin)});
   window.addEventListener('message',e=>{
    if(e.origin!==location.origin||e.source!==parent||e.data?.type!=='dinn-set-quality')return;
    const id=e.data.id;

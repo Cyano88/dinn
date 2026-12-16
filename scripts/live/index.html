@@ -6,30 +6,30 @@
 <body><header><nav><a class="brand" href="#browse"><img src="/mark.svg" alt="">Dinn <span>LIVE</span></a>
 <button class="primary" id="setup">Creator Studio</button></nav></header>
 <main>
-<section id="browse">
-<div class="heading"><div><h1>Show templates</h1></div>
+<section id="browse" hidden>
+<div class="heading"><div><h1>Show templates</h1></div><a class="studio-link embedded-only" href="#studio"><svg class="direction-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18"/></svg>Studio</a>
 <input type="search" id="search" placeholder="Search shows or stock tickers" aria-label="Search shows or stock tickers"></div>
 <div id="filters" role="group" aria-label="Categories"></div>
 <p class="hint">Choose a template to start your show.</p>
 <div id="grid"></div>
 <div id="empty" hidden><p>No shows match your search.</p><button id="clear">Clear filters</button></div>
 </section>
-<section id="detail" hidden><a href="#browse">‹ Show templates</a><div id="room"></div></section>
+<section id="detail" hidden><a class="studio-link" href="#browse"><svg class="direction-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18"/></svg>Show templates</a><div id="room"></div></section>
 <section id="viewer" hidden>
-<a href="#studio">‹ Back to studio</a>
+<a class="studio-link" href="#studio"><svg class="direction-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18"/></svg>Back to studio</a>
 <div class="split">
 <article><div id="viewerCover"></div><div id="viewerStage"></div>
 <a id="watchChannel" target="_blank" rel="noopener noreferrer">Watch on Twitch</a><p class="rotateHint">Turn your phone sideways to watch here.</p></article>
 <article><small id="viewerCategory"></small><h1 id="viewerTitle"></h1>
 <p id="viewerInfo"></p><p id="viewerPair"></p>
-<hr><h2 id="question"></h2>
+<section id="samplePoll" hidden><hr><small>Sample poll</small><h2 id="question"></h2>
 <div id="vote" role="group" aria-labelledby="question"></div>
-<p role="status" id="voteStatus"></p>
+<p role="status" id="voteStatus"></p></section>
 </article></div></section>
-<section id="studio" hidden><a href="#browse">‹ Show templates</a>
+<section id="studio" hidden>
 <div class="split">
 <form id="settings">
-<h1>Creator Studio</h1>
+<div class="studio-title"><h1>Creator Studio</h1><a class="studio-link" href="#browse"><svg class="direction-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z"/></svg>Show templates</a></div>
 <label>Stream title<input name="title" required maxlength="58" value="Jeff Dean’s Silicon Stack"></label>
 <label>Category<select name="category"></select></label>
 <div id="connection">
@@ -39,7 +39,7 @@
 </div>
 <label>Twitch username<input name="channel" placeholder="@username" required autocomplete="off"></label>
 <p id="streamHint">Connect Twitch to go live on Dinn.</p>
-<details id="pollEditor"><summary>Audience poll</summary>
+<label class="enable-poll"><input type="checkbox" id="enablePoll"> Add an audience poll</label><details id="pollEditor" hidden><summary>Edit poll</summary>
 <label>Question<input name="prompt" maxlength="160"></label>
 <label>First choice<input name="first" maxlength="60"></label>
 <label>Second choice<input name="second" maxlength="60"></label>
@@ -68,13 +68,11 @@
 <p id="linkedNote" role="status"></p>
 <div id="connectedSeats"></div>
 <p id="splitNote"></p>
-<a id="viewerReview" target="_blank" rel="noopener noreferrer" hidden>Review in Dinn</a>
+<a id="viewerReview" target="_blank" rel="noopener noreferrer" hidden>Review gifts</a>
 </section>
 
 <div id="giftActions" hidden>
-<p>For launch followers or holders, choose Gift fees on STACK.</p>
-<a id="continueGift" target="_blank" rel="noopener noreferrer">Open STACK in Dinn</a>
-<button id="copyShare">Copy amount</button>
+<a id="continueGift" target="_blank" rel="noopener noreferrer">Choose recipients</a>
 </div></details>
 <p id="roomInfo" role="status"></p>
 <section id="pollRoom" hidden>

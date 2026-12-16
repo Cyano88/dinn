@@ -70,6 +70,33 @@ export function qualityOptions(list){
  }
  return [...result.values()].sort((a,b)=>Number(b.label==='Auto')-Number(a.label==='Auto'));
 }
+// Only confirmed offline channels replace the entire embed. Never cover a playing stream.
+export function syncPlayer(box,channel,state){
+ const offline=box.querySelector('.stream-offline');
+ if(state==='offline'){
+  box.dataset.confirmedOffline='true';
+  if(!offline)showOffline(box,channel);
+  return;
+ }
+ if(offline&&state==='live'&&box.dataset.confirmedOffline==='true')box.replaceChildren();
+ if(!box.firstChild)delete box.dataset.confirmedOffline;
+ if(!box.firstChild)mountPlayer(box,channel);
+}
+function showOffline(box,channel){
+ const panel=document.createElement('div');
+ panel.className='stream-offline';
+ panel.innerHTML="<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 24 24\" stroke-width=\"1.5\" stroke=\"currentColor\" aria-hidden=\"true\" data-slot=\"icon\">\n  <path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m15.75 10.5 4.72-4.72a.75.75 0 0 1 1.28.53v11.38a.75.75 0 0 1-1.28.53l-4.72-4.72M12 18.75H4.5a2.25 2.25 0 0 1-2.25-2.25V9m12.841 9.091L16.5 19.5m-1.409-1.409c.407-.407.659-.97.659-1.591v-9a2.25 2.25 0 0 0-2.25-2.25h-9c-.621 0-1.184.252-1.591.659m12.182 12.182L2.909 5.909M1.5 4.5l1.409 1.409\"/>\n</svg>";
+ const title=document.createElement('strong'),hint=document.createElement('span');
+ title.textContent='@'+channel+' is offline';
+ hint.textContent=box.id==='stage'?'Start streaming on Twitch to see your video here.':'Check back when the creator goes live.';
+ panel.append(title,hint);
+ if(box.dataset.confirmedOffline!=='true'){
+  const retry=document.createElement('button');retry.type='button';retry.textContent='Try again';
+  retry.onclick=()=>{box.replaceChildren();mountPlayer(box,channel)};
+  panel.append(retry);
+ }
+ box.replaceChildren(panel);
+}
 export function mountPlayer(box,channel){
  const frame=document.createElement('iframe');
  frame.title=channel+' on Twitch';frame.allowFullscreen=true;
@@ -79,7 +106,9 @@ export function mountPlayer(box,channel){
  box.append(frame,controls);
  let signature='';
  function receive(event){
-  if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.type!=='dinn-quality')return;
+  if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
+  if(event.data?.type==='dinn-offline'){showOffline(box,channel);return}
+  if(event.data?.type!=='dinn-quality')return;
   const {choices,current}=event.data;
   if(!Array.isArray(choices)||choices.length<2){controls.hidden=true;return}
   const key=JSON.stringify(choices);

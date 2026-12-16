@@ -1,19 +1,18 @@
 import {hostedRoom,viewerSplit} from './catalog.mjs';
 import {mountChat} from './chat-ui.mjs';
-import {mountPlayer,giftExample} from './catalog.mjs';
+import {syncPlayer,giftExample} from './catalog.mjs';
 const $=id=>document.getElementById(id);
 const host=!!$('settings');
 const hosted=hostedRoom;
 const prefix=hosted?(host?'/live':'/live/watch'):'';
-let source,key,channel,expiryTimer;
+let source,key,channel,expiryTimer,broadcast;
 const chat=mountChat($('liveChat'),host,(action,data)=>post(key+'/'+action,data));
 function player(){
  const box=$('video');
  if(!channel||box.clientWidth<400||(!hosted&&location.hostname!=='localhost')){
   box.replaceChildren();return;
  }
- if(box.firstChild)return;
- mountPlayer(box,channel);
+ syncPlayer(box,channel,broadcast);
 }
 let directoryTimer;
 async function alternatives(id){
@@ -47,12 +46,13 @@ if(!host){
   if(tab===$('giftsTab'))$('unread').hidden=true;
   if(tab===$('chatTab'))chat.resume();
  }
- tabs.forEach((tab,i)=>{
+ tabs.forEach(tab=>{
   tab.onclick=()=>select(tab);
   tab.onkeydown=e=>{
-   const next={Home:0,End:tabs.length-1,ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length}[e.key];
+   const visible=tabs.filter(t=>!t.hidden),i=visible.indexOf(tab);
+   const next={Home:0,End:visible.length-1,ArrowRight:(i+1)%visible.length,ArrowLeft:(i+visible.length-1)%visible.length}[e.key];
    if(next===undefined)return;
-   e.preventDefault();tabs[next].focus();select(tabs[next]);
+   e.preventDefault();visible[next].focus();select(visible[next]);
   };
  });
 }
@@ -93,6 +93,7 @@ const stack='0x71662ff274749699ff26113ccb8d32584fd767ad';
 let keys={},linkedSeats=[],recipients=new Set(),budget=null;
 function giftLink(){
  const link=$('viewerReview'),count=recipients.size,percent=Number($('percentage').value);
+ $('giftActions').hidden=!budget||!!(count&&!$('liveRecipients').hidden);
  link.hidden=true;link.removeAttribute('href');
  const note=$('splitNote');note.textContent='';
  if(budget){
@@ -112,8 +113,8 @@ function giftLink(){
  if(split.each==='0'){note.textContent='Too little to split. Select fewer viewers or increase the share.';return}
  const targets=[...recipients].map(n=>n+'.'+keys[n]);
  link.href=localDinn+'?launch='+stack+'#live-review='+percent+'-'+targets.join('-');
- link.textContent='Review '+count+(count===1?' gift':' gifts')+' in Dinn';
- note.textContent=split.each+' GOOGLc each. '+(split.remainder==='0'?'':split.remainder+' GOOGLc stays with you after rounding. ')+'Choose Gift fees on STACK to review '+(count===1?'the recipient.':'each transfer.');
+ link.textContent='Review '+count+(count===1?' gift':' gifts');
+ note.textContent=split.each+' GOOGLc each. '+(split.remainder==='0'?'':split.remainder+' GOOGLc stays with you after rounding. ');
  link.hidden=false;
 }
 function linkedViewers(s){
@@ -315,16 +316,19 @@ function subscribe(id){
   }
   displayExample(s);
   $('roomTitle').textContent=s.title;
+  const hasPoll=s.choices.length>0;
+  if(host)$('roomPrompt').closest('details').hidden=!hasPoll;
+  else $('pollTab').hidden=!hasPoll;
   $('roomPrompt').textContent=s.prompt;
   const total=s.counts[0]+s.counts[1];
-  $('roomInfo').textContent=total+' vote'+(total===1?'':'s')+' · Ends '+new Date(s.until).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  $('roomInfo').textContent=(hasPoll?total+' vote'+(total===1?'':'s')+' · ':'')+'Ends '+new Date(s.until).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   s.choices.forEach((text,i)=>{
    const b=$('pick'+i);
    b.textContent=text+' · '+s.counts[i];
    if(!host)b.setAttribute('aria-pressed',i===s.selected);
    $('bar'+i).value=total?s.counts[i]/total:0;
   });
-  channel=s.channel;
+  channel=s.channel;broadcast=s.broadcast;
   player();
   const state={live:'Live',offline:'Offline',unknown:'Status unavailable',checking:'Checking Twitch…',unverified:'Channel unverified'}[s.broadcast]||'Twitch';
   $('roomAccess').textContent=s.listed?(s.broadcast==='live'?'Public':'Unlisted'):'Link only';
@@ -368,6 +372,7 @@ if(host){
  if(saved){try{open(JSON.parse(saved))}catch{ended()}}
  $('settings').addEventListener('room-start',async()=>{
   const data=Object.fromEntries(new FormData($('settings')));
+  data.poll=$('enablePoll').checked;
   data.category=Number(data.category);data.listed=$('listed').value==='public';
   if($('settings').dataset.busy==='true'||$('settings').dataset.ready!=='true')return;
   $('settings').dataset.busy='true';

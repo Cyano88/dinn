@@ -1,3 +1,4 @@
+import {icon as navigationIcon} from './rail.js';
 const address=value=>typeof value==='string'&&/^0x[0-9a-f]{40}$/i.test(value);
 export function imageSource(value){
  if(typeof value!=='string'||!value||value.length>2048)return null;
@@ -66,6 +67,7 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
   cell.append(text);cell.title=measured?'24-hour price change: '+label:candles.length>=2?'Available hourly trading history':'24-hour trend unavailable';
   return cell;
  }
+ let openedGiftLink=false;
  async function showCreatorFees(item,pair,title,body,links,onGiftAvailable){
   const account=getAccount(),generation=ownerEpoch;
   if(!address(account)||!address(item.pairToken)||!/^0x[0-9a-f]{64}$/i.test(item.curve||''))return;
@@ -84,6 +86,11 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
     if(!resume)onGiftAvailable(stock);
     const gift=node('button','subtle launch-fee-claim',resume?'Resume gift':'Gift fees');gift.type='button';
     gift.onclick=()=>onGift(item,stock);links.append(gift);
+    if(!resume&&!openedGiftLink&&active&&selectedToken===item.token.toLowerCase()&&
+       new URLSearchParams(location.search).get('launch')?.toLowerCase()===selectedToken&&
+       /^#(?:creator-gift=(?:[1-9]\d?|100)|live-review=(?:[1-9]\d?|100)(?:-[1-9]\d{0,8}\.[a-f0-9]{64}){1,20})$/.test(location.hash)){
+     openedGiftLink=true;onGift(item,stock);
+    }
    };
    const amounts=fees.amounts.filter(row=>/^\d+(?:\.\d+)?$/.test(row.amount)&&/[1-9]/.test(row.amount));
    if(!amounts.length){
@@ -275,7 +282,7 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
  let lastLoadedAt=0;
  function schedule(){clearTimeout(timer);if(active&&!selectedToken&&!doc.hidden)timer=setTimeout(()=>void load({quiet:true}),interval);}
  async function load({start=offset,quiet=false}={}){
-  if(!active)return;if(selectedToken){host.classList.add('show-token-page');pageHost.hidden=false;if(!quiet||!pageHost.children.length){const back=node('a','subtle','\u2039 Launches');back.href='/?launches='+filter;pageHost.replaceChildren(back,Object.assign(node('p','launch-pending'),{role:'status',ariaLabel:'Loading launch'}));}}controller?.abort();const request=new AbortController();controller=request;const epoch=ownerEpoch;
+  if(!active)return;if(selectedToken){host.classList.add('show-token-page');pageHost.hidden=false;if(!quiet||!pageHost.children.length){const back=node('a','subtle launch-back','Launches');back.prepend(navigationIcon('back'));back.href='/?launches='+filter;pageHost.replaceChildren(back,Object.assign(node('p','launch-pending'),{role:'status',ariaLabel:'Loading launch'}));}}controller?.abort();const request=new AbortController();controller=request;const epoch=ownerEpoch;
   previous.disabled=true;next.disabled=true;
   if(!quiet){status.textContent='';if(!items.length)skeletons();}
   const deadline=setTimeout(()=>request.abort(new DOMException('Launch list timed out','TimeoutError')),45000);
@@ -289,7 +296,7 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
    const rows=[...new Map([...data.items,...(data.external||[])].filter(row=>Number(row.chainId)===8453||row.origin==='bankr'||row.origin==='dinn-bankr').map(row=>[(row.chainId||8453)+':'+row.token.toLowerCase(),row])).values()];
    if(selectedToken){
     const item=rows.find(r=>r.token.toLowerCase()===selectedToken);
-    const back=node('a','subtle','\u2039 Launches');back.href='/?launches='+filter;
+    const back=node('a','subtle launch-back','Launches');back.prepend(navigationIcon('back'));back.href='/?launches='+filter;
     pageHost.replaceChildren(back,item?card(item):node('p','','This launch is unavailable.'));void syncFollows(pageHost);return;
    }
    items=rows;lastLoadedAt=Date.now();offset=start;total=data.total;renderTicker(data.trending);render(!quiet);status.textContent=data.searchNotice||'';

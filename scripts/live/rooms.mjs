@@ -108,10 +108,11 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   if(owner&&req.url==='/rooms/start'&&post){
    if(rooms.size>=10)return reply(429);
    const clean=(v,max)=>typeof v==='string'&&v.trim().length<=max?v.trim():'';
-   const title=clean(data.title,58),prompt=clean(data.prompt,160);
-   const choices=[clean(data.first,60),clean(data.second,60)];
+   const poll=data.poll!==false;
+   const title=clean(data.title,58),prompt=poll?clean(data.prompt,160):'';
+   const choices=poll?[clean(data.first,60),clean(data.second,60)]:[];
    const show=Number.isInteger(data.category)&&shows[data.category];
-   if(!title||!prompt||choices.includes('')||choices[0].toLowerCase()===choices[1].toLowerCase()||!show)return reply(400);
+   if(!title||!show||(poll&&(!prompt||choices.includes('')||choices[0].toLowerCase()===choices[1].toLowerCase())))return reply(400);
    let channel;try{channel=channelName(data.channel)}catch{return reply(400)}
    const key=id();
    const room={key,admin:id(),show:{title,prompt,choices,channel,category:show.category,stock:show.stock},
@@ -185,7 +186,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
    return;
   }
   if(!owner&&post&&action==='vote'){
-   if(!voter||![0,1].includes(data.choice))return reply(400);
+   if(!voter||!r.show.choices.length||![0,1].includes(data.choice))return reply(400);
    const previous=r.votes.get(voter);
    if(previous===undefined&&r.votes.size>=500)return reply(429);
    if(previous!==data.choice){

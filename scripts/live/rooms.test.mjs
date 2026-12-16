@@ -243,3 +243,13 @@ test('unrelated show pairs do not advertise STACK creator gifting',async()=>{
  const host=await send(true,info.key+'/events');
  assert.equal(host.data.liveGifts,undefined);
 });
+
+test('opting out omits the entire template poll and rejects votes',async()=>{
+ const {send}=harness();
+ const {link}=JSON.parse((await send(true,'start',{...draft,poll:false})).endData);
+ const id=link.split('#')[1];
+ const viewer=await send(false,id+'/events');
+ assert.equal(viewer.data.prompt,'');
+ assert.deepEqual(viewer.data.choices,[]);
+ assert.equal((await send(false,id+'/vote',{choice:0},viewer.cookie)).status,400);
+});

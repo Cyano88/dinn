@@ -1,5 +1,5 @@
 import {hostedRoom} from './catalog.mjs';
-﻿import {shows,selectShows,channelName,mountPlayer} from './catalog.mjs';
+﻿import {shows,selectShows,channelName,syncPlayer} from './catalog.mjs';
 const $=id=>document.getElementById(id);
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
 const palette=[['#ffb5b0','#a41948'],['#c8f58e','#174535'],['#b6d4ff','#1748b8'],['#d5c4ff','#5129a5'],['#ffcf72','#af4215'],['#28333c','#f9e4bd']];
@@ -36,12 +36,12 @@ $('search').oninput=browse;
 $('clear').onclick=()=>{category='All';$('search').value='';browse()};
 function room(show){
  const info=el('article','');
- info.append(el('small',show.category+' · Sample show'),el('h1',show.title),el('p',show.description));
+ info.append(el('small',show.category+' · Sample show'),el('h1',show.title),el('h2','Sample poll'),el('p',show.description));
  const feedback=el('p','');feedback.setAttribute('role','status');
  const choices=show.choices.map(c=>el('button',c));
  function select(choice){
    for(const b of choices)b.setAttribute('aria-pressed',b===choice);
-   feedback.textContent=choice?'Only you can see this vote.':'Try the poll.';
+   feedback.textContent=choice?'Test vote only. No results are shared.':'Try a response.';
  }
  for(const b of choices)b.onclick=()=>{votes.set(show.id,b.textContent);select(b)};
  select(choices.find(b=>b.textContent===votes.get(show.id)));
@@ -60,7 +60,13 @@ function useCategoryDefaults(){
  const prev=old&&shows[old[1]];
  if(!prev||[prev.description,...prev.choices].every((v,i)=>v===old[i+3]))suggested();
 }
+$('enablePoll').onchange=()=>{
+ const enabled=$('enablePoll').checked;
+ $('pollEditor').hidden=!enabled;
+ $('pollEditor').open=enabled;
+};
 function suggested(){
+ $('enablePoll').checked=false;$('enablePoll').onchange();
  const s=shows[fields.category.value];
  fields.prompt.value=s.description;
  [fields.first.value,fields.second.value]=s.choices;
@@ -75,6 +81,7 @@ if(Array.isArray(savedDraft)&&savedDraft.length===inputs.length&&shows[savedDraf
  inputs.forEach((k,i)=>fields[k].value=savedDraft[i]);
 }
 function viewer(){
+ $('samplePoll').hidden=!$('enablePoll').checked;
  const s=shows[fields.category.value];
  $('viewerCategory').textContent=s.category+' · Audience view';
  $('viewerTitle').textContent=fields.title.value.trim();
@@ -88,7 +95,7 @@ function viewer(){
  const buttons=values.map(value=>el('button',value));
  function mark(index){
   buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===index));
-  $('voteStatus').textContent=index<0?'Try the poll.':'Only you can see this vote.';
+  $('voteStatus').textContent=index<0?'Try a response.':'Test vote only. No results are shared.';
  }
  buttons.forEach((b,i)=>b.onclick=()=>{
   sessionStorage.setItem('dinn-preview-vote',JSON.stringify([key,i]));mark(i);
@@ -99,6 +106,7 @@ function viewer(){
  layout();
 }
 function validPoll(){
+ if(!$('enablePoll').checked)return true;
  return [fields.prompt,fields.first,fields.second].every(f=>f.value.trim())&&
   fields.first.value.trim().toLowerCase()!==fields.second.value.trim().toLowerCase();
 }
@@ -129,8 +137,7 @@ function layout(){
   if(!watching)$('status').textContent='Turn your phone sideways to watch here, or open Twitch.';
   return;
  }
- if(target.firstElementChild)return;
- cover.hidden=true;mountPlayer(target,channel);
+ cover.hidden=true;syncPlayer(target,channel,channel===linked?streamState:null);
  if(!watching)$('status').textContent=linked?'Twitch connected':'Channel unverified';
 }
 form.oninput=e=>{
@@ -158,7 +165,7 @@ form.onsubmit=e=>{
 $('close').onclick=stop;
 const observer=new ResizeObserver(layout);
 observer.observe(stage);observer.observe($('viewerStage'));
-let linked='',version=0,timer;
+let linked='',version=0,timer,streamState;
 const connect=$('connect'),identity=$('identity');
 const result=new URLSearchParams(location.search).get('twitch');
 const returningToDashboard=hostedRoom&&result&&window.top===window&&sessionStorage.getItem('dinn-studio-return');
@@ -204,7 +211,7 @@ function showConnection(s){
  const login=s.login||'';
  fields.channel.closest('label').hidden=!!login;
  if(linked!==login){
-  stop();linked=login;fields.channel.value=login;fields.channel.readOnly=!!login;saveDraft();
+  stop();streamState=s.status;linked=login;fields.channel.value=login;fields.channel.readOnly=!!login;saveDraft();
  }
  identity.dataset.live=String(s.status==='live');
  identity.textContent=login?'@'+login+' · '+({live:'Live',offline:'Offline',unknown:'Status unavailable'}[s.status]||'Status unavailable'):
@@ -218,7 +225,7 @@ async function poll(initial=false){
  const run=++version;
  if(($('studio').hidden&&$('viewer').hidden)||(document.hidden&&initial!==true)){
   if(!$('viewer').hidden)$('viewerInfo').textContent='@'+channel+' · Status unavailable';
-  if(linked){identity.dataset.live='false';identity.textContent='Checking Twitch…';readiness({login:linked})}
+  if(linked)readiness({login:linked});
   return;
  }
  if(location.hostname!=='localhost'&&!hostedRoom){
@@ -230,6 +237,8 @@ async function poll(initial=false){
   if(!$('viewer').hidden){
    $('viewerInfo').textContent='@'+channel+' · '+(s.login===channel?({live:'Live',offline:'Offline',unknown:'Status unavailable'}[s.status]||'Status unavailable'):'Channel unverified');
   }else showConnection(s);
+  streamState=s.status;
+  if(channel&&channel===s.login)layout();
   if(!s.login)return;
  }catch{
   if(run!==version)return;

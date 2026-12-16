@@ -723,3 +723,41 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
 #live-view .waiting{background:linear-gradient(105deg,#eff3ef 30%,#fafcfa 50%,#eff3ef 70%) 0 0/240% 100%;animation:stream-wait 1.4s linear infinite}
 @keyframes stream-wait{to{background-position:-180% 0}}
 @media(prefers-reduced-motion:reduce){#workspace,.stream-cover img{transition:none}#live-view .waiting{animation:none}}
+
+.direction-icon{width:20px;height:20px;flex:none;vertical-align:middle;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;stroke:currentColor;fill:none}
+.stream-bar .stream-back,.launch-back{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.stream-bar .stream-back{margin:4px 10px;padding:8px 12px}
+.stream-bar .stream-back:hover{background:#eef3ef}
+.rail-glyph{stroke-width:1.65}
+#mobile-dock .rail-glyph{display:block}
+@media(min-width:601px){
+ .sidebar .nav .rail-glyph{display:block}
+ .sidebar .nav{display:flex;align-items:center;gap:9px;min-height:41px}
+ .sidebar .vip-check{display:none}
+ #workspace.rail-closed .sidebar .nav{height:41px;min-height:41px}
+ .sidebar .new,.sidebar .nav,.sidebar .brand{overflow:hidden}
+ .rail-toggle{width:44px;height:44px;top:21px}
+ .rail-closed .rail-toggle{right:15px}
+}
+@media(min-width:601px) and (max-width:900px){
+ .sidebar .nav{padding-inline:5px;gap:6px}
+ .sidebar .vip-status{font-size:9px;padding:2px 4px}
+}
+
+#live-view :is(.stream-grid,.stream-state)[hidden]{display:none}
+#live-view.watching{position:relative;background:#fcfdfb}
+#live-view.opening .stream-frame{visibility:hidden}
+#live-view.opening::after{content:'';position:absolute;inset:84px 5% auto;height:180px;border-radius:18px;background:#eff3ef;opacity:0;animation:studio-load 1s ease .2s infinite alternate;pointer-events:none}
+@keyframes studio-load{to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#live-view.opening::after{animation:none;opacity:.6}}
+
+@media(min-width:601px){
+ #workspace .sidebar>nav .nav:has(.vip-status){flex-wrap:nowrap}
+ #workspace .sidebar>nav .vip-status{font-size:9px;padding-inline:4px}
+ #workspace .sidebar>nav .nav:has(.vip-status) .rail-glyph{margin-right:5px}
+ #workspace.rail-closed .sidebar>nav .nav:has(.vip-status) .rail-glyph{margin-right:0}
+}
+@media(min-width:601px) and (max-width:900px){
+ #workspace .sidebar>nav .nav:has(.vip-status){font-size:11px;padding-inline:3px}
+ #workspace .sidebar>nav .nav:has(.vip-status) .rail-glyph{margin-right:2px}
+}

@@ -291,3 +291,22 @@ body:has(#studio:not([hidden]) #pollRoom:not([hidden])) nav{width:min(1380px,94%
 .qualityPicker{background:#fcfdfb;display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:0;padding:6px 4px;color:#44544a;font-size:14px;font-weight:500}
 .qualityPicker select{font:inherit;font-weight:650;margin:0;width:auto;min-height:40px;border:1px solid #dae3dc;border-radius:20px;padding:6px 12px;color:#1c3326;background:white;cursor:pointer}
 @media(max-width:600px){.qualityPicker select{min-height:44px;font-size:16px}}
+
+.studio-title,.studio-link{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.studio-title{justify-content:space-between;margin-bottom:18px}
+.studio-title h1{margin:0}
+.studio-link{display:inline-flex;min-height:44px;font-size:14px;font-weight:600;color:#345440}
+header:not([hidden])+main .embedded-only{display:none}
+header[hidden]+main{padding-top:12px}
+.direction-icon{width:20px;height:20px;flex:none}
+.studio-link{flex-wrap:nowrap;white-space:nowrap}
+.studio-title h1{font-size:clamp(24px,2vw,30px)}
+.stream-offline{display:grid;place-items:center;align-content:center;gap:10px;aspect-ratio:16/9;background:radial-gradient(ellipse at top,#30483c,#121e19);color:#fff;text-align:center;padding:20px;border-radius:16px}
+.stream-offline strong{font-size:clamp(20px,2.2vw,30px);letter-spacing:-.035em}
+.stream-offline span{color:#cedbd3;font-size:14px}
+.stream-offline button{margin:6px 0 0;min-height:44px}
+.stream-offline svg{width:32px;height:32px;color:#b3cebc}
+#video:has(.stream-offline){background:none}
+@media(max-width:600px){.heading{flex-wrap:wrap}}
+
+.enable-poll{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.enable-poll input{width:18px;height:18px;accent-color:#1c3326;margin:0}

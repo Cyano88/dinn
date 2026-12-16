@@ -1,15 +1,17 @@
+import {icon} from './rail.js';
 const keyPattern=/^[a-f0-9]{36}$/;
 function el(tag,cls,text){
  const n=document.createElement(tag);n.className=cls;if(text)n.textContent=text;return n;
 }
 export function mountLive(root,navigate){
  const bar=el('div','stream-bar'), heading=el('h2','','Live now');
- const studio=el('button','studio-link','Creator Studio'),back=el('button','stream-back','‹ All streams');
+ const studio=el('button','studio-link','Creator Studio'),back=el('button','stream-back','All streams');
+ back.prepend(icon('back'));
  const grid=el('div','stream-grid'),status=el('div','stream-state');
  status.setAttribute('role','status');
  bar.append(heading,studio);root.append(bar,grid,status);
  studio.onclick=()=>navigate('studio');back.onclick=()=>navigate(null);
- let timer,request,frame,version=0,scroll=0,signature='',last='',active=false;
+ let loader,updated=0,timer,request,frame,version=0,scroll=0,signature='',last='',active=false;
  async function access(open){
   const {getAccessToken}=await import('/auth/entry.js');
   const token=await getAccessToken();
@@ -17,19 +19,45 @@ export function mountLive(root,navigate){
   const r=await fetch('/live/access',{method:open?'POST':'GET',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000)});
   return r.ok&&(open||(await r.json()).allowed===true);
  }
- function card(r){
-  const a=el('a','stream-card');a.href=r.link;
-  const thumb=el('div','stream-cover');
-  if(/^https:\/\/static-cdn\.jtvnw\.net\//.test(r.thumbnail)){
-   const img=el('img','');img.alt='';img.loading='lazy';img.src=r.thumbnail+'?preview='+Math.floor(Date.now()/60000);
-   img.onerror=()=>img.remove();thumb.append(img);
+ function updateCard(r,a){
+  if(!a){
+   a=el('a','stream-card');a.href=r.link;
+   const cover=el('div','stream-cover');
+   cover.append(el('b','','LIVE'),el('span',''));
+   a.append(cover,el('strong',''),el('span',''));
+   a.onclick=e=>{
+    if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+    e.preventDefault();navigate(a.hash.slice(1));
+   };
   }
-  thumb.append(el('b','','LIVE'));
+  const [thumb,title,meta]=a.children;
+  const url=r.thumbnail?.startsWith('https://static-cdn.jtvnw.net/')?r.thumbnail+'?preview='+Math.floor(Date.now()/60000):'';
+  if(thumb.dataset.url!==url){
+   thumb.dataset.url=url;
+   if(url){
+    const img=new Image();img.alt='';
+    img.onload=()=>{
+     if(thumb.dataset.url!==url)return;
+     const old=thumb.querySelector('img');
+     if(old)old.replaceWith(img);else thumb.prepend(img);
+    };
+    img.onerror=()=>{if(thumb.dataset.url===url)delete thumb.dataset.url};
+    img.src=url;
+   }else thumb.querySelector('img')?.remove();
+  }
   const viewers=Number.isInteger(r.twitchViewers)?r.twitchViewers+' on Twitch':r.attendance+' on Dinn';
-  thumb.append(el('span','',viewers));
-  a.append(thumb,el('strong','',r.title),el('span','', '@'+r.channel+' · '+r.category));
-  a.onclick=e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();navigate(r.link.split('#')[1])}};
+  for(const [node,text] of [[thumb.lastElementChild,viewers],[title,r.title],[meta,'@'+r.channel+' · '+r.category]]){
+   if(node.textContent!==text)node.textContent=text;
+  }
   return a;
+ }
+ function reconcile(rooms){
+  const existing=new Map(Array.from(grid.children,n=>[n.getAttribute('href'),n]));
+  rooms.forEach((room,i)=>{
+   const item=updateCard(room,existing.get(room.link));
+   if(grid.children[i]!==item)grid.insertBefore(item,grid.children[i]||null);
+  });
+  while(grid.children.length>rooms.length)grid.lastChild.remove();
  }
  function notice(message){
   const retry=el('button','','Refresh');retry.onclick=refresh;
@@ -45,11 +73,12 @@ export function mountLive(root,navigate){
    if(!res.ok)throw Error();
    const rooms=(await res.json()).rooms.filter(r=>/^\/live\/watch\/#[a-f0-9]{36}$/.test(r.link));
    if(run!==version)return;
+   updated=Date.now();
    const next=JSON.stringify(rooms)+(rooms.length?Math.floor(Date.now()/60000):'');
    if(next!==signature){
     if(signature)scroll=root.scrollTop;
     const focused=grid.contains(document.activeElement)?document.activeElement.href:null;
-    grid.replaceChildren(...rooms.map(card));signature=next;
+    reconcile(rooms);signature=next;
     if(focused)Array.from(grid.children).find(a=>a.href===focused)?.focus({preventScroll:true});
     if(!rooms.length)notice('No one is live right now.');
     else status.replaceChildren();
@@ -70,29 +99,40 @@ export function mountLive(root,navigate){
   active=visible;last=target||'';
   request?.abort();request=null;clearTimeout(timer);
   frame?.remove();frame=null;
-  if(!visible){scroll=0;return}
-  grid.replaceChildren();status.replaceChildren();signature='';studio.hidden=true;
+  root.classList.remove('opening');
+  if(!visible){scroll=0;studio.hidden=true;return}
+  clearTimeout(loader);
+  grid.hidden=status.hidden=!!target;
+  if(!target&&signature&&Date.now()-updated>30000){signature='';grid.replaceChildren();status.replaceChildren()}
   bar.replaceChildren(...(target?[back]:[heading,studio]));
   root.classList.toggle('watching',!!target);
   if(!target){
-   for(let i=0;i<3;i++)grid.append(el('div','stream-cover waiting'));
+   if(!signature){
+    grid.replaceChildren();status.replaceChildren();studio.hidden=true;
+    loader=setTimeout(()=>{
+     if(run===version&&!signature&&request)for(let i=0;i<3;i++)grid.append(el('div','stream-cover waiting'));
+    },180);
+   }else requestAnimationFrame(()=>{if(run===version)root.scrollTop=scroll});
    void refresh();
    const allowed=await access(false).catch(()=>false);
    if(run===version)studio.hidden=!allowed;
    return;
   }
+  root.classList.add('opening');
   let src;
   if(target==='studio'){
-   status.append(el('div','studio-wait waiting'));
+
    const ok=await access(true).catch(()=>false);
    if(run!==version)return;
-   if(!ok){status.textContent='Creator Studio requires an authorized Dinn account.';return}
+   if(!ok){root.classList.remove('opening');signature='';status.hidden=false;status.textContent='Creator Studio requires an authorized Dinn account.';return}
    const url=new URL(location.href),result=url.searchParams.get('twitch');
    if(result){url.searchParams.delete('twitch');history.replaceState(history.state,'',url)}
    src='/live/?dashboard=1'+(result?'&twitch='+encodeURIComponent(result):'')+'#studio';
   }else if(keyPattern.test(target))src='/live/watch/?dashboard=1#'+target;
   else {navigate(null);return}
-  status.replaceChildren();frame=el('iframe','stream-frame');
+  frame=el('iframe','stream-frame');
+  const current=frame;
+  frame.onload=()=>{if(current===frame)root.classList.remove('opening')};
   frame.title=target==='studio'?'Creator Studio':'Dinn LIVE stream';
   frame.allowFullscreen=true;frame.src=src;root.append(frame);
  };

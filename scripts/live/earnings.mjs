@@ -39,9 +39,4 @@ async function check(){
 panel.ontoggle=()=>panel.open?check():invalidate();
 percent.oninput=invalidate;
 $('feeCheck').onclick=check;
-$('copyShare').onclick=async()=>{
- if(!share)return;
- try{await navigator.clipboard.writeText($('share').textContent.split(' ')[0]);$('copyShare').textContent='Copied';setTimeout(()=>$('copyShare').textContent='Copy amount',1600)}
- catch{note.textContent='Select the community amount to copy it.'}
-};
 window.addEventListener('hashchange',()=>{panel.open=false;invalidate()});
