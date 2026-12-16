@@ -34,11 +34,15 @@ export function mountGuestWatch(){
  description.textContent='Sign in to join the conversation. Your linked X handle and photo appear beside your messages.';
  frame.title='Dinn LIVE stream';frame.className='guest-watch';frame.allowFullscreen=true;
  frame.src='/live/watch/?dashboard=1&guest=1#'+id;
+ let giftMode=false;
  function remember(){
-  try{sessionStorage.setItem('dinn-chat-return',JSON.stringify({stream:id,expires:Date.now()+600000}))}catch{}
+  try{sessionStorage.setItem('dinn-chat-return',JSON.stringify({stream:id,mode:giftMode?'gifts':'chat',expires:Date.now()+600000}))}catch{}
  }
- function open(join=true){
+ function open(join=true,gifts=false){
   if(modal.open||!frame.isConnected)return;
+  giftMode=gifts;
+  title.textContent=gifts?'Join the gift list':'Join live chat';
+  description.textContent=gifts?'Sign in to return to Gifts. Choose whether to share your profile after sign-in.':'Sign in to join the conversation. Your linked X handle and photo appear beside your messages.';
   if(join)remember();
   modal.showModal();
  }
@@ -46,9 +50,9 @@ export function mountGuestWatch(){
   pending=null;
   try{sessionStorage.removeItem('dinn-chat-return')}catch{}
   modal.close();
-  frame.contentDocument?.querySelector('.chatLink')?.focus({preventScroll:true});
+  frame.contentDocument?.querySelector(giftMode?'#linkProfile':'.chatLink')?.focus({preventScroll:true});
  }
- frame.openChatSignIn=open;
+ frame.openChatSignIn=mode=>open(true,mode==='gifts');
  close.onclick=dismiss;
  modal.oncancel=e=>{e.preventDefault();dismiss()};
  modal.onclick=e=>{if(e.target===modal)dismiss()};
@@ -67,7 +71,7 @@ export function mountGuestWatch(){
   }
   if(detail?.state==='policy-review'||(pending?.stream===id&&pending.expires>Date.now()&&detail?.state==='signed-out')){
    const join=pending?.stream===id&&pending.expires>Date.now();
-   pending=null;open(join);
+   const gifts=pending?.mode==='gifts';pending=null;open(join,gifts);
   }
  }
  window.addEventListener('launchflow:auth',auth);

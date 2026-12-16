@@ -329,14 +329,21 @@ export function mountLive(root,navigate,community,getOwner){
   const existing=keyPattern.test(target)&&takeGuestWatch(root,target);
   frame=existing||el('iframe','stream-frame');
   const current=frame,account=getOwner();
-  current.resumeChat=stream=>{
+  current.resumeChat=(stream,mode='chat')=>{
    if(!active||frame!==current||run!==version||account!==getOwner()||target!==stream||!keyPattern.test(stream))return false;
    try{
     const pending=JSON.parse(sessionStorage.getItem('dinn-chat-return'));
-    if(pending?.stream!==stream)return false;
+    if(pending?.stream!==stream||(pending.mode||'chat')!==mode)return false;
     sessionStorage.removeItem('dinn-chat-return');
     return pending.expires>Date.now();
    }catch{return false}
+  };
+  current.linkViewerProfile=async (stream,code)=>{
+   const valid=()=>active&&frame===current&&run===version&&account&&account===getOwner()&&stream===target&&keyPattern.test(stream);
+   if(!valid()||!keyPattern.test(code))throw Error('Reopen Gifts on the current stream.');
+   const result=await community('gift-live-join',{code});
+   if(!valid())throw Error('Your account changed. Reopen Gifts.');
+   return {until:result.until};
   };
   current.requestChatPass=async code=>{
    const valid=()=>active&&current===frame&&run===version&&account&&account===getOwner();

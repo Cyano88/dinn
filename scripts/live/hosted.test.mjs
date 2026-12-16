@@ -44,6 +44,8 @@ test('production studio requires admin and isolates guest permissions',async()=>
  assert.doesNotMatch(guest.body,/<header hidden>/);
  assert.equal(guest.status,200);
  assert.match(guest.body,/liveChat/);
+ assert.match(guest.body,/<button type="button" id="linkProfile" hidden>Share my profile/);
+ assert.doesNotMatch(guest.body,/<a id="linkProfile"/);
  assert.match(guest.body,/Back to Dinn LIVE/);
  assert.match(guest.body,/id="expandWatch"/);
  assert.doesNotMatch(guest.body,/community=discover/);

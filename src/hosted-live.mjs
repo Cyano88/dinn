@@ -145,7 +145,8 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
     .replace('<label>Twitch username','<label hidden>Twitch username');
   }
   if(name==='guest.html'){
-   data=data.replace('<div id="sampleIntro">','<div id="sampleIntro" hidden inert>')
+   data=data.replace(/<a id="linkProfile"[^>]*>[^<]*<\/a>/,'<button type="button" id="linkProfile" hidden>Share my profile</button>')
+    .replace('<div id="sampleIntro">','<div id="sampleIntro" hidden inert>')
     .replace('id="example" class="giftDemo"','id="example" inert class="giftDemo"')
     .replace('id="giftsTab"','id="giftsTab" hidden')
     .replace('id="pollTab"','id="pollTab" hidden')

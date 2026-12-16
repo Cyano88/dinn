@@ -185,7 +185,7 @@ function reviewLink(){
  if(valid)link.href=localDinn+'?launch='+stack+'#live-review='+percent+'-'+seats.map(n=>n+'.'+keys[n]).join('-');
  $('selectionNote').textContent=valid?'Open STACK and choose Gift fees to review '+percent+'% of available fees. Only linked Dinn profiles qualify.':seats.length>20?'Select up to 20 viewers for a Dinn review.':'';
 }
-let viewers=[],picked=new Set(),locked=false,seat;
+let viewers=[],picked=new Set(),locked=false,seat,seatCode;
 function renderAudience(){
  reviewLink();
  const room=$('mode').value==='room';
@@ -244,7 +244,8 @@ function displayExample(s){
   }
   if(s.example||!changed||!$('exampleState').textContent) $('exampleState').textContent=s.example?(s.targets?'Only selected viewers can open this sample.':'Sample visible to everyone. No funds sent.'):'Only you can see this estimate.';
  }else{
-  seat=s.seat;
+  if(seat!==s.seat||s.linkedUntil)$('joinNote').textContent='';
+  seat=s.seat;seatCode=s.code;
   const link=$('linkProfile');
   const controlParent=s.liveGifts?$('viewerOptIn'):$('giftPanel');
   if($('seatControls').parentElement!==controlParent)controlParent.append($('seatControls'));
@@ -269,9 +270,12 @@ function displayExample(s){
    expiryTimer=setInterval(update,1000);update();
   }
   $('join').hidden=hosted?(!s.liveGifts||!seat):!!s.liveGifts&&!seat;
-  if(!seat)link.removeAttribute('href');else link.href=localDinn+'#live-join='+s.code;
+  if(hosted){
+   link.textContent=window.frameElement?.openChatSignIn?'Sign in to continue':'Share my profile';
+   if(seat&&!s.linkedUntil)$('viewerStatus').textContent='Share your X handle and Base wallet with the creator for 10 minutes. Gifts are optional.';
+  }else if(!seat)link.removeAttribute('href');else link.href=localDinn+'#live-join='+s.code;
   $('join').textContent=s.liveGifts?'Leave gift list':seat?'Leave sample':'Try sample gift';
-  $('joinNote').textContent=s.liveGifts?'':seat?'Joined as Viewer '+seat+'.':'Join anonymously to take part.';
+  if(!s.liveGifts)$('joinNote').textContent=seat?'Joined as Viewer '+seat+'.':'Join anonymously to take part.';
   const g=hosted?null:s.example;
   $('example').hidden=!g;
   if(!g){lastExample=null;$('unread').hidden=true;return}
@@ -302,6 +306,28 @@ if(host){
  $('showGift').onclick=()=>publish(false);
  $('hideGift').onclick=()=>publish(true);
 }else{
+ if(hosted){
+  const link=$('linkProfile');
+  function resumeGifts(){
+   if(!window.frameElement?.openChatSignIn){
+    link.textContent='Share my profile';
+    if(!$('giftsTab').hidden&&window.frameElement?.resumeChat?.(key,'gifts'))$('giftsTab').click();
+   }
+  }
+  window.addEventListener('dinn:watch-ready',resumeGifts);
+  window.addEventListener('dinn:gift-ready',resumeGifts);
+  link.onclick=async()=>{
+   const parentFrame=window.frameElement,stream=key,code=seatCode;
+   if(parentFrame?.openChatSignIn)return parentFrame.openChatSignIn('gifts');
+   await pending(link,async()=>{
+    $('joinNote').textContent='';
+    try{
+     if(!parentFrame?.linkViewerProfile||!seat||!code)throw Error('Return to this stream in Dinn LIVE.');
+     await parentFrame.linkViewerProfile(stream,code);
+    }catch(e){if(key===stream&&seatCode===code&&!link.hidden)$('joinNote').textContent=e.message||'Could not link your profile. Try again.'}
+   },[$('join')]);
+  };
+ }
  $('participate').onclick=$('join').onclick=async()=>{
   $('participate').disabled=$('join').disabled=true;
   try{await post(key+'/join',{join:!seat})}
@@ -354,7 +380,9 @@ function subscribe(id){
   if(hosted){
    if(host)$('earnings').hidden=!s.liveGifts;
    else{
+    const giftsOpening=$('giftsTab').hidden&&s.liveGifts;
     $('giftsTab').hidden=!s.liveGifts;
+    if(giftsOpening)window.dispatchEvent(new Event('dinn:gift-ready'));
     if(!s.liveGifts&&!$('giftPanel').hidden)$('chatTab').click();
    }
   }
