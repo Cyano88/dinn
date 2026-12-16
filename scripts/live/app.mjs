@@ -291,9 +291,11 @@ function readiness(s={}){
  form.dataset.ready=String(!hostedRoom||ready);
  $('startRoom').disabled=form.dataset.busy==='true'||form.dataset.ready!=='true';
  $('checkBroadcast').hidden=!hostedRoom||ready||(!s.login&&!s.failed);
- $('streamHint').textContent=!hostedRoom?'Local test. No Twitch broadcast will start.':s.failed||s.status==='unknown'?'Could not verify your Twitch stream.':!s.login?'Connect Twitch to go live on Dinn.':ready?'Your Twitch broadcast is live. Share it on Dinn.':s.status==='offline'?'Start streaming on Twitch first. Dinn checks every 30 seconds.':'Checking Twitch?';
+ const hint=$('streamHint');
+ hint.textContent=!hostedRoom?'Local test. No Twitch broadcast will start.':s.checking?'':s.failed||s.status==='unknown'?'Could not verify your Twitch stream.':!s.login?'Connect Twitch to go live on Dinn.':ready?'Your Twitch broadcast is live. Share it on Dinn.':s.status==='offline'?'Start streaming on Twitch first. Dinn checks every 30 seconds.':'';
+ hint.hidden=!hint.textContent;
 }
-readiness();
+readiness({checking:true});
 function showConnection(s){
  if(!form.dataset.eventId&&!form.classList.contains('scheduling')&&linked!==(s.login||'')){$('listed').value='link';listing()}
  readiness(s);
