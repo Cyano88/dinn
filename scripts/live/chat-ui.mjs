@@ -79,9 +79,10 @@ export function mountChat(root,host,post){
   }
   footer.replaceChildren();
   if(me){
+   if(!host)header.append(make('span','@'+me));
    header.append(button('Leave chat',()=>post('chat-leave',{})));
    input.disabled=send.disabled=muted;
-   input.placeholder=muted?'Muted by the host':'Message as @'+me;
+   input.placeholder=muted?'Muted by the host':host?'Message as @'+me:'Send a message';
    footer.append(input,send);
   }else if(ready){
    if(pending)footer.append(make('span','Continue in Dinn…'),button('Cancel',()=>{popup?.close();cancel();controls()}));
@@ -99,7 +100,7 @@ export function mountChat(root,host,post){
   name.href='https://x.com/'+m.handle;name.target='_blank';name.rel='noopener noreferrer';
   body.append(name);
   if(m.creator)body.append(make('small','Host'));
-  if(m.reports)body.append(make('small','Flagged '+m.reports));
+  if(host&&m.reports)body.append(make('small','Flagged '+m.reports));
   body.append(make('p',m.text));row.append(avatar,body);
   if(host||(me&&m.handle!==me)){
    const menu=make('div');menu.className='chatActions';menu.hidden=true;

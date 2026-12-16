@@ -132,7 +132,7 @@ function savePage(name,community=null){
  if(!user)return;
  const url=new URL(location.href);
  if(name!=='community'||(typeof community==='object'?community?.selected:community)!==url.searchParams.get('member'))url.searchParams.delete('member');
- url.searchParams.delete('live');url.searchParams.delete('reconnect');url.searchParams.delete('studioError');
+ url.searchParams.delete('community');url.searchParams.delete('live');url.searchParams.delete('reconnect');url.searchParams.delete('studioError');
  if(name!=='assistant'){
   url.searchParams.delete('research');
   if(url.hash.startsWith('#idea='))url.hash='';
@@ -1755,6 +1755,7 @@ window.addEventListener('launchflow:auth',()=>{
  const params=new URLSearchParams(location.search);
  if(/^0x[a-f0-9]{40}$/i.test(params.get('launch')||'')||params.has('launches')){linkedMember=null;view('launches');return;}
  if(params.get('chain')==='8453'&&/^0x[a-f0-9]{40}$/i.test(params.get('research')||'')){linkedMember=null;view('assistant');return;}
+ if(params.get('community')==='discover'&&!linkedMember){view('community',{tab:'discover',offset:0});return;}
  const page=window.history.state?.dinnPage;
  if(page?.owner===user&&Array.from(document.querySelectorAll('[data-view]')).some(b=>b.dataset.view===page.name)&&!linkedMember&&!marketplaceIdeaTarget()){
   view(page.name,page.community);

@@ -234,3 +234,33 @@ body:has(#studio:not([hidden]) #pollRoom:not([hidden])) nav{width:min(1380px,94%
 #listingOption small{display:block;font:400 13px/1.5 DM,sans-serif;color:#53665a;text-transform:none;letter-spacing:normal;margin-top:4px}
 .attendance{font-size:13px;margin:3px 0;font-variant-numeric:tabular-nums}
 #roomAccess{letter-spacing:.6px;text-align:right;font-size:11px}
+
+/* Audience navigation and playback */
+.roomFoot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#communityExit,#nextRoom,#backChat{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;font-weight:650;text-decoration:none;color:#1c3326}
+#communityExit:before,#nextRoom:after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(135deg)}
+#nextRoom:after{transform:rotate(-45deg)}
+#communityExit:hover,#nextRoom:hover{text-decoration:underline}
+.audience #roomAccess{color:#53665a;font-size:12px;letter-spacing:0;text-transform:none}
+.audience #roomAccess:after{content:' · '}
+.audience .tools .chatHead>span{margin-right:auto;font-size:13px;font-weight:650;overflow-wrap:anywhere}
+.audience .tools .chatHead{flex-wrap:nowrap}
+.audience .tools .chatHead button{flex:none}
+#giftPanel>h2{margin:0;font-size:19px}
+#giftPanel>p{font-size:14px;line-height:1.45}
+#giftPanel #backChat{margin:10px auto 0;padding:0 16px;background:white}
+#giftPanel #unbox{min-height:44px}
+#mobileWatch{display:none}
+@media(max-width:399px){
+ #mobileWatch:not([hidden]){display:grid;position:relative;overflow:hidden;place-items:center;aspect-ratio:16/9;background:#11241a;border-radius:14px;margin-top:10px}
+ #mobileWatch img{position:absolute;width:100%;height:100%;object-fit:cover;opacity:.75}
+ #mobileWatch span{position:relative;color:white;background:#1c3326;border-radius:40px;padding:12px 18px;font-size:14px;font-weight:650}
+ #mobileWatch:not([hidden])~.streamInfo #twitch{display:none}
+ .screen:has(#mobileWatch:not([hidden]))~.tools #liveChat{min-height:260px;height:clamp(260px,calc(100dvh - 54vw - 310px),420px)}
+}
+
+@media(min-width:400px) and (max-width:600px){
+ .audience .streamInfo:has(#twitch){flex-wrap:nowrap;gap:10px}
+ .audience .streamInfo #twitch{flex:none;font-size:13px;padding:7px 10px}
+ .audience .tools #liveChat{height:clamp(245px,calc(100dvh - var(--above-chat,545px)),390px)}
+}

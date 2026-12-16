@@ -38,7 +38,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false){
   const audience=voter?{seat,code:r.codes.get(seat)}:{viewers:online(r),targets:r.targets};
   if(!voter)audience.keys=Object.fromEntries(audience.viewers.map(n=>[n,createHash('sha256').update(r.codes.get(n)).digest('hex')]));
   const example=!voter||!r.targets||r.targets.includes(seat)?r.example:null;
-  res.write('data: '+JSON.stringify({...r.show,...audience,broadcast:r.broadcast,listed:r.listed,attendance:attendance(r),twitchViewers:r.broadcast==='live'?r.readStatus?.snapshot?.()?.viewers??null:null,example,counts:r.counts,selected:r.votes.get(voter)??-1,until:r.until})+'\n\n');
+  res.write('data: '+JSON.stringify({...r.show,...audience,broadcast:r.broadcast,listed:r.listed,attendance:attendance(r),thumbnail:r.broadcast==='live'?r.readStatus?.snapshot?.()?.thumbnail??null:null,twitchViewers:r.broadcast==='live'?r.readStatus?.snapshot?.()?.viewers??null:null,example,counts:r.counts,selected:r.votes.get(voter)??-1,until:r.until})+'\n\n');
  }
  function notify(r){for(const [client,who] of r.listeners)update(r,client,who)}
  async function refreshRoom(r){

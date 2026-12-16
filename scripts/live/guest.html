@@ -1,16 +1,17 @@
 ﻿<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Dinn LIVE · Audience</title>
 <link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/live.css"></head>
-<body class="audience"><header><nav><div class="brand"><img src="/mark.svg" alt="">Dinn <span>LIVE</span></div><small id="roomAccess">Private room</small></nav></header>
+<body class="audience"><header><nav><div class="brand"><img src="/mark.svg" alt="">Dinn <span>LIVE</span></div><a id="communityExit" href="/?community=discover" hidden>Community</a></nav></header>
 <main>
 <div id="pollRoom" class="watchGrid" hidden>
 <article class="screen">
 <div id="video"></div>
+<a id="mobileWatch" target="_blank" rel="noopener noreferrer" hidden><img alt="" referrerpolicy="no-referrer"><span>Watch on Twitch</span></a>
 <div class="streamInfo">
-<div><small id="meta"></small><h1 id="roomTitle"></h1><p id="broadcast" role="status"></p><p class="attendance" id="attendance"></p></div>
+<div><small id="roomAccess"></small> <small id="meta"></small><h1 id="roomTitle"></h1><p id="broadcast" role="status"></p><p class="attendance" id="attendance"></p></div>
 <a id="twitch" target="_blank" rel="noopener noreferrer">Watch on Twitch</a>
 </div>
-<p class="rotateHint">Turn your phone sideways to watch here.</p>
+<p class="rotateHint">Rotate your phone to watch here.</p>
 </article>
 <aside class="tools">
 <div class="switcher" role="tablist" aria-label="Room">
@@ -26,16 +27,17 @@
 <p role="status" id="feedback"></p>
 </section>
 <section id="giftPanel" role="tabpanel" aria-labelledby="giftsTab" hidden>
-<h2>Creator gifts</h2>
-<p>Try a sample share of the host’s creator fees. No funds change hands.</p>
+<h2>Gift preview</h2>
+<p>See how the host can share creator fees. This demo sends no funds.</p>
 <section id="example" class="giftDemo" hidden>
-<small>Gift preview</small>
+
 <p id="giftIntro"></p>
 <button class="primary" id="unbox"><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6"><path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C10 -2 1 6 9 8M12 8C14 -2 23 6 15 8"/></svg>Open sample gift</button>
 <h2 id="reveal" role="status" hidden></h2><p id="giftDetail"></p>
+<button id="backChat" hidden>Back to chat</button>
 </section>
 <button id="join">Join gift preview</button>
 <p id="joinNote" role="status"></p>
 <a id="linkProfile" target="_blank" rel="noopener noreferrer" hidden>Link my Dinn profile</a>
 </section></aside></div>
-<p id="roomInfo" role="status"></p></main><script type="module" src="/room.mjs"></script></body></html>
+<div class="roomFoot"><p id="roomInfo" role="status"></p><a id="nextRoom" hidden>Next live room</a></div></main><script type="module" src="/room.mjs"></script></body></html>
