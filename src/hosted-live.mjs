@@ -40,11 +40,13 @@ export function liveRouter({verify=isLiveOperator,env=process.env,request=fetch,
    return reject(204);
   }
   if(path==='/live')return redirect('/live/#studio');
+  if(!post&&path==='/live/watch')return redirect('/live/watch/');
   const guest=path.startsWith('/live/watch/');
   const file=path.slice('/live/'.length);
   const asset=assets.has(file);
   if(!guest&&!asset&&!(sessions.get(cookie)>now())){
-   if(!post&&(path==='/live/'||path==='/live/twitch/callback'))return redirect('/?live=studio');
+   if(!post&&path==='/live/twitch/callback')return redirect('/?live=studio&reconnect=twitch');
+   if(!post&&path==='/live/')return redirect(new URL(req.url,site).searchParams.has('authorized')?'/?studioError=session':'/?live=studio');
    return reject(403);
   }
   const prefix=guest?'/live/watch':'/live';

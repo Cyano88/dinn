@@ -38,15 +38,15 @@
 <a id="local" href="http://localhost:4178/#studio" hidden>Open studio on localhost</a>
 </div>
 <label>Twitch username<input name="channel" placeholder="@username" required autocomplete="off"></label>
-<p>Preview a channel you control. Only Twitch can confirm your live status. Nothing is published.</p>
+<p>Broadcast on Twitch. Share the room link with viewers to chat and vote on Dinn.</p>
 <details id="pollEditor"><summary>Audience poll</summary>
 <label>Question<input name="prompt" maxlength="160"></label>
 <label>First choice<input name="first" maxlength="60"></label>
 <label>Second choice<input name="second" maxlength="60"></label>
 </details>
-<button class="primary" id="startRoom" value="room">Open private room</button>
+<div class="studioActions"><button class="primary" id="startRoom" value="room">Open private room</button>
 <button value="viewer">Preview as viewer</button>
-<button value="player">Test player</button><button type="button" id="close" hidden>Close player</button>
+<button value="player">Test player</button><button type="button" id="close" hidden>Close player</button></div>
 <p role="status" id="status"></p>
 </form>
 <article><div id="cover"></div><div id="stage"></div><a id="watch" target="_blank" rel="noopener noreferrer" hidden>Watch on Twitch</a>
@@ -67,12 +67,23 @@
 <button id="copyShare">Copy amount</button>
 </div></div></details>
 <p id="roomInfo" role="status"></p>
-<section id="pollRoom" hidden><hr><small>Open room</small><h2 id="roomTitle"></h2>
-<section id="liveChat" aria-label="Live chat"></section><p id="roomPrompt"></p><div class="answers"><strong id="pick0"></strong><progress id="bar0" max="1" aria-label="First choice"></progress>
-<strong id="pick1"></strong><progress id="bar1" max="1" aria-label="Second choice"></progress></div>
+<section id="pollRoom" hidden>
+<div class="hostTop"><div><small>Private room</small><h2 id="roomTitle"></h2><p id="hostStatus"></p></div>
+<div class="hostControls">
+<button class="primary" id="copyRoom">Copy link</button><button id="endRoom">End room</button>
+</div></div>
+<label id="fallbackInvite" hidden>Copy the viewer link<input readonly id="invite"></label>
+<dialog id="endDialog" aria-labelledby="endTitle"><h2 id="endTitle">End this room?</h2>
+<p>Chat and voting will close for everyone. Your Twitch broadcast will continue.</p>
+<button id="cancelEnd">Keep open</button><button id="confirmEnd" class="primary">End room</button></dialog>
+<div class="watchGrid"><div><div id="video"></div><p class="rotateHint">Turn your phone sideways to watch here.</p>
+<div id="feeSlot"></div></div><div class="hostRail">
+
+<section id="liveChat" aria-label="Live chat"></section><details class="hostPoll"><summary>Audience poll</summary><p id="roomPrompt"></p><div class="answers"><strong id="pick0"></strong><progress id="bar0" max="1" aria-label="First choice"></progress>
+<strong id="pick1"></strong><progress id="bar1" max="1" aria-label="Second choice"></progress></div></details>
 <details class="giftDemo">
-<summary>Sample gift for viewers</summary>
-<p>Try a split using sample fees. No gifts will be sent.</p>
+<summary>Gift preview</summary>
+<p>Preview a 50/50 split of sample fees. No funds move.</p>
 <label>Recipients<select id="mode"><option value="room">Viewers who joined</option><option value="sample">Example audience</option></select></label>
 <div id="audience"><button id="everyone" type="button">Select all</button><div id="seats"></div>
 <a id="reviewLive" hidden rel="noopener noreferrer" target="_blank">Review selected viewers in Dinn</a>
@@ -84,8 +95,7 @@
 <div id="breakdown" aria-live="polite"></div>
 <button id="showGift" class="primary" disabled>Show example in room</button>
 <button id="hideGift" hidden>Hide example</button>
-<p id="exampleState" role="status"></p></details>
-<label>Viewer link<input readonly id="invite"></label><p>Anyone with this link on a connected device can vote. Edits apply to your next room.</p>
-<button class="primary" id="copyRoom">Copy link</button><button id="endRoom">End room</button></section></article></div>
+<p id="exampleState" role="status"></p></details></div></div>
+</section></article></div>
 </section>
 </main><script type="module" src="/app.mjs"></script><script type="module" src="/room.mjs"></script><script type="module" src="/earnings.mjs"></script></body></html>

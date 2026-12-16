@@ -56,3 +56,12 @@ test('Twitch consent and the token exchange both use the HTTPS callback',async()
  assert.equal(JSON.parse(status.body).login,'tester');
  assert.equal((await call('/live/?twitch=connected',{cookie})).status,200);
 });
+
+test('room links stay in audience mode and a lost session cannot redirect forever',async()=>{
+ const call=harness();
+ assert.equal((await call('/live/watch')).headers.location,'/live/watch/');
+ assert.equal((await call('/live/?authorized=1')).headers.location,'/?studioError=session');
+ assert.equal((await call('/live/twitch/callback?code=unused')).headers.location,'/?live=studio&reconnect=twitch');
+ const {cookie}=await call('/live/access',{token:'operator',body:{}});
+ assert.equal((await call('/live/?authorized=1',{cookie})).status,200);
+});

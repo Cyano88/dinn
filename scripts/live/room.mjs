@@ -16,13 +16,40 @@ function player(){
  frame.title=channel+' on Twitch';frame.src=playerUrl(channel,location.hostname);frame.allowFullscreen=true;
  box.append(frame);
 }
-function ended(){
- source?.close();chat.reset();
+if(!host){
+ const tabs=Array.from(document.querySelectorAll('[role="tab"]'));
+ function select(tab){
+  for(const item of tabs){
+   const active=item===tab;
+   item.tabIndex=active?0:-1;
+   item.setAttribute('aria-selected',String(active));
+   $(item.getAttribute('aria-controls')).hidden=!active;
+  }
+  if(tab===$('giftsTab'))$('unread').hidden=true;
+  if(tab===$('chatTab'))chat.resume();
+ }
+ tabs.forEach((tab,i)=>{
+  tab.onclick=()=>select(tab);
+  tab.onkeydown=e=>{
+   const next={Home:0,End:tabs.length-1,ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length}[e.key];
+   if(next===undefined)return;
+   e.preventDefault();tabs[next].focus();select(tabs[next]);
+  };
+ });
+}
+function connected(){
+ $('roomInfo').removeAttribute('aria-busy');$('roomInfo').removeAttribute('aria-label');
+}
+function ended(message){
+ connected();
+ source?.close();source=null;chat.reset();
  $('pollRoom').hidden=true;
- $('roomInfo').textContent='This room has ended.';
+ $('roomInfo').textContent=typeof message==='string'?message:'This room has ended.';
  if(host){
-  sessionStorage.removeItem('activeRoom');$('startRoom').hidden=false;
- }else{channel=null;player()}
+  $('setup').textContent='Create a show';sessionStorage.removeItem('activeRoom');$('startRoom').hidden=false;
+  $('endDialog').close();$('roomInfo').before($('earnings'));$('fallbackInvite').hidden=true;
+ }
+ channel=null;player();
 }
 let stock='',lastExample;
 function line(label,value){
@@ -115,15 +142,17 @@ function displayExample(s){
   link.hidden=!seat||!profilesReady;
   if(!seat)link.removeAttribute('href');else link.href=localDinn+'#live-join='+s.code;
   $('join').textContent=seat?'Leave gift preview':'Join gift preview';
-  $('joinNote').textContent=seat?'You joined as Viewer '+seat+'. This is a demo.':'Join anonymously to try a sample gift. No money is sent.';
+  $('joinNote').textContent=seat?'Joined as Viewer '+seat+'.':'Join anonymously to take part.';
   const g=s.example;
   $('example').hidden=!g;
-  if(!g){lastExample=null;return}
+  if(!g){lastExample=null;$('unread').hidden=true;return}
   if(lastExample===g.round)return;
   lastExample=g.round;
+  $('unread').hidden=!$('giftPanel').hidden;
   $('unbox').hidden=false;$('reveal').hidden=true;
   $('giftIntro').textContent='@'+s.channel+' · 50% of sample creator fees';
   $('reveal').textContent=g.each+' '+s.stock+' per person';
+  $('giftDetail').hidden=g.count===1;
   $('giftDetail').textContent=g.pool+' '+s.stock+' for '+g.count+' sample recipient'+(g.count===1?'':'s')+
     (g.leftover==='0'?'.':'. '+g.leftover+' '+s.stock+' left in the pool.');
  }
@@ -155,19 +184,29 @@ if(host){
 function subscribe(id){
  stock='';viewers=[];picked.clear();lastExample=null;
  key=id;source?.close();
- if(!/^[0-9a-f]{36}$/.test(key)){ended();return}
- $('roomInfo').textContent='Connecting…';
+ if(!/^[0-9a-f]{36}$/.test(key)){ended('This room link is incomplete. Ask the host for a new link.');return}
+ $('roomInfo').textContent='';$('roomInfo').setAttribute('aria-busy','true');$('roomInfo').setAttribute('aria-label','Opening room');
  source=new EventSource(prefix+'/rooms/'+key+'/events');
  chat.reset();
- source.addEventListener('chat',e=>chat.receive(JSON.parse(e.data)));
- source.addEventListener('ended',ended);
- source.onerror=()=>{
-  if(source.readyState===EventSource.CLOSED)return ended();
-  $('roomInfo').textContent='Reconnecting…';
+ const stream=source;
+ stream.addEventListener('chat',e=>{if(stream===source)chat.receive(JSON.parse(e.data))});
+ stream.addEventListener('ended',()=>{if(source===stream)ended()});
+ stream.onerror=()=>{
+  if(source!==stream)return;
+  if(source.readyState===EventSource.CLOSED)return ended('Room unavailable. Check the link or try again later.');
+  connected();$('roomInfo').textContent='Reconnecting…';
  };
- source.onmessage=e=>{
+ stream.onmessage=e=>{
+  if(source!==stream)return;
+  connected();
   const s=JSON.parse(e.data);
-  if($('pollRoom').hidden){$('pollRoom').hidden=false;chat.open()}
+  if($('pollRoom').hidden){
+   $('pollRoom').hidden=false;chat.open();
+   if(host){
+    $('feeSlot').append($('earnings'));
+    if(!$('studio').hidden){$('copyRoom').focus({preventScroll:true});window.scrollTo(0,0)}
+   }
+  }
   displayExample(s);
   $('roomTitle').textContent=s.title;
   $('roomPrompt').textContent=s.prompt;
@@ -179,15 +218,17 @@ function subscribe(id){
    if(!host)b.setAttribute('aria-pressed',i===s.selected);
    $('bar'+i).value=total?s.counts[i]/total:0;
   });
-  if(!host){
-   channel=s.channel;
-   const status={live:'Live',offline:'Offline',unknown:'Status unavailable',checking:'Checking Twitch\u2026',unverified:'Channel unverified'};
-   $('broadcast').textContent='@'+channel+' \u00b7 '+(status[s.broadcast]||'Twitch');
+  channel=s.channel;
+  player();
+  const state={live:'Live',offline:'Offline',unknown:'Status unavailable',checking:'Checking Twitch…',unverified:'Channel unverified'}[s.broadcast]||'Twitch';
+  if(host){
+   $('hostStatus').textContent='@'+channel+' · '+state+' · '+s.category+' · Suggested pair '+s.stock;
+  }else{
+   $('broadcast').textContent='@'+channel+' \u00b7 '+state;
    $('meta').textContent=s.category+' · Suggested pair '+s.stock;
    $('twitch').href='https://www.twitch.tv/'+channel;
-   $('twitch').textContent='Watch @'+channel+' on Twitch';
+   $('broadcast').dataset.live=String(s.broadcast==='live');
    $('feedback').textContent=s.selected<0?'Choose one answer.':'Vote saved. You can change your answer.';
-   player();
   }
  };
 }
@@ -199,12 +240,12 @@ async function post(path,data){
 if(host){
  function open(room){
   sessionStorage.setItem('activeRoom',JSON.stringify(room));
-  $('startRoom').hidden=true;
+  $('startRoom').hidden=true;$('setup').textContent='Return to room';
   $('invite').value=room.link;
   subscribe(room.key);
  }
  const saved=sessionStorage.getItem('activeRoom');
- if(saved)open(JSON.parse(saved));
+ if(saved){try{open(JSON.parse(saved))}catch{ended()}}
  $('settings').addEventListener('room-start',async()=>{
   const data=Object.fromEntries(new FormData($('settings')));
   data.category=Number(data.category);
@@ -215,16 +256,21 @@ if(host){
  });
  $('copyRoom').onclick=async()=>{
   try{await navigator.clipboard.writeText($('invite').value);$('copyRoom').textContent='Copied';setTimeout(()=>$('copyRoom').textContent='Copy link',1600)}
-  catch{$('invite').select()}
+  catch{$('fallbackInvite').hidden=false;$('invite').select()}
  };
- $('endRoom').onclick=async()=>{
+ $('endRoom').onclick=()=>$('endDialog').showModal();
+ $('cancelEnd').onclick=()=>$('endDialog').close();
+ $('confirmEnd').onclick=async()=>{
+  $('endDialog').close();
   try{await post(key+'/end',{});ended()}catch{$('roomInfo').textContent='Could not confirm closure. Please retry.'}
  };
 }else{
- new ResizeObserver(player).observe($('video'));
+
  for(const i of [0,1])$('pick'+i).onclick=async()=>{
   try{await post(key+'/vote',{choice:i})}catch{$('feedback').textContent='Vote unconfirmed. Try again.'}
  };
- window.addEventListener('hashchange',()=>location.reload());
+ window.addEventListener('hashchange',()=>{ended();seat=null;$('chatTab').click();subscribe(location.hash.slice(1))});
  subscribe(location.hash.slice(1));
 }
+
+new ResizeObserver(player).observe($('video'));

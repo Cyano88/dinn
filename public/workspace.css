@@ -607,3 +607,15 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
 .fee-gift label.gift-audience-choice{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
 .fee-gift .gift-audience-choice input{width:17px;height:17px;margin:0;accent-color:#234631}
 .fee-gift select{display:block;width:100%;font:inherit;background:white;color:inherit;border:1px solid #cfdad2;border-radius:8px;padding:9px;margin-top:6px}
+
+/* Avoid flashing the sign-in screen or private content during session restoration. */
+.session-lines{display:grid;gap:14px;width:min(78vw,420px)}
+.session-lines i,.launch-pending{display:block;border-radius:10px;height:14px;background:#edf1ee;opacity:0;animation:showPlaceholder .15s .25s forwards}
+.session-lines i:first-child{height:22px;width:42%}
+.session-lines i:last-child{width:70%}
+.launch-pending{height:108px;margin:18px 0}
+@keyframes showPlaceholder{to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+ .session-lines i,.launch-pending{background:linear-gradient(100deg,#edf1ee 35%,#f6f8f7 50%,#edf1ee 65%);background-size:240% 100%;animation:showPlaceholder .15s .25s forwards,dinnLoading 1.6s .25s linear infinite}
+ @keyframes dinnLoading{to{background-position:-175% 0}}
+}

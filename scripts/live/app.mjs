@@ -102,6 +102,7 @@ function validPoll(){
   fields.first.value.trim().toLowerCase()!==fields.second.value.trim().toLowerCase();
 }
 function setup(s){
+ if(!$('pollRoom').hidden){location.hash='studio';return}
  if(s){fields.category.value=String(s.id);fields.title.value='';suggested();saveDraft();}
  location.hash='studio';draft();
 }

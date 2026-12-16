@@ -108,8 +108,8 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
  const launchUrl=new URLSearchParams(location.search);
  let selectedToken=address(launchUrl.get('launch'))?launchUrl.get('launch').toLowerCase():null;
  const pageHost=node('section','launch-token-page');pageHost.hidden=true;host.append(pageHost);
- if(launchUrl.get('launches')==='mine'){
-  filter='mine';for(const b of filters){b.classList.toggle('active',b.dataset.launchFilter===filter);b.setAttribute('aria-pressed',String(b.dataset.launchFilter===filter));}
+ if(filters.some(b=>b.dataset.launchFilter===launchUrl.get('launches'))){
+  filter=launchUrl.get('launches');for(const b of filters){b.classList.toggle('active',b.dataset.launchFilter===filter);b.setAttribute('aria-pressed',String(b.dataset.launchFilter===filter));}
  }
  function followControl(item){
   const b=node('button','subtle launch-follow','Follow');b.type='button';b.disabled=true;b.dataset.token=item.token.toLowerCase();b.dataset.symbol=item.symbol||item.name;
@@ -241,7 +241,7 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
   const open=node('a','launch-quick-action','Open '+platform);open.href=(base?'https://bankr.bot/trade/':'https://ponsfamily.com/launchpad/')+item.token;open.target='_blank';open.rel='noopener noreferrer';const links=node('div','launch-trade-links');
   if(base){const trade=node('button','launch-quick-action','Trade in Dinn');trade.type='button';trade.onclick=()=>onTrade(item,pair);toolbar.append(trade);}
   toolbar.append(open,feedback,links);actions.append(followControl(item));
-  const href='/?launch='+item.token.toLowerCase()+(filter==='mine'?'&launches=mine':'');
+  const href='/?launch='+item.token.toLowerCase()+(filter==='all'?'':'&launches='+filter);
   if(!selectedToken){
    const link=node('a','launch-token-link');link.href=href;link.append(...identity.childNodes);identity.append(link);
    row.onclick=e=>{
@@ -249,7 +249,7 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
     const control=e.target.closest('a,button');if(control&&control!==link)return;
     if(!control&&window.getSelection()?.toString())return;
     e.preventDefault();controller?.abort();controller=null;clearTimeout(timer);
-    history.pushState({dinnLaunch:true},'',href);selectedToken=item.token.toLowerCase();
+    history.pushState({...history.state,dinnLaunch:true},'',href);selectedToken=item.token.toLowerCase();
     host.classList.add('show-token-page');pageHost.hidden=false;
     const back=node('a','subtle','‹ Launches');back.href='/?launches='+filter;
     pageHost.replaceChildren(back,card(item));void syncFollows(pageHost);pageHost.scrollIntoView({block:'start'});
@@ -275,7 +275,7 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
  let lastLoadedAt=0;
  function schedule(){clearTimeout(timer);if(active&&!selectedToken&&!doc.hidden)timer=setTimeout(()=>void load({quiet:true}),interval);}
  async function load({start=offset,quiet=false}={}){
-  if(!active)return;if(selectedToken){host.classList.add('show-token-page');pageHost.hidden=false;if(!quiet||!pageHost.children.length){const back=node('a','subtle','\u2039 Launches');back.href='/?launches='+filter;pageHost.replaceChildren(back,node('p','','Loading launch\u2026'));}}controller?.abort();const request=new AbortController();controller=request;const epoch=ownerEpoch;
+  if(!active)return;if(selectedToken){host.classList.add('show-token-page');pageHost.hidden=false;if(!quiet||!pageHost.children.length){const back=node('a','subtle','\u2039 Launches');back.href='/?launches='+filter;pageHost.replaceChildren(back,Object.assign(node('p','launch-pending'),{role:'status',ariaLabel:'Loading launch'}));}}controller?.abort();const request=new AbortController();controller=request;const epoch=ownerEpoch;
   previous.disabled=true;next.disabled=true;
   if(!quiet){status.textContent='';if(!items.length)skeletons();}
   const deadline=setTimeout(()=>request.abort(new DOMException('Launch list timed out','TimeoutError')),45000);
@@ -285,31 +285,64 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
    const response=await fetch(apiBase+'/list',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({query:selectedToken||query,filter:selectedToken?'all':filter,limit:10,offset:selectedToken?0:start,chainId:8453}),signal:request.signal});
    const data=await response.json();if(!response.ok)throw Error(data.error||'Launches could not be loaded.');
    if(request!==controller||epoch!==ownerEpoch||!active)return;
-   if(start>0&&start>=data.total)return void load({start:Math.max(0,Math.floor((data.total-1)/10)*10)});
-   items=[...new Map([...data.items,...(data.external||[])].filter(row=>Number(row.chainId)===8453||row.origin==='bankr'||row.origin==='dinn-bankr').map(row=>[(row.chainId||8453)+':'+row.token.toLowerCase(),row])).values()];
+   if(!selectedToken&&start>0&&start>=data.total)return void load({start:Math.max(0,Math.floor((data.total-1)/10)*10)});
+   const rows=[...new Map([...data.items,...(data.external||[])].filter(row=>Number(row.chainId)===8453||row.origin==='bankr'||row.origin==='dinn-bankr').map(row=>[(row.chainId||8453)+':'+row.token.toLowerCase(),row])).values()];
    if(selectedToken){
-    const item=items.find(r=>r.token.toLowerCase()===selectedToken);
+    const item=rows.find(r=>r.token.toLowerCase()===selectedToken);
     const back=node('a','subtle','\u2039 Launches');back.href='/?launches='+filter;
     pageHost.replaceChildren(back,item?card(item):node('p','','This launch is unavailable.'));void syncFollows(pageHost);return;
    }
-   lastLoadedAt=Date.now();offset=start;total=data.total;renderTicker(data.trending);render(!quiet);status.textContent=data.searchNotice||'';
+   items=rows;lastLoadedAt=Date.now();offset=start;total=data.total;renderTicker(data.trending);render(!quiet);status.textContent=data.searchNotice||'';
   }catch(error){if((error.name!=='AbortError'||request.signal.reason?.name==='TimeoutError')&&request===controller&&epoch===ownerEpoch){if(selectedToken){pageHost.querySelector('p')?.remove();pageHost.append(node('p','','Could not load this launch.'),Object.assign(node('button','subtle','Try again'),{onclick:()=>load()}));return;}if(!items.length)list.replaceChildren();status.textContent=request.signal.reason?.name==='TimeoutError'?'Loading launches took too long. ':error.message+' ';const retry=node('button','subtle','Try again');retry.type='button';retry.onclick=()=>void load();status.append(retry);}}
   finally{clearTimeout(deadline);if(request===controller&&epoch===ownerEpoch){previous.disabled=offset===0;next.disabled=offset+10>=total;schedule();}}
  }
  function activate(){if(active)return;active=true;ownerEpoch++;void load();}
- window.addEventListener('popstate',()=>{if(active)location.reload();});
- function leaveTokenPage(){
-  if(!selectedToken&&!launchUrl.has('launches'))return;
-  const url=new URL(location.href);url.searchParams.delete('launch');url.searchParams.delete('launches');
-  window.history.replaceState(window.history.state,'',url);
-  selectedToken=null;launchUrl.delete('launches');host.classList.remove('show-token-page');pageHost.replaceChildren();pageHost.hidden=true;items=[];
+ function returnToList(){
+  if(!active||!selectedToken)return false;
+  const token=selectedToken;
+  leaveTokenPage();
+  const url=new URL(location.href);
+  url.searchParams.set('launches',filter);
+  history.replaceState(history.state,'',url);
+  if(!items.length)void load();
+  else{
+   previous.disabled=offset===0;next.disabled=offset+10>=total;
+   const link=[...list.querySelectorAll('.launch-token-link')].find(a=>new URL(a.href).searchParams.get('launch')===token);
+   link?.focus();
+   if(Date.now()-lastLoadedAt>=interval)void load({quiet:true});else schedule();
+  }
+  return true;
  }
- function deactivate(){active=false;ownerEpoch++;controller?.abort();controller=null;clearTimeout(timer);}
+ pageHost.addEventListener('click',e=>{
+  const back=e.target.closest('a');
+  if(!back||back!==pageHost.firstElementChild||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  e.preventDefault();
+  if(history.state?.dinnLaunch)history.back();else returnToList();
+ });
+ window.addEventListener('popstate',()=>{
+  const token=new URLSearchParams(location.search).get('launch');
+  if(!active){
+   if(token||new URLSearchParams(location.search).has('launches'))leaveTokenPage();
+   return;
+  }
+  if(!address(token)){returnToList();return}
+  selectedToken=token.toLowerCase();clearTimeout(debounce);clearTimeout(timer);
+  void load();
+ });
+ function leaveTokenPage(){
+  if(!selectedToken&&!new URLSearchParams(location.search).has('launches')&&!new URLSearchParams(location.search).has('launch'))return;
+  controller?.abort();controller=null;clearTimeout(debounce);clearTimeout(timer);
+  const url=new URL(location.href);url.searchParams.delete('launch');url.searchParams.delete('launches');
+  const state={...history.state};delete state.dinnLaunch;
+  window.history.replaceState(state,'',url);
+  selectedToken=null;launchUrl.delete('launches');host.classList.remove('show-token-page');pageHost.replaceChildren();pageHost.hidden=true;
+ }
+ function deactivate(){clearTimeout(debounce);active=false;ownerEpoch++;controller?.abort();controller=null;clearTimeout(timer);}
  search.oninput=()=>{renderTicker();clearTimeout(debounce);controller?.abort();controller=null;clearTimeout(timer);items=[];offset=0;total=0;pager.hidden=true;status.textContent='';skeletons();query=search.value.trim();debounce=setTimeout(()=>void load(),250);};
  filters.forEach(button=>button.onclick=()=>{renderTicker();filter=button.dataset.launchFilter;filters.forEach(item=>{item.classList.toggle('active',item===button);item.setAttribute('aria-pressed',String(item===button));});items=[];offset=0;pager.hidden=true;void load();});
  previous.onclick=()=>void load({start:Math.max(0,offset-10)});next.onclick=()=>void load({start:offset+10});
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)clearTimeout(timer);else if(active&&!selectedToken&&Date.now()-lastLoadedAt>=interval)void load({quiet:true});else schedule();});
  window.addEventListener('focus',()=>{if(active&&!selectedToken&&Date.now()-lastLoadedAt>=interval)void load({quiet:true});});
  host.querySelector('#dinn-launch-create').onclick=onStart;
- return {activate,deactivate,leaveTokenPage,walletChanged(){ownerEpoch++;host.querySelectorAll('.launch-fee-notice,.launch-fee-summary,.launch-fee-claim,.launch-member-gift').forEach(element=>element.remove());if(active)void load({quiet:true});},reload:()=>void load({quiet:true}),notice:message=>{status.textContent=message;},recorded:()=>{items=[];offset=0;if(active)void load();},reset:()=>{deactivate();renderTicker();items=[];offset=0;total=0;query='';search.value='';status.textContent='';pager.hidden=true;list.replaceChildren();}};
+ return {activate,deactivate,leaveTokenPage,returnToList,walletChanged(){ownerEpoch++;lastLoadedAt=0;items=[];list.replaceChildren();pageHost.replaceChildren();if(active)void load();},reload:()=>void load({quiet:true}),notice:message=>{status.textContent=message;},recorded:()=>{items=[];offset=0;if(active)void load();},reset:()=>{deactivate();pageHost.replaceChildren();lastLoadedAt=0;renderTicker();items=[];offset=0;total=0;query='';search.value='';status.textContent='';pager.hidden=true;list.replaceChildren();}};
 }

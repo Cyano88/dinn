@@ -129,7 +129,15 @@ mountGiftInbox($('gift-inbox'),()=>({user,wallet:account,provider,sendTransactio
 const showCommunity=mountCommunity($('community-view'),()=>user,community=>savePage('community',community));
 window.addEventListener('dinn:open-my-profile',()=>{if(user)view('community','self');});
 function savePage(name,community=null){
- if(user)window.history.replaceState({...window.history.state,dinnPage:{name,community,owner:user}},'');
+ if(!user)return;
+ const url=new URL(location.href);
+ if(name!=='community'||(typeof community==='object'?community?.selected:community)!==url.searchParams.get('member'))url.searchParams.delete('member');
+ url.searchParams.delete('live');url.searchParams.delete('reconnect');url.searchParams.delete('studioError');
+ if(name!=='assistant'){
+  url.searchParams.delete('research');
+  if(url.hash.startsWith('#idea='))url.hash='';
+ }
+ window.history.replaceState({...window.history.state,dinnPage:{name,community,owner:user}},'',url);
 }
 function view(name,member){if(name!=='launches'&&launchesView&&!$('launches-view').hidden)launchesView.leaveTokenPage();savePage(name,name==='community'?member:null);showCommunity(name==='community',member);if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','tools','agent-access','integrate','community','fee-rewards','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='fee-rewards'?'Fee rewards':name==='feedback-feed'?'Feedback feed':name==='tools'?'Dinn tools':name==='agent-access'?'Agent access':name==='integrate'?'Integrate Dinn':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh();if(name==='launches'){launchesView?.activate();}else launchesView?.deactivate();requestAnimationFrame(revealActiveMobileTab);}
 
@@ -161,8 +169,8 @@ function keepBrief(){save('pons-brief',{...brief,launchpad:'pons',chainId:4663})
 
 $('rewards-discover').onclick=()=>view('community',{tab:'discover',offset:0});
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
- if(new URLSearchParams(location.search).has('launch')&&b.dataset.view==='launches'){location.assign('/?launches=all');return;}
- launchesView?.leaveTokenPage();view(b.dataset.view);
+ if(b.dataset.view==='launches'&&launchesView?.returnToList())return;
+ view(b.dataset.view);
 });
 
 
@@ -1702,7 +1710,14 @@ window.addEventListener('launchflow:auth',()=>{
  if(!user){restoredPageOwner=null;return;}
  if(restoredPageOwner===user)return;
  restoredPageOwner=user;
+ if(new URLSearchParams(location.search).get('studioError')==='session'){
+  linkedMember=null;view('assistant');
+  recordSetupReply('Open Dinn LIVE','Your studio session could not start. Allow site cookies and reopen the studio.');
+  return;
+ }
  if(location.origin==='https://dinnlabs.com'&&new URLSearchParams(location.search).get('live')==='studio'){
+  linkedMember=null;
+  const reconnect=new URLSearchParams(location.search).get('reconnect')==='twitch';
   const owner=user;
   void (async()=>{
    const {getAccessToken}=await import('/auth/entry.js');
@@ -1710,8 +1725,9 @@ window.addEventListener('launchflow:auth',()=>{
    if(user!==owner||!token)throw Error();
    const res=await fetch('/live/access',{method:'POST',headers:{Authorization:'Bearer '+token}});
    if(!res.ok||user!==owner)throw Error();
-   location.replace('/live/#studio');
-  })().catch(()=>{if(owner===user)recordSetupReply('Open Dinn LIVE','The private studio requires the Dinn admin account.');});
+   if(new URLSearchParams(location.search).get('live')!=='studio')return;
+   location.replace('/live/?authorized=1'+(reconnect?'&twitch=expired':'')+'#studio');
+  })().catch(()=>{if(owner===user&&new URLSearchParams(location.search).get('live')==='studio'){view('assistant');recordSetupReply('Open Dinn LIVE','Could not open the private studio. Check your admin account and connection.');}});
   return;
  }
  if((location.hostname==='localhost'&&/^#live-(join|chat)=/.test(location.hash))||
@@ -1721,7 +1737,8 @@ window.addEventListener('launchflow:auth',()=>{
   return;
  }
  const params=new URLSearchParams(location.search);
- if(/^0x[a-f0-9]{40}$/i.test(params.get('launch')||'')||params.has('launches')){view('launches');return;}
+ if(/^0x[a-f0-9]{40}$/i.test(params.get('launch')||'')||params.has('launches')){linkedMember=null;view('launches');return;}
+ if(params.get('chain')==='8453'&&/^0x[a-f0-9]{40}$/i.test(params.get('research')||'')){linkedMember=null;view('assistant');return;}
  const page=window.history.state?.dinnPage;
  if(page?.owner===user&&Array.from(document.querySelectorAll('[data-view]')).some(b=>b.dataset.view===page.name)&&!linkedMember&&!marketplaceIdeaTarget()){
   view(page.name,page.community);

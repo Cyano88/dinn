@@ -1,22 +1,41 @@
 ﻿<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Dinn LIVE · Audience</title>
 <link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/live.css"></head>
-<body><header><nav><div class="brand"><img src="/mark.svg" alt="">Dinn <span>LIVE</span></div><small>Private room</small></nav></header>
-<main><div id="pollRoom" class="split" hidden>
-<article><div id="video"></div><a id="twitch" target="_blank" rel="noopener noreferrer"></a><p class="rotateHint">Turn your phone sideways to watch here.</p></article>
-<article><small id="meta"></small><h1 id="roomTitle"></h1><p id="broadcast" role="status"></p><hr>
-<section id="liveChat" aria-label="Live chat"></section><h2 id="roomPrompt"></h2>
+<body class="audience"><header><nav><div class="brand"><img src="/mark.svg" alt="">Dinn <span>LIVE</span></div><small>Private room</small></nav></header>
+<main>
+<div id="pollRoom" class="watchGrid" hidden>
+<article class="screen">
+<div id="video"></div>
+<div class="streamInfo">
+<div><small id="meta"></small><h1 id="roomTitle"></h1><p id="broadcast" role="status"></p></div>
+<a id="twitch" target="_blank" rel="noopener noreferrer">Watch on Twitch</a>
+</div>
+<p class="rotateHint">Turn your phone sideways to watch here.</p>
+</article>
+<aside class="tools">
+<div class="switcher" role="tablist" aria-label="Room">
+<button id="chatTab" role="tab" aria-controls="liveChat" aria-selected="true">Chat</button>
+<button id="pollTab" role="tab" aria-controls="pollPanel" aria-selected="false" tabindex="-1">Poll</button>
+<button id="giftsTab" role="tab" aria-controls="giftPanel" aria-selected="false" tabindex="-1">Gifts<span id="unread" hidden>New</span></button>
+</div>
+<section id="liveChat" role="tabpanel" aria-labelledby="chatTab"></section>
+<section id="pollPanel" role="tabpanel" aria-labelledby="pollTab" hidden>
+<h2 id="roomPrompt"></h2>
 <div class="answers"><button id="pick0"></button><progress id="bar0" max="1" aria-label="First choice"></progress>
 <button id="pick1"></button><progress id="bar1" max="1" aria-label="Second choice"></progress></div>
 <p role="status" id="feedback"></p>
-<button id="join">Join gift preview</button>
-<p id="joinNote" role="status">Join anonymously to try a sample gift. No money is sent.</p>
-<a id="linkProfile" target="_blank" rel="noopener noreferrer" hidden>Link my Dinn profile</a>
+</section>
+<section id="giftPanel" role="tabpanel" aria-labelledby="giftsTab" hidden>
+<h2>Creator gifts</h2>
+<p>Try a sample share of the host’s creator fees. No funds change hands.</p>
 <section id="example" class="giftDemo" hidden>
 <small>Gift preview</small>
 <p id="giftIntro"></p>
 <button class="primary" id="unbox"><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6"><path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C10 -2 1 6 9 8M12 8C14 -2 23 6 15 8"/></svg>Open sample gift</button>
 <h2 id="reveal" role="status" hidden></h2><p id="giftDetail"></p>
-<p>Demo only. No funds to claim. Voting has no effect on gifts.</p>
-</section></article></div>
+</section>
+<button id="join">Join gift preview</button>
+<p id="joinNote" role="status"></p>
+<a id="linkProfile" target="_blank" rel="noopener noreferrer" hidden>Link my Dinn profile</a>
+</section></aside></div>
 <p id="roomInfo" role="status"></p></main><script type="module" src="/room.mjs"></script></body></html>

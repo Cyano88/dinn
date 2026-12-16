@@ -5,7 +5,13 @@ export function mountChat(root,host,post){
  header.className='chatHead';log.className='chatLog';footer.className='chatWrite';
  log.setAttribute('role','log');log.setAttribute('aria-label','Recent messages');log.tabIndex=0;
  note.setAttribute('role','status');note.className='chatNote';
- root.append(header,log,footer,note);
+ const latest=make('button','Jump to latest');
+ latest.type='button';latest.className='jumpChat';latest.hidden=true;
+ const atBottom=()=>log.scrollHeight-log.scrollTop-log.clientHeight<40;
+ function resume(){log.scrollTop=log.scrollHeight;latest.hidden=true}
+ latest.onclick=resume;
+ log.onscroll=()=>{if(atBottom())latest.hidden=true};
+ root.append(header,log,latest,footer,note);
  let mutedList=[];
  let me,muted,ready=false,pending=false,generation=0;
  const input=make('input');input.placeholder='Say something';input.maxLength=280;
@@ -29,38 +35,40 @@ export function mountChat(root,host,post){
  });
  send.className='primary';
  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();send.click()}};
- const link=make('a','Join chat with Dinn');
- link.target='_blank';link.rel='opener';link.referrerPolicy='no-referrer';link.className='chatLink';
- let linking=false,checking=false,popup,challenge;
- async function connect(pass){
-  if(!pending||checking)return;
-  checking=true;
-  try{await post('chat-connect',{pass});pending=false;note.textContent=''}
-  finally{checking=false}
+ let popup,challenge,watch;
+ function cancel(){
+  clearInterval(watch);pending=false;challenge=null;popup=null;
  }
- link.onclick=e=>{
-  e.preventDefault();
-  popup=window.open(link.href,'_blank');
-  if(!popup){note.textContent='Allow pop-ups to sign in with Dinn.';return}
-  pending=true;controls();
- };
- window.addEventListener('message',e=>{
-  if(!pending||e.origin!==signIn||!popup||e.source!==popup||
-   e.data?.type!=='dinn-chat'||e.data.code!==challenge)return;
-  connect(e.data.pass).then(()=>{if(me)popup?.close()}).catch(()=>{note.textContent='Reopen Dinn to join chat.'});
- });
- async function prepare(){
-  if(!ready||me||linking||link.hasAttribute('href')||!root.closest('#pollRoom')||root.closest('#pollRoom').hidden)return;
-  const current=generation;linking=true;
+ const link=button('Join chat with Dinn',async()=>{
+  const current=generation;
+  const tab=window.open('about:blank','_blank');
+  if(!tab)throw Error('Allow pop-ups to sign in with Dinn.');
+  popup=tab;pending=true;controls();
   try{
    const result=await post('chat-link',{});
-   if(current===generation&&!me){
-    challenge=result.code;link.href=signIn+'/#live-chat='+result.code;
-    link.hidden=false;
-   }
-  }catch{if(current===generation)note.textContent='Reconnect to join chat.'}
-  finally{linking=false}
- }
+   if(current!==generation||popup!==tab||tab.closed){tab.close();return}
+   challenge=result.code;
+   tab.location.replace(signIn+'/#live-chat='+challenge);
+  }catch(error){
+   tab.close();
+   if(popup===tab){cancel();controls()}
+   throw error;
+  }finally{
+   if(popup===tab)watch=setInterval(()=>{
+    if(tab.closed&&!checking){cancel();controls()}
+   },500);
+  }
+ });
+ link.className='primary chatLink';
+ let checking=false;
+ window.addEventListener('message',async e=>{
+  if(!pending||checking||!challenge||e.origin!==signIn||!popup||e.source!==popup||
+   e.data?.type!=='dinn-chat'||e.data.code!==challenge)return;
+  const tab=popup,current=generation;checking=true;
+  try{await post('chat-connect',{pass:e.data.pass});tab.close()}
+  catch{if(current===generation)note.textContent='Could not join. Try signing in again.'}
+  finally{checking=false;if(tab===popup){cancel();controls()}}
+ });
  function controls(){
   header.replaceChildren(make('h2','Live chat'));
   if(host&&mutedList.length){
@@ -70,17 +78,13 @@ export function mountChat(root,host,post){
   }
   footer.replaceChildren();
   if(me){
-   header.append(button('Leave',()=>post('chat-leave',{})));
+   header.append(button('Leave chat',()=>post('chat-leave',{})));
    input.disabled=send.disabled=muted;
    input.placeholder=muted?'Muted by the host':'Message as @'+me;
    footer.append(input,send);
   }else if(ready){
-   link.hidden=!link.hasAttribute('href');
-   footer.append(link);
-   if(pending)footer.append(button('Retry',()=>{
-    pending=false;link.removeAttribute('href');controls();
-   }));
-   void prepare();
+   if(pending)footer.append(make('span','Continue in Dinn…'),button('Cancel',()=>{popup?.close();cancel();controls()}));
+   else footer.append(link);
   }else footer.append(make('span','Read only \u00b7 Dinn sign-in unavailable'));
  }
  function append(m){
@@ -111,18 +115,20 @@ export function mountChat(root,host,post){
   if(log.childElementCount>60)log.firstChild.remove();
  }
  function receive(data){
-  const atEnd=log.scrollHeight-log.scrollTop-log.clientHeight<40;
+  const atEnd=atBottom()||!log.clientHeight;
+  const focused=document.activeElement===input,previous=log.scrollTop;
   if(data.messages){
-   if(me!==data.me){input.value='';pending=false;link.removeAttribute('href');note.textContent=''}
+   if(me!==data.me){input.value='';cancel();note.textContent=''}
    mutedList=data.mutedList||[];me=data.me;muted=data.muted;controls();log.replaceChildren();
    data.messages.forEach(append);
-   if(!data.messages.length){const empty=make('p','Start the conversation.');empty.className='chatEmpty';log.append(empty)}
+   if(!data.messages.length){const empty=make('p',me?'Start the conversation.':'No messages yet.');empty.className='chatEmpty';log.append(empty)}
   }else if(data.message)append(data.message);
-  if(atEnd)log.scrollTop=log.scrollHeight;
+  if(focused&&!input.disabled&&me)input.focus({preventScroll:true});
+  if(atEnd)resume();else if(data.messages)log.scrollTop=previous;else latest.hidden=false;
  }
  function reset(){
   generation++;mutedList=[];challenge=popup=null;me=null;pending=muted=false;input.value='';log.replaceChildren();note.textContent='';
-  link.removeAttribute('href');controls();
+  cancel();latest.hidden=true;controls();
  }
- return {receive,reset,open:controls,available(value){ready=value;controls()}};
+ return {receive,reset,resume,open:controls,available(value){ready=value;controls()}};
 }

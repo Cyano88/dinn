@@ -110,3 +110,115 @@ progress{width:100%;height:8px;accent-color:#296344;margin-bottom:12px}
 @media (max-width:399.98px){
  #video:empty~.rotateHint,#viewerStage:empty~.rotateHint{display:block;margin:8px 0 0;font-size:14px}
 }
+
+/* The player and the conversation stay mounted while viewers switch tools. */
+:focus-visible{outline:3px solid #26724c;outline-offset:2px}
+button:disabled{opacity:.58;cursor:default}
+summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:24px}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:0 5px 4px}
+details[open]>summary:after{transform:rotate(225deg);margin:4px 5px 0}
+.audience nav,.audience main,main:has(#studio:not([hidden]) #pollRoom:not([hidden])){width:min(1380px,94%)}
+.audience nav{height:64px}
+.audience main,main:has(#studio:not([hidden]) #pollRoom:not([hidden])){padding:24px 0}
+.watchGrid{display:grid;grid-template-columns:minmax(0,1fr) clamp(330px,29vw,400px);gap:22px;align-items:start}
+.watchGrid>*{min-width:0}
+#video:not(:empty){background:#101412}
+.streamInfo,.hostTop{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:18px 0 0}
+.streamInfo>div,.hostTop>div:first-child{min-width:0;flex:1 1 290px}
+#roomTitle{font-size:clamp(22px,2vw,30px);margin:6px 0}
+#meta{font-size:13px;color:#316343;letter-spacing:0}
+#broadcast,#hostStatus,#roomInfo{font-size:14px;margin:4px 0}
+#roomInfo{margin:14px 0}
+#broadcast[data-live=true]{color:#aa2332;font-weight:650}
+#twitch,#video:not(:empty)+#twitch{font-size:14px;margin:0;text-decoration:none;border:1px solid #d4ded6;padding:11px 16px;border-radius:28px}
+#twitch:hover{background:#eaf3ec}
+.tools{border-radius:18px;background:white;border:1px solid #dce6df;overflow:hidden;min-height:clamp(400px,39vw,570px)}
+.switcher{display:flex;border-bottom:1px solid #e1e9e4;padding:0 10px}
+.switcher button{flex:1;min-height:50px;padding:0 4px;border:0;position:relative;color:#53665a;border-radius:0;font-size:15px}
+.switcher button[aria-selected=true]{color:#154b30;font-weight:750;box-shadow:inset 0 -3px #215c3e}
+.switcher button:focus-visible{outline-offset:-4px}
+#unread{font-size:11px;padding:2px 5px;border-radius:8px;background:#205b3a;color:white;margin-left:4px}
+.tools #liveChat{border:none;margin:0;border-radius:0;height:calc(clamp(400px,39vw,570px) - 53px);display:flex;flex-direction:column}
+.tools .chatHead:has(h2:only-child),.tools .chatHead h2{display:none}
+.tools .chatHead{justify-content:end;padding:4px 12px}
+.tools .chatLog{flex:1 1 0;min-height:80px;max-height:none;display:flex;flex-direction:column}
+.chatLog>*{flex-shrink:0}
+.chatEmpty{margin:auto;text-align:center;padding:30px 0}
+.chatWrite{justify-content:center;min-height:62px}
+#liveChat .chatLink{width:100%;font-size:14px}
+#liveChat .jumpChat{align-self:center;margin:4px auto;display:block}
+#liveChat button,.chatLink{min-height:40px}
+#liveChat .chatRow>button{min-width:40px}
+#pollPanel,#giftPanel{padding:20px}
+.tools h2{margin:0;font-size:20px;line-height:1.3}
+.tools p{font-size:14px}
+#example{text-align:center;padding:20px 12px}
+#example small{color:#346548}
+#reveal{margin:15px 0;color:#19492b;font-variant-numeric:tabular-nums}
+#join{width:100%;min-height:44px}
+#joinNote{text-align:center;margin-bottom:0}
+.answers button{border-radius:12px;min-height:46px}
+progress{appearance:none;height:5px;border:none}
+progress::-webkit-progress-bar{background:#edf2ee;border-radius:4px}
+progress::-webkit-progress-value{background:#33704a;border-radius:4px}
+.studioActions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.studioActions #startRoom,.studioActions #close{grid-column:1/-1}
+.studioActions button,.hostControls button{margin:0;min-height:44px;padding:10px}
+#studio:has(#pollRoom:not([hidden])) .split{display:block;margin:0}
+#studio:has(#pollRoom:not([hidden])) :is(#settings,#cover,#stage,#draft,#pair,#watch){display:none}
+#studio article:has(#pollRoom:not([hidden])){display:flex;flex-direction:column}
+#studio #roomInfo{order:1}
+.hostTop{margin:22px 0}
+.hostControls{display:flex;gap:8px}
+.hostControls button{padding:10px 18px}
+.hostRail #liveChat{margin:0}
+body:has(#studio:not([hidden]) #pollRoom:not([hidden])) #setup{display:none}
+body:has(#studio:not([hidden]) #pollRoom:not([hidden])) nav{width:min(1380px,94%);height:58px}
+.hostRail .chatEmpty{margin:32px 0}
+.chatRow>div{min-width:0}
+#liveChat:has(.chatNote:not(:empty)){min-height:260px}
+.hostRail .chatLog{height:clamp(190px,21vw,310px)}
+.hostPoll{padding:14px 18px;background:white;border:1px solid #dce6df;border-radius:16px;margin-top:14px}
+.hostPoll summary{cursor:pointer;font-weight:650}
+.hostRail .giftDemo{margin:14px 0}
+#endDialog{max-width:min(400px,90vw);border:0;border-radius:20px;color:inherit;padding:24px}
+#endDialog h2{margin-top:0}
+#endDialog::backdrop{background:#10211970}
+@media(max-width:820px){
+ .watchGrid{grid-template-columns:minmax(0,1fr);gap:16px}
+ .audience nav{height:56px}
+ .audience main{padding:0 0 18px}
+ .streamInfo{margin-top:12px;gap:10px}
+ .streamInfo:has(#twitch){flex-wrap:nowrap}
+ #roomTitle{font-size:20px}
+ #broadcast,#hostStatus,#meta{font-size:13px}
+ #twitch{flex:none;font-size:13px;padding:9px 12px}
+ .tools{min-height:0}
+ .tools #liveChat{height:clamp(225px,calc(100dvh - 545px),420px)}
+ .tools .chatLog{min-height:68px}
+ .switcher button{min-height:45px}
+ .hostTop{margin:16px 0}
+ .hostControls{width:100%}
+ .hostControls button{flex:1}
+ #settings input,#settings select,.giftDemo input,.giftDemo select{font-size:16px}
+ .studioActions button{font-size:13px}
+}
+@media(max-width:499px){
+ .streamInfo:has(#twitch){flex-wrap:wrap;gap:4px}
+ .streamInfo>div{flex-basis:100%}
+ #twitch{padding:0;border:0;text-decoration:underline;text-underline-offset:3px;line-height:30px}
+ .rotateHint{font-size:13px}
+ .audience main,.audience nav{width:92%}
+}
+@media(max-width:399.98px){
+ .streamInfo #twitch{padding:8px 16px;line-height:26px;background:#1c3326;color:white;text-decoration:none}
+ .tools #liveChat{min-height:clamp(230px,calc(100dvh - 355px),440px)}
+}
+
+#feeNote[aria-busy=true],#roomInfo[aria-busy=true]{width:min(78%,310px);height:16px;border-radius:6px;background:#e0e9e2;opacity:0;animation:showPending .12s .25s forwards}
+@keyframes showPending{to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+ #feeNote[aria-busy=true],#roomInfo[aria-busy=true]{background:linear-gradient(100deg,#e1eae3 35%,#f5f8f6 50%,#e1eae3 65%);background-size:240% 100%;animation:showPending .12s .25s forwards,sweep 1.6s .25s linear infinite}
+ @keyframes sweep{to{background-position:-175% 0}}
+}
