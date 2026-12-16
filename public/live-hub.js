@@ -31,16 +31,16 @@ export function mountLive(root,navigate,community,getOwner){
     if(!res.ok)throw Error();return res.json();
    }));
    if(run!==version)return;
-   async function changeVisibility(item,restore){
+   async function changeVisibility(item,restore,discard=false){
     if(run!==version)return;
     const dialog=el('dialog','air-dialog show-review');
     dialog.setAttribute('aria-labelledby','show-review-title');
-    const heading=el('h2','',restore?'Restore this show?':'Remove from My shows?');
+    const heading=el('h2','',discard?'Delete this show?':restore?'Restore this show?':'Archive this show?');
     heading.id='show-review-title';
     const scheduled=schedule.events.some(e=>e.showId===item.id);
     const active=info.current?.showId===item.id;
-    const message=restore?'This show will be available in Creator Studio again.':active?'End the stream before removing this show.':scheduled?'Cancel the scheduled episodes first.':'You can restore this show from Archived shows. Its history stays saved.';
-    const keep=el('button','',active||scheduled?'Close':'Cancel'),confirmAction=el('button','',restore?'Restore show':'Remove show');
+    const message=discard?'This permanently deletes the show and its cancelled episodes. Shared links will stop working.':restore?'This show will be available in Creator Studio again.':active?'End the stream before removing this show.':scheduled?'Cancel the scheduled episodes first.':'You can restore this show from Archived shows. Its history stays saved.';
+    const keep=el('button','',active||scheduled?'Close':'Cancel'),confirmAction=el('button','',discard?'Delete permanently':restore?'Restore show':'Archive show');
     const error=el('p','');error.setAttribute('role','alert');
     dialog.append(heading,el('strong','',item.title),el('p','',message),error,keep);
     if(!active&&!scheduled)dialog.append(confirmAction);
@@ -51,7 +51,7 @@ export function mountLive(root,navigate,community,getOwner){
      if(run!==version||getOwner()!==owner){dialog.close();return}
      error.textContent='';
      try{
-      const res=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id,action:restore?'restore':'archive'}),signal:AbortSignal.timeout(12000)});
+      const res=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id,action:discard?'discard':restore?'restore':'archive'}),signal:AbortSignal.timeout(12000)});
       const result=await res.json();
       if(!res.ok||!result.ok)throw Error(result.error||'Could not update your shows.');
       dialog.close();
@@ -77,12 +77,21 @@ export function mountLive(root,navigate,community,getOwner){
      else tile.append(document.createElement('br'));
      if(!archived)tile.append(action);
      if(!episode){
-      const remove=el('button','',archived?'Restore':'Remove');
+      const remove=el('button','',archived?'Restore':'Archive');
       remove.onclick=()=>changeVisibility(item,archived);tile.append(remove);
+      if(archived&&item.removable){
+       const discard=el('button','delete-show','Delete');
+       discard.onclick=()=>changeVisibility(item,false,true);
+       tile.append(discard);
+      }
      }
      row.append(tile);
     }
-    program.sections.append(el('h2','',title),row);
+    if(archived){
+     const details=el('details','archived-shows');
+     details.append(el('summary','',title),row);
+     program.sections.append(details);
+    }else program.sections.append(el('h2','',title),row);
    };
    group('Your schedule',schedule.events,true);group('Your shows',info.shows,false);
    group('Archived shows',schedule.archived||[],false,true);

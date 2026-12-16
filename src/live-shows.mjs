@@ -12,6 +12,10 @@ export const showSchema=`
  ON dinn_live_shows(owner,lower(title));
  CREATE TABLE IF NOT EXISTS dinn_show_follows (follower text NOT NULL, show_id uuid NOT NULL REFERENCES dinn_live_shows(id), PRIMARY KEY(follower,show_id));`;
 
+const unused=`NOT EXISTS(SELECT 1 FROM dinn_show_follows WHERE show_id=s.id)
+ AND NOT EXISTS(SELECT 1 FROM dinn_live_events e WHERE e.show_id=s.id AND
+ (e.state<>'cancelled' OR EXISTS(SELECT 1 FROM dinn_live_reminders r WHERE r.event_id=e.id)))`;
+
 export function showStore(database,now=Date.now){
  let ready;
  async function db(){
@@ -38,6 +42,20 @@ export function showStore(database,now=Date.now){
   async list(owner,archived=false){
    const sql=await db();
    return (await sql.query('SELECT id,title,category FROM dinn_live_shows WHERE owner=$1 AND archived=$2 ORDER BY last_live DESC,id',[owner,archived])).rows;
+  },
+  async archivedShows(owner){
+   const sql=await db();
+   return (await sql.query('SELECT id,title,category,('+unused+') AS removable FROM dinn_live_shows s WHERE owner=$1 AND archived ORDER BY last_live DESC,id',[owner])).rows;
+  },
+  async discard(owner,id){
+   if(typeof id!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id))return false;
+   const sql=await db();
+   const result=await sql.query(`WITH target AS (
+    SELECT s.id FROM dinn_live_shows s WHERE s.owner=$1 AND s.id=$2 AND s.archived AND ${unused} FOR UPDATE
+   ), cancelled AS (
+    DELETE FROM dinn_live_events WHERE show_id IN (SELECT id FROM target) AND state='cancelled'
+   ) DELETE FROM dinn_live_shows WHERE id IN (SELECT id FROM target) RETURNING id`,[owner,id]);
+   return !!result.rows.length;
   },
   async archive(owner,id,archived){
    if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)||typeof archived!=='boolean')return false;

@@ -829,3 +829,10 @@ button.live-pending[aria-busy=true]::before{
 .show-review p{font-size:14px;color:#526458;margin:8px 0}
 .show-review [role=alert]{color:#ae2435}
 .show-review button+button{color:white;background:#1c2b22}
+
+.archived-shows{margin-top:20px}
+.archived-shows summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;min-height:44px;font-size:14px;font-weight:600;color:#536759}
+.archived-shows summary::-webkit-details-marker{display:none}
+.archived-shows summary::after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
+.archived-shows[open] summary::after{transform:rotate(225deg)}
+.air-grid .delete-show{background:transparent;color:#a22b37}

@@ -21,7 +21,7 @@ export async function calendarRoute({req,res,path,site,post,shows,session,now,ro
   if(path==='/live/studio/schedule'){
    if(!session||session.until<=now())return send({error:'Reopen Creator Studio to reconnect.'},403);
    const store=await shows();
-   if(!post)return send({events:await store.mine(session.owner),archived:await store.list(session.owner,true)});
+   if(!post)return send({events:await store.mine(session.owner),archived:await store.archivedShows(session.owner)});
    const data=await body(req);
    if(!data||typeof data!=='object'||data.token||data.launch)return send({error:'Check your show details.'},400);
    if(data.listed&&!await profileFor(session.owner))return send({error:'Link your X profile to schedule a public show.'},403);
@@ -30,8 +30,12 @@ export async function calendarRoute({req,res,path,site,post,shows,session,now,ro
    if(editing.has(owner))return send({error:'Another update is in progress. Try again.'},409);
    editing.add(owner);
    try{
-    if(data.action==='archive'||data.action==='restore'){
+    if(['archive','restore','discard'].includes(data.action)){
      if(rooms.starting(owner)||rooms.current(owner)?.showId===data.id)return send({error:'End the stream before removing this show.'},409);
+     if(data.action==='discard'){
+      const ok=await store.discard(owner,data.id);
+      return ok?send({ok}):send({error:'This show cannot be deleted. Refresh My shows.'},409);
+     }
      const ok=await store.archive(owner,data.id,data.action==='archive');
      return ok?send({ok}):send({error:'Check your schedule and cancel any upcoming episodes first.'},409);
     }

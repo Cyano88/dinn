@@ -31,6 +31,19 @@ test('shows survive new sessions, isolate owners and retain their original names
   assert.equal(await second.start('alice',show),null);
   assert.equal(await second.archive('alice',show.id,false),true);
   assert.deepEqual(await first.list('alice'),[show]);
+  assert.equal(await second.discard('alice',show.id),false);
+  const episode=await first.schedule('alice',{action:'create',title:'Unused',category:1,listed:false,starts:Date.now()+600000});
+  await first.schedule('alice',{id:episode.id,action:'cancel',revision:1});
+  assert.ok(await first.archive('alice',episode.showId,true));
+  assert.equal((await first.archivedShows('alice'))[0].removable,true);
+  assert.equal(await first.discard('bob',episode.showId),false);
+  assert.equal(await first.discard('alice',episode.showId),true);
+  assert.equal(await first.discard('alice',episode.showId),false);
+  assert.ok(await first.start('alice',{...draft,title:'Unused'}));
+  await first.startEvent('alice',{showId:show.id,title:show.title,listed:false});
+  assert.ok(await first.archive('alice',show.id,true));
+  assert.equal((await first.archivedShows('alice'))[0].removable,false);
+  assert.equal(await first.discard('alice',show.id),false);
   assert.notEqual((await second.start('bob',draft)).id,show.id);
  }finally{await db.close()}
 });
