@@ -184,7 +184,7 @@ test('attendance counts guest sessions once and ignores host, poll votes and gif
 });
 
 test('only explicitly listed rooms with a host, owner profile and live stream appear',async()=>{
- let state='offline',count=0;
+ let state='live',count=0;
  const read=async()=>state;
  read.snapshot=()=>state==='live'?{viewers:count,thumbnail:null}:null;
  const {send,directory,tick}=harness(()=>read,null,true,'profile1');
@@ -193,7 +193,7 @@ test('only explicitly listed rooms with a host, owner profile and live stream ap
  await send(true,privateRoom.key+'/events');
  const info=JSON.parse((await send(true,'start',{...draft,listed:true,profile:'spoof'})).endData);
  const host=await send(true,info.key+'/events');
- await settle();assert.deepEqual(directory(),[]);
+ state='offline';await settle();assert.deepEqual(directory(),[]);
  state='live';await settle();
  assert.equal(directory().length,1);
  const entry=directory()[0];assert.equal(entry.profile,'profile1');assert.equal(entry.twitchViewers,0);

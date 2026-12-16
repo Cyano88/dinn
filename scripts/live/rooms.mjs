@@ -119,13 +119,19 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
    room.chat=roomChat(room,now,resolveChat);
    room.readStatus=bind?.(req,channel);
    if(hosted&&room.readStatus?.snapshot&&show.stock==='GOOGLc'&&typeof creator==='string'&&creator)room.creator=creator;
+   if(hosted){
+    if(!room.readStatus?.snapshot)return reply(403,{error:'Connect Twitch to go live on Dinn.'});
+    const status=await room.readStatus(true).catch(()=>'unknown');
+    if(status!=='live'||!room.readStatus.snapshot())return reply(409,{error:status==='offline'?'Start streaming on Twitch first.':'Twitch could not confirm your stream. Try again.'});
+    if(rooms.size>=10)return reply(429);
+   }
    room.listed=data.listed===true;
    if(room.listed){
     let profile;
     try{profile=await resolveProfile?.()}catch{return reply(503,{error:"Could not check your Dinn profile. Try again."})}
     if(rooms.size>=10)return reply(429);
-    if(!hosted||!room.readStatus?.snapshot||!profile)return reply(403,{error:'Connect Twitch and your Dinn profile to list this room.'});
-    if([...rooms.values()].some(r=>r.listed&&r.profile===profile))return reply(409,{error:'End your previous public room first.'});
+    if(!hosted||!room.readStatus?.snapshot||!profile)return reply(403,{error:'Connect Twitch and your Dinn profile to list this stream.'});
+    if([...rooms.values()].some(r=>r.listed&&r.profile===profile))return reply(409,{error:'End your previous public stream on Dinn first.'});
     room.profile=profile;
    }
    room.broadcast=room.readStatus?'checking':'unverified';

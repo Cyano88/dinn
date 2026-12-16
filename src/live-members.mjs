@@ -13,7 +13,7 @@ async function checkSeats(keys){
   response=await fetch('http://127.0.0.1:4178/rooms/active',{redirect:'error',headers:{'x-dinn-seats':keys.join(',')},signal:AbortSignal.timeout(2500)});
   if(response.ok&&(await response.json()).active===true)return;
  }catch{}
- throw fail(409,'Return to LIVE and check who is still in the room.');
+ throw fail(409,'Return to LIVE and check who is still watching.');
 }
 export function liveMembers(now=Date.now,allowed=pilotEnabled,active=checkSeats){
  const records=new Map();
@@ -24,7 +24,7 @@ export function liveMembers(now=Date.now,allowed=pilotEnabled,active=checkSeats)
  async function request(action,data,{owner,sql,lookup}){
   prune();
   if(action==='gift-live-join'){
-   if(typeof data.code!=='string'||!/^[a-f0-9]{36}$/.test(data.code))throw fail(400,'Rejoin the room.');
+   if(typeof data.code!=='string'||!/^[a-f0-9]{36}$/.test(data.code))throw fail(400,'Rejoin the stream.');
    const key=digest(data.code);
    await active([key]);
    const id=(await sql.query('select id from dinn_community_profiles where owner=$1',[owner])).rows[0]?.id;

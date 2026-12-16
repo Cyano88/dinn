@@ -4,7 +4,7 @@
 <link rel="icon" href="/mark.svg"><title>Creator Studio · Dinn LIVE</title>
 <link rel="stylesheet" href="/live.css"></head>
 <body><header><nav><a class="brand" href="#browse"><img src="/mark.svg" alt="">Dinn <span>LIVE</span></a>
-<button class="primary" id="setup">Create a show</button></nav></header>
+<button class="primary" id="setup">Creator Studio</button></nav></header>
 <main>
 <section id="browse">
 <div class="heading"><div><h1>Show templates</h1></div>
@@ -30,7 +30,7 @@
 <div class="split">
 <form id="settings">
 <h1>Creator Studio</h1>
-<label>Show name<input name="title" required maxlength="58" value="Jeff Dean’s Silicon Stack"></label>
+<label>Stream title<input name="title" required maxlength="58" value="Jeff Dean’s Silicon Stack"></label>
 <label>Category<select name="category"></select></label>
 <div id="connection">
 <span id="identity" role="status">Checking Twitch…</span>
@@ -38,14 +38,14 @@
 <a id="local" href="http://localhost:4178/#studio" hidden>Open studio on localhost</a>
 </div>
 <label>Twitch username<input name="channel" placeholder="@username" required autocomplete="off"></label>
-<p>Stream on Twitch. Anyone with the link can enter your Dinn room.</p>
+<p id="streamHint">Connect Twitch to go live on Dinn.</p>
 <details id="pollEditor"><summary>Audience poll</summary>
 <label>Question<input name="prompt" maxlength="160"></label>
 <label>First choice<input name="first" maxlength="60"></label>
 <label>Second choice<input name="second" maxlength="60"></label>
 </details>
-<label id="listingOption" hidden><input type="checkbox" id="listed"><span>List in Community<small>Show your channel and Dinn profile while you’re live.</small></span></label>
-<div class="studioActions"><button class="primary" id="startRoom" value="room">Open link-only room</button>
+<label id="listingOption">Stream visibility<select id="listed"><option value="link">Link only</option><option value="public">Public</option></select><small id="visibilityNote">Anyone with your link can watch.</small></label>
+<div class="studioActions"><button class="primary" id="startRoom" value="room">Go live on Dinn</button>
 <button value="viewer">View as viewer</button>
 <button value="player">Test video</button><button type="button" id="close" hidden>Close player</button></div>
 <p role="status" id="status"></p>
@@ -80,12 +80,12 @@
 <section id="pollRoom" hidden>
 <div class="hostTop"><div><small id="roomAccess">Link only</small><h2 id="roomTitle"></h2><p id="hostStatus"></p><p class="attendance" id="attendance"></p></div>
 <div class="hostControls">
-<button class="primary" id="copyRoom">Copy link</button><button id="endRoom">End room</button>
+<button class="primary" id="copyRoom">Share stream</button><button id="endRoom">End live</button>
 </div></div>
 <label id="fallbackInvite" hidden>Copy the viewer link<input readonly id="invite"></label>
-<dialog id="endDialog" aria-labelledby="endTitle"><h2 id="endTitle">End this room?</h2>
+<dialog id="endDialog" aria-labelledby="endTitle"><h2 id="endTitle">End live on Dinn?</h2>
 <p>Chat and voting will close for everyone. Your Twitch broadcast will continue.</p>
-<button id="cancelEnd">Keep open</button><button id="confirmEnd" class="primary">End room</button></dialog>
+<button id="cancelEnd">Keep streaming</button><button id="confirmEnd" class="primary">End live</button></dialog>
 <div class="watchGrid"><div><div id="video"></div><a id="hostWatch" target="_blank" rel="noopener noreferrer">Watch on Twitch</a><p class="rotateHint">Turn your phone sideways to watch here.</p>
 <div id="feeSlot"></div></div><div class="hostRail">
 

@@ -30,7 +30,7 @@ async function alternatives(id){
   const other=rooms[(here+1)%rooms.length];
   next.hidden=true;
   if(other&&/^\/live\/watch\/#[a-f0-9]{36}$/.test(other.link)&&!other.link.endsWith('#'+id)){
-   next.href=other.link;next.hidden=false;next.setAttribute('aria-label','Next live room: '+other.title);
+   next.href=other.link;next.hidden=false;next.setAttribute('aria-label','Next stream: '+other.title);
   }
  }catch{if(id===key)next.hidden=true}
  if(id===key&&!document.hidden)directoryTimer=setTimeout(()=>alternatives(id),30000);
@@ -66,10 +66,10 @@ function ended(message){
  connected();
  source?.close();source=null;chat.reset();
  $('pollRoom').hidden=true;
- $('roomInfo').textContent=typeof message==='string'?message:'This room has ended.';
+ $('roomInfo').textContent=typeof message==='string'?message:'This stream has ended on Dinn.';
  if(host){
   recipients.clear();$('liveRecipients').hidden=true;giftLink();
-  $('setup').textContent='Create a show';sessionStorage.removeItem('activeRoom');$('startRoom').hidden=false;
+  $('setup').textContent='Creator Studio';sessionStorage.removeItem('activeRoom');$('startRoom').hidden=false;
   $('endDialog').close();$('roomInfo').before($('earnings'));$('fallbackInvite').hidden=true;
  }
  channel=null;player();
@@ -290,8 +290,8 @@ function subscribe(id){
   const preview=$('mobileWatch');preview.hidden=true;preview.querySelector('img').onload=null;preview.querySelector('img').removeAttribute('src');
   void alternatives(id);
  }
- if(!/^[0-9a-f]{36}$/.test(key)){ended('This room link is incomplete. Ask the host for a new link.');return}
- $('roomInfo').textContent='';$('roomInfo').setAttribute('aria-busy','true');$('roomInfo').setAttribute('aria-label','Opening room');
+ if(!/^[0-9a-f]{36}$/.test(key)){ended('This stream link is incomplete. Ask the host for a new link.');return}
+ $('roomInfo').textContent='';$('roomInfo').setAttribute('aria-busy','true');$('roomInfo').setAttribute('aria-label','Opening stream');
  source=new EventSource(prefix+'/rooms/'+key+'/events');
  chat.reset();
  const stream=source;
@@ -299,7 +299,7 @@ function subscribe(id){
  stream.addEventListener('ended',()=>{if(source===stream)ended()});
  stream.onerror=()=>{
   if(source!==stream)return;
-  if(source.readyState===EventSource.CLOSED)return ended('Room unavailable. Check the link or try again later.');
+  if(source.readyState===EventSource.CLOSED)return ended('Stream unavailable. Check the link or try again later.');
   if(host){recipients.clear();linkedSeats=[];$('connectedSeats').replaceChildren();$('liveRecipients').hidden=true;giftLink()}
   else{clearInterval(expiryTimer);$('viewerOptIn').hidden=true}
   connected();$('roomInfo').textContent='Reconnecting…';
@@ -330,7 +330,7 @@ function subscribe(id){
   player();
   const state={live:'Live',offline:'Offline',unknown:'Status unavailable',checking:'Checking Twitch…',unverified:'Channel unverified'}[s.broadcast]||'Twitch';
   $('roomAccess').textContent=s.listed?(s.broadcast==='live'?'Public':'Unlisted'):'Link only';
-  const present=s.attendance.toLocaleString('en-US')+' in room';
+  const present=s.attendance.toLocaleString('en-US')+' on Dinn';
   $('attendance').textContent=Number.isInteger(s.twitchViewers)?present+' · '+s.twitchViewers.toLocaleString('en-US')+' watching on Twitch':present;
   if(host){
    $('hostWatch').href='https://www.twitch.tv/'+channel;
@@ -362,7 +362,7 @@ async function post(path,data){
 if(host){
  function open(room){
   sessionStorage.setItem('activeRoom',JSON.stringify(room));
-  $('startRoom').hidden=true;$('setup').textContent='Return to room';
+  $('startRoom').hidden=true;$('setup').textContent='Return to stream';
   $('invite').value=room.link;
   subscribe(room.key);
  }
@@ -370,25 +370,27 @@ if(host){
  if(saved){try{open(JSON.parse(saved))}catch{ended()}}
  $('settings').addEventListener('room-start',async()=>{
   const data=Object.fromEntries(new FormData($('settings')));
-  data.category=Number(data.category);data.listed=$('listed').checked;
+  data.category=Number(data.category);data.listed=$('listed').value==='public';
+  if($('settings').dataset.busy==='true'||$('settings').dataset.ready!=='true')return;
+  $('settings').dataset.busy='true';
   $('startRoom').disabled=true;
   try{
    open(await post('start',data));
-   $('listed').checked=false;$('startRoom').textContent='Open link-only room';
+   $('listed').value='link';$('listed').dispatchEvent(new Event('change'));
   }catch(e){
-   $('roomInfo').textContent=data.listed&&['Connect Twitch','End your previous'].some(t=>e.message.startsWith(t))?e.message:'Could not open this room. Check your show details.';
+   $('roomInfo').textContent=['Connect Twitch','End your previous','Start streaming','Twitch could'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.';
   }
-  finally{$('startRoom').disabled=false}
+  finally{$('settings').dataset.busy='false';$('startRoom').disabled=$('settings').dataset.ready!=='true'}
  });
  $('copyRoom').onclick=async()=>{
-  try{await navigator.clipboard.writeText($('invite').value);$('copyRoom').textContent='Copied';setTimeout(()=>$('copyRoom').textContent='Copy link',1600)}
+  try{await navigator.clipboard.writeText($('invite').value);$('copyRoom').textContent='Copied';setTimeout(()=>$('copyRoom').textContent='Share stream',1600)}
   catch{$('fallbackInvite').hidden=false;$('invite').select()}
  };
  $('endRoom').onclick=()=>$('endDialog').showModal();
  $('cancelEnd').onclick=()=>$('endDialog').close();
  $('confirmEnd').onclick=async()=>{
   $('endDialog').close();
-  try{await post(key+'/end',{});ended()}catch{$('roomInfo').textContent='Could not confirm closure. Please retry.'}
+  try{await post(key+'/end',{});ended()}catch{$('roomInfo').textContent='Could not end the stream on Dinn. Try again.'}
  };
 }else{
 

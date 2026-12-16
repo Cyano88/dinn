@@ -73,7 +73,7 @@ export function openLiveJoin(current){
  const dialog=document.createElement('dialog');dialog.className='fee-gift';
  const add=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;dialog.append(node);return node};
  add('h2',chat?'Join live chat':'Join the STACK gift review');
- const note=add('p',chat?'Your X handle and photo appear beside your messages in this room. Anyone with the room link can read them.':'Share your X handle and Base wallet address with the STACK creator for 10 minutes. You can watch without joining. A gift is not guaranteed.');
+ const note=add('p',chat?'Your X handle and photo appear beside your messages in live chat. Anyone with the stream link can read them.':'Share your X handle and Base wallet address with the STACK creator for 10 minutes. You can watch without joining. A gift is not guaranteed.');
  note.setAttribute('role','status');
  const join=add('button',chat?'Join chat':'Share my profile');join.className='primary';
  const close=add('button','Close');close.className='subtle';close.onclick=()=>dialog.close();
@@ -81,7 +81,7 @@ export function openLiveJoin(current){
  join.onclick=async()=>{
   join.disabled=true;
   try{
-   if(chat&&!window.opener)throw Error('Open Join chat from your LIVE room.');
+   if(chat&&!window.opener)throw Error('Open Join chat from the stream.');
    if(!current())throw Error('Sign in again from LIVE.');
    const result=await giftRequest(chat?'live-chat':'gift-live-join',{code});
    if(!current())return dialog.close();
@@ -356,7 +356,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
  async function render(){
   check();cleared();if(!gift)return choose();
   const {state,terms,claimHash,sendHash}=gift,{to,amount,asset,claim}=terms;
-  if(terms.live&&state==='review')line('LIVE viewer gifts · Keep the room open until all transfers are approved.');
+  if(terms.live&&state==='review')line('LIVE viewer gifts · Keep streaming until all transfers are approved.');
   if(terms.count){
    if(state==='review'){
     line(terms.totalSent+' '+asset.symbol+' split equally among '+terms.count+' people.');

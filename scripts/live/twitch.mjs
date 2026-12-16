@@ -29,8 +29,8 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
   return {status:'live',viewers,thumbnail:thumbnail==='https://static-cdn.jtvnw.net/previews-ttv/live_user_'+s.login+'-640x360.jpg'?thumbnail:null};
  }
  function sessionKey(req){return req.headers.cookie?.match(/(?:^|;\s*)dinn_twitch=([a-f0-9]{64})(?:;|$)/)?.[1];}
- async function refresh(key,s){
-   if(!s.pending&&(!s.checked||now()-s.checked>=retryMs)){
+ async function refresh(key,s,force=false){
+   if(!s.pending&&(force||!s.checked||now()-s.checked>=retryMs)){
     s.pending=readStream(s).then(result=>{s.status=result.status;s.stream=result}).catch(e=>{
      s.status='unknown';s.stream=null;
      if(e.status===401)sessions.delete(key);
@@ -92,10 +92,10 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
   const key=sessionKey(req);
   const valid=()=>{const s=sessions.get(key);return s?.token&&s.until>now()&&s.login===channel?s:null};
   if(!valid())return null;
-  const read=async()=>{
+  const read=async(force=false)=>{
    const session=valid();
    if(!session)return 'unverified';
-   await refresh(key,session);
+   await refresh(key,session,force);
    return valid()?session.status:'unverified';
   };
   read.snapshot=()=>{

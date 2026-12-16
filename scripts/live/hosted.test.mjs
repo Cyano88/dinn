@@ -4,7 +4,7 @@ import {Readable} from 'node:stream';
 import {liveRouter} from '../../src/hosted-live.mjs';
 
 const site='https://dinnlabs.com';
-function harness(config={},host="dinnlabs.com"){
+function harness(config={},host="dinnlabs.com",online=false){
  const router=liveRouter({verify:async t=>t==='operator',env:{...config,TWITCH_CLIENT_ID:'demo',TWITCH_CLIENT_SECRET:'private'},
  request:async(url,opts)=>{
   if(url.endsWith('/token')){
@@ -12,7 +12,7 @@ function harness(config={},host="dinnlabs.com"){
    return Response.json({access_token:'grant'});
   }
   if(url.endsWith('/validate'))return Response.json({client_id:'demo',user_id:'123',login:'tester',expires_in:3600});
-  return Response.json({data:[]});
+  return Response.json({data:online?[{user_id:'123',user_login:'tester',type:'live'}]:[]});
  }});
  async function call(url,{cookie='',body,token,origin=site}={}){
   const req=Readable.from(body?[JSON.stringify(body)]:[]);
@@ -40,8 +40,9 @@ test('production studio requires admin and isolates guest permissions',async()=>
  assert.equal((await call('/live/rooms/start',{body:{}})).status,403);
  assert.equal((await call('/live/watch/twitch/start',{body:{}})).status,404);
  const out=await call('/live/rooms/start',{cookie,body:{title:'Test',prompt:'Test?',first:'One',second:'Two',category:0,channel:'tester'}});
- assert.equal(out.status,201);
- assert.ok(JSON.parse(out.body).link.startsWith(site+'/live/watch/#'));
+ assert.equal(out.status,403);
+ assert.match(page.body,/Go live on Dinn/);
+ assert.doesNotMatch(page.body,/Private preview|Open link-only room/);
 });
 test('Twitch consent and the token exchange both use the HTTPS callback',async()=>{
  const call=harness();
@@ -77,5 +78,22 @@ test('LIVE uses a configured origin and never trusts an arbitrary request host',
  assert.ok(cookie);
  assert.equal((await call('/live/access',{token:'operator',body:{}})).status,403);
  const room=await call('/live/rooms/start',{cookie,origin,body:{title:'Preview',prompt:'Vote?',category:0,first:'Yes',second:'No',channel:'tester'}});
- assert.ok(JSON.parse(room.body).link.startsWith(origin+'/live/watch/#'));
+ assert.equal(room.status,403);
+ assert.equal((await call('/live/watch',{origin})).headers.location,'/live/watch/');
+});
+
+test('hosted stream creation requires a matching live Twitch broadcast even for link-only streams',async()=>{
+ for(const online of [true,false]){
+  const call=harness({},'dinnlabs.com',online);
+  const {cookie}=await call('/live/access',{token:'operator',body:{}});
+  const start=await call('/live/twitch/start',{cookie,body:{}});
+  const state=new URL(JSON.parse(start.body).url).searchParams.get('state');
+  const linked=await call('/live/twitch/callback?code=demo&state='+state,{cookie:cookie+'; '+start.cookie});
+  const send=channel=>call('/live/twitch/rooms/start',{cookie:cookie+'; '+linked.cookie,body:{title:'Test',prompt:'Test?',first:'One',second:'Two',category:0,channel}});
+  assert.equal((await send('different')).status,403);
+  const result=await send('tester');
+  assert.equal(result.status,online?201:409);
+  if(online)assert.ok(JSON.parse(result.body).link.startsWith(site+'/live/watch/#'));
+  else assert.match(result.body,/Start streaming on Twitch first/);
+ }
 });

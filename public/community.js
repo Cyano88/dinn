@@ -29,7 +29,7 @@ export function mountCommunity(root,getOwner,onLocation){
   old?.remove();
   if(!room)return;
   const badge=node('a','LIVE','member-live');
-  badge.href=room.link;badge.setAttribute('aria-label','Watch '+room.title);
+  badge.href=room.link;badge.setAttribute('aria-label','Watch live · '+room.title);
   row.querySelector('.member-identity').after(badge);
  }
  function displayRooms(){
@@ -38,7 +38,7 @@ export function mountCommunity(root,getOwner,onLocation){
   if(live.hidden){live.replaceChildren();return}
   const cards=node('div',undefined,'live-cards');
   for(const r of broadcasts){
-   const link=node('a',undefined,'live-card');link.href=r.link;
+   const link=node('a',undefined,'live-card');link.href=r.link;link.setAttribute('aria-label','Watch live · '+r.title);
    const thumb=node('div',undefined,'stream-thumb');
    if(r.thumbnail){
     const img=node('img');img.alt='';img.referrerPolicy='no-referrer';img.loading='lazy';img.src=r.thumbnail;
@@ -46,7 +46,7 @@ export function mountCommunity(root,getOwner,onLocation){
    }
    thumb.append(node('span','LIVE'));
    const info=node('div');
-   info.append(node('strong',r.title),node('span','@'+r.channel+' · '+r.category),node('span',r.stock+' · '+r.attendance+' in room'));
+   info.append(node('strong',r.title),node('span','@'+r.channel+' · '+r.category),node('span',r.stock+' · '+r.attendance+' on Dinn'));
    link.append(thumb,info);cards.append(link);
   }
   live.replaceChildren(node('h3','Live on Dinn'),cards);

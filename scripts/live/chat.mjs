@@ -30,7 +30,7 @@ export function roomChat(room,now,resolve=redeem){
  async function handle(v,action,data,reply){
   const fail=(n,error)=>reply(n,{error});
   const connected=()=>now()<room.until&&[...room.listeners.values()].includes(v);
-  if(!connected())return fail(409,'Reconnect to the room.');
+  if(!connected())return fail(409,'Reconnect to the stream.');
   if(action==='chat-link'){
    if(requests.size>=500&&!requests.has(v))return fail(429,'Try again later.');
    const code=nonce();requests.set(v,{code,until:now()+300000});
@@ -86,7 +86,7 @@ export function roomChat(room,now,resolve=redeem){
    return reply(200);
   }
   if(action!=='chat-send')return reply(404);
-  if(muted.has(person.id))return fail(403,'The host muted you for this room.');
+  if(muted.has(person.id))return fail(403,'The host muted you for this stream.');
   const text=typeof data.text==='string'?data.text.trim():'';
   if(!text||text.length>280||/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(text))return fail(400,'Use 1 to 280 characters on one line.');
   const prev=last.get(person.id),at=now();

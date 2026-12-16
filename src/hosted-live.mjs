@@ -118,7 +118,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,canGi
 }
 let active;
 export function hostedGiftRequest(...args){
- if(!active)throw Object.assign(Error('Reopen the LIVE room.'),{status:409});
+ if(!active)throw Object.assign(Error('Reopen the stream on Dinn.'),{status:409});
  return active.review(...args);
 }
 export function hostedLive(req,res){

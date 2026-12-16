@@ -151,7 +151,7 @@ form.onsubmit=e=>{
  saveDraft();
  if(e.submitter?.value==='room'){
   channel='';
-  if(!$('startRoom').hidden)form.dispatchEvent(new Event('room-start'));
+  if(!$('startRoom').hidden&&!$('startRoom').disabled)form.dispatchEvent(new Event('room-start'));
   return;
  }
  if(e.submitter?.value==='viewer'){location.hash='viewer';return}
@@ -184,15 +184,22 @@ async function request(action){
  return r.json();
 }
 function listing(){
- $('startRoom').textContent=$('listed').checked?'Open public room':'Open link-only room';
+ $('visibilityNote').textContent=$('listed').value==='public'?'Your stream and Dinn profile appear in Community while live.':'Anyone with your link can watch. Your stream stays out of Community.';
 }
 $('listed').onchange=listing;
+function readiness(s={}){
+ const ready=!!(s.login&&s.roomStatus&&s.status==='live');
+ form.dataset.ready=String(!hostedRoom||ready);
+ $('startRoom').disabled=form.dataset.busy==='true'||form.dataset.ready!=='true';
+ $('streamHint').textContent=!hostedRoom?'Local test. No Twitch broadcast will start.':!s.login?'Connect Twitch to go live on Dinn.':ready?'Your Twitch broadcast is live. Share it on Dinn.':s.status==='offline'?'Start streaming on Twitch first. Dinn checks automatically.':'Waiting for Twitch to confirm your stream.';
+}
+readiness();
 function showConnection(s){
- $('listingOption').hidden=!hostedRoom||!s.roomStatus||!s.login;
- if($('listingOption').hidden||linked!==s.login){$('listed').checked=false;listing()}
-
+ if(linked!==(s.login||'')){$('listed').value='link';listing()}
+ readiness(s);
  form.dataset.roomStatus=s.roomStatus?'verified':'manual';
  const login=s.login||'';
+ fields.channel.closest('label').hidden=!!login;
  if(linked!==login){
   stop();linked=login;fields.channel.value=login;fields.channel.readOnly=!!login;saveDraft();
  }
@@ -208,7 +215,7 @@ async function poll(initial=false){
  const run=++version;
  if(($('studio').hidden&&$('viewer').hidden)||(document.hidden&&initial!==true)){
   if(!$('viewer').hidden)$('viewerInfo').textContent='@'+channel+' · Status unavailable';
-  if(linked){identity.dataset.live='false';identity.textContent='Checking Twitch…'}
+  if(linked){identity.dataset.live='false';identity.textContent='Checking Twitch…';readiness({login:linked})}
   return;
  }
  if(location.hostname!=='localhost'&&!hostedRoom){
@@ -224,12 +231,12 @@ async function poll(initial=false){
  }catch{
   if(run!==version)return;
   if(!$('viewer').hidden)$('viewerInfo').textContent='@'+channel+' · Status unavailable';
-  identity.dataset.live='false';identity.textContent='Twitch status unavailable';
+  identity.dataset.live='false';identity.textContent='Twitch status unavailable';readiness({login:linked});
  }
  if(!document.hidden)timer=setTimeout(poll,30000);
 }
 connect.onclick=async()=>{
- const run=++version;clearTimeout(timer);connect.disabled=true;
+ const run=++version;clearTimeout(timer);connect.disabled=true;readiness();
  try{
   if(linked){
    const s=await request('disconnect');
