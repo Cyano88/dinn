@@ -1,3 +1,5 @@
+import {mountLive} from './live-hub.js';
+import {mountRail} from './rail.js';
 import {policyLink} from './policy-link.js';
 import {approvesReview,requestsFreshQuote,changedStockTerms,cancelsReview,cancelStockReviewMessage} from './trade-replies.js';
 import {createBaseAssets} from './base-creator-assets.js';
@@ -126,6 +128,12 @@ mountGiftInbox($('gift-inbox'),()=>({user,wallet:account,provider,sendTransactio
  const {signature}=await walletSignTypedData(typed,{address:account});
  return signature;
 });
+const showLive=mountLive($('live-view'),target=>view('live',target));
+$('community-view').addEventListener('click',e=>{
+ const a=e.target.closest('a.member-live,a.live-card');
+ if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+ e.preventDefault();view('live',a.hash.slice(1));
+});
 const showCommunity=mountCommunity($('community-view'),()=>user,community=>savePage('community',community));
 window.addEventListener('dinn:open-my-profile',()=>{if(user)view('community','self');});
 function savePage(name,community=null){
@@ -139,7 +147,7 @@ function savePage(name,community=null){
  }
  window.history.replaceState({...window.history.state,dinnPage:{name,community,owner:user}},'',url);
 }
-function view(name,member){if(name!=='launches'&&launchesView&&!$('launches-view').hidden)launchesView.leaveTokenPage();savePage(name,name==='community'?member:null);showCommunity(name==='community',member);if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','tools','agent-access','integrate','community','fee-rewards','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='fee-rewards'?'Fee rewards':name==='feedback-feed'?'Feedback feed':name==='tools'?'Dinn tools':name==='agent-access'?'Agent access':name==='integrate'?'Integrate Dinn':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh();if(name==='launches'){launchesView?.activate();}else launchesView?.deactivate();requestAnimationFrame(revealActiveMobileTab);}
+function view(name,member){if(name!=='launches'&&launchesView&&!$('launches-view').hidden)launchesView.leaveTokenPage();savePage(name,['community','live'].includes(name)?member:null);showLive(name==='live',name==='live'?member:null);showCommunity(name==='community',member);if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','live','tools','agent-access','integrate','community','fee-rewards','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='live'?'Dinn LIVE':name==='fee-rewards'?'Fee rewards':name==='feedback-feed'?'Feedback feed':name==='tools'?'Dinn tools':name==='agent-access'?'Agent access':name==='integrate'?'Integrate Dinn':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh();if(name==='launches'){launchesView?.activate();}else launchesView?.deactivate();requestAnimationFrame(revealActiveMobileTab);}
 
 function scrollChat(){requestAnimationFrame(()=>$('chat-thread').scrollTop=$('chat-thread').scrollHeight);}
 
@@ -441,8 +449,9 @@ function positionHeaderActions() {
   else workspaceHeader.append(headerActions);
 }
 const dock=$('mobile-dock'),more=$('more-pages'),sheet=$('more-sheet');
+mountRail(sidebarNav);
 const pages=[...sidebarNav.children];
-const primary=['assistant','launches','wallet','community'];
+const primary=['assistant','launches','live','wallet','community'];
 const compact=phoneHeader;
 function revealActiveMobileTab(){
  more.classList.toggle('active',!!sheet.querySelector('[aria-current="page"]'));
@@ -1723,7 +1732,7 @@ let launchesOwner=user;window.addEventListener('launchflow:auth',event=>{const d
 
 let restoredPageOwner=null;
 window.addEventListener('launchflow:auth',()=>{
- if(!user){restoredPageOwner=null;return;}
+ if(!user){showLive(false);restoredPageOwner=null;return;}
  if(restoredPageOwner===user)return;
  restoredPageOwner=user;
  if(new URLSearchParams(location.search).get('studioError')==='session'){
@@ -1731,20 +1740,12 @@ window.addEventListener('launchflow:auth',()=>{
   recordSetupReply('Open Dinn LIVE','Your studio session could not start. Allow site cookies and reopen the studio.');
   return;
  }
- if(location.protocol==='https:'&&new URLSearchParams(location.search).get('live')==='studio'){
-  linkedMember=null;
-  const reconnect=new URLSearchParams(location.search).get('reconnect')==='twitch';
-  const owner=user;
-  void (async()=>{
-   const {getAccessToken}=await import('/auth/entry.js');
-   const token=await getAccessToken();
-   if(user!==owner||!token)throw Error();
-   const res=await fetch('/live/access',{method:'POST',headers:{Authorization:'Bearer '+token}});
-   if(!res.ok||user!==owner)throw Error();
-   if(new URLSearchParams(location.search).get('live')!=='studio')return;
-   location.replace('/live/?authorized=1'+(reconnect?'&twitch=expired':'')+'#studio');
-  })().catch(()=>{if(owner===user&&new URLSearchParams(location.search).get('live')==='studio'){view('assistant');recordSetupReply('Open Dinn LIVE','Could not open the private studio. Check your admin account and connection.');}});
-  return;
+ const liveRoute=new URLSearchParams(location.search).get('live');
+ if(['discover','studio'].includes(liveRoute)){
+  if(new URLSearchParams(location.search).get('reconnect')==='twitch'){
+   const url=new URL(location.href);url.searchParams.set('twitch','expired');window.history.replaceState(window.history.state,'',url);
+  }
+  linkedMember=null;view('live',liveRoute==='studio'?'studio':null);return;
  }
  if((location.hostname==='localhost'&&/^#live-(join|chat)=/.test(location.hash))||
     (location.protocol==='https:'&&/^#live-(join|chat)=/.test(location.hash))){

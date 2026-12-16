@@ -17,7 +17,7 @@ function harness(config={},host="dinnlabs.com",online=false){
  async function call(url,{cookie='',body,token,origin=site}={}){
   const req=Readable.from(body?[JSON.stringify(body)]:[]);
   Object.assign(req,{url,method:body?'POST':'GET',headers:{origin,host,cookie,'content-type':'application/json',authorization:'Bearer '+token}});
-  const res={headers:{},setHeader(k,v){this.headers[k]=v},writeHead(status,headers){this.status=status;Object.assign(this.headers,headers)},end(data){this.body=data}};
+  const res={headers:{},getHeader(k){return this.headers[k]},setHeader(k,v){this.headers[k]=v},writeHead(status,headers){this.status=status;Object.assign(this.headers,headers)},end(data){this.body=data}};
   await router(req,res);
   res.cookie=res.headers['Set-Cookie']?.split(';')[0];
   return res;
@@ -96,4 +96,22 @@ test('hosted stream creation requires a matching live Twitch broadcast even for 
   if(online)assert.ok(JSON.parse(result.body).link.startsWith(site+'/live/watch/#'));
   else assert.match(result.body,/Start streaming on Twitch first/);
  }
+});
+
+test('dashboard can embed public streams and authorized studio only',async()=>{
+ const call=harness();
+ assert.equal(JSON.parse((await call('/live/access',{token:'viewer'})).body).allowed,false);
+ assert.equal(JSON.parse((await call('/live/access',{token:'operator'})).body).allowed,true);
+ assert.equal((await call('/live/?dashboard=1')).status,403);
+ const {cookie}=await call('/live/access',{token:'operator',body:{}});
+ for(const path of ['/live/?dashboard=1','/live/watch/?dashboard=1']){
+  const page=await call(path,{cookie});
+  assert.match(page.headers['Content-Security-Policy'],/frame-ancestors 'self'/);
+  assert.match(page.body,/<header hidden>/);
+ }
+ assert.equal((await call('/live/player.html')).status,200);
+});
+test('quality follows the stream and deduplicates available resolutions',async()=>{
+ const {qualityOptions}=await import('./catalog.mjs');
+ assert.deepEqual(qualityOptions(['720p60','auto','720p60',null,'audio_only',{group:'chunked',name:'1080p60 (source)'}]).map(x=>x.label),['Auto','720p60','1080p60 (Source)']);
 });

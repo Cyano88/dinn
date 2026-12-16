@@ -54,3 +54,45 @@ export function viewerSplit(available,budget,count){
  const each=pool/BigInt(count),sent=each*BigInt(count);
  return {each:fmt(each),sent:fmt(sent),keep:fmt(total-sent),remainder:fmt(pool-sent)};
 }
+
+export function qualityOptions(list){
+ const result=new Map();
+ if(!Array.isArray(list))return [];
+ for(const q of list){
+  const id=typeof q==='string'?q:q?.group;
+  if(typeof id!=='string'||!(/^(auto|chunked|source|[0-9]{2,4}p[0-9]{0,3})$/i.test(id)))continue;
+  const name=typeof q?.name==='string'?q.name.trim():'';
+  const source=/^(chunked|source)$/i.test(id);
+  const label=id.toLowerCase()==='auto'?'Auto':source?
+   (/^\d{2,4}p\d{0,3}/i.test(name)?name.split(' ')[0]+' (Source)':'Source'):
+   (/^\d{2,4}p\d{0,3}$/i.test(name)?name:id);
+  result.set(id,{id,label});
+ }
+ return [...result.values()].sort((a,b)=>Number(b.label==='Auto')-Number(a.label==='Auto'));
+}
+export function mountPlayer(box,channel){
+ const frame=document.createElement('iframe');
+ frame.title=channel+' on Twitch';frame.allowFullscreen=true;
+ frame.src=(hostedRoom?'/live':'')+'/player.html#'+channelName(channel);
+ const controls=document.createElement('label'),select=document.createElement('select');
+ controls.hidden=true;controls.className='qualityPicker';controls.append('Quality',select);
+ box.append(frame,controls);
+ let signature='';
+ function receive(event){
+  if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.type!=='dinn-quality')return;
+  const {choices,current}=event.data;
+  if(!Array.isArray(choices)||choices.length<2){controls.hidden=true;return}
+  const key=JSON.stringify(choices);
+  if(signature!==key){
+   select.replaceChildren(...choices.map(q=>new Option(q.label,q.id)));signature=key;
+  }
+  select.value=current||choices.find(q=>q.label==='Auto')?.id||'';
+  controls.hidden=!select.value;
+ }
+ select.onchange=()=>frame.contentWindow.postMessage({type:'dinn-set-quality',id:select.value},location.origin);
+ window.addEventListener('message',receive);
+ const cleanup=new MutationObserver(()=>{
+  if(!box.contains(frame)){window.removeEventListener('message',receive);cleanup.disconnect()}
+ });
+ cleanup.observe(box,{childList:true});
+}

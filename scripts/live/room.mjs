@@ -1,6 +1,6 @@
 import {hostedRoom,viewerSplit} from './catalog.mjs';
 import {mountChat} from './chat-ui.mjs';
-import {playerUrl,giftExample} from './catalog.mjs';
+import {mountPlayer,giftExample} from './catalog.mjs';
 const $=id=>document.getElementById(id);
 const host=!!$('settings');
 const hosted=hostedRoom;
@@ -13,9 +13,7 @@ function player(){
   box.replaceChildren();return;
  }
  if(box.firstChild)return;
- const frame=document.createElement('iframe');
- frame.title=channel+' on Twitch';frame.src=playerUrl(channel,location.hostname);frame.allowFullscreen=true;
- box.append(frame);
+ mountPlayer(box,channel);
 }
 let directoryTimer;
 async function alternatives(id){

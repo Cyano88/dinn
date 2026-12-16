@@ -673,3 +673,53 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
 .member-row:has(.member-live) .member-avatar{outline:2px solid #bd2039;outline-offset:2px}
 .member-live{top:49px;left:0}
 .member-live::before{content:"";position:absolute;inset:-6px}
+
+.rail-toggle,.rail-glyph{display:none}
+.rail-glyph{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+@media(min-width:601px){
+ #workspace{transition:grid-template-columns .22s ease}
+ #workspace .sidebar{position:relative;overflow-y:auto;overflow-x:hidden}
+ .sidebar .nav{white-space:nowrap;flex-shrink:0}
+ .rail-toggle{display:grid;place-items:center;position:absolute;right:12px;top:24px;border:none;background:none;width:38px;height:38px;border-radius:10px;color:#536258}
+ .rail-toggle:hover{background:#e9efea}
+ .rail-toggle svg{display:block}
+ #workspace.rail-closed{grid-template-columns:74px minmax(0,1fr)}
+ #workspace.rail-closed .sidebar{padding-inline:12px}
+ .rail-closed .sidebar .brand{visibility:hidden}
+ .rail-closed .rail-toggle{right:18px}
+ #workspace.rail-closed .sidebar :is(.nav,.new,.aside-support){display:flex;justify-content:center;align-items:center;gap:0;font-size:0!important;line-height:0;width:100%;padding:0;height:43px;min-height:43px}
+ .rail-closed .sidebar :is(.vip-status,.vip-check,.vip-preview span){display:none}
+ .rail-closed .sidebar .rail-glyph{display:block}
+}
+@media(max-width:600px){
+ #workspace #mobile-dock{grid-template-columns:1fr 1fr .68fr .8fr 1.18fr .6fr}
+ #workspace #mobile-dock button{font-size:clamp(9px,2.55vw,12px)}
+ #mobile-dock [data-view=live]{font-size:0!important;line-height:0}
+ #mobile-dock [data-view=live]:after{content:'LIVE';line-height:1.25;font-size:clamp(9px,2.55vw,12px)}
+ #mobile-dock [data-view=live] svg{display:block}
+ #mobile-dock [data-view=live]{gap:2px}
+}
+#live-view{padding:clamp(14px,3vw,40px);max-width:1600px;margin:0 auto}
+#live-view.watching{display:flex;flex-direction:column;padding:0;max-width:none}
+#live-view[hidden]{display:none}
+.stream-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
+.stream-bar h2{font-size:24px;letter-spacing:-.04em;margin:0}
+.stream-bar button,.stream-state button{border:0;border-radius:12px;font:inherit;font-size:14px;font-weight:600;background:#1c2b22;color:white;padding:11px 16px}
+.stream-bar .stream-back,.stream-state button{background:none;color:#26553a}
+.watching .stream-bar{margin:0}
+.stream-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:26px 18px}
+.stream-card{display:grid;min-width:0;gap:5px;text-decoration:none;color:#1c2b22}
+.stream-card strong{margin-top:7px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:17px}
+.stream-card>span{color:#57685d;font-size:14px}
+.stream-cover{position:relative;aspect-ratio:16/9;background:#edf2ec url('/brand/dinn-mark-dark.svg') center/36px no-repeat;overflow:hidden;border-radius:15px}
+.stream-cover img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .22s}
+.stream-card:hover img{transform:scale(1.03)}
+.stream-cover :is(b,span){position:absolute;left:11px;background:#14231de0;color:white;padding:4px 8px;border-radius:6px;font-size:12px}
+.stream-cover b{top:11px;background:#b81f38}
+.stream-cover span{bottom:11px}
+.stream-state:not(:empty){display:grid;justify-items:center;align-content:center;min-height:38vh;color:#526458}
+.stream-frame{width:100%;border:none;flex:1;min-height:0}
+.studio-wait{height:170px;width:280px;border-radius:16px}
+#live-view .waiting{background:linear-gradient(105deg,#eff3ef 30%,#fafcfa 50%,#eff3ef 70%) 0 0/240% 100%;animation:stream-wait 1.4s linear infinite}
+@keyframes stream-wait{to{background-position:-180% 0}}
+@media(prefers-reduced-motion:reduce){#workspace,.stream-cover img{transition:none}#live-view .waiting{animation:none}}

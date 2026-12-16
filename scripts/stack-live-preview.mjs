@@ -22,6 +22,8 @@ export function createPreview({resolveChat}={}){
     ['/room.mjs',['text/javascript','live/room.mjs']],
     ['/earnings.mjs',['text/javascript','live/earnings.mjs']],
     ['/app.mjs',['text/javascript','live/app.mjs']],
+    ['/player.html',['text/html; charset=utf-8','live/player.html']],
+    ['/player.mjs',['text/javascript','live/player.mjs']],
     ['/catalog.mjs',['text/javascript','live/catalog.mjs']],
     ['/live.css',['text/css','live/live.css']],
     ['/dm.woff2',['font/woff2','../public/fonts/dm-sans-latin-wght-normal.woff2']],
@@ -47,7 +49,7 @@ export function createPreview({resolveChat}={}){
       return rooms.handle(req,res,true,twitch.roomStatus);
     }
     if(req.url.startsWith('/rooms/'))return rooms.handle(req,res,owner);
-    if(!owner&&!['/','/chat-ui.mjs','/catalog.mjs','/room.mjs','/live.css','/dm.woff2','/mark.svg'].includes(req.url)){
+    if(!owner&&!['/','/player.mjs','/player.html','/chat-ui.mjs','/catalog.mjs','/room.mjs','/live.css','/dm.woff2','/mark.svg'].includes(req.url)){
       res.writeHead(404);res.end();return;
     }
     if(req.url.startsWith('/studio/stack-fees?')){
@@ -71,7 +73,7 @@ export function createPreview({resolveChat}={}){
     try {
       const file = await readFile(new URL(route[1],import.meta.url));
       res.writeHead(200,{'Content-Type':route[0],'Cache-Control':'no-store','Referrer-Policy':'strict-origin',
-        'Content-Security-Policy':"default-src 'self'; img-src 'self' https://pbs.twimg.com; frame-src https://player.twitch.tv; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"});
+        'Content-Security-Policy':path==='/player.html'?"default-src 'self'; script-src 'self' https://player.twitch.tv/js/embed/v1.js; frame-src https://player.twitch.tv; frame-ancestors 'self'; form-action 'none'; base-uri 'none'":"default-src 'self'; img-src 'self' https://pbs.twimg.com; frame-src 'self' https://player.twitch.tv; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"});
       res.end(file);
     } catch {res.writeHead(500);res.end();}
   })}

@@ -7,7 +7,7 @@ import {createRooms} from '../scripts/live/rooms.mjs';
 import {twitchApi} from '../scripts/live/twitch.mjs';
 
 
-const assets=new Set(['app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
+const assets=new Set(['player.html','player.mjs','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
 async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
@@ -33,7 +33,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,canGi
   res.setHeader('Cache-Control','private, no-store');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Robots-Tag','noindex, nofollow');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://pbs.twimg.com https://static-cdn.jtvnw.net; frame-src https://player.twitch.tv; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://pbs.twimg.com https://static-cdn.jtvnw.net; frame-src 'self' https://player.twitch.tv; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
   const reject=(code=404)=>{res.writeHead(code);res.end()};
   const redirect=location=>{res.writeHead(303,{location});res.end()};
   if(req.headers.host!==configured.host){
@@ -43,13 +43,16 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,canGi
    return reject(403);
   }
   const path=req.url.split('?')[0];
+  const dashboard=(path==='/live/'||path==='/live/watch/')&&new URL(req.url,site).searchParams.get('dashboard')==='1';
+  if(dashboard)res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy').replace("frame-ancestors 'none'","frame-ancestors 'self'"));
   const post=req.method==='POST';
   if(!post&&req.method!=='GET')return reject(405);
   if(post&&req.headers.origin!==site)return reject(403);
   const cookie=req.headers.cookie?.match(/(?:^|; *)dinn_studio=([a-f0-9]{64})(?:;|$)/)?.[1];
-  if(path==='/live/access'&&post){
+  if(path==='/live/access'){
    const token=req.headers.authorization?.match(/^Bearer (\S{1,12000})$/)?.[1];
    const owner=token&&await verify(token).catch(()=>null);
+   if(!post){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({allowed:!!owner}))}
    if(!owner)return reject(403);
    sessions.delete(cookie);
    const id=randomBytes(32).toString('hex');
@@ -68,6 +71,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,canGi
   const asset=assets.has(file);
   if(!guest&&!asset&&!(sessions.get(cookie)?.until>now())){
    if(!post&&path==='/live/twitch/callback')return redirect('/?live=studio&reconnect=twitch');
+   if(dashboard)return reject(403);
    if(!post&&path==='/live/')return redirect(new URL(req.url,site).searchParams.has('authorized')?'/?studioError=session':'/?live=studio');
    return reject(403);
   }
@@ -104,6 +108,11 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,canGi
   if(post||(!asset&&local!=='/'))return reject();
   const name=asset?file:guest?'guest.html':'index.html';
   let data=await readFile(new URL('../scripts/live/'+name,import.meta.url),'utf8');
+  if(name==='player.html'){
+   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://player.twitch.tv/js/embed/v1.js; frame-src https://player.twitch.tv; frame-ancestors 'self'; form-action 'none'; base-uri 'none'");
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(data);
+  }
+  if(dashboard)data=data.replace('<header>','<header hidden>');
   if(!asset)data=data.replaceAll('/mark.svg','/brand/dinn-mark-dark.svg').replaceAll('src="/','src="/live/').replaceAll('href="/live.css','href="/live/live.css').replaceAll('/live/brand/','/brand/').replace('http://localhost:4178/#studio','/live/#studio');
   if(name==='live.css')data=data.replace('/dm.woff2','/fonts/dm-sans-latin-wght-normal.woff2');
   res.writeHead(200,{'Content-Type':(asset?(file.endsWith('.css')?'text/css':'text/javascript'):'text/html')+'; charset=utf-8'});

@@ -1,5 +1,5 @@
 import {hostedRoom} from './catalog.mjs';
-﻿import {shows,selectShows,channelName,playerUrl} from './catalog.mjs';
+﻿import {shows,selectShows,channelName,mountPlayer} from './catalog.mjs';
 const $=id=>document.getElementById(id);
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
 const palette=[['#ffb5b0','#a41948'],['#c8f58e','#174535'],['#b6d4ff','#1748b8'],['#d5c4ff','#5129a5'],['#ffcf72','#af4215'],['#28333c','#f9e4bd']];
@@ -130,9 +130,7 @@ function layout(){
   return;
  }
  if(target.firstElementChild)return;
- const frame=el('iframe','');frame.src=playerUrl(channel,location.hostname);
- frame.title=channel+' on Twitch';frame.allowFullscreen=true;
- cover.hidden=true;target.append(frame);
+ cover.hidden=true;mountPlayer(target,channel);
  if(!watching)$('status').textContent=linked?'Twitch connected':'Channel unverified';
 }
 form.oninput=e=>{
@@ -163,13 +161,18 @@ observer.observe(stage);observer.observe($('viewerStage'));
 let linked='',version=0,timer;
 const connect=$('connect'),identity=$('identity');
 const result=new URLSearchParams(location.search).get('twitch');
+const returningToDashboard=hostedRoom&&result&&window.top===window&&sessionStorage.getItem('dinn-studio-return');
+if(returningToDashboard){
+ sessionStorage.removeItem('dinn-studio-return');
+ location.replace('/?live=studio&twitch='+encodeURIComponent(result));
+}
 let connectionNote=({
  expired:'Twitch sign-in expired. Connect again.',
  cancelled:'Twitch sign-in cancelled.',
  failed:'Could not verify your Twitch account. Connect again.'
 })[result]||'';
-if(result){
- history.replaceState(null,'',location.pathname+'#studio');
+if(result&&!returningToDashboard){
+ history.replaceState(null,'',location.pathname+(window.top===window?'':'?dashboard=1')+'#studio');
  const saved=sessionStorage.getItem('dinn-show');
  sessionStorage.removeItem('dinn-show');
  if(saved){
@@ -244,7 +247,10 @@ connect.onclick=async()=>{
   }else{
    sessionStorage.setItem('dinn-show',JSON.stringify([fields.title.value,fields.category.value]));
    const s=await request('start');
-   if(run===version)location.assign(s.url);
+   if(run===version){
+    if(window.top!==window){sessionStorage.setItem('dinn-studio-return','1');window.top.location.assign(s.url)}
+    else location.assign(s.url);
+   }
   }
  }catch{identity.textContent='Unable to update Twitch. Try again.';identity.dataset.live='false'}
  finally{connect.disabled=false}

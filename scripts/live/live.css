@@ -285,3 +285,9 @@ body:has(#studio:not([hidden]) #pollRoom:not([hidden])) nav{width:min(1380px,94%
 
 #example.giftDemo{background:#f4f4f4;border:1px dashed #aab4af}
 #linkClock{display:inline-block;margin-top:8px;font-variant-numeric:tabular-nums;color:#205139}
+
+.playerShell{background:#101412;overflow:hidden}
+.playerShell #twitchPlayer,.playerShell iframe{height:100dvh;width:100%;display:block;border:0}
+.qualityPicker{background:#fcfdfb;display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:0;padding:6px 4px;color:#44544a;font-size:14px;font-weight:500}
+.qualityPicker select{font:inherit;font-weight:650;margin:0;width:auto;min-height:40px;border:1px solid #dae3dc;border-radius:20px;padding:6px 12px;color:#1c3326;background:white;cursor:pointer}
+@media(max-width:600px){.qualityPicker select{min-height:44px;font-size:16px}}
