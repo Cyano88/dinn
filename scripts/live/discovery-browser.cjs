@@ -8,7 +8,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   page.setDefaultTimeout(4500);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  let fail=false,deleted=false,releaseShows;
+  let fail=false,deleted=0,releaseShows;
+  const entries=['Saturday session','Sunday show'].map((title,i)=>({id:'archive-test'+i,title,expiresAt:new Date(Date.now()+172800000).toISOString()}));
   const holdShows=new Promise(done=>releaseShows=done);
   await page.route('**/*',async r=>{
    const path=new URL(r.request().url()).pathname;
@@ -19,10 +20,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    if(path==='/live/studio/shows')return r.fulfill({json:{shows:[]}});
    if(path==='/live/studio/schedule'){
     if(r.request().method()==='POST'){
-     assert.deepEqual(r.request().postDataJSON(),{action:'discard',id:'archive-test'});
-     deleted=true;return r.fulfill({json:{ok:true}});
+     assert.deepEqual(r.request().postDataJSON(),{action:'discard',id:'archive-test'+deleted});
+     deleted++;return r.fulfill({json:{ok:true}});
     }
-    return r.fulfill({json:{events:[],archived:deleted?[]:[{id:'archive-test',title:'Saturday session',expiresAt:new Date(Date.now()+172800000).toISOString()}]}});
+    return r.fulfill({json:{events:[],archived:entries.slice(deleted)}});
    }
    if(path==='/live/access')return r.fulfill({json:{allowed:true}});
    if(path==='/live/program')return r.fulfill({json:{}});
@@ -85,15 +86,22 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   const after=await page.locator('.stream-state').boundingBox();
   console.log(width,before,after);
   assert(Math.abs(before.height-after.height)<4);
-  assert.match(await page.locator('.archive-countdown').innerText(),/^Deletes in 48h/);
-  assert.equal((await page.locator('.archived-shows button').first().boundingBox()).y,(await page.locator('.delete-show').boundingBox()).y);
+  assert.match(await page.locator('.archive-countdown').first().innerText(),/^Deletes in 48h/);
+  assert.equal((await page.locator('.archived-shows button').first().boundingBox()).y,(await page.locator('.delete-show').first().boundingBox()).y);
   await shot('archive');
-  await page.locator('.delete-show').click();
+  await page.locator('.delete-show').first().click();
   await page.locator('dialog').getByText('Cancel').click();
   assert(!deleted);
+  await page.locator('.delete-show').first().click();
+  await page.locator('dialog').getByText('Delete permanently').click();
+  await page.waitForSelector('.archived-shows[open] article:only-child');
+  assert(await page.getByText('Sunday show').isVisible());
+  assert(await page.locator('.show-actions').isVisible());
   await page.locator('.delete-show').click();
   await page.locator('dialog').getByText('Delete permanently').click();
-  await page.waitForSelector('.archived-shows',{state:'detached'});
+  await page.waitForSelector('.archived-shows[open] .archive-empty');
+  assert(await page.locator('.show-actions').isVisible());
+  await shot('archive-empty');
   assert(deleted);
   await page.evaluate(()=>window.show(true,'studio'));
   await page.waitForSelector('.studio-loading');

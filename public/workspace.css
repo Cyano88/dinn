@@ -974,3 +974,5 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
  .ghost-topics .tape{margin-top:28px}
 }
 @media(prefers-reduced-motion:reduce){#live-view .waiting::after{display:none}.studio-loading{animation:none;opacity:1}}
+
+.archived-shows .archive-empty{display:block;padding:10px 0 18px;font-size:13px;color:#56635a}

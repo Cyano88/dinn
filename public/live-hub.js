@@ -57,8 +57,9 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     if(!res.ok)throw Error();return res.json();
    }));
    if(run!==version)return;
+   const wasOpen=keep&&!!program.sections.querySelector('.archived-shows[open]');
    program.sections.replaceChildren();
-   async function changeVisibility(item,restore,discard=false){
+   async function changeVisibility(item,restore,discard=false,tile=null){
     if(run!==version)return;
     const dialog=el('dialog','air-dialog show-review');
     dialog.setAttribute('aria-labelledby','show-review-title');
@@ -82,7 +83,19 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
       const result=await res.json();
       if(!res.ok||!result.ok)throw Error(result.error||'Could not update your shows.');
       dialog.close('saved');
-      if(run===version){mine.focus();await myShows(run,true)}
+      if(run!==version||getOwner()!==owner)return;
+      if(discard&&tile?.isConnected){
+       const row=tile.parentElement,summary=row.previousElementSibling;
+       const neighbor=tile.nextElementSibling||tile.previousElementSibling;
+       tile.remove();
+       summary.textContent='Archived shows ('+row.childElementCount+')';
+       if(!neighbor)row.append(el('span','archive-empty','No archived shows.'));
+       (neighbor?.querySelector('button')||summary).focus({preventScroll:true});
+       clearTimeout(archiveTimer);
+       countdown();
+       return;
+      }
+      await myShows(run,true);
      }catch(e){error.textContent=e.message||'Try again.'}
     };
     spin(confirmAction,[keep]);
@@ -114,7 +127,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
       remove.onclick=()=>changeVisibility(item,archived);tile.append(remove);
       if(archived){
        const discard=el('button','delete-show','Delete permanently');
-       discard.onclick=()=>changeVisibility(item,false,true);
+       discard.onclick=()=>changeVisibility(item,false,true,tile);
        tile.append(discard);
       }
      }
@@ -122,6 +135,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     }
     if(archived){
      const details=el('details','archived-shows');
+     details.open=wasOpen;
      details.append(el('summary','',title+' ('+items.length+')'),row);
      program.sections.append(details);
     }else program.sections.append(el('h2','',title),row);
@@ -129,16 +143,19 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    group('Your schedule',schedule.events,true);group('Your shows',info.shows,false);
    const archived=schedule.archived||[];
    group('Archived shows',archived,false,true);
-   const deadline=Math.min(...archived.map(item=>Date.parse(item.expiresAt)));
+
    const clockOffset=Number.isFinite(schedule.serverNow)?schedule.serverNow-Date.now():0;
    function countdown(){
     if(run!==version||!mineOpen||owner!==getOwner())return;
     const now=Date.now()+clockOffset;
+    let deadline=Infinity;
     for(const time of program.sections.querySelectorAll('.archive-countdown')){
+     deadline=Math.min(deadline,Date.parse(time.dateTime));
      const minutes=Math.ceil((Date.parse(time.dateTime)-now)/60000);
      time.textContent=minutes<=0?'Expired':minutes<60?'Deletes in '+minutes+'m':'Deletes in '+Math.floor(minutes/60)+'h'+(minutes%60?' '+minutes%60+'m':'');
      time.setAttribute('aria-label',time.textContent+'. '+time.title);
     }
+    if(!Number.isFinite(deadline))return;
     if(deadline>now){
      archiveTimer=setTimeout(countdown,Math.min(60000,deadline-now));
      return;
@@ -151,7 +168,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
      else archiveTimer=setTimeout(()=>{if(run===version)void myShows(run,true)},3000);
     }
    }
-   if(Number.isFinite(deadline))countdown();
+   countdown();
    const plan=el('button','plan-show','Schedule a show');plan.onclick=()=>prepare(plan,'plan','new');
    const start=el('button','start-show','Create your first show');
    start.onclick=()=>prepare(start);
