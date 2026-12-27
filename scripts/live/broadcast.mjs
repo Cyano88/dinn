@@ -70,7 +70,7 @@ export function mountBroadcast(form,refresh,authorize){
  $('shareScreen').onclick=()=>preview(true);
  cam.onchange=()=>preview(false);
  mic.onchange=()=>preview(screen);
- close.onclick=()=>session?.live?failed('Broadcast stopped.'):stop();
+ close.onclick=()=>session?.live?$('endRoom').click():stop();
  $('authorizeBroadcast').onclick=()=>{stop();return authorize()};
  form.addEventListener('keydown',e=>{
   if(stream&&e.key==='Enter'&&e.target.tagName==='INPUT')e.preventDefault();
@@ -99,7 +99,8 @@ export function mountBroadcast(form,refresh,authorize){
     const {width,height}=stream.getVideoTracks()[0].getSettings();
     const fullHD=width>=1920&&height>=1080;
     const params=new URLSearchParams({quality:fullHD?'1080':'720',channel:data.channel,listed:Number(data.listed),show:data.showId||'',cover:data.showCover?1:0,category:data.category});
-    if(data.eventId){params.set('event',data.eventId);params.set('revision',data.revision)}
+    if(data.resumeKey)params.set('resume',data.resumeKey);
+    else if(data.eventId){params.set('event',data.eventId);params.set('revision',data.revision)}
     const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/live/broadcast?'+params);
     const current=session={ws,reject,timer:setTimeout(()=>failed('Twitch did not confirm the stream. Try again.'),75000)};
     draw();

@@ -154,7 +154,7 @@ function starting(busy){
  button.disabled=busy||$('settings').dataset.ready!=='true';
  if(busy)button.setAttribute('aria-busy','true');
  else button.removeAttribute('aria-busy');
- button.textContent=busy?'Going live…':'Go live on Dinn';
+ button.textContent=!busy&&$('settings').recovery?'Resume live':busy?'Going live…':'Go live on Dinn';
 }
 function connected(){
  clearTimeout(openingTimer);
@@ -449,7 +449,23 @@ function showNext(){
 moment.onfocusin=()=>clearTimeout(momentTimer);
 moment.onfocusout=()=>{clearTimeout(momentTimer);momentTimer=setTimeout(showNext,1500)};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearMoments()});
-function subscribe(id){
+function interrupted(){
+ ended('Broadcast interrupted.');
+ const button=document.createElement('button');
+ button.type='button';button.id='resumeStudio';button.textContent='Resume live';
+ button.className='primary';
+ button.onclick=()=>window.top.location.reload();
+ const form=$('settings');
+ form.toggleAttribute('data-recovery',true);
+ $('streamRecovery').hidden=false;
+ $('recoveryState').textContent='Interrupted';
+ $('recoveryTitle').textContent=$('roomTitle').textContent||'Return to Studio';
+ $('discardLive').hidden=true;
+ $('roomInfo').textContent='';
+ $('startRoom').before(button);
+ $('startRoom').hidden=true;
+}
+function subscribe(id,retries=0){
  clearMoments();
  support?.reset();
  stock='';viewers=[];picked.clear();lastExample=null;
@@ -495,20 +511,38 @@ function subscribe(id){
   if(moment.hidden)showNext();
  });
  stream.addEventListener('chat',e=>{if(stream===source)chat.receive(JSON.parse(e.data))});
+ let waiting=retries>0;
+ stream.addEventListener('reconnecting',()=>{
+  if(source!==stream)return;
+  if(host)return interrupted();
+  waiting=true;connected();
+  $('roomInfo').textContent='Waiting for the host to reconnect...';
+  $('summaryToggle').textContent='Reconnecting';
+  $('broadcast').dataset.live='false';
+  $('heart').disabled=true;
+ });
  stream.addEventListener('ended',()=>{if(source===stream)ended()});
  stream.onerror=()=>{
   if(source!==stream)return;
   clearMoments();
-  if(source.readyState===EventSource.CLOSED)return ended('Stream unavailable. Check the link or try again later.');
+  if(hosted&&host&&source.readyState===EventSource.CLOSED)return interrupted();
+  if(hosted&&!host&&source.readyState===EventSource.CLOSED&&retries<6){
+   setTimeout(()=>{if(source===stream)subscribe(id,retries+1)},Math.min(1000*2**retries,10000));
+  }else if(source.readyState===EventSource.CLOSED)return ended('Stream unavailable. Check the link or try again later.');
   if(host){recipients.clear();linkedSeats=[];$('connectedSeats').replaceChildren();$('liveRecipients').hidden=true;giftLink()}
   else{$('pollPanel').inert=true;$('liveChat').inert=true;clearInterval(expiryTimer);$('viewerOptIn').hidden=true;$('giftReconnect').hidden=false}
-  reserve?.reset();support?.update(null);connected();$('roomInfo').textContent='Reconnecting\u2026';
+  reserve?.reset();support?.update(null);connected();if(!waiting)$('roomInfo').textContent='Reconnecting\u2026';
   if(host&&$('pollRoom').hidden){starting(false);$('startRoom').hidden=true;$('roomInfo').append(stopWaiting)}
  };
  stream.onmessage=e=>{
   if(source!==stream)return;
   connected();
+  retries=0;
   const s=JSON.parse(e.data);
+  if(waiting&&!host){
+   waiting=false;$('heart').disabled=false;$('heart').dispatchEvent(new Event('loadlikes'));
+   $('video').replaceChildren();
+  }
   if($('pollRoom').hidden){
    $('pollRoom').hidden=false;chat.open();
    if(host){
@@ -594,7 +628,7 @@ if(host){
  const saved=!hosted&&sessionStorage.getItem('activeRoom');
  if(saved){try{open(JSON.parse(saved))}catch{ended()}}
  $('settings').addEventListener('room-start',async()=>{
-  const data=Object.fromEntries(new FormData($('settings')));
+  let data=Object.fromEntries(new FormData($('settings')));
   if(!data.showId&&data.pilot?.trim()){data.showName=data.title;data.title=data.pilot.trim()}
   delete data.pilot;
   if($('settings').dataset.eventId){
@@ -603,6 +637,7 @@ if(host){
   }
   data.poll=$('enablePoll').checked;
   data.category=Number($('settings').elements.category.value);data.listed=$('settings').elements.streamAudience.value==='public';
+  if($('settings').recovery)data={...$('settings').recovery};
   if($('settings').dataset.busy==='true'||$('settings').dataset.ready!=='true')return;
   $('roomInfo').textContent='';starting(true);
   try{
@@ -613,6 +648,7 @@ if(host){
    const result=await post('start',data);
    if(native&&!media.active){await post(result.key+'/end',{});throw Error('Broadcast stopped.')}
    open(result);
+   if(data.resumeKey){$('settings').recovery=null;$('settings').removeAttribute('data-recovery');$('streamRecovery').hidden=true}
    $('settings').artwork?.clear();
    $('settings').elements.streamAudience.value='link';$('listingOption').dispatchEvent(new Event('change'));
   }catch(e){
@@ -627,7 +663,7 @@ if(host){
   catch{$('fallbackInvite').hidden=false;$('invite').select()}
  };
  $('settings').addEventListener('broadcast-lost',e=>{
-  if(source){void post(key+'/end',{}).catch(()=>{});ended(e.detail)}
+  if(source)interrupted();
  });
  $('endRoom').onclick=()=>{
   if($('pollRoom').hidden)document.body.append($('endDialog'));
@@ -636,7 +672,6 @@ if(host){
  };
  $('cancelEnd').onclick=()=>$('endDialog').close();
  $('confirmEnd').onclick=async()=>{
-  $('settings').broadcast?.stop();
   try{await post(key+'/end',{});ended()}catch{$('endDialog').close();$('roomInfo').textContent='Could not end the stream on Dinn. Try again.'}
  };
  spin($('confirmEnd'),[$('cancelEnd')]);

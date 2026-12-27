@@ -2,8 +2,15 @@ import {roomChat} from './chat.mjs';
 ﻿import {randomBytes,createHash} from 'node:crypto';
 import {channelName,shows,giftExample} from './catalog.mjs';
 const id=()=>randomBytes(18).toString('hex');
-export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,linked=()=>null,lookup){
+export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,linked=()=>null,lookup,recovery){
  const rooms=new Map(),starting=new Set();
+ function interrupt(owner){
+  for(const r of rooms.values())if(r.owner===owner){
+   rooms.delete(r.key);
+   for(const res of r.listeners.keys())res.end('event: reconnecting\ndata: {}\n\n');
+   r.listeners.clear();
+  }
+ }
  function finish(r){
   rooms.delete(r.key);
   for(const res of r.listeners.keys())res.end('event: ended\ndata: {}\n\n');
@@ -152,6 +159,13 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   }
   if(owner&&req.url==='/rooms/start'&&post){
    if(rooms.size>=10)return reply(429);
+   let prior;
+   if(data.resumeKey!==undefined){
+    if(!host?.owner||!host.valid()||typeof data.resumeKey!=='string'||!/^[a-f0-9]{36}$/.test(data.resumeKey))return reply(403);
+    prior=await recovery?.interrupted(host.owner,data.resumeKey);
+    if(!prior||prior.until<=now())return reply(410,{error:'Broadcast expired.'});
+    data={...prior,poll:false};
+   }
    const clean=(v,max)=>typeof v==='string'&&v.trim().length<=max?v.trim():'';
    const poll=data.poll!==false;
    const title=clean(data.title,58),prompt=poll?clean(data.prompt,160):'';
@@ -159,9 +173,9 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
    const show=Number.isInteger(data.category)&&shows[data.category];
    if(!title||!show||(poll&&(!prompt||choices.includes('')||choices[0].toLowerCase()===choices[1].toLowerCase())))return reply(400);
    let channel;try{channel=channelName(data.channel)}catch{return reply(400)}
-   const key=id();
+   const key=prior?.resumeKey??id();
    const room={key,admin:id(),show:{title,prompt,choices,channel,category:show.category,stock:show.stock},
-    counts:[0,0],votes:new Map(),codes:new Map(),seats:new Map(),next:1,listeners:new Map(),until:now()+3600000};
+    counts:[0,0],votes:new Map(),codes:new Map(),seats:new Map(),next:1,listeners:new Map(),until:prior?.until??now()+3600000};
    room.likes=new Set();room.reactions=new Map();room.chat=roomChat(room,now,resolveChat,lookup);
    room.readStatus=bind?.(req,channel);
    if(hosted){
@@ -207,12 +221,13 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
      const season=Number(data.season||1);
      const showName=clean(data.showName||title,58);
      if(!showName||!Number.isInteger(season)||season<1||season>999||(!data.showId&&season!==1))return reply(400);
-     const saved=await host.save({publish:true,showCover:data.showCover,id:data.showId,title:showName,category:data.category});
+     if(!prior&&await recovery?.interrupted(host.owner))return reply(409,{error:"Broadcast interrupted. Resume or end it first."});
+     const saved=prior?{id:prior.showId,title:prior.showName}:await host.save({publish:true,showCover:data.showCover,id:data.showId,title:showName,category:data.category});
      if(!saved)return reply(409,{error:'Choose an existing show or use a different show name.'});
      if(!host.valid()||!room.readStatus.snapshot()||rooms.size>=10)return reply(409);
      if(host.startEvent){
       const {streamId,broadcaster}=room.readStatus.snapshot();
-      const event=await host.startEvent({cover:data.cover,id:data.eventId,showId:saved.id,title,season,listed:room.listed,revision:data.revision,streamId,broadcaster});
+      const event=prior?await recovery.resumeLive(host.owner,key,streamId,broadcaster):await host.startEvent({watch:{key,until:room.until,channel},cover:data.cover,id:data.eventId,showId:saved.id,title,season,listed:room.listed,revision:data.revision,streamId,broadcaster});
       if(!event)return reply(409,{error:'Schedule changed. Reopen Studio before going live.'});
       room.show.eventId=event.id;
      }
@@ -229,8 +244,22 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   const r=owner?[...rooms.values()].find(item=>item.admin===key):rooms.get(key);
   if(hosted&&action==='example')return reply(403);
   if(owner&&r?.owner&&r.owner!==host?.owner)return reply(403);
-  if(!r||r.until<=now()){if(r)finish(r);return reply(410)}
-  if(owner&&post&&action==='end'){finish(r);return reply(200)}
+  if(!r||r.until<=now()){
+   if(r)finish(r);
+   if(!owner&&!post&&action==='events'&&recovery&&/^[a-f0-9]{36}$/.test(key)&&await recovery.waiting(key)){
+    res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
+    return res.end('retry: 4000\nevent: reconnecting\ndata: {}\n\n');
+   }
+   if(!owner&&hosted&&!post&&action==='events'&&req.headers.accept==='text/event-stream'){
+    res.writeHead(200,{'Content-Type':'text/event-stream'});
+    return res.end('event: ended\ndata: {}\n\n');
+   }
+   return reply(410);
+  }
+  if(owner&&post&&action==='end'){
+   if(r.owner)await recovery?.closeLive(r.owner,r.key);
+   finish(r);return reply(200);
+  }
   if(owner&&post&&action==='example'){
    if(data.clear===true){r.example=null;r.targets=null}
    else{
@@ -299,5 +328,5 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   return {liked:r.likes.has(owner),count:r.likes.size};
  }
  const mentions=(id,read)=>[...rooms.values()].flatMap(r=>r.chat.alerts(id,read)).sort((a,b)=>b.starts-a.starts).slice(0,25);
- return {like,mentions,handle,current,activeEvent,starting:owner=>starting.has(owner),liveEvent,tick,directory,audienceFor,activeSeats,giftSession,syncLinks};
+ return {interrupt,like,mentions,handle,current,activeEvent,starting:owner=>starting.has(owner),liveEvent,tick,directory,audienceFor,activeSeats,giftSession,syncLinks};
 }

@@ -29,7 +29,21 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
  const sessions=new Map();
  const twitch=twitchApi({env,request,now,site,base:'/live',links:()=>shows()});
  let members;
- const rooms=createRooms(site,now,async k=>chatPass.take(k),true,key=>members.linked(key),async tags=>(await import('./community.mjs')).liveHandles(tags));
+ const waiting=new Map();
+ const recovery={
+  interrupted:async(...args)=>(await shows()).interrupted?.(...args),
+  closeLive:async(...args)=>(await shows()).closeLive?.(...args),
+  resumeLive:async(...args)=>(await shows()).resumeLive?.(...args),
+  waiting:async key=>{
+   const hit=waiting.get(key);
+   if(hit?.until>now())return hit.read;
+   if(waiting.size>=128)waiting.delete(waiting.keys().next().value);
+   const read=shows().then(db=>db.waiting?.(key));
+   waiting.set(key,{until:now()+3000,read});
+   return read;
+  }
+ };
+ const rooms=createRooms(site,now,async k=>chatPass.take(k),true,key=>members.linked(key),async tags=>(await import('./community.mjs')).liveHandles(tags),recovery);
  members=liveMembers(now,undefined,async(keys,owner)=>{
   const session=rooms.giftSession(keys,owner);
   if(!session)throw Object.assign(Error('Return to LIVE and check that the host and viewers are still connected.'),{status:409});
@@ -98,6 +112,13 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
   }
   const prefix=guest?'/live/watch':'/live';
   const local=path.slice(prefix.length);
+  if(!guest&&post&&local==='/studio/discard-live'){
+   const owner=sessions.get(cookie).owner,key=req.headers['x-dinn-watch'];
+   if(req.headers.origin!==site||!key||!/^[a-f0-9]{36}$/.test(key))return reject(403);
+   if(rooms.current(owner)||rooms.starting(owner))return reject(409);
+   await recovery.closeLive(owner,key);waiting.delete(key);
+   res.writeHead(204);return res.end();
+  }
   if(!guest&&local==='/studio/pairs'){
    if(post)return reject(405);
    const raw=new URL(req.url,site).searchParams.get('category');
@@ -173,7 +194,9 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
     const channel=identity?{id:identity.id,name:identity.name,category:identity.category,pair:identity.pair,token:identity.token,earnings:!!identity.viewer_vault,description:identity.description}:null;
     const gifts=!db.channel&&await canGift(owner).catch(()=>false);
     res.writeHead(200,{'Content-Type':'application/json'});
-    return res.end(JSON.stringify({shows:list,channel,gifts:!!gifts,current:rooms.current(owner)}));
+    const current=rooms.current(owner);
+    const interrupted=current?null:await recovery.interrupted(owner);
+    return res.end(JSON.stringify({shows:list,channel,gifts:!!gifts,current,interrupted}));
    }catch{return reject(503)}
   }
   if(!guest&&local==='/twitch/rooms/start'){

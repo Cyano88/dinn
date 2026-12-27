@@ -32,6 +32,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
   };
  });
  let mode='empty',channel=null;
+ let unblockTopics;const loadingGate=new Promise(resolve=>{unblockTopics=resolve});
  p.on('pageerror',e=>errors.push(e.message));
  await p.addInitScript(()=>{window.EventSource=class extends EventTarget{static CLOSED=2;readyState=1;constructor(){super();window.stream=this}close(){}}});
  await p.route('**/*',async r=>{
@@ -47,6 +48,11 @@ const fs=require('fs'),assert=require('node:assert/strict');
   }
   if(path==='/')return r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:100%;border:0}</style><iframe src="/live/?dashboard=1#studio"></iframe><script>document.querySelector("iframe").researchStock=s=>window.chosen=s;document.querySelector("iframe").channelLaunch=c=>window.launch=c.id</script>'});
   if(path.startsWith('/brand/stocks/')||path.startsWith('/fonts/'))return r.fulfill({path:'public'+path});
+  if(path.endsWith('/shows')&&mode==='interrupted')return json({shows:[],interrupted:{resumeKey:'d'.repeat(36),eventId:'event',showId:'weekly',title:'Meet the team',category:3,listed:true,channel:'studio_test',until:Date.now()+60000}});
+  if(path.endsWith('/rooms/start')&&mode==='interrupted'){
+   assert.equal(r.request().postDataJSON().resumeKey,'d'.repeat(36));
+   return json({key:'c'.repeat(36),link:'https://dinnlabs.com/live/watch/#'+'d'.repeat(36)});
+  }
   if(path.endsWith('/status')&&mode==='offline')return json({configured:true,roomStatus:true,login:'studio_test',broadcast:true,status:'offline'});
   if(path.endsWith('/status')&&mode==='unlinked')return json({configured:true,roomStatus:false,login:null,status:'unverified'});
   if(path.endsWith('/status'))return json({configured:true,roomStatus:true,login:'studio_test',status:'live'});
@@ -72,7 +78,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
   if(path.endsWith('/topics')){
    if(mode==='short')return json({stories:[],markets:[{symbol:'DISc',quote:null}]});
    if(mode==='error')return r.fulfill({status:503});
-   if(mode==='slow')await new Promise(resolve=>setTimeout(resolve,1500));
+   if(mode==='slow')await loadingGate;
    const markets=['NVDAc','GOOGLc','MSFTc','AAPLc'].map((symbol,i)=>({symbol,pairListed:symbol!=='AAPLc',quote:{price:150+i,change:i-0.6,at:Date.now()}}));
    const stories=['Nvidia previews a new generation of chips for AI developers and explains how the launch will change the way they build their next generation of products','How Google is bringing its latest model to mobile devices','Microsoft outlines plans for cloud infrastructure'].map((title,i)=>({title,symbol:markets[i].symbol,url:'https://example.org/',source:'Test newsroom',image:i===1?'/missing-photo.jpg':undefined,publishedAt:Date.now()}));
    return json(mode==='none'?{stories:[],markets:[]}:{stories,markets,checkedAt:Date.now(),coverage:'partial'});
@@ -129,7 +135,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
   await shot('studio-compact');
   await f.tap('.topicsToggle');
  }
- await f.waitForSelector('.loadingTopics');await shot('loading');
+ await f.waitForSelector('.loadingTopics');await shot('loading');unblockTopics();
  await f.waitForSelector('.topicInner');await f.waitForFunction(()=>document.querySelectorAll('.topicFeed .stockMark img').length===14&&[...document.querySelectorAll('.topicFeed .stockMark img')].every(img=>img.naturalWidth>0));
  assert.equal(channel.pairAddress,'0x'+'1'.repeat(40));await shot('studio');
  const edit=f.getByRole('button',{name:'Edit channel',exact:true});
@@ -296,6 +302,16 @@ const fs=require('fs'),assert=require('node:assert/strict');
  assert.equal(await unlinked.isVisible('#seasonField'),true);
  assert.equal(await unlinked.inputValue('[name=title]'),'');
  await unlinked.evaluate(()=>sessionStorage.clear());
+ mode='interrupted';
+ await unlinked.evaluate(()=>location.replace('/live/?dashboard=1&recover=1#studio'));
+ await unlinked.waitForSelector('#streamRecovery:visible');
+ await unlinked.getByRole('button',{name:'Resume live'}).waitFor();
+ assert.equal(await unlinked.isVisible('[name=title]'),false);
+ await shot('resume-live',unlinked);
+ await unlinked.click('#startRoom');
+ await unlinked.waitForFunction(()=>document.querySelector('#invite').value.endsWith('d'.repeat(36)));
+ await unlinked.evaluate(()=>window.stream.dispatchEvent(new Event('reconnecting')));
+ await unlinked.waitForSelector('#resumeStudio:visible');
  mode='series';
  channel.token='0x'+'4'.repeat(40);channel.viewer_vault='0x'+'5'.repeat(40);
  await p.reload();const rewardsFrame=p.frames()[1];
@@ -427,6 +443,11 @@ const fs=require('fs'),assert=require('node:assert/strict');
  assert(!await p.isVisible('#giftsTab'));
  assert(!await p.isVisible('#pollTab'));
  assert(!feed.isDetached());
+ await p.evaluate(()=>{window.stream.dispatchEvent(new Event('reconnecting'));window.stream.onerror()});
+ assert.match(await p.locator('#roomInfo').textContent(),/Waiting for the host/);
+ await p.evaluate(()=>window.stream.onmessage({data:JSON.stringify(window.testRoom)}));
+ assert.equal(await p.locator('#video iframe').count(),1);
+ assert(!await p.locator('#liveChat').evaluate(el=>el.inert));
  await p.close();
  }
  assert.deepEqual(errors,[]);

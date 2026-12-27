@@ -6,9 +6,9 @@ import {createRooms} from './rooms.mjs';
 
 const viewer='http://localhost:4179';
 const draft={title:'Match Night',channel:'test',category:0,prompt:'Where?',first:'Cafe',second:'Park'};
-function harness(bind,resolveChat,hosted=false,profile=null,creator=null,linked){
+function harness(bind,resolveChat,hosted=false,profile=null,creator=null,linked,recovery){
  let now=0;
- const service=createRooms(viewer,()=>now,resolveChat,hosted,linked);
+ const service=createRooms(viewer,()=>now,resolveChat,hosted,linked,undefined,recovery);
  async function send(owner,path,body,cookie='',origin=owner?'http://localhost:4178':viewer){
   const req=Readable.from(body?[JSON.stringify(body)]:[]);
   req.url='/rooms/'+path;req.method=body?'POST':'GET';
@@ -340,4 +340,49 @@ test('guest reactions use a fixed set and require a connected seat',async()=>{
  assert.equal((await react('cheer')).status,200);
  user.emit('close');
  assert.equal((await react('fire')).status,409);
+});
+test('restart keeps watch link, episode and expiry, rotates admin and verifies host and Twitch',async()=>{
+ const {PGlite}=await import('@electric-sql/pglite');
+ const {showStore}=await import('../../src/live-shows.mjs');
+ const {default:sharp}=await import('sharp');
+ const db=new PGlite();
+ try{
+ const database=async()=>({query:(q,args)=>args?db.query(q,args):db.exec(q)});
+ let store=showStore(database,()=>0);
+ const showCover='data:image/jpeg;base64,'+(await sharp({create:{width:32,height:18,channels:3,background:'#184738'}}).jpeg().toBuffer()).toString('base64');
+ const person={owner:'alice',valid:()=>true,save:d=>store.start('alice',d),startEvent:d=>store.startEvent('alice',d)};
+ let broadcaster='42';
+ const read=async()=>'live';read.snapshot=()=>({viewers:4,streamId:'123',broadcaster});
+ const boot=()=>harness(()=>read,null,true,'profile',person,null,store);
+ const first=boot();
+ const original=await first.send(true,'start',{...draft,category:3,showCover,listed:true});
+ assert.equal(original.status,201,original.endData);
+ const created=JSON.parse(original.endData),resumeKey=created.link.split('#')[1];
+ const episode=await store.interrupted('alice');
+ assert.equal(episode.resumeKey,resumeKey);
+ store=showStore(database,()=>1000);
+ const second=boot();
+ assert.match((await second.send(false,resumeKey+'/events')).endData,/event: reconnecting/);
+ person.owner='mallory';
+ assert.equal((await second.send(true,'start',{resumeKey})).status,410);
+ person.owner='alice';broadcaster='77';
+ assert.equal((await second.send(true,'start',{resumeKey})).status,409);
+ broadcaster='42';
+ const next=await second.send(true,'start',{resumeKey,listed:false,title:'Changed'});
+ assert.equal(next.status,201,next.endData);
+ const resumed=JSON.parse(next.endData);
+ assert.equal(resumed.link,created.link);
+ assert.notEqual(resumed.key,created.key);
+ assert.equal((await second.send(true,created.key+'/end',{})).status,410);
+ await second.send(true,resumed.key+'/events');
+ const viewer=await second.send(false,resumeKey+'/events');
+ assert.equal(viewer.data.eventId,episode.eventId);
+ assert.equal(viewer.data.until,episode.until);
+ assert.equal(viewer.data.listed,true);
+ assert.equal(viewer.data.title,draft.title);
+ assert.equal((await db.query('SELECT id FROM dinn_live_events')).rows.length,1);
+ assert.equal((await second.send(true,resumed.key+'/end',{})).status,200);
+ assert.equal(await store.waiting(resumeKey),false);
+ assert.equal((await boot().send(true,'start',{resumeKey})).status,410);
+ }finally{await db.close()}
 });

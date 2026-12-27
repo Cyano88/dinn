@@ -40,6 +40,7 @@ export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,
    const stop=(reason='stopped')=>{
     if(closed)return;
     closed=true;clearInterval(clock);streams.delete(owner);
+    if(waiting)rooms.interrupt?.(owner);
     if(proc){proc.stdin.destroy();proc.kill('SIGKILL')}
     if(ws.readyState===1)ws.close(4000,reason);
    };
@@ -77,6 +78,10 @@ export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,
     if(!await store.channel(owner))return stop('channel');
     if(query.get('listed')==='1'&&!await profileFor(owner))return stop('profile');
     const id=query.get('show');
+    const prior=await store.interrupted?.(owner);
+    if(prior||query.has('resume')){
+     if(!prior||query.get('resume')!==prior.resumeKey||prior.channel!==login||prior.showId!==id||prior.listed!==(query.get('listed')==='1'))return stop('schedule');
+    }
     if(id){
      if(!(await store.list(owner)).some(s=>s.id===id&&s.category===Number(query.get('category'))))return stop('schedule');
      if(query.has('event')&&!(await store.mine(owner)).some(e=>e.id===query.get('event')&&e.showId===id&&e.revision===Number(query.get('revision'))&&e.listed===(query.get('listed')==='1')))return stop('schedule');
