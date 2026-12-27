@@ -1,4 +1,12 @@
 ﻿const publishers={
+ 'fool.com':'The Motley Fool',
+ 'deadline.com':'Deadline','whats-on-netflix.com':"What's on Netflix",'indiewire.com':'IndieWire',
+ 'sportspro.com':'SportsPro','space.com':'Space.com','gamesradar.com':'GamesRadar+',
+
+ 'theguardian.com':'The Guardian','arstechnica.com':'Ars Technica','variety.com':'Variety',
+ 'hollywoodreporter.com':'The Hollywood Reporter','spacenews.com':'SpaceNews',
+ 'electrek.co':'Electrek','gamesindustry.biz':'GamesIndustry.biz','coindesk.com':'CoinDesk',
+ 'theverge.com':'The Verge',
  'reuters.com':'Reuters','bloomberg.com':'Bloomberg','ft.com':'Financial Times','wsj.com':'The Wall Street Journal',
  'cnbc.com':'CNBC','marketwatch.com':'MarketWatch','barrons.com':"Barron's",'apnews.com':'Associated Press',
  'bbc.com':'BBC','bbc.co.uk':'BBC','finance.yahoo.com':'Yahoo Finance','investors.com':"Investor's Business Daily"
@@ -17,10 +25,35 @@ export function filingsArticles(data,ticker,now){
  }
  return articles;
 }
-const issuerDomains={NVDA:'nvidia.com',TSLA:'tesla.com',GOOGL:'abc.xyz',AAPL:'apple.com',MSFT:'microsoft.com',AMZN:'aboutamazon.com',META:'meta.com'};
+const issuerDomains={NFLX:'netflix.com',SPCX:'spacex.com',MSTR:'strategy.com',NVDA:'nvidia.com',TSLA:'tesla.com',GOOGL:'abc.xyz',AAPL:'apple.com',MSFT:'microsoft.com',AMZN:'aboutamazon.com',META:'meta.com'};
+const companyFeeds={
+ AAPL:['Apple newsroom','https://www.apple.com/newsroom/rss-feed.rss'],
+ MSFT:['Microsoft blog','https://blogs.microsoft.com/feed/'],
+ NVDA:['NVIDIA blog','https://blogs.nvidia.com/feed/'],
+ META:['Meta newsroom','https://about.fb.com/news/feed/'],
+ GOOGL:['Google blog','https://blog.google/rss/'],
+ AMZN:['Amazon news','https://www.aboutamazon.com/news/rss']
+};
+// Only fetch specialist feeds for relevant companies. Global feeds share the RSS cache.
+const sectors=[
+ ['NFLX AMZN','SportsPro','https://www.sportspro.com/feed/'],
+ ['SPCX','Space.com','https://www.space.com/feeds/all'],
+ ['NVDA MSFT','GamesRadar+','https://www.gamesradar.com/feeds.xml'],
+ ['NVDA AAPL GOOGL MSFT META AMZN TSLA','BBC','https://feeds.bbci.co.uk/news/technology/rss.xml'],
+ ['NVDA AAPL GOOGL MSFT META AMZN TSLA','The Guardian','https://www.theguardian.com/technology/rss'],
+ ['NVDA AAPL GOOGL MSFT META AMZN SPCX','Ars Technica','https://arstechnica.com/feed/'],
+ ['NFLX AMZN AAPL GOOGL','Variety','https://variety.com/feed/'],
+ ['NFLX AMZN AAPL','The Hollywood Reporter','https://www.hollywoodreporter.com/feed/'],
+ ['SPCX','SpaceNews','https://spacenews.com/feed/'],
+ ['TSLA RIVN F','Electrek','https://electrek.co/feed/'],
+ ['MSFT NVDA META','GamesIndustry.biz','https://www.gamesindustry.biz/feed'],
+ ['MSTR COIN','CoinDesk','https://www.coindesk.com/arc/outboundfeeds/rss/']
+];
 export function issuerOutlet(url,ticker){
  try{
   const site=new URL(url),domain=issuerDomains[ticker];
+  if(site.protocol==='https:'&&!site.username&&!site.password&&
+    ((ticker==='GOOGL'&&site.hostname==='blog.google')||(ticker==='META'&&site.hostname==='about.fb.com')))return true;
   return Boolean(domain&&site.protocol==='https:'&&!site.username&&!site.password&&(site.hostname===domain||site.hostname.endsWith('.'+domain)));
  }catch{return false;}
 }
@@ -28,6 +61,17 @@ export function newsFeeds(ticker,company){
  const search=query=>'https://news.google.com/rss/search?q='+encodeURIComponent(query+' when:4d')+'&hl=en-US&gl=US&ceid=US:en';
  const terms='("'+company+'" OR '+ticker+')';
  return [
+  ...(ticker==='NFLX'?[
+   ['Deadline','https://deadline.com/tag/netflix/feed/','tag'],
+   ['Variety','https://variety.com/t/netflix/feed/','tag'],
+   ['The Hollywood Reporter','https://www.hollywoodreporter.com/t/netflix/feed/','tag'],
+   ['IndieWire','https://www.indiewire.com/t/netflix/feed/','tag'],
+   ["What's on Netflix",'https://www.whats-on-netflix.com/feed/','tag'],
+   ['The Guardian','https://www.theguardian.com/media/netflix/rss','tag']
+  ]:[]),
+  ...(companyFeeds[ticker]?[[...companyFeeds[ticker],'issuer']]:[]),
+  ['CNBC','https://www.cnbc.com/id/19854910/device/rss/rss.html'],
+  ...sectors.filter(([list])=>list.split(' ').includes(ticker)).map(([,name,url])=>[name,url]),
   ['Financial Times','https://www.ft.com/rss/home'],
   ['MarketWatch','https://feeds.content.dowjones.io/public/rss/mw_topstories'],
   ['The Wall Street Journal','https://feeds.a.dj.com/rss/WSJcomUSBusiness.xml'],

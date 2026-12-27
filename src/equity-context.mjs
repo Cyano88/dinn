@@ -1,3 +1,4 @@
+import {feedImage} from './live-images.mjs';
 ﻿import {newsFeeds,outlet,issuerOutlet,filingsUrl,filingsArticles} from './equity-news.mjs';
 import {equityNames as equities,mentionsStock} from '../public/pons-equities.js';
 const cache = new Map();
@@ -23,9 +24,9 @@ export async function equityContext(symbol,{fetchImpl=fetch,env=process.env,now=
  if(headlinesOnly)env={};
  const cached=fetchImpl===fetch && cache.get(key);
  if(cached && now-cached.time<300000)return cached.value;
- if(fetchImpl!==fetch)return readEvidence(ticker,{fetchImpl,env,now});
+ if(fetchImpl!==fetch)return readEvidence(ticker,{fetchImpl,env,now,headlinesOnly});
  if(!pending.has(key)){
-  const request=readEvidence(ticker,{fetchImpl,env,now}).then(value=>{
+  const request=readEvidence(ticker,{fetchImpl,env,now,headlinesOnly}).then(value=>{
    if(value.quote)cache.set(key,{time:now,value});
    return value;
   }).finally(()=>pending.delete(key));
@@ -33,7 +34,7 @@ export async function equityContext(symbol,{fetchImpl=fetch,env=process.env,now=
  }
  return pending.get(key);
 }
-async function readEvidence(ticker,{fetchImpl,env,now}){
+async function readEvidence(ticker,{fetchImpl,env,now,headlinesOnly}){
  async function get(url,json=false) {
   const r=await fetchImpl(url,{signal:AbortSignal.timeout(8000),headers:{'user-agent':'Dinn Labs equity research (+https://dinnlabs.com)'}});
   if(!r.ok)throw Error('Source unavailable');
@@ -44,7 +45,7 @@ async function readEvidence(ticker,{fetchImpl,env,now}){
  feeds.push(...newsFeeds(ticker,equities[ticker][0]));
  async function loadRss(url){
   const body=await get(url);
-  if(!/<(?:rss|item)(?:\s|>)/i.test(body))throw Error('Invalid feed');
+  if(!/<(?:rss|item|feed|entry)(?:\s|>)/i.test(body))throw Error('Invalid feed');
   return body;
  }
  function rss(url){
@@ -66,15 +67,27 @@ async function readEvidence(ticker,{fetchImpl,env,now}){
   {priceUsd:meta.regularMarketPrice,previousCloseUsd:meta.chartPreviousClose,changePercent:(meta.regularMarketPrice/meta.chartPreviousClose-1)*100,asOf:new Date(observed).toISOString(),url:'https://finance.yahoo.com/quote/'+ticker+'/'}:null;
  const articles=[];
  for(const [i,source] of news.entries()){
-  for(const match of String(source.status==='fulfilled'?source.value:'').slice(0,1000000).matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)){
+  const body=String(source.status==='fulfilled'?source.value:'').slice(0,1000000);
+  const atom=feeds[i][0]==='Apple newsroom';
+  const entries=atom?body.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry>/gi):body.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi);
+  for(const match of entries){
    let title=field(match[1],'title').slice(0,300),url=field(match[1],'link'),time=Date.parse(field(match[1],'pubDate'));
+   title=title.replace(/&#(\d{2,5});/g,(ref,n)=>Number(n)>=32&&Number(n)<55296?String.fromCharCode(Number(n)):ref).replace(/\s+/g,' ').trim();
+   if(atom){
+    url=match[1].match(/<link\s+href="([^"]+)"/i)?.[1]||'';
+    time=Date.parse(field(match[1],'published')||field(match[1],'updated'));
+   }
+   if(/^(?:access|access denied|just a moment|request blocked|sign in|page not found|enable javascript|forbidden|please verify|attention required)(?:$|[.!: ]|\s*-)/i.test(title))continue;
    if(url.length>2000||!URL.canParse(url)||!Number.isFinite(time)||time>now||now-time>4*day||!/^https:\/\/[\w.-]+\/[\w%/.?=&:+~-]+$/i.test(url)||!title)continue;
    const feed=feeds[i][0],indexed=feed==='Google News'||feed==='Issuer search';
    const origin=indexed?match[1].match(/<source\s+[^>]*url=["']([^"']+)/i)?.[1]:url;
-   const issuer=(indexed||feed==='NVIDIA newsroom')&&issuerOutlet(origin,ticker);
-   if((feed==='Issuer search'||feed==='NVIDIA newsroom')&&!issuer)continue;
+   const direct=feed==='NVIDIA newsroom'||feeds[i][2]==='issuer';
+   const issuer=(indexed||direct)&&issuerOutlet(origin,ticker);
+   if((feed==='Issuer search'||direct)&&!issuer)continue;
    if(/\b(?:put|call)\s*\([A-Z]{1,6}\d{6}[CP]\d+\)/i.test(title))continue;
-   if((indexed||!issuer)&&!mentionsStock(title,ticker))continue;
+   const tagged=feeds[i][2]==='tag'&&outlet(url)===feed;
+   if((indexed||!issuer)&&!tagged&&!mentionsStock(title,ticker))continue;
+   if(atom&&!url.startsWith('https://www.apple.com/newsroom/'))continue;
    let publisher=feed,excerpt='';
    if(indexed){
     publisher=issuer?equities[ticker][0]+' newsroom':outlet(origin);
@@ -84,13 +97,13 @@ async function readEvidence(ticker,{fetchImpl,env,now}){
    if(feed==='Market coverage')publisher=outlet(url)||'Yahoo Finance feed';
    if(issuer||feed==='Market coverage')excerpt=field(match[1],'description').replace(/&lt;[^&]*?&gt;/g,' ').replace(/\s+/g,' ').trim().slice(0,420);
    const normalized=t=>t.toLowerCase().replace(/[\W_]+/g,' ').trim();
-   if(!articles.some(a=>a.url===url||normalized(a.title)===normalized(title)))articles.push({kind:issuer?'issuer-announcement':'market-report',title,excerpt,url,publishedAt:new Date(time).toISOString(),source:publisher,via:feed});
+   if(!articles.some(a=>a.url===url||normalized(a.title)===normalized(title)))articles.push({...(headlinesOnly?{image:feedImage(url,match[1])}:{}),kind:issuer?'issuer-announcement':tagged?'entertainment-news':'market-report',title,excerpt,url,publishedAt:new Date(time).toISOString(),source:publisher,via:feed});
 
   }
  }
  if(filings.status==='fulfilled')articles.push(...filings.value);
  // A headline can contextualize only a move in the same session window.
- const inSession=articles.filter(a=>a.kind!=='regulatory-filing'&&quote&&Date.parse(a.publishedAt)<=observed&&observed-Date.parse(a.publishedAt)<day);
+ const inSession=articles.filter(a=>a.kind!=='regulatory-filing'&&a.kind!=='entertainment-news'&&quote&&Date.parse(a.publishedAt)<=observed&&observed-Date.parse(a.publishedAt)<day);
  const candidates=diverseArticles(inSession,20);
  const evidence=candidates.map((article,index)=>({id:'S'+(index+1),...article}));
  const checkedAt=new Date(now).toISOString();

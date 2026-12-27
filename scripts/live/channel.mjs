@@ -45,15 +45,24 @@ function ticker(markets,stories){
   const stopped=wrap.classList.toggle('paused');
   pause.textContent=stopped?'Resume':'Pause';
  });
- wrap.append(node('b','','US stocks'),rail,pause);
+ wrap.append(node('b','',markets.some(m=>m.quote)?'US stocks':'News'),rail,pause);
  return wrap;
 }
 
 function storyCard(item,prepare){
  const panel=node('article','topic'),inner=node('div','topicInner');
  const face=node('div','topicFace'),back=node('div','topicFace topicBack');
- const source=node('a','byline',item.source+' · '+date(item.publishedAt));
+ const source=node('a','byline',item.source+(item.week?' · Week ending '+new Date(item.publishedAt).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}):' · '+date(item.publishedAt)));
  Object.assign(source,{href:item.url,rel:'noopener noreferrer',target:'_blank'});
+ const cover=node('div','newsCover');
+ cover.dataset.stock=item.symbol;
+ cover.append(stockMark(item.symbol));
+ if(item.image){
+  const photo=new Image();
+  photo.alt='';photo.referrerPolicy='no-referrer';
+  photo.onload=()=>{if(photo.naturalWidth>=140&&photo.naturalHeight>=70)cover.replaceChildren(photo)};
+  photo.src=item.image;
+ }
  const title=node('h3','',item.title);
  const meta=node('div','topicMeta');
  const badge=node('strong','symbol',item.symbol);
@@ -68,9 +77,9 @@ function storyCard(item,prepare){
  });
  research.hidden=!frame?.researchStock;
  actions.append(research,button('Set up stream',()=>prepare(item)));
- face.append(meta,title,reveal);
- const question=node('strong','','What could this mean for '+item.symbol.slice(0,-1)+'?');
- back.append(close,question,node('span','byline','Check the sources or use this headline as a show title.'),actions);
+ face.append(cover,meta,title,reveal);
+ const question=node('strong','',item.week||item.kind==='entertainment-news'?'Would your audience watch this?':'What could this mean for '+item.symbol.slice(0,-1)+'?');
+ back.append(close,node('p','storyContext',item.title),question,node('span','byline','Check the sources or use this headline as a show title.'),actions);
  back.inert=true;
  function flip(active){
   panel.classList.toggle('open',active);
@@ -131,14 +140,14 @@ export function mountChannel(root,prepare){
    feed.setAttribute('aria-busy','true');
   }
   try{
-   const {stories,markets}=await request('topics');
+   const {stories,markets,headlines}=await request('topics');
    if(id!==version)return;
    if(quiet&&(feed.matches(':focus-within,:hover')||feed.querySelector('.open,.paused')))return;
    const grid=node('div','topicGrid');
    grid.dataset.count=String(stories.length);
    for(const item of stories)grid.append(storyCard(item,topic=>prepare(topic,channel.category)));
    heading.append(node('span','','Latest coverage · '+shows[channel.category].category));
-   const rail=markets.some(m=>m.quote)?ticker(markets,stories):null;
+   const rail=markets.some(m=>m.quote)||stories.length?ticker(markets,headlines||stories):null;
    if(!stories.length){
     grid.className='topicEmpty';
     grid.append(node('span','',markets.length?'No recent coverage. Start with your own topic.':'No verified stock pair available for this category.'));

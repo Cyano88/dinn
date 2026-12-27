@@ -23,3 +23,22 @@ test('issuer searches accept dated company coverage and discard lookalikes and o
  const r=await equityContext('TSLA',{now,env:{},fetchImpl:async url=>new Response(url.includes('news.google.com')?rss:'<rss/>')});
  assert.deepEqual(r.recentArticles.map(a=>[a.kind,a.title]),[['issuer-announcement','Tesla reports deliveries']]);
 });
+
+test('direct Apple Atom feed respects official links, time and duplicate filtering',async()=>{
+ const item=(host,when,title)=>'<entry><updated><![CDATA['+when+']]></updated><title><![CDATA['+title+']]></title><link href="https://'+host+'/newsroom/update"/></entry>';
+ const row=item('www.apple.com','2026-11-25T01:00:00Z','Apple releases a new device');
+ const r=await equityContext('AAPL',{env:{},now,fetchImpl:async url=>new Response(url.includes('apple.com/newsroom/')?'<feed>'+row+row+item('apple.com.fake.org','2026-11-25T02:00:00Z','Apple fake')+item('www.apple.com','2026-11-29T01:00:00Z','Apple future')+'</feed>':'<rss/>')});
+ assert.deepEqual(r.recentArticles.map(a=>[a.source,a.title,a.kind]),[['Apple newsroom','Apple releases a new device','issuer-announcement']]);
+});
+test('specialist sources stay relevant and distinct from direct company news',async()=>{
+ const requested=[];
+ const item=(host,title)=>'<item><title>'+title+'</title><link>https://'+host+'/story</link><pubDate>Wed, 25 Nov 2026 09:00:00 GMT</pubDate></item>';
+ const r=await equityContext('GOOGL',{env:{},now,fetchImpl:async url=>{
+  requested.push(url);
+  const body=url==='https://blog.google/rss/'?item('blog.google','Gemini gets an update')+item('blog.google.fake.org','Fake story'):
+   url.startsWith('https://arstechnica.com/')?item('arstechnica.com','Google discloses changes')+item('arstechnica.com','Unrelated gaming results')+item('fake.org','Google lookalike'):'';
+  return new Response('<rss>'+body+'</rss>');
+ }});
+ assert.deepEqual(r.recentArticles.map(a=>a.source).sort(),['Ars Technica','Google blog']);
+ assert.ok(!requested.some(u=>u.includes('spacenews.com')));
+});

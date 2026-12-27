@@ -48,3 +48,27 @@ test('Studio removes access pages and gives distinct issuers the first slots',as
  assert.deepEqual(stories.map(s=>s.symbol),['NVDAc','MSFTc','NVDAc']);
  assert.ok(stories.every(s=>!s.title.startsWith('Access')));
 });
+
+import {feedImage,articleImage} from '../../src/live-images.mjs';
+import {netflixCharts,programStories} from '../../src/live-coverage.mjs';
+
+test('only the publisher image is used, without arbitrary redirects or unknown article requests',async()=>{
+ const link='https://deadline.com/example';
+ assert.equal(feedImage(link,'<media:thumbnail url="https://deadline.com/picture.jpg"/>'),'https://deadline.com/picture.jpg');
+ assert.equal(feedImage(link,'<media:thumbnail url="https://deadline.com.fake.org/picture.jpg"/>'),undefined);
+ assert.equal(await articleImage('https://unverified.example/',()=>assert.fail()),undefined);
+ assert.equal(await articleImage('https://www.fool.com/story',async(url,opts)=>{
+  assert.equal(opts.redirect,'error');
+  return new Response('<meta property="og:image" content="https://cdn.content.foolcdn.com/x.jpg">',{headers:{'Content-Type':'text/html'}});
+ }),'https://cdn.content.foolcdn.com/x.jpg');
+});
+test('entertainment mixes a dated Netflix chart with independent coverage and rejects stale data',async()=>{
+ const rows='week\tcategory\tweekly_rank\tshow_title\tseason_title\tweekly_hours_viewed\truntime\tweekly_views\tcumulative_weeks_in_top_10\n2026-12-20\tFilms (English)\t1\tExample\tN/A\t2000\t2\t1000\t1';
+ const load=async()=>new Response(rows);
+ const hits=await netflixCharts(Date.parse('2026-12-23'),load);
+ assert.equal(hits.length,1);
+ assert.match(hits[0].title,/1,000 views/);
+ assert.deepEqual(await netflixCharts(Date.parse('2027-01-20'),load),[]);
+ const news=['Deadline','Variety'].map(source=>({source,title:'New thriller '+source,kind:'entertainment-news',symbol:'NFLXc'}));
+ assert.deepEqual(programStories([...hits,...news],6).slice(0,3).map(s=>s.source),['Netflix Top 10','Deadline','Variety']);
+});

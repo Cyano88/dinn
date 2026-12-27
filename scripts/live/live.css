@@ -489,3 +489,18 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
 .topicMeta .symbol{display:inline-flex;align-items:center;gap:7px;padding:0;background:transparent;color:#1c3326;font-size:14px}
 .symbol .stockMark{width:27px;height:27px}
 .marketGroup>span .stockMark{color:#23432f;font-weight:750}
+
+.topic{height:336px}
+.topicFace{overflow:hidden;gap:9px;padding:16px}
+.newsCover{display:grid;place-items:center;position:relative;flex:none;align-self:stretch;height:126px;margin:-16px -16px 3px;background:#e6ede8;overflow:hidden}
+.newsCover[data-stock=NVDAc]{background:#e8efd8}
+.newsCover[data-stock=GOOGLc],.newsCover[data-stock=MSFTc],.newsCover[data-stock=METAc]{background:#e2edf9}
+.newsCover[data-stock=NFLXc],.newsCover[data-stock=TSLAc]{background:#fae7e5}
+.newsCover[data-stock=AAPLc],.newsCover[data-stock=SPCXc]{background:#e7e9ec}
+.newsCover[data-stock=AMZNc],.newsCover[data-stock=MSTRc]{background:#fff0d7}
+.newsCover>.stockMark{height:64px;width:64px;font-size:26px}
+.newsCover>img{position:absolute;inset:0;object-fit:cover;width:100%;height:100%}
+.topic h3{font-size:16px;line-height:1.35}
+.topicBack{gap:14px}
+.storyContext{font-size:14px;line-height:1.4;max-height:98px;overflow:auto;overflow-wrap:anywhere;margin:0}
+@media(max-width:650px){.topic{height:332px}.topicFace{padding:14px}.newsCover{height:120px}.topic h3{font-size:15px}.topicBack{gap:10px}}

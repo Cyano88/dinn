@@ -1,3 +1,4 @@
+import {imageCsp} from './live-images.mjs';
 import {pairs,topicsService} from './live-topics.mjs';
 import {calendarRoute} from './live-pages.mjs';
 import {readFile} from 'node:fs/promises';
@@ -37,7 +38,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
   res.setHeader('Cache-Control','private, no-store');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Robots-Tag','noindex, nofollow');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://pbs.twimg.com https://static-cdn.jtvnw.net; frame-src 'self' https://player.twitch.tv; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://pbs.twimg.com https://static-cdn.jtvnw.net "+imageCsp+"; frame-src 'self' https://player.twitch.tv; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
   const reject=(code=404)=>{res.writeHead(code);res.end()};
   const redirect=location=>{res.writeHead(303,{location});res.end()};
   if(req.headers.host!==configured.host){
