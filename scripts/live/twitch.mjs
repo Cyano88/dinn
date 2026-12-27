@@ -11,6 +11,7 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
  const client_id=env.TWITCH_CLIENT_ID?.trim(),client_secret=env.TWITCH_CLIENT_SECRET?.trim();
  const configured=Boolean(client_id&&client_secret);
  const sessions=new Map();
+ const permission='channel:read:stream_key';
  const prune=()=>{for(const [id,s] of sessions)if(s.until<=now())sessions.delete(id)};
  async function api(url,options){
   const response=await request(url,{...options,redirect:'error',signal:AbortSignal.timeout(7000)});
@@ -93,7 +94,7 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
    stored.sealed=next;
    identity=await validate(grant.access_token,stored.id);
   }
-  const active={id:stored.id,login:channelName(identity.login),sealed:stored.sealed,token:grant.access_token,until:now()+Math.min(3300,identity.expires_in)*1000};
+  const active={broadcast:!!identity.scopes?.includes(permission),id:stored.id,login:channelName(identity.login),sealed:stored.sealed,token:grant.access_token,until:now()+Math.min(3300,identity.expires_in)*1000};
   sessions.set(key,active);return active;
  }
  const handle=async(req,res,owner)=>{
@@ -120,7 +121,7 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
    if(!s?.token)return json(200,{configured});
    await refresh(key,s);
    if(!sessions.has(key)||s.until<=now())return json(200,{configured});
-   return json(200,{configured,roomStatus:true,login:s.login,status:s.status,checked:s.checked});
+   return json(200,{configured,roomStatus:true,broadcast:!!s.broadcast,login:s.login,status:s.status,checked:s.checked});
   }
   if(path==='/twitch/disconnect'){
    if(owner&&links)await serial(owner,async()=>{await (await links()).unlinkTwitch?.(owner);sessions.delete(key)});
@@ -128,12 +129,13 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
   }
   if(!configured)return json(503,{configured:false});
   if(path==='/twitch/start'){
-   if(sessions.get(key)?.token)return json(409,{});
+   const enable=!!(owner&&links&&url.searchParams.get('broadcast')==='1');
+   if(sessions.get(key)?.token&&!enable)return json(409,{});
    sessions.delete(callbackKey);
    if([...sessions.values()].filter(entry=>entry.state).length>=50)return json(429,{});
    const id=nonce(),state=nonce();
-   sessions.set(id,{state,owner,until:now()+600000});cookie(id,600);
-   return json(200,{url:auth+'authorize?'+new URLSearchParams({client_id,redirect_uri:callback,response_type:'code',scope:'',state,force_verify:'true'})});
+   sessions.set(id,{state,owner,enable,expected:enable?sessions.get(key)?.id:null,until:now()+600000});cookie(id,600);
+   return json(200,{url:auth+'authorize?'+new URLSearchParams({client_id,redirect_uri:callback,response_type:'code',scope:enable?permission:'',state,force_verify:'true'})});
   }
   if(!s?.state||s.owner!==owner||s.until<=now()||s.state!==url.searchParams.get('state'))return redirect('/?twitch=expired#studio');
   sessions.delete(callbackKey);cookie('',0);
@@ -143,6 +145,7 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
    const grant=await api(auth+'token',{method:'POST',body:new URLSearchParams({client_id,client_secret,code,grant_type:'authorization_code',redirect_uri:callback})});
    if(!grant.access_token)throw Error('Missing access token');
    const identity=await api(auth+'validate',{headers:{Authorization:'OAuth '+grant.access_token}});
+   if(s.expected&&identity.user_id!==s.expected||s.enable&&!identity.scopes?.includes(permission))throw Error('Twitch permission mismatch');
    const age=Math.min(2700,Number(identity.expires_in));
    if(identity.client_id!==client_id||!/^\d+$/.test(identity.user_id)||!Number.isInteger(age)||age<1)throw Error('Invalid identity');
    if(owner&&links){
@@ -151,7 +154,7 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
      const db=await links();
      const sealed=seal(owner,identity.user_id,{access_token:grant.access_token,refresh_token:grant.refresh_token});
      if(db.linkTwitch&&!await db.linkTwitch(owner,identity.user_id,sealed))throw Error('Twitch account already linked');
-     sessions.set(key,{token:grant.access_token,id:identity.user_id,login,sealed,until:now()+age*1000});
+     sessions.set(key,{broadcast:!!identity.scopes?.includes(permission),token:grant.access_token,id:identity.user_id,login,sealed,until:now()+age*1000});
     });
     return redirect('/?twitch=connected#studio');
    }
@@ -208,6 +211,24 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
    const row=index.get(e.id),url=row&&byId.get(row.broadcaster_id)?.get(row.stream_id);
    if(url)e.replay=url;
   }
+ };
+ handle.broadcastKey=async(owner,login)=>{
+  const key='owner:'+owner;
+  const session=await serial(owner,()=>resume(owner,key));
+  if(!session?.broadcast||session.login!==login)throw Error('Permission required');
+  await refresh(key,session,true);
+  if(session.status!=='offline'||sessions.get(key)!==session)throw Error('Channel unavailable');
+  const result=await api('https://api.twitch.tv/helix/streams/key?broadcaster_id='+session.id,
+   {headers:{Authorization:'Bearer '+session.token,'Client-Id':client_id}});
+  const secret=result.data?.[0]?.stream_key;
+  if(typeof secret!=='string'||!/^[a-zA-Z0-9_-]{12,256}$/.test(secret))throw Error('Invalid key');
+  return secret;
+ };
+ handle.broadcastLive=async(owner,login)=>{
+  const key='owner:'+owner,session=await serial(owner,()=>resume(owner,key));
+  if(!session?.broadcast||session.login!==login)throw Error('Disconnected');
+  await refresh(key,session,true);
+  return session.status==='live';
  };
  handle.prune=prune;
  return handle;

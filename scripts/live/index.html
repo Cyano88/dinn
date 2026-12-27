@@ -47,6 +47,20 @@
 </div>
 <label>Twitch username<input name="channel" placeholder="@username" required autocomplete="off"></label>
 <p id="streamHint" role="status" hidden></p>
+<div id="broadcastTools" hidden>
+<div class="mediaActions">
+<button type="button" id="authorizeBroadcast">Enable broadcasting</button>
+<button type="button" id="previewCamera">Preview camera</button>
+<button type="button" id="shareScreen">Share screen</button>
+<button type="button" id="stopPreview" hidden>Close preview</button>
+</div>
+<video id="localPreview" autoplay muted playsinline hidden></video>
+<div id="deviceChoice" hidden>
+<label>Camera<select id="cameraDevice"></select></label>
+<label>Microphone<select id="micDevice"></select></label>
+</div>
+<p id="mediaNote" role="status"></p>
+</div>
 <label class="enable-poll"><input type="checkbox" id="enablePoll"> Add an audience poll</label><details id="pollEditor" hidden><summary>Edit poll</summary>
 <label>Question<input name="prompt" maxlength="160"></label>
 <label>First choice<input name="first" maxlength="60"></label>
@@ -66,7 +80,7 @@
 <label>Start time · <span id="zone"></span><input type="datetime-local" id="scheduleTime"></label>
 <div id="dateOnly"><label>Description (optional)<textarea rows="2" id="synopsis" maxlength="320"></textarea></label>
 </div>
-<p>Start your stream on Twitch, then go live here at the scheduled time.</p></div>
+<p>Open this episode in Studio when you are ready to go live.</p></div>
 <button type="button" id="scheduleSave" class="primary" hidden>Schedule show</button>
 <div class="studioActions"><button class="primary" id="startRoom" value="room">Go live on Dinn</button>
 <button value="viewer">View as viewer</button>

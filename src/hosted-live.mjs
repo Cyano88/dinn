@@ -1,3 +1,4 @@
+import {broadcastRelay} from './live-broadcast.mjs';
 import {liveFunding} from './live-funding.mjs';
 import {channelGifts} from './live-channel-gifts.mjs';
 import {pairService} from './live-pairs.mjs';
@@ -13,7 +14,7 @@ import {createRooms} from '../scripts/live/rooms.mjs';
 import {twitchApi} from '../scripts/live/twitch.mjs';
 
 
-const assets=new Set(['share-channel.mjs','artwork.mjs','channel-gifts.mjs','channel.mjs','support.mjs','player.html','player.mjs','pending.mjs','schedule.mjs','episode.css','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
+const assets=new Set(['broadcast.mjs','share-channel.mjs','artwork.mjs','channel-gifts.mjs','channel.mjs','support.mjs','player.html','player.mjs','pending.mjs','schedule.mjs','episode.css','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
 async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
@@ -36,6 +37,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
  });
  let reader;
  const shows=async()=>store??(await import('./community.mjs')).creatorShows;
+ const relay=broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor});
  const timer=setInterval(()=>{
   for(const [id,session] of sessions)if(session.until<=now())sessions.delete(id);
   rooms.tick();twitch.prune();
@@ -45,7 +47,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
   res.setHeader('Cache-Control','private, no-store');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Robots-Tag','noindex, nofollow');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: https://pbs.twimg.com https://static-cdn.jtvnw.net "+imageCsp+"; frame-src 'self' https://player.twitch.tv; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self' wss://"+configured.host+"; media-src 'self' blob:; img-src 'self' data: https://pbs.twimg.com https://static-cdn.jtvnw.net "+imageCsp+"; frame-src 'self' https://player.twitch.tv; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
   const reject=(code=404)=>{res.writeHead(code);res.end()};
   const redirect=location=>{res.writeHead(303,{location});res.end()};
   if(req.headers.host!==configured.host){
@@ -201,6 +203,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
   }
   if(!guest&&local.startsWith('/twitch/')){
    req.url=req.url.slice(prefix.length);
+   if(post&&local==='/twitch/disconnect')relay.stop(sessions.get(cookie).owner);
    return twitch(req,res,sessions.get(cookie).owner);
   }
   if(!guest&&local==='/studio/stack-fees'&&!post){
@@ -244,6 +247,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
   res.writeHead(200,{'Content-Type':(asset?(file.endsWith('.css')?'text/css':'text/javascript'):'text/html')+'; charset=utf-8'});
   res.end(data);
  }
+ route.upgrade=relay.upgrade;
  route.activeEvent=id=>rooms.activeEvent(id);
  route.liveEvent=id=>rooms.liveEvent(id);
  route.publicShow=id=>rooms.directory().some(r=>r.showId===id);
@@ -300,4 +304,9 @@ export function hostedGiftRequest(...args){
 export function hostedLive(req,res){
  active??=liveRouter({scanner});
  return active(req,res);
+}
+
+export function broadcastUpgrade(req,socket,head){
+ if(!active||process.env.DINN_HOSTED_LIVE!=='1')return socket.destroy();
+ active.upgrade(req,socket,head);
 }

@@ -103,6 +103,7 @@ function connected(){
  $('roomInfo').removeAttribute('aria-busy');$('roomInfo').removeAttribute('aria-label');
 }
 function ended(message){
+ if(host)$('settings').broadcast?.stop();
  clearMoments();
  support?.reset();reserve?.reset();
  clearInterval(expiryTimer);
@@ -527,12 +528,18 @@ if(host){
   $('roomInfo').textContent='';starting(true);
   try{
    if(hosted&&!data.eventId)Object.assign(data,$('settings').artwork?.read());
-   open(await post('start',data));
+   const media=$('settings').broadcast;
+   await media?.start(data);
+   const native=media?.active;
+   const result=await post('start',data);
+   if(native&&!media.active){await post(result.key+'/end',{});throw Error('Broadcast stopped.')}
+   open(result);
    $('settings').artwork?.clear();
    $('settings').elements.streamAudience.value='link';$('listingOption').dispatchEvent(new Event('change'));
   }catch(e){
+   if($('settings').broadcast?.active)$('settings').broadcast.stop();
    starting(false);
-   $('status').textContent=['Wait for the image','Add a show cover','Schedule changed','Connect Twitch','End your previous','Start streaming','Twitch could','Choose an existing','Could not save','Creator fees unavailable'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.';
+   $('status').textContent=['Broadcast','Twitch did not','A broadcast','Preview again','Connect your Dinn','Reconnect Twitch','Wait for the image','Add a show cover','Schedule changed','Connect Twitch','End your previous','Start streaming','Twitch could','Choose an existing','Could not save','Creator fees unavailable'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.';
   }
 
  });
@@ -540,9 +547,16 @@ if(host){
   try{await navigator.clipboard.writeText($('invite').value);$('copyRoom').textContent='Copied';setTimeout(()=>$('copyRoom').textContent='Share stream',1600)}
   catch{$('fallbackInvite').hidden=false;$('invite').select()}
  };
- $('endRoom').onclick=()=>$('endDialog').showModal();
+ $('settings').addEventListener('broadcast-lost',e=>{
+  if(source){void post(key+'/end',{}).catch(()=>{});ended(e.detail)}
+ });
+ $('endRoom').onclick=()=>{
+  $('endDialog').querySelector('p').textContent=$('settings').broadcast?.active?'This ends your broadcast on Twitch and Dinn.':'Chat and voting will close. Your Twitch broadcast will continue.';
+  $('endDialog').showModal();
+ };
  $('cancelEnd').onclick=()=>$('endDialog').close();
  $('confirmEnd').onclick=async()=>{
+  $('settings').broadcast?.stop();
   try{await post(key+'/end',{});ended()}catch{$('endDialog').close();$('roomInfo').textContent='Could not end the stream on Dinn. Try again.'}
  };
  spin($('confirmEnd'),[$('cancelEnd')]);

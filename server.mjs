@@ -1,6 +1,6 @@
 import {startLiveRewards,creatorShows} from './src/community.mjs';
 import {startScanner} from './src/studio-scanner.mjs';
-import {hostedLive,useScanner} from './src/hosted-live.mjs';
+import {hostedLive,useScanner,broadcastUpgrade} from './src/hosted-live.mjs';
 import {chatEnabled,chatPass} from './src/live-chat.mjs';
 import {walletSwapEstimate} from './src/robinhood-routes.mjs';
 import {policyLinks,publishedPolicies} from './src/policy-release.mjs';
@@ -379,6 +379,7 @@ if(process.env.DATABASE_URL){
  };
  void purge();setInterval(purge,60000).unref();
 }
+server.on('upgrade',broadcastUpgrade);
 server.listen(port,host,()=>{console.log(`Dinn preview: http://${host}:${port}`);void startNearWorker();useScanner(startScanner());startLiveRewards();});
 for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{
  stopSantaSync();

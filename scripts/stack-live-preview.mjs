@@ -25,6 +25,7 @@ export function createPreview({resolveChat}={}){
     ['/channel-gifts.mjs',['text/javascript','live/channel-gifts.mjs']],
     ['/room.mjs',['text/javascript','live/room.mjs']],
     ['/earnings.mjs',['text/javascript','live/earnings.mjs']],
+    ['/broadcast.mjs',['text/javascript','live/broadcast.mjs']],
     ['/app.mjs',['text/javascript','live/app.mjs']],
     ['/player.html',['text/html; charset=utf-8','live/player.html']],
     ['/player.mjs',['text/javascript','live/player.mjs']],

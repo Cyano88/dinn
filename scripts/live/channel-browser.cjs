@@ -14,7 +14,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
   await router(req,res);return res;
  }
  cookie=(await call('/live/access',true)).headers['Set-Cookie'].split(';')[0];
- const b=await chromium.launch({channel:'chrome',headless:true});
+ const b=await chromium.launch({channel:'chrome',headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  try{
  for(const width of [390,1440]){
  const p=await b.newPage({...(width===390?devices['Pixel 7']:{}),viewport:{width,height:width===390?844:900}});
@@ -47,7 +47,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
   }
   if(path==='/')return r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:100%;border:0}</style><iframe src="/live/?dashboard=1#studio"></iframe><script>document.querySelector("iframe").researchStock=s=>window.chosen=s;document.querySelector("iframe").channelLaunch=c=>window.launch=c.id</script>'});
   if(path.startsWith('/brand/stocks/')||path.startsWith('/fonts/'))return r.fulfill({path:'public'+path});
-  if(path.endsWith('/status')&&mode==='offline')return json({configured:true,roomStatus:true,login:'studio_test',status:'offline'});
+  if(path.endsWith('/status')&&mode==='offline')return json({configured:true,roomStatus:true,login:'studio_test',broadcast:true,status:'offline'});
   if(path.endsWith('/status')&&mode==='unlinked')return json({configured:true,roomStatus:false,login:null,status:'unverified'});
   if(path.endsWith('/status'))return json({configured:true,roomStatus:true,login:'studio_test',status:'live'});
   if(path.endsWith('/pairs')){
@@ -253,7 +253,15 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await unlinked.waitForSelector('#settings[data-event-id="test-episode"]');
  assert.equal(await unlinked.inputValue('[name=title]'),'Meet the team');
  assert.equal(await unlinked.isVisible('#giftOption'),false);
+ await unlinked.waitForSelector('#previewCamera:visible');
  await shot('scheduled-offline',unlinked);
+ await unlinked.click('#previewCamera');
+ await unlinked.waitForSelector('#startRoom:enabled');
+ assert.equal(await unlinked.evaluate(()=>document.querySelector('#localPreview').srcObject.getTracks().length),2);
+ await shot('camera-preview',unlinked);
+ await unlinked.click('#stopPreview');
+ assert.equal(await unlinked.isDisabled('#startRoom'),true);
+ assert.equal(await unlinked.evaluate(()=>document.querySelector('#localPreview').srcObject),null);
  mode='ready';
  await unlinked.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
  await unlinked.waitForSelector('#startRoom:enabled');

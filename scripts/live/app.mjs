@@ -1,3 +1,4 @@
+import {mountBroadcast} from './broadcast.mjs';
 import {pending} from './pending.mjs';
 import {hostedRoom} from './catalog.mjs';
 ﻿import {shows,selectShows,channelName,syncPlayer} from './catalog.mjs';
@@ -353,9 +354,13 @@ function listing(){
  $('visibilityNote').textContent=$('settings').elements.streamAudience.value==='public'?'Listed in Dinn LIVE and Community.':'Anyone with the link can watch.';
 }
 $('listingOption').onchange=listing;
+let latest={};
+if(hostedRoom)form.broadcast=mountBroadcast(form,()=>readiness(latest),()=>connectTwitch(true));
 function readiness(s={}){
+ latest=s;
+ const native=form.broadcast?.sync(s);
  const ready=!!(s.login&&s.roomStatus&&s.status==='live');
- form.dataset.ready=String(!hostedRoom||ready);
+ form.dataset.ready=String(!hostedRoom||ready||!!native);
  $('startRoom').disabled=form.dataset.busy==='true'||form.dataset.ready!=='true';
  $('checkBroadcast').hidden=!hostedRoom||!(s.failed||s.status==='unknown');
  const hint=$('streamHint');
@@ -363,7 +368,7 @@ function readiness(s={}){
   fields.channel.required=false;
   form.querySelector('[value="player"]').hidden=!ready;
  }
- hint.textContent=!hostedRoom?'Local test. No Twitch broadcast will start.':s.checking?'':s.failed||s.status==='unknown'?'Could not verify your Twitch stream.':!s.login?'':ready?'':s.status==='offline'?'Start streaming on Twitch to enable Go live on Dinn.':'';
+ hint.textContent=!hostedRoom?'Local test. No Twitch broadcast will start.':s.checking?'':s.failed||s.status==='unknown'?'Could not verify your Twitch stream.':!s.login?'':ready?'':s.status==='offline'&&!$('broadcastTools').hidden?(s.broadcast?'':'Allow Dinn to broadcast to your Twitch channel.'):s.status==='offline'?'Start streaming on Twitch to enable Go live on Dinn.':'';
  hint.hidden=!hint.textContent;
 }
 readiness({checking:true});
@@ -410,17 +415,20 @@ async function poll(initial=false){
  }
  if(!document.hidden)timer=setTimeout(poll,30000);
 }
-connect.onclick=async()=>{
+connect.onclick=()=>connectTwitch(false);
+async function connectTwitch(enable){
+ if(form.broadcast?.active)return;
+ form.broadcast?.stop();
  const run=++version;clearTimeout(timer);connect.disabled=true;connect.setAttribute('aria-busy','true');readiness({checking:true});
  try{
-  if(linked){
+  if(linked&&!enable){
    const s=await request('disconnect');
    if(run===version)showConnection(s);
   }else{
    sessionStorage.setItem('dinn-resume-show',$('showId').value);
    sessionStorage.setItem('dinn-resume-season',fields.season.value);
    sessionStorage.setItem('dinn-show',JSON.stringify([fields.title.value,fields.category.value]));
-   const s=await request('start');
+   const s=await request(enable?'start?broadcast=1':'start');
    if(run===version){
     if(window.top!==window){sessionStorage.setItem('dinn-studio-return','1');window.top.location.assign(s.url)}
     else location.assign(s.url);

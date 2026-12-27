@@ -16,7 +16,7 @@ function harness(config={},host="dinnlabs.com",online=false,options={}){
    assert.equal(opts.body.get('redirect_uri'),site+'/live/twitch/callback');
    return Response.json({access_token:'grant'});
   }
-  if(url.endsWith('/validate'))return Response.json({client_id:'demo',user_id:'123',login:'tester',expires_in:3600});
+  if(url.endsWith('/validate'))return Response.json({client_id:'demo',user_id:'123',login:'tester',expires_in:3600,scopes:config.scopes||[]});
   return Response.json({data:online?[{user_id:'123',user_login:'tester',type:'live'}]:[]});
  }});
  async function call(url,{cookie='',body,token,origin=site}={}){
@@ -76,6 +76,21 @@ test('Twitch consent and the token exchange both use the HTTPS callback',async()
  const status=await call('/live/twitch/status',{cookie:cookie+'; '+linked.cookie});
  assert.equal(JSON.parse(status.body).login,'tester');
  assert.equal((await call('/live/?twitch=connected',{cookie})).headers.location,'/?live=studio&twitch=connected');
+});
+
+test('broadcast permission is opt-in and a missing grant fails closed',async()=>{
+ for(const scopes of [[],['channel:read:stream_key']]){
+  const call=harness({scopes});
+  const {cookie}=await call('/live/access',{token:'operator',body:{}});
+  const start=await call('/live/twitch/start?broadcast=1',{cookie,body:{}});
+  const params=new URL(JSON.parse(start.body).url).searchParams;
+  assert.equal(params.get('scope'),'channel:read:stream_key');
+  const result=await call('/live/twitch/callback?code=demo&state='+params.get('state'),{cookie:cookie+'; '+start.cookie});
+  assert.equal(result.headers.Location,'/?live=studio&twitch='+(scopes.length?'connected':'failed'));
+  const status=await call('/live/twitch/status',{cookie});
+  assert.equal(!!JSON.parse(status.body).broadcast,!!scopes.length);
+  assert.doesNotMatch(status.body,/stream_key|grant/);
+ }
 });
 
 test('room links stay in audience mode and a lost session cannot redirect forever',async()=>{
