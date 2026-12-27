@@ -57,7 +57,7 @@ test('restore private manifests in a clean database, rebuild events and resume o
      {address:vault,transactionHash:word(11),topics:encodeEventTopics({abi,eventName:'Collected',args:{nonce,viewer:paid}}),data:encode([123n])}];
    },readContract:async({functionName,args})=>({stock,symbol:'GOOGLc',decimals:8,
     audiences:[nonce,zeroHash,root,2n,123n,0n,1n],collected:args?.[1]===paid})[functionName],
-   estimateGas:async()=>1n,getGasPrice:async()=>1n};
+   getBalance:async({address})=>{assert.equal(address,owed);return 10n},estimateGas:async()=>1n,getGasPrice:async()=>1n};
   const service=rewards({client,approved:()=>({address:vault,stock,creator,fromBlock:'30'})});
   assert.deepEqual(await service.inbox(db,owed),[]);
   await service.tick(db);await service.tick(db);assert.equal(scans,1);

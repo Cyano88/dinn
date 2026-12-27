@@ -246,6 +246,13 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
  route.liveEvent=id=>rooms.liveEvent(id);
  route.publicShow=id=>rooms.directory().some(r=>r.showId===id);
  route.review=async(action,data,context)=>{
+  if(action==='gift-live-earnings'){
+   const channel=await (await shows()).channel(context.owner);
+   const binding=await gifting.resolve(context.owner,channel);
+   if(!binding||binding.id!==data.channelId)throw Object.assign(Error('Reopen Creator earnings.'),{status:403});
+   const {earningsInfo}=await import('./live-earnings.mjs');
+   return earningsInfo(binding,data.scope,context,{enabled:funding.enabled(binding),active:rooms.audienceFor,viewers:members.previewHandles,audience:members.audience});
+  }
   if(action==='gift-live-everyone'||action==='gift-live-fund'){
    const audience=()=>{
     const active=rooms.audienceFor(context.owner);
@@ -253,6 +260,13 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
     return {session:active.session,list:members.audience(active.session,active.keys)};
    };
    return funding.run(action,data,{owner:context.owner,sql:context.sql,audience,
+    group:async(scope,fresh)=>{
+     const session=await gifting.resolve(context.owner,await (await shows()).channel(context.owner));
+     if(!session||!funding.enabled(session))throw Object.assign(Error("Channel gifts are unavailable."),{status:409});
+     const {groupSnapshot}=await import("./live-earnings.mjs");
+     const {list}=await groupSnapshot(session,scope,context,{fresh});
+     return {session,list};
+    },
     channel:async owner=>(await shows()).channel(owner),
     recheck:(list,deadline)=>members.recheck(list,context,deadline)});
   }

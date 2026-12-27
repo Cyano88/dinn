@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {giftRecipient,giftWallet} from './fee-gifts.mjs';
 import {pilotEnabled} from './group-gifts.mjs';
 
+export const audienceRevision=list=>digest(JSON.stringify(list));
 export const launch='0x71662ff274749699ff26113ccb8d32584fd767ad';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const digest=key=>createHash('sha256').update(key).digest('hex');
@@ -71,6 +72,12 @@ export function liveMembers(now=Date.now,allowed=pilotEnabled,active=checkSeats)
   const rows=keys.map(key=>records.get(key));
   if(rows.some(row=>row?.session!==session||row.until<=now()))throw fail(409,'The gift list changed. Review it again.');
   return {people:rows.map(({id,wallet})=>({id,wallet})),until:rows.map(row=>row.until)};
+ };
+ request.previewHandles=(session,keys)=>{
+  const {people}=request.audience(session,keys);
+  const unique=new Map();
+  people.forEach(({wallet},i)=>{if(wallet!==session.creator&&!unique.has(wallet))unique.set(wallet,records.get(keys[i]).handle)});
+  return [...unique.values()];
  };
  request.recheck=async({people},{sql,lookup},deadline)=>{
   let index=0,stopped=false;

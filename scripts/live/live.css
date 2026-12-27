@@ -816,3 +816,7 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 .channel-gifts [role=status]:not(:empty){padding-top:10px;border-top:1px solid #cadbce}
 .channel-gifts dl[aria-busy=true] dt:empty{height:18px;grid-column:1/-1;border-radius:5px;background:#dfeae1}
 @media(min-width:760px){.channel-gifts dl{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);column-gap:16px}}
+
+.channel-gifts .gift-plan-actions[hidden]{display:none}.channel-gifts .gift-plan-actions:has([aria-pressed]){align-items:center;flex-wrap:wrap}.channel-gifts .gift-plan-actions button[aria-pressed=true]{background:#1c3326;color:white}
+
+.channel-gifts .gift-plan-actions.reserve-options:not([hidden]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.channel-gifts .reserve-options span{grid-column:1/-1;font-size:14px;font-weight:600}.channel-gifts .reserve-options button{padding-inline:2px;min-width:0;white-space:nowrap}

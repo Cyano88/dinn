@@ -353,6 +353,10 @@ test('channel gifts are bound to the live host, verified stock and currently lin
  const keys=Object.values(last(host).keys);
  const plan=(owner='host',input=keys)=>call.router.review('gift-live-plan',{keys:input,token:wallet(9),amount:'99'},context(owner));
  const all=owner=>call.router.review('gift-live-everyone',{keys:[],wallet:wallet(9)},context(owner));
+ const preview=(owner,scope)=>call.router.review('gift-live-earnings',{channelId:row.id,scope},context(owner));
+ assert.equal((await preview('host','everyone')).count,2);
+ assert.deepEqual((await preview('host','selected')).handles,['alice','bob']);
+ await assert.rejects(preview('alice','everyone'));
  assert.deepEqual(await all('host'),{count:2});
  await assert.rejects(all('alice'));
  const split=await plan();
@@ -365,6 +369,7 @@ test('channel gifts are bound to the live host, verified stock and currently lin
  row.token=wallet(9);await assert.rejects(plan());row.token=wallet(6);
  available='0.00000001';await assert.rejects(plan(),/Too little/);
  available='1';onRead=()=>b.disconnect();await assert.rejects(plan());
+ assert.equal((await preview('host','everyone')).count,1);
  onRead=()=>{};time+=600001;await assert.rejects(plan('host',[keys[0]]));
  a.disconnect();host.disconnect();
 });

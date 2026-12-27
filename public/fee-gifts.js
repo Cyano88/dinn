@@ -470,7 +470,36 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
  const make=(tag,text,cls)=>{const el=document.createElement(tag);if(text)el.textContent=text;if(cls)el.className=cls;return el;};
  let drop=null,seen=new Set();
  let key='',rows=[],dialog=null,loading=false,afterLink=null,run=0;
- const accountKey=()=>{const {user,wallet}=session();return user&&wallet?user+'|'+wallet.toLowerCase():'';};
+ const accountKey=()=>{const {user,wallet,source}=session();return user&&wallet?user+'|'+wallet.toLowerCase()+'|'+(source||'embedded'):'';};
+ const external=document.createElement('div'),check=make('button','Check holder gifts','subtle'),feedback=make('p','','');
+ check.type='button';feedback.setAttribute('role','status');external.hidden=true;
+ external.className='holder-inbox';external.append(check,feedback);
+ document.getElementById('wallet-assets')?.before(external);
+ let proof,available=null;
+ const connected=()=>session().source==='external';
+ const liveInbox=(wallet,proof)=>giftRequest('gift-channel-inbox',{wallet,proof});
+ check.onclick=async()=>{
+  if(!connected()||!available||check.disabled)return;
+  const {provider,wallet}=session(),viewer=accountKey();
+  const current=()=>viewer===accountKey()&&session().provider===provider&&connected();
+  check.disabled=true;feedback.textContent='Verify your wallet to see gifts. This signature is free.';
+  try{
+   if(!proof||Date.now()-proof.issued>=890000){
+    const {issued,message}=await giftRequest('gift-channel-access',{wallet});
+    if(!current()||!message)return;
+    const hex='0x'+Array.from(new TextEncoder().encode(message),n=>n.toString(16).padStart(2,'0')).join('');
+    const signature=await provider.request({method:'personal_sign',params:[hex,wallet]});
+    if(!current())return;
+    proof={issued,signature};
+   }
+   const result=await liveInbox(wallet,proof);
+   if(!current())return;
+   rows=result.rows;feedback.textContent='';updateButton();
+   if(rows.length)show(rows.slice());else feedback.textContent='No gifts for this wallet yet.';
+  }catch(e){
+   if(current()){proof=null;feedback.textContent=e.code===4001?'Wallet verification cancelled.':'Could not check your gifts. Try again.'}
+  }finally{check.disabled=false}
+ };
  function tokens(){return [...rows.map(r=>r.hash),...(drop?['drop:'+drop.id]:[])];}
  function updateButton(){
   button.hidden=!rows.length&&!drop;
@@ -485,11 +514,23 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
  }
  async function refresh(){
   const next=accountKey();
-  if(next!==key){key=next;run++;loading=false;rows=[];drop=null;seen=new Set();try{seen=new Set(JSON.parse(localStorage.getItem('dinn.gifts.seen:'+key)||'[]'));}catch{}button.hidden=true;dialog?.close();}
+  if(next!==key){proof=null;available=null;external.hidden=true;feedback.textContent='';key=next;run++;loading=false;rows=[];drop=null;seen=new Set();try{seen=new Set(JSON.parse(localStorage.getItem('dinn.gifts.seen:'+key)||'[]'));}catch{}button.hidden=true;dialog?.close();}
   if(!next||loading||document.hidden)return;
   const id=run;loading=true;
   try{
-   const data=await giftRequest('gift-inbox',{wallet:session().wallet});
+   if(connected()){
+    if(available===null){
+     const result=await giftRequest('gift-channel-access',{wallet:session().wallet});
+     if(run!==id||accountKey()!==key)return;
+     available=result.enabled===true;
+     external.hidden=!available;
+    }
+    if(!available||!proof||Date.now()-proof.issued>=890000){
+     if(proof){dialog?.close();feedback.textContent='Verify your wallet again to see gifts.'}
+     proof=null;rows=[];updateButton();return;
+    }
+   }
+   const data=connected()?await liveInbox(session().wallet,proof):await giftRequest('gift-inbox',{wallet:session().wallet});
    if(run!==id||accountKey()!==key)return;rows=data.rows;drop=data.drop??null;updateButton();
    const entry=dialog?.querySelector('.santa-entry');
    if(entry&&entry.dataset.drop!==String(drop?.id)){
@@ -551,13 +592,14 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
     mountSantaCard({host,item,request:(action,data)=>giftRequest(action,{...data,wallet:session().wallet}),
      sign:signSanta,current:()=>viewer===accountKey()&&d.isConnected,onPaid:()=>void refresh()});
    }else if(!open){art.onclick=()=>draw(true);action.onclick=()=>draw(true);}
-   else if(finished){status.textContent='Delivered to your Dinn wallet on Base.';action.onclick=()=>{items.splice(index,1);if(!items.length)d.close();else{index=0;draw();}};}
+   else if(finished){status.textContent=connected()?'Delivered to your connected wallet on Base.':'Delivered to your Dinn wallet on Base.';action.onclick=()=>{items.splice(index,1);if(!items.length)d.close();else{index=0;draw();}};}
    else if(item.batch){
     const at=Number(item.unlock)*1000;
     const wallet=session().wallet;
     const storage='dinn.collect.'+wallet.toLowerCase()+'.'+item.batch;
-    const current=()=>d.open&&viewer===accountKey()&&items[index]===item;
-    const request=extra=>giftRequest(item.liveReward?'gift-channel-collect':'gift-group-collect',{batch:item.batch,wallet,...extra});
+    const sender=session().provider;
+    const current=()=>d.open&&viewer===accountKey()&&items[index]===item&&sender===session().provider;
+    const request=extra=>giftRequest(item.liveReward?'gift-channel-collect':'gift-group-collect',{batch:item.batch,wallet,...(item.liveReward&&connected()?{proof}:{}),...extra});
     let review,attempts=0,retry;
     if(Date.now()<at){
      status.textContent='A gift for your future. Available '+new Date(at).toLocaleString()+'.';
@@ -581,14 +623,23 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
          return;
         }
         review=found;
-        status.textContent='Estimated network cost: '+review.fee+' ETH';
+        status.textContent='Estimated Base network fee: '+review.fee+' ETH';
         action.textContent='Collect '+item.amount+' '+item.symbol;return;
        }
        if(!hash){
         hash=await withGiftLock(storage,async()=>{
          const pending=localStorage.getItem(storage);
          if(pending)return pending;
-         const submitted=await requestGiftSignature(storage,request,review,session(),current);
+         const signing={...session()};
+         if(item.liveReward&&connected()){
+          signing.sendTransaction=async({from,to,data})=>{
+           const [target,nonce]=item.batch.split('.');
+           const prefix='0x2feffc91'+nonce.slice(2)+from.slice(2).toLowerCase().padStart(64,'0');
+           if(!current()||to.toLowerCase()!==target||!data.toLowerCase().startsWith(prefix))throw Error('Review the gift again.');
+           return {hash:await sender.request({method:'eth_sendTransaction',params:[{from,to,data,value:'0x0'}]})};
+          };
+         }
+         const submitted=await requestGiftSignature(storage,request,review,signing,current);
          localStorage.setItem(storage,submitted);
          return submitted;
         });

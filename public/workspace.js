@@ -90,7 +90,7 @@ const syncRetry=document.createElement('button');syncRetry.type='button';syncRet
 syncHost.append(syncText,syncRetry);$('draft-sync-controls').append(syncHost);
 async function accountRequest(action,data,id){
  if(user!==id)throw Error('Account changed.');const {getAccessToken}=await import('/auth/entry.js');const token=await getAccessToken();if(user!==id)throw Error('Account changed.');if(!token)throw Error('Sign in again to sync your draft.');
- const response=await fetch('/api/drafts/'+action,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(action==='creator-idea'?120000:['bankr-receipt','channel-recover','channel-issue'].includes(action)?75000:20000)});const result=await response.json();if(!response.ok){const error=Error(result.error||'Could not sync your draft.');error.status=response.status;throw error;}return result;
+ const response=await fetch('/api/drafts/'+action,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(action==='creator-idea'?120000:['bankr-receipt','channel-recover','channel-issue','vault-pilot'].includes(action)?75000:20000)});const result=await response.json();if(!response.ok){const error=Error(result.error||'Could not sync your draft.');error.status=response.status;throw error;}return result;
 }
 let restoringAccount=false,restoreState='';
 function reflectDraftReadiness(live){
@@ -129,7 +129,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 async function api(path,data,signal){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),signal});const v=await r.json();if(!r.ok)throw Error(v.error||'Could not complete the request.');return v;}
 
-mountGiftInbox($('gift-inbox'),()=>({user,wallet:account,provider,sendTransaction:walletSource==='embedded'?walletSendTransaction:null}),id=>{
+mountGiftInbox($('gift-inbox'),()=>({user,wallet:account,provider,source:walletSource,sendTransaction:walletSource==='embedded'?walletSendTransaction:null}),id=>{
  view('assistant');
  submitChoice('Enter Santa Drop '+id);
 },async typed=>{
@@ -176,6 +176,15 @@ const showLive=mountLive($('live-view'),target=>view('live',target),giftRequest,
  const {fundChannelAudience}=await import('../ui/live-funding.js');
  return fundChannelAudience(plan,{current,wallet,provider:connected,sendTransaction:walletSendTransaction,
   prepare:nonce=>giftRequest('gift-live-fund',{nonce})});
+},async(root,el,active)=>{
+ const owner=user;
+ const {mountVault}=await import('../ui/vault-pilot.js');
+ if(!active()||owner!==user)return;
+ mountVault(root,el,data=>accountRequest('vault-pilot',data,owner),()=>{
+  const wallet=account,connected=provider,session=epoch;
+  return {provider:connected,wallet,sendTransaction:walletSendTransaction,
+   current:()=>active()&&owner===user&&session===epoch&&wallet===account&&connected===provider&&walletSource==='embedded'};
+ },active);
 });
 $('community-view').addEventListener('click',e=>{
  const a=e.target.closest('a.member-live,a.live-card');

@@ -2,11 +2,12 @@ import {takeGuestWatch} from './guest-watch.js';
 import {pending,spin} from '../scripts/live/pending.mjs';
 import {programUI} from './live-program.js';
 import {icon} from './rail.js';
+import {renderEarnings} from './creator-earnings.js';
 const keyPattern=/^[a-f0-9]{36}$/;
 function el(tag,cls,text){
  const n=document.createElement(tag);n.className=cls;if(text)n.textContent=text;return n;
 }
-export function mountLive(root,navigate,community,getOwner,onResearch,onChannelLaunch,onFundEveryone){
+export function mountLive(root,navigate,community,getOwner,onResearch,onChannelLaunch,onFundEveryone,onVault){
  const program=programUI(root,community,getOwner,navigate);
  const mine=el('button','','My channel');
  let mineOpen=false,selection=null,archiveTimer;
@@ -255,10 +256,6 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    const start=el('button','start-show',!info.channel?'Create channel':info.shows.length?'New show':'Create your first show');
    start.onclick=()=>prepare(start);
    const actions=el('div','show-actions');actions.append(start);if(info.channel)actions.append(plan);
-   if(info.channel?.earnings){
-    const fees=el('button','plan-show','Creator earnings');
-    fees.onclick=()=>prepare(fees,'earnings','open');actions.append(fees);
-   }
    status.replaceChildren(el('strong','',info.channel?.name||'Set up your channel to host shows.'),actions);
   }catch{
    if(run!==version)return;
@@ -272,7 +269,11 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  program.filter.onchange=()=>{if(!mineOpen){signature='';scroll=0;void refresh()}};
  const bar=el('div','stream-bar'), heading=el('div','stream-tabs');
  const discover=el('button','','Discover'),following=el('button','','Following');
- heading.append(discover,following,mine);
+ const fees=el('button','','Creator earnings'),dashboard=el('section','creator-dashboard');
+ let feesOpen=false;
+ fees.hidden=dashboard.hidden=true;
+ fees.onclick=()=>{if(!feesOpen)filter(false,false,true)};
+ heading.append(discover,following,mine,fees);
  heading.id='live-sections';
  const fold=el('button','live-fold');
  fold.type='button';fold.append(icon('right'));fold.setAttribute('aria-controls',heading.id);
@@ -317,11 +318,12 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  heading.setAttribute('aria-label','Dinn LIVE');
  const sectionTitle=el('h2','live-section-title');
  function positionTabs(){
+  fees.textContent=matchMedia('(max-width:600px)').matches?'Earnings':'Creator earnings';
   stopSlide();
   if(!active||last){detachFold();heading.remove();folded=false;return}
   const parent=document.querySelector('#workspace:not(.rail-closed) .sidebar nav:not([hidden]) [data-view="live"]');
   if(parent&&matchMedia('(min-width:601px)').matches){
-   sectionTitle.textContent=mineOpen?'My channel':onlyFollowing?'Following':'Discover';
+   sectionTitle.textContent=feesOpen?'Creator earnings':mineOpen?'My channel':onlyFollowing?'Following':'Discover';
    trigger=parent;
    trigger.setAttribute('aria-controls',heading.id);
    trigger.addEventListener('click',toggleFromRow,true);
@@ -333,13 +335,13 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  show.positionTabs=positionTabs;
  document.addEventListener('dinn:rail-change',positionTabs);
  let onlyFollowing=false,owner=null;
- function filter(value,own=false){mineOpen=own;mine.setAttribute("aria-pressed",String(own));program.filter.value="";
+ function filter(value,own=false,earn=false){feesOpen=earn;fees.setAttribute('aria-pressed',String(earn));mineOpen=own;mine.setAttribute("aria-pressed",String(own));program.filter.value="";
   onlyFollowing=value;
-  discover.setAttribute('aria-pressed',String(!value&&!own));following.setAttribute('aria-pressed',String(value));
+  discover.setAttribute('aria-pressed',String(!value&&!own&&!earn));following.setAttribute('aria-pressed',String(value));
   show(true,null,true);
  }
  discover.setAttribute('aria-pressed','true');following.setAttribute('aria-pressed','false');
- discover.onclick=()=>{if(onlyFollowing||mineOpen)filter(false)};
+ discover.onclick=()=>{if(onlyFollowing||mineOpen||feesOpen)filter(false)};
  following.onclick=()=>{if(!onlyFollowing)filter(true)};
  async function followControl(target,run){
   try{
@@ -381,7 +383,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  back.prepend(icon('back'));
  const grid=el('div','stream-grid'),status=el('div','stream-state');
  status.setAttribute('role','status');
- bar.append(heading,studio);root.append(bar,program.filter,grid,status,program.sections);
+ bar.append(heading,studio);root.append(bar,program.filter,grid,status,program.sections,dashboard);
  studio.onclick=()=>navigate('studio');back.onclick=()=>navigate(null);
  const expand=el('button','stream-expand','Full screen');
  function sizeLabel(){
@@ -459,7 +461,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   status.replaceChildren(el('strong','',message),retry);
  }
  async function refresh(){
-  if(mineOpen||!active||last||request||(document.hidden&&signature))return;
+  if(feesOpen||mineOpen||!active||last||request||(document.hidden&&signature))return;
   const run=version,controller=request=new AbortController();
   const deadline=setTimeout(()=>controller.abort(),9000);
   clearTimeout(timer);
@@ -516,10 +518,12 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  async function show(visible,target,force=false){
   root.querySelector(".show-review")?.close();
   program.account();
+  if(owner!==getOwner()){feesOpen=false;fees.hidden=true;fees.setAttribute('aria-pressed','false')}
   if(owner!==getOwner()){owner=getOwner();selection=null;mineOpen=false;mine.removeAttribute("aria-pressed");onlyFollowing=false;signature='';force=true;discover.setAttribute('aria-pressed','true');following.setAttribute('aria-pressed','false')}
   if(force){signature='';scroll=0}
   if(!force&&active===visible&&last===(target||''))return;
   const run=++version;
+  dashboard.querySelector('dialog')?.close();dashboard.replaceChildren();dashboard.hidden=true;
   if(!force&&active&&!last)scroll=root.scrollTop;
   active=visible;last=target||'';
   request?.abort();request=null;clearTimeout(timer);
@@ -539,6 +543,19 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   positionTabs();
   root.classList.toggle('watching',!!target);
   if(!target){
+   if(feesOpen){
+    grid.hidden=status.hidden=program.sections.hidden=program.filter.hidden=true;
+    dashboard.hidden=false;root.scrollTop=0;
+    if(onVault&&new URL(location.href).searchParams.get('manage')==='vault'&&await access(true,run).catch(()=>false)){
+     if(run===version&&owner===getOwner())await onVault(dashboard,el,()=>run===version&&owner===getOwner());
+     return;
+    }
+    await renderEarnings(dashboard,el,async path=>{
+     if(!await access(true,run))throw Error();
+     return channelRead('/live/studio/'+path,{},run);
+    },()=>run===version&&owner===getOwner(),()=>filter(false,true),community,onFundEveryone);
+    return;
+   }
    if(mineOpen){mine.hidden=studio.hidden=false;await myShows(run);if(run===version&&scroll!==null){root.scrollTop=scroll;scroll=null}return}
    program.filter.hidden=!signature||program.filter.options.length<3;
    if(!signature){
@@ -549,7 +566,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    }else requestAnimationFrame(()=>{if(run===version&&scroll!==null){root.scrollTop=scroll;scroll=null}});
    void refresh();
    const allowed=await access(false).catch(()=>false);
-   if(run===version)mine.hidden=studio.hidden=!allowed;
+   if(run===version)fees.hidden=mine.hidden=studio.hidden=!allowed;
    return;
   }
   root.classList.add('opening');
@@ -598,10 +615,10 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   if(target==='studio'&&onFundEveryone){
    let approved;
    const valid=()=>active&&current===frame&&run===version&&account&&account===getOwner();
-   frame.reviewEveryone=async()=>{
+   frame.reviewEveryone=async percent=>{
     if(!valid())throw Error('Reopen Creator Studio.');
     approved=null;
-    const plan=await community('gift-live-everyone',{});
+    const plan=await community('gift-live-everyone',{percent});
     if(!valid())throw Error('Your account changed.');
     approved=Object.freeze(plan);
     return approved;

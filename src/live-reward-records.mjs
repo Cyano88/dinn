@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {bucketIds,BANKR_V4_LAUNCH_ADDRESSES,createLaunchClient} from '@bankr/launch-sdk';
-import {createPublicClient,http,erc20Abi,formatEther,formatUnits,isAddressEqual,parseAbi,parseEventLogs,zeroHash} from 'viem';
+import {createPublicClient,http,erc20Abi,formatEther,formatUnits,parseUnits,isAddressEqual,parseAbi,parseEventLogs,zeroHash} from 'viem';
 import {approvedReserve,verifyLedger} from './channel-reserve.mjs';
 import {audienceService} from '../campaigns/live-rewards/audience-service.mjs';
 import {treeFor} from '../campaigns/live-rewards/everyone.mjs';
 import {serverRpcUrl} from './rpc-config.mjs';
 
 export const rewardSchema=readFileSync(new URL('../campaigns/live-rewards/manifests.sql',import.meta.url),'utf8')+`
+ CREATE TABLE IF NOT EXISTS dinn_vault_deployments(
+  channel uuid PRIMARY KEY, init_hash text UNIQUE NOT NULL, deployer text NOT NULL,
+  tx text UNIQUE, created_at timestamptz NOT NULL DEFAULT now());
  CREATE INDEX IF NOT EXISTS dinn_live_manifest_wallets ON dinn_live_manifests USING gin(wallets);
  CREATE TABLE IF NOT EXISTS dinn_live_collections(
   vault text,nonce text,wallet text,PRIMARY KEY(vault,nonce,wallet),
@@ -166,12 +169,20 @@ export function rewards({client,approved=approvedReserve,launch,cacheRead=shared
    throw fail();
   }
   if(arm&&expected!==tx.data)throw fail();
-  const [gas,price]=await Promise.all([rpc().estimateGas({account:wallet,to:tx.to,data:tx.data}),rpc().getGasPrice()]);
+  const [balance,price]=await Promise.all([rpc().getBalance({address:wallet}),rpc().getGasPrice()]);
+  const low=()=>Object.assign(Error('Add ETH on Base to cover the network fee. Your gift is still available.'),{status:422});
+  if(balance===0n)throw low();
+  const gas=await rpc().estimateGas({account:wallet,to:tx.to,data:tx.data}).catch(error=>{
+   if(/insufficient funds/i.test(error.message))throw low();
+   throw error;
+  });
+  if(balance<gas*price)throw low();
   return {tx:{kind:'collect',to:tx.to,data:tx.data},fee:formatEther(gas*price)};
  }
  async function summary(row){
   const {poolId,decimals,regularDue,...balances}=await snapshot(row);
-  return balances;
+  const giftBudget=formatUnits(parseUnits(balances.available,decimals)+regularDue,decimals);
+  return {...balances,decimals,giftBudget};
  }
  return {summary,inbox,collect,tick,snapshot};
 }

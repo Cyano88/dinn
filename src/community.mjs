@@ -58,6 +58,7 @@ async function database(){
  await ready;
  return pool;
 }
+export async function pilotDatabase(){return database()}
 export async function channelOwnerWallet(owner){
  return giftWallet(await identity().users()._get(owner))?.toLowerCase();
 }
@@ -145,9 +146,15 @@ export async function communityRequest(action,data,req,{db=database,verify=async
   return santaPayoutRequest(action,data,{sql,owner,wallet,drop,priceFor:token=>walletUsdPrice(8453,token),resolveMember:id=>giftRecipient(sql,id,lookup),
    verifySignature:(typed,signature)=>client.verifyTypedData({...typed,address:wallet,signature})});
  }
- if(action==='gift-channel-collect'){
-  const wallet=giftWallet(await lookup(owner))?.toLowerCase();
-  if(!hasLiveReserves||!wallet||wallet!==String(data.wallet).toLowerCase())throw fail(403,'Choose your Dinn wallet.');
+ if(['gift-channel-access','gift-channel-collect','gift-channel-inbox'].includes(action)){
+  if(!hasLiveReserves){
+   if(action==='gift-channel-access')return {enabled:false};
+   throw fail(403,'Channel gifts are unavailable.');
+  }
+  const {giftChallenge,verifiedGiftAddress}=await import('./gift-wallet-access.mjs');
+  if(action==='gift-channel-access')return {enabled:true,...giftChallenge(owner,data.wallet)};
+  const wallet=await verifiedGiftAddress(owner,data,data.proof?null:giftWallet(await lookup(owner)));
+  if(action==='gift-channel-inbox')return {rows:await liveRewards.inbox(sql,wallet)};
   return liveRewards.collect(sql,wallet,data);
  }
  if(action.startsWith('gift-group-'))return groupRequest(action,data,{sql,owner,lookup});

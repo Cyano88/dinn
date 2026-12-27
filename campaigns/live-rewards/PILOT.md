@@ -5,19 +5,23 @@
 ## Before a deployment
 
 1. Ask the creator to save their stock pair in Creator Studio and verify the embedded wallet they will keep. GOOGLc is the rehearsed candidate. If the creator chooses another stock, repeat the full factory simulation with the new contract, its decimals, applicable fee buckets and a matching budget. The existing Base and factory scripts test GOOGLc only.
-2. Agree on the maximum pilot spend, gas, viewer group and the handling of unclaimed gifts. Gift Everyone commits **all available reserve stock plus the regular creator bucket owed to the vault**, divided equally. Rounding dust stays available. Decay fees are excluded from this funding action. There is no adjustable cap, clawback or expiry on funded gifts. Abort at review if the amount or viewer count differs from the agreed pilot. The split applies to net creator fees only.
+2. Agree on the pilot budget, gas and recipients. Creator earnings supports a percentage or custom amount. Studio offers 10%, 25%, 50% or Max. The initial 50% selection applies to the available community reserve. It is separate from the permanent 50% allocation of net creator fees. The budget includes unallocated stock and eligible regular fees owed to the vault. Decay fees are excluded. The host funds the whole reviewed list in one transaction. Each recipient pays ETH on Base to claim. Funded shares have no expiry or clawback. Rounding remainders stay available. Stop if the reviewed total, wallet count, per-wallet amount or balance left differs from the agreed plan.
 3. Complete an independent review of the exact contract, verifier, web approval flow, dependencies and operating controls. Use a dedicated verifier and a separate deployment wallet. Document custody, backup access and a tested recovery procedure for both verifier and creator keys. Roles are immutable. A new key cannot replace a lost verifier in an existing vault.
 4. Confirm encrypted PostgreSQL backups and a tested restore in a private isolated environment. Cover channels and owner bindings, private manifests, funding locks, funded rows, collections, cursors and the community profiles used by the inbox. Require durable recovery of each signed manifest before accepting real funding. A periodic snapshot alone can miss a funded list. Restrict access to backups. Never export profiles, keys or wallet lists to the repository.
 5. Use the reviewed checkout with the pinned root and campaigns/santa dependencies installed. Run from the repository root.
 
 ```sh
-node --test campaigns/live-rewards/*.test.mjs scripts/live/funding.test.mjs scripts/live/reward-records.test.mjs scripts/live/channel-reserve.test.mjs
+node --test campaigns/live-rewards/*.test.mjs scripts/live/*.test.mjs
 node campaigns/live-rewards/rehearse.mjs
 node campaigns/live-rewards/check-base.mjs
 node campaigns/live-rewards/factory-simulation.mjs
 ```
 
 The local Anvil rehearsal uses Windows. The last two commands need a configured Base RPC and launchpad. Factory simulation also needs a treasury address with enough GOOGLc for a simulated opening buy. No transaction is broadcast. Test real viewer connection churn and provider latency separately. The 1,000-wallet test exercises contract accounting only.
+
+## Check both claim paths
+
+Test with consenting wallets before inviting a wider audience. Use a linked Dinn wallet and a separate eligible external wallet. In Wallet, select the external account, choose **Check holder gifts** and verify the address. The verification message is free and expires in 15 minutes. Collecting requires a separate Base transaction. Confirm a wallet without ETH keeps its gift, then retry after funding gas. Verify a different account cannot access the same gift. Confirm paid wallets disappear from the inbox and unpaid wallets can recover after a restart.
 
 ## Prepare and verify the deployment
 
@@ -47,3 +51,13 @@ Record the release, Base block numbers, deployment, launch and funding hashes, f
 - **Rebuild** on an isolated copy only. Start with verified channel and profile rows and restored manifests. For a clean event replay use empty derived funded, collections and cursor tables together. Run liveRewards.tick against Base repeatedly to the safe block from the pinned deployment height, at most 1,000 blocks per pass. Do not combine empty derived tables with an advanced cursor. Compare counts, claims, remaining amounts and inbox visibility before an approved cutover. Preserve the original database for rollback. Resume funding only after reconciliation and a new review.
 
 The automated recovery drill uses synthetic records in two separate PGlite databases. It does not verify hosting-provider backups or real fund delivery.
+
+## Private Dinn wallet review
+
+Run the unsigned rehearsal first. Compare the exact initHash with the independently reviewed release. Regenerate the checked-in creation code with node campaigns/live-rewards/export-vault.mjs and run node --test campaigns/live-rewards/vault-ui.test.mjs. A different artifact requires a new review. The server never compiles contracts or accepts creation data from a browser.
+
+For this embedded flow PILOT_DEPLOYER must be the channel owner's primary Dinn wallet. Use only public addresses in PILOT_DEPLOYER and PILOT_VERIFIER. The service checks the separate verifier secret, with or without the hex prefix. Keep PILOT_INIT_HASH unset until independent approval, then pin the exact reviewed initHash. Keep funding disabled.
+
+Open /?manage=vault as the authorized operator, navigate to Dinn LIVE and Creator earnings, then select Review vault. Review the addresses, stock and creation hash before opening Privy. The estimate includes Base execution and L1 data. A refreshed estimate more than 20% above the first requires another review. The final wallet fee may vary.
+
+The server reserves one attempt per channel before requesting a signature. A cancelled or interrupted request stays on hold. Reconcile the creator wallet's nonce, pending activity and receipts before an operator clears an unused reservation. Never clear a reservation for a submitted transaction. If recording failed, reopen in the same browser to retry saving the transaction hash or set PILOT_DEPLOYMENT_TX after independent recovery. The verification screen checks the confirmed creation and roles. It does not approve the vault for funding. Complete the post-deployment review above.

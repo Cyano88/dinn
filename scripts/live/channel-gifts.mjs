@@ -9,12 +9,24 @@ export function channelPanel(slot){
  panel.className='giftDemo channel-gifts';panel.hidden=true;seats.className='gift-seats';
  review.type=refresh.type='button';review.className='primary';
  result.setAttribute('role','status');
+ const budget=node('div');budget.className='gift-plan-actions reserve-options';budget.hidden=true;
+ let percent=50;
+ const choose=p=>{
+  percent=p;
+  for(const b of budget.querySelectorAll('button'))b.setAttribute('aria-pressed',String(+b.value===p));
+ };
+ budget.append(node('span','Share of reserve'));
+ for(const p of [10,25,50,100]){
+  const b=node('button',p===100?'Max':p+'%');b.type='button';b.value=p;
+  b.onclick=()=>{clear();choose(p)};budget.append(b);
+ }
+ choose(50);
  const controls=node('div');
  const everyone=node('button','Gift everyone'),confirm=node('button','Confirm in wallet'),receipt=node('p');
  everyone.type=confirm.type='button';everyone.className=confirm.className='primary';
  everyone.hidden=confirm.hidden=true;
  controls.className='gift-plan-actions';controls.append(refresh,review,everyone);
- panel.append(title,balances,hint,seats,controls,result,confirm,receipt);slot.append(panel);
+ panel.append(title,balances,hint,seats,budget,controls,result,confirm,receipt);slot.append(panel);
  let current={seats:[],keys:{},recipients:new Set()},symbol='',channelId='',revision=0,read=0,timer;
  let plan=null,enabled=false;
  function clear(){
@@ -24,7 +36,7 @@ export function channelPanel(slot){
   review.hidden=!current.recipients.size;
  }
  function reset(){
-  panel.open=false;panel.hidden=true;symbol='';channelId='';read++;
+  choose(50);budget.hidden=true;panel.open=false;panel.hidden=true;symbol='';channelId='';read++;
   current={seats:[],keys:{},recipients:new Set()};
   clear();receipt.replaceChildren();hint.textContent='';seats.replaceChildren();balances.replaceChildren();balances.removeAttribute('aria-busy');
  }
@@ -37,8 +49,8 @@ export function channelPanel(slot){
    if(!response.ok)throw Error();
    const data=await response.json();
    if(request!==read)return;
-   if(data.channelId!==channelId||data.symbol!==symbol)throw Error();
-   balances.replaceChildren(...[['Your fees','walletDue'],['Viewer fees pending','viewerDue'],['Available for gifts','available'],['Already reserved','reserved']]
+   if(data.channelId!==channelId||data.symbol!==symbol||typeof data.giftBudget!=='string')throw Error();
+   balances.replaceChildren(...[['Your fees','walletDue'],['Available for gifts','giftBudget'],['Set aside for past gifts','reserved']]
     .flatMap(([label,k])=>[node('dt',label),node('dd',data[k]+' '+symbol)]));
   }catch{if(request===read)balances.replaceChildren(node('dt','Fees unavailable'))}
   finally{if(request===read)balances.removeAttribute('aria-busy')}
@@ -64,7 +76,7 @@ export function channelPanel(slot){
   clear();
   const version=revision,start=performance.now();
   try{
-   const next=await window.frameElement.reviewEveryone();
+   const next=await window.frameElement.reviewEveryone(percent);
    if(version!==revision)return;
    const ttl=next.validForMs-(performance.now()-start)-12000;
    if(next.mode!=='everyone'||next.symbol!==symbol||next.count!==current.seats.length||!(ttl>0))throw Error('Review the updated gift list.');
@@ -72,7 +84,7 @@ export function channelPanel(slot){
    everyone.hidden=true;
    result.replaceChildren(node('strong',next.each+' '+symbol+' each'),node('br'),
     next.count+' linked '+(next.count===1?'viewer':'viewers')+' · '+next.total+' '+symbol+' total. ',
-    next.remaining==='0'?'':next.remaining+' '+symbol+' stays in reserve. ','Viewers claim in Dinn. You pay network fees.');
+    next.remaining==='0'?'':next.remaining+' '+symbol+' stays in reserve. ','You pay once to fund the gifts. Viewers need ETH on Base to claim.');
    confirm.hidden=false;
    timer=setTimeout(()=>{clear();result.textContent='Review again for current amounts.'},ttl);
   }catch(e){if(version===revision)result.textContent=e.message||'Unable to review gifts.'}
@@ -99,10 +111,10 @@ export function channelPanel(slot){
   current=next;
   const ready=!!state.canFundEveryone&&!!window.frameElement?.reviewEveryone;
   if(!next.redraw&&hint.textContent&&enabled===ready)return;
-  enabled=ready;everyone.hidden=!enabled||!next.seats.length;
+  enabled=ready;budget.hidden=!ready||!next.seats.length;everyone.hidden=!enabled||!next.seats.length;
   current.recipients.clear();clear();
   hint.textContent=next.seats.length?'Plan an equal split for up to 20 viewers. No transfers yet.':'Viewers can link their profile in Gifts. Planning only.';
-  if(enabled)hint.textContent=next.seats.length?'Gift all linked viewers. Selected groups are preview only.':'Viewers can link their profile in Gifts.';
+  if(enabled)hint.textContent=next.seats.length?'Includes eligible pending fees. Selected viewers are preview only.':'Viewers can link their profile in Gifts.';
   seats.replaceChildren(...next.seats.map(n=>{
    const button=node('button','Viewer '+n);button.type='button';button.setAttribute('aria-pressed','false');
    button.onclick=()=>{

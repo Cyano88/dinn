@@ -151,4 +151,27 @@ try{
  assert.equal(await balance(w0),12n);
  assert.equal(await balance(vault.address),4985n);
  console.log('PASS locked audience and independent reserve accounting');
+ // A single funding transaction reserves equal shares. Only the claimant pays this claim's gas.
+ const at=Number((await c.getBlock()).timestamp)*1000;
+ const group=[{id:'alice',wallet:a},{id:'bob',wallet:b},...users.slice(100,139)];
+ await write(stock,creator,'mint',vault.address,84n);
+ const directClaims=everyone({people:group,until:group.map(()=>at+60000)},
+  {...setup,nonce:toHex(100,{size:32}),bucket:zeroHash,total:84n},at);
+ assert.equal(directClaims.message.each,2n);
+ await fund(directClaims.message,await signer.signTypedData(directClaims.typedData));
+ assert.equal(await read(vault,'reserved'),4985n+82n);
+ const beforeCreator=await c.getBalance({address:creator});
+ for(const wallet of [a,b]){
+  const before=await c.getBalance({address:wallet});
+  const amount=await balance(wallet);
+  const claim=()=>write(vault,wallet,'collect',directClaims.message.nonce,wallet,directClaims.tree.proofFor(wallet));
+  const r=await claim();
+  assert.equal(before-await c.getBalance({address:wallet}),r.gasUsed*r.effectiveGasPrice);
+  assert.equal(await balance(wallet),amount+2n);
+  await assert.rejects(claim(),/No gift/);
+ }
+ assert.equal(await c.getBalance({address:creator}),beforeCreator);
+ assert.equal(await read(vault,'remaining',directClaims.message.nonce),39n);
+ assert.equal(await read(vault,'reserved'),4985n+78n);
+ console.log('PASS 41 holders funded once, 2 recipients paid their own ETH gas, 39 shares remain claimable');
 }finally{if(local.exitCode===null){const exit=once(local,'exit');local.kill();await exit}}

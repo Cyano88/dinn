@@ -19,14 +19,14 @@ test('only confirmed gifts reach their viewer, no chain calls per inbox refresh,
   await db.query("INSERT INTO dinn_live_channels(owner,name,category,id,token,pair,pair_address,viewer_vault,launch_hash) VALUES('host','Studio',1,$1,$2,$3,$4,$5,$6)",[row.id,token,row.pair,stock,vault,hash]);
   await db.query("INSERT INTO dinn_community_profiles VALUES ('host','Host')");
   await manifests(db).save({vault,nonce,wallets:[wallet],root});
-  let height=30n,paid=false,requests=0,correct=false;
+  let balance=100n,height=30n,paid=false,requests=0,correct=false;
   const client={getChainId:async()=>8453,getBlock:async()=>({number:height}),getLogs:async({fromBlock})=>{
    requests++;assert.equal(fromBlock,30n);
    return [{address:vault,transactionHash:hash,topics:encodeEventTopics({abi,eventName:'AudienceFunded',args:{nonce,root:correct?root:zeroHash}}),
     data:encodeAbiParameters(Array(3).fill({type:'uint256'}),[1n,12n,0n])}];
   },readContract:async({functionName:f})=>{
    requests++;return {audiences:[nonce,zeroHash,root,1n,12n,0n,1n],collected:paid,stock,symbol:'GOOGLc',decimals:8}[f];
-  },estimateGas:async()=>1n,getGasPrice:async()=>10n,getTransactionReceipt:async()=>({blockNumber:31n})};
+  },getBalance:async()=>balance,estimateGas:async()=>1n,getGasPrice:async()=>10n,getTransactionReceipt:async()=>({blockNumber:31n})};
   const service=rewards({client,approved:()=>entry});
   assert.deepEqual(await service.inbox(db,wallet),[]);
   await service.tick(db);
@@ -40,6 +40,8 @@ test('only confirmed gifts reach their viewer, no chain calls per inbox refresh,
   const batch=item.batch;
   await assert.rejects(service.collect(db,creator,{batch}));
   await assert.rejects(service.collect(db,wallet,{batch,arm:true,expected:'bad'}));
+  for(balance of [0n,9n])await assert.rejects(service.collect(db,wallet,{batch}),/Add ETH on Base/);
+  balance=100n;
   const review=await service.collect(db,wallet,{batch});
   assert.equal(review.tx.to,vault);
   assert.deepEqual(await service.collect(db,wallet,{batch,hash}),{pending:true});
@@ -55,7 +57,7 @@ test('Studio separates accrued fees, available balance and locked commitments',a
  const launch={launchInfo:async()=>({quote:stock,launcher:creator,token,poolId:hash,launchpadId:6n,buckets:{},
   creatorShares:[vault,creator].map(account=>({account,creatorShareWad:1n})),feeRecipients:[vault,creator].map(recipient=>({recipient,shareBps:5000}))})};
  const service=rewards({client,approved:()=>entry,launch,cacheRead:(_,read)=>read()});
- assert.deepEqual(await service.summary(row),{walletDue:'0.00000009',viewerDue:'0.00000006',available:'0.0000003',reserved:'0.0000002',block:'81',symbol:'GOOGLc'});
+ assert.deepEqual(await service.summary(row),{walletDue:'0.00000009',viewerDue:'0.00000006',available:'0.0000003',reserved:'0.0000002',block:'81',symbol:'GOOGLc',decimals:8,giftBudget:'0.00000036'});
  held=19n;await assert.rejects(service.summary(row));
  await assert.rejects(service.summary({...row,viewer_vault:wallet}));
 });

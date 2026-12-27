@@ -9,9 +9,9 @@ export async function fundChannelAudience(plan,{current,provider,wallet,sendTran
  const tx=await prepare(plan.nonce);
  if(tx.chainId!==8453||tx.to!==plan.vault||!current())throw stale();
  const {functionName,args:[a]}=decodeFunctionData({abi,data:tx.data});
- if(functionName!=='fundEveryone'||a.nonce!==plan.nonce||a.root!==plan.root||a.bucket!==plan.bucket||
-   a.count!==BigInt(plan.count)||a.each!==parseUnits(plan.each,plan.decimals)||
-   a.each*a.count!==parseUnits(plan.total,plan.decimals)||a.unlockAt!==0n||a.deadline!==BigInt(plan.deadline))throw stale();
+ if(functionName!=='fundEveryone'||a.root!==plan.root||a.count!==BigInt(plan.count))throw stale();
+ if(a.nonce!==plan.nonce||a.bucket!==plan.bucket||a.each!==parseUnits(plan.each,plan.decimals)||
+   a.each*BigInt(plan.count)!==parseUnits(plan.total,plan.decimals)||a.unlockAt!==0n||a.deadline!==BigInt(plan.deadline))throw stale();
  const accounts=await provider.request({method:'eth_accounts'});
  const chain=await provider.request({method:'eth_chainId'});
  if(!current()||accounts[0]?.toLowerCase()!==plan.creator||Number(chain)!==8453||!(tx.validForMs-(performance.now()-start)>5000))throw stale();

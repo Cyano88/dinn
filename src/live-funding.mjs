@@ -1,3 +1,4 @@
+import {audienceRevision} from './live-members.mjs';
 import {randomBytes} from 'node:crypto';
 import {createPublicClient,http,parseUnits,formatUnits,zeroHash} from 'viem';
 import {privateKeyToAccount} from 'viem/accounts';
@@ -9,7 +10,7 @@ import {audienceService} from '../campaigns/live-rewards/audience-service.mjs';
 import {manifests} from '../campaigns/live-rewards/manifests.mjs';
 
 const conflict=message=>Object.assign(Error(message),{status:409});
-const changed=()=>conflict('The audience or reserve changed. Review Gift Everyone again.');
+const changed=()=>conflict('The audience or reserve changed. Review the gift again.');
 const lower=v=>v?.toLowerCase();
 const minSeconds=12;
 
@@ -24,7 +25,11 @@ export function liveFunding({env=process.env,approved=approvedReserve,read=liveR
   if(!entry||lower(entry.address)!==session.vault||lower(entry.stock)!==session.stock||
      lower(entry.creator)!==session.creator||lower(entry.verifier)===session.creator)return false;
   try{
-   signer??=privateKeyToAccount(env.DINN_LIVE_VERIFIER_KEY);
+   if(!signer){
+    const key=env.DINN_LIVE_VERIFIER_KEY;
+    if(typeof key!=='string'||!/^(?:0x)?[0-9a-fA-F]{64}$/.test(key))return false;
+    signer=privateKeyToAccount(key.startsWith('0x')?key:'0x'+key);
+   }
    return lower(signer.address)===lower(entry.verifier);
   }catch{return false}
  }
@@ -35,22 +40,35 @@ export function liveFunding({env=process.env,approved=approvedReserve,read=liveR
    [vault,nonce,String(deadline)]);
   if(rows[0]?.nonce!==nonce)throw conflict('A gift is already awaiting wallet confirmation. Check the wallet before retrying.');
  }
- async function run(action,input,{owner,sql,channel,audience,recheck}){
-  const {session}=audience();
-  if(!session||session.owner!==owner||!enabled(session))throw changed();
-  const {vault,creator,stock,symbol}=session;
+ async function run(action,input,{owner,sql,channel,audience,recheck,group}){
   const preparing=action==='gift-live-fund';
   if(!preparing&&action!=='gift-live-everyone')throw changed();
-  const prior=plans.get(session);
+  const prior=plans.get(owner);
   const seconds=()=>BigInt(Math.floor(now()/1000));
   if(preparing&&(!prior||prior.message.nonce!==input.nonce||prior.message.deadline<=seconds()+BigInt(minSeconds)))throw changed();
+  const scope=preparing?prior.scope:(input.scope??'everyone');
+  const selected=preparing?prior.selected:input.selected;
+  const offline=['channel','token','holders'].includes(scope);
+  if(!offline&&!['everyone','selected'].includes(scope))throw changed();
+  if(!preparing&&scope!=='everyone'&&input.budget===undefined)throw changed();
+  const source=offline?await group(scope,preparing):audience();
+  const {session}=source;
+  if(!session||session.owner!==owner||!enabled(session))throw changed();
+  const {vault,creator,stock,symbol}=session;
+  if(preparing&&(prior.vault!==vault||prior!==plans.get(owner)||(!offline&&prior.session!==session)))throw changed();
+  if(scope==='selected'&&(!Array.isArray(selected)||!selected.length||selected.length>20||
+   new Set(selected).size!==selected.length||selected.some(n=>!Number.isSafeInteger(n)||n<0||n>=source.list.people.length)))throw changed();
+  const revision=audienceRevision(source.list);
+  if(!preparing&&input.budget!==undefined&&input.revision!==revision)throw changed();
+  if(preparing&&prior.revision!==revision)throw changed();
   if(busy.has(vault))throw conflict('A review is in progress.');
   busy.add(vault);
   try{
    for(const [key,value] of plans)if(value.message.deadline<=seconds())plans.delete(key);
    const snapshot=()=>{
-    const next=audience();
-    if(next.session!==session)throw changed();
+    const next=offline?source:audience();
+    if(next.session!==session||audienceRevision(next.list)!==revision)throw changed();
+    if(scope==='selected')return {people:selected.map(i=>next.list.people[i]),until:selected.map(i=>next.list.until[i])};
     return next.list;
    };
    const bind=async()=>{
@@ -62,10 +80,10 @@ export function liveFunding({env=process.env,approved=approvedReserve,read=liveR
    };
    let row=await bind();
    if(preparing){
-    plans.delete(session);
+    plans.delete(owner);
     const list=snapshot();
     if(JSON.stringify(list)!==prior.identity)throw changed();
-    await recheck(list,Number(prior.message.deadline)*1000-minSeconds*1000);
+    if(!offline)await recheck(list,Number(prior.message.deadline)*1000-minSeconds*1000);
     row=await bind();
     const sdk=verifyDeployment?null:createLaunchClient({chain:'base',rpcUrl:serverRpcUrl(8453,env)});
     await (verifyDeployment??verifyVault)(sdk,approved(session.id,stock),creator,stock,env.DINN_BANKR_BASE_LAUNCHPAD_ID);
@@ -73,32 +91,50 @@ export function liveFunding({env=process.env,approved=approvedReserve,read=liveR
    const state=await read(row,{fresh:preparing});
    if(state.symbol!==symbol)throw changed();
    const regular=state.regularDue??0n;
-   const total=parseUnits(state.available,state.decimals)+regular;
+   const held=parseUnits(state.available,state.decimals);
+   const reserve=held+regular;
+   let total;
+   if(preparing){
+    if(prior.reserve!==reserve||prior.held!==held||prior.decimals!==state.decimals)throw changed();
+    total=prior.total;
+   }else if(input.percent!==undefined){
+    if(input.budget!==undefined||![10,25,50,100].includes(input.percent))throw changed();
+    total=reserve*BigInt(input.percent)/100n;
+   }else{
+    const amount=input.budget;
+    if(typeof amount!=='string'||amount.length>80||!/^\d+(?:\.\d+)?$/.test(amount)||
+       (amount.split('.')[1]||'').length>state.decimals||input.channelId!==session.id||
+       input.reserve!==formatUnits(reserve,state.decimals)||typeof input.revision!=='string')throw changed();
+    total=parseUnits(amount,state.decimals);
+    if(total>reserve)throw changed();
+   }
    const list=snapshot(),identity=JSON.stringify(list);
+   if(!list.people.length)throw changed();
    if(total<BigInt(list.people.length))throw conflict('Too little stock to give everyone an equal share.');
    const config={vault,creator,stock,verifier:signer.address,escrow,ledger:BANKR_V4_LAUNCH_ADDRESSES.base.ledger,
-    nonce:preparing?input.nonce:'0x'+randomBytes(32).toString('hex'),total,
-    bucket:regular>0n?bucketIds.creator(state.poolId):zeroHash};
+    nonce:(preparing?input.nonce:'0x'+randomBytes(32).toString('hex')),total,
+    bucket:total-total%BigInt(list.people.length)>held?bucketIds.creator(state.poolId):zeroHash};
    const check=()=>{
     if(JSON.stringify(snapshot())!==identity)throw changed();
     return list;
    };
-   const service=audienceService({config,now,snapshot:check,...manifests(sql),sign:async typed=>{
+   const sign=async typed=>{
     if(!preparing||typed.message.deadline<=seconds()+BigInt(minSeconds))throw changed();
     check();
     await acquire(sql,vault,config.nonce,typed.message.deadline);
     if(typed.message.deadline<=seconds()+BigInt(minSeconds))throw changed();
     check();
     return signer.signTypedData(typed);
-   }});
+   };
+   const service=audienceService({config,now,snapshot:check,...manifests(sql),sign});
    const message=service.review();
    if(message.deadline<=seconds()+BigInt(minSeconds))throw conflict('A viewer link is expiring. Refresh the gift list.');
    if(!preparing){
-    plans.set(session,{message,identity,total,decimals:state.decimals});
+    plans.set(owner,{scope,selected,revision,session,vault,message,identity,total,reserve,held,decimals:state.decimals});
     const amount=n=>formatUnits(n,state.decimals);
-    return {mode:'everyone',creator,vault,nonce:message.nonce,root:message.root,bucket:message.bucket,
+    return {mode:scope,creator,vault,nonce:message.nonce,root:message.root,bucket:message.bucket,
      deadline:Number(message.deadline),validForMs:Number(message.deadline)*1000-now(),symbol,decimals:state.decimals,
-     count:Number(message.count),each:amount(message.each),total:amount(message.total),remaining:amount(message.remainder)};
+     count:Number(message.count),each:amount(message.each),total:amount(message.total),remaining:amount(reserve-message.total)};
    }
    if(identity!==prior.identity||total!==prior.total||state.decimals!==prior.decimals)throw changed();
    const tx=await service.prepare(prior.message);
