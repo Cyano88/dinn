@@ -197,8 +197,26 @@ export async function renderEarnings(root,el,read,current,channel,request,fund){
   const response=await read('rewards');
   if(!current())return;
   if(response.status===404){
-   const link=el('button','','My channel');link.onclick=channel;
-   root.replaceChildren(el('h2','','Earnings start with a channel token'),note,link);return;
+   const details=await read('channel');
+   if(!details.ok)throw Error();
+   const {channel:profile}=await details.json();
+   if(!current())return;
+   const panel=el('div','earnings-intro');
+   const pending=profile?.launch_pending||profile?.token;
+   const paired=profile?.pair_address&&profile?.pair;
+   const title=el('h2','','Your channel portfolio');
+   note.textContent=pending?(profile.token?'Your token is live. Earnings are unavailable right now.':'Your channel token launch is awaiting confirmation.'):
+    'Your portfolio opens when you launch a channel token.';
+   const link=el('button','',pending?'Open Studio':!profile?'Create channel':!paired?'Choose stock pair':profile.reserveReady?'Launch token':'Plan token launch');
+   link.onclick=async()=>{
+    if(!current()||link.disabled)return;
+    link.disabled=true;link.setAttribute('aria-busy','true');
+    try{await channel(!pending&&paired?profile:null)}
+    catch(e){if(current())note.textContent=e.message||'Could not open Studio. Try again.'}
+    finally{link.disabled=false;link.removeAttribute('aria-busy')}
+   };
+   panel.append(title,note,link);
+   root.replaceChildren(panel);return;
   }
   if(!response.ok)throw Error();
   const data=await response.json();

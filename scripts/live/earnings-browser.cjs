@@ -13,6 +13,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   if(path==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('public/index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')});
   if(path==='/live/access')return r.fulfill({json:{allowed:true}});
   if(path==='/live/directory'||path==='/live/program')return r.fulfill({json:{rooms:[],events:[],recent:[]}});
+  if(path==='/live/studio/channel')return r.fulfill({json:{channel:{id:'fixture',pair:'GOOGLc',pair_address:'fixture',reserveReady:true}}});
   if(path==='/live/studio/rewards')return r.fulfill({status,json:{channelId:'fixture',walletDue:'500',giftBudget:'500',available:'400',reserved:'23',viewerDue:'100',symbol:'GOOGLc',decimals:8}});
   if(path==='/auth/entry.js')return r.fulfill({contentType:'application/javascript',body:'export const getAccessToken=async()=>1'});
   const file=path.startsWith('/scripts/live/')?path.slice(1):'public'+path;
@@ -30,7 +31,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
     if(action==='gift-live-everyone'&&window.large)return {mode:'holders',symbol:'GOOGLc',count:41,decimals:8,total:'82',each:'2',remaining:'418',validForMs:55000};
     return action==='gift-live-everyone'?
     {mode:data.scope,symbol:'GOOGLc',count:data.scope==='selected'?1:20,decimals:8,total:data.budget,each:data.scope==='selected'?'100':'5',remaining:'400',validForMs:55000}:
-    action==='gift-live-earnings'?data.scope==='summary'?{price:2,at:Date.now(),history:[{tx:'0x'+'a'.repeat(64),collected:1,recipients:2,amount:'12'}]}:data.scope==='selected'?{count:2,handles:['one','two'],revision:'a'.repeat(64)}:{count:window.large&&data.scope==='holders'?41:20,revision:'a'.repeat(64)}:{ids:[],channels:[]}},()=>null,null,null,async(plan,current)=>{
+    action==='gift-live-earnings'?data.scope==='summary'?{price:2,at:Date.now(),history:[{tx:'0x'+'a'.repeat(64),collected:1,recipients:2,amount:'12'}]}:data.scope==='selected'?{count:2,handles:['one','two'],revision:'a'.repeat(64)}:{count:window.large&&data.scope==='holders'?41:20,revision:'a'.repeat(64)}:{ids:[],channels:[]}},()=>null,null,profile=>window.launch=profile.id,async(plan,current)=>{
     if(!current()||document.querySelector('dialog[open]')||plan.total!=='100')throw Error('Unexpected wallet request');
     window.signs=(window.signs||0)+1;return '0x'+'1'.repeat(64);
    })(true);
@@ -92,7 +93,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.keyboard.press('Escape');
  for(const code of [404,500]){
   status=code;await page.locator('#live-sections button').first().click();await tab.click();
-  await page.getByText(code===404?'Earnings start with a channel token':'Couldn’t load your earnings.').waitFor();
+  await page.getByText(code===404?'Your channel portfolio':'Couldn’t load your earnings.').waitFor();
+  if(code===404){
+   await page.getByRole('button',{name:'Launch token',exact:true}).click();
+   assert.equal(await page.evaluate(()=>window.launch),'fixture');
+   await page.screenshot({path:'output/earnings-empty-'+width+'.png'});
+   assert.ok(await page.locator('.earnings-intro').evaluate(n=>Array.from(n.children).every(c=>Math.abs(c.getBoundingClientRect().left+c.offsetWidth/2-n.getBoundingClientRect().left-n.offsetWidth/2)<2)));
+  }
  }
  assert.deepEqual(errors,[]);console.log(width,'passed');
  }

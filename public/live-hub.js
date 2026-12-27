@@ -147,26 +147,22 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     };
     spin(save,[cancel]);dialog.append(el('h2','',item.title),about,cover,error,cancel,save);root.append(dialog);dialog.showModal();
    }
-   const group=(title,items,episode,archived=false)=>{
+   const group=(title,items,archived=false)=>{
     if(!items.length)return;
-    const row=el('div',!episode&&!archived?'air-grid show-grid':'air-grid');
+    const row=el('div',!archived?'air-grid show-grid':'air-grid');
     for(const item of items){
      const tile=el('article',''),name=el('b','',item.title);
-     if(episode){
-      tile.append(el('strong','',new Date(item.starts).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})));
-     }
-     const action=el('button','',episode?'Manage episode':'New episode');
-     action.onclick=()=>prepare(action,episode?'episode':'show',item.id);
+     const action=el('button','','New episode');
+     action.onclick=()=>prepare(action,'show',item.id);
      tile.append(name);
-     if(episode)tile.append(el('span','',item.listed?'Public':'Link only'));
-     else if(archived){
+     if(archived){
       const time=el('time','archive-countdown');
       time.dateTime=item.expiresAt;
       time.title='Deletes '+new Date(item.expiresAt).toLocaleString();
       tile.append(time);
      }
      else showTile(tile,item,{prepare,current:info?.current,action,edit:()=>editShow(item),archive:schedule&&info?()=>changeVisibility(item,false):null});
-     if(episode)tile.append(action);
+
      if(archived&&schedule&&info){
       const remove=el('button','',archived?'Restore':'Archive');
       remove.onclick=()=>changeVisibility(item,archived);tile.append(remove);
@@ -185,9 +181,9 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
      program.sections.append(details);
     }else program.sections.append(el('h2','',title),row);
    };
-   group('Upcoming',schedule?.events||[],true);group('Shows',info?.shows||[],false);
+   group('Shows',info?.shows||[],false);
    const archived=schedule?.archived||[];
-   group('Archived shows',archived,false,true);
+   group('Archived shows',archived,true);
 
    const clockOffset=Number.isFinite(schedule?.serverNow)?schedule.serverNow-Date.now():0;
    function countdown(){
@@ -528,7 +524,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     await renderEarnings(dashboard,el,async path=>{
      if(!await access(true,run))throw Error();
      return channelRead('/live/studio/'+path,{},run);
-    },()=>run===version&&owner===getOwner(),()=>filter(false,true),community,onFundEveryone);
+    },()=>run===version&&owner===getOwner(),data=>data&&onChannelLaunch?onChannelLaunch(data,false):navigate('studio'),community,onFundEveryone);
     return;
    }
    if(mineOpen){mine.hidden=studio.hidden=false;await myShows(run);if(run===version&&scroll!==null){root.scrollTop=scroll;scroll=null}return}
@@ -636,7 +632,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    root.classList.remove('opening');
    frame.contentWindow.dispatchEvent(new Event('dinn:watch-ready'));
   }else{
-   frame.allowFullscreen=true;frame.src=src;root.append(frame);
+   if(target==='studio')frame.allow='camera; microphone; display-capture';frame.allowFullscreen=true;frame.src=src;root.append(frame);
   }
  }
  return show;

@@ -12,7 +12,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   const path=new URL(r.request().url()).pathname;
   if(path==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('public/index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')});
   if(path==='/live/studio/shows')return r.fulfill({json:{channel:{name:'Dinn Insider'},shows:[{id:'weekly',title:'Dinn Weekly',artwork:true,synopsis:'Inside Dinn. Every week.',followers:1200,episodes:[{id:'extra',season:1,episode:2,title:'Behind the scenes',state:'started',listed:false,starts:Date.now()-3600000,cover:true,customCover:false},{id:'one',season:1,episode:1,title:'Meet the team',state:'started',listed:true,starts:Date.now()-9000000,cover:true,replay:'https://www.twitch.tv/videos/12345'},{id:'two',season:2,episode:1,title:'Inside the build',state:'scheduled',listed:true,starts:Date.now()+9000000,cover:true}]},{id:'test',title:'Stock Spotlight',episodes:[],followers:0}]}});
-  if(path==='/live/studio/schedule')return r.fulfill({json:r.request().method()==='POST'?{image:'data:image/jpeg;base64,'+art.toString('base64')}:{events:[],archived:[],serverNow:Date.now()}});
+  if(path==='/live/studio/schedule')return r.fulfill({json:r.request().method()==='POST'?{image:'data:image/jpeg;base64,'+art.toString('base64')}:{events:[{id:'two',showId:'weekly',title:'Inside the build'}],archived:[],serverNow:Date.now()}});
   if(path.endsWith('/artwork')||path.endsWith('/cover'))return r.fulfill({contentType:'image/jpeg',body:art});
   if(path==='/live/access')return r.fulfill({json:{allowed:true}});
   if(path==='/live/directory'||path==='/live/program')return r.fulfill({json:{rooms:[],events:[],recent:[]}});
@@ -33,6 +33,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  });
  await page.getByRole('button',{name:'My channel',exact:true}).last().click();
  await page.locator('.show-picture.stacked').waitFor();
+ assert.equal(await page.getByText('Upcoming',{exact:true}).count(),0);
+ assert.equal(await page.getByText('Manage episode').count(),0);
+ assert.equal(await page.locator('.episode-camera svg').isVisible(),true);
  if(process.env.COVER_FIXTURE){
   const covers=await page.evaluate(async()=>{
    const {typesetCover}=await import('/scripts/live/artwork.mjs');

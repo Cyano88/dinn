@@ -1,3 +1,4 @@
+import {icon} from './rail.js';
 const make=(tag,cls='',text='')=>{
  const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;
 };
@@ -74,6 +75,24 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
  tile.replaceChildren(open);
  if(meta.length)tile.append(make('span','series-stats',meta.join(' \u00b7 ')));
  if(item.synopsis)tile.append(make('p','series-description',item.synopsis));
+ if(prepare&&action){
+  const now=Date.now();
+  const pending=episodes.filter(e=>e.state==='scheduled'&&!e.live&&!e.active&&e.id!==current?.eventId).sort((a,b)=>a.starts-b.starts);
+  const next=pending.find(e=>e.starts>=now-900000)||pending.at(-1);
+  if(next){
+   const camera=make('button','episode-camera'),when=make('time','episode-time');
+   const date=new Date(Number(next.starts));
+   const code='S'+String(next.season).padStart(2,'0')+' \u00b7 EP '+String(next.episode).padStart(2,'0');
+   when.dateTime=date.toISOString();
+   when.textContent=code+' \u00b7 '+(next.starts<=now-900000?'Start time passed':date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}));
+   open.append(make('span','episode-name',next.title),when);
+   camera.title='Open '+code+' in Studio';
+   camera.setAttribute('aria-label',camera.title);
+   camera.append(icon('live'));
+   camera.onclick=()=>prepare(camera,'episode',next.id);
+   actions.append(camera);
+  }
+ }
  if(action)actions.append(action);
  if(follow)actions.append(follow);
  if(edit){
