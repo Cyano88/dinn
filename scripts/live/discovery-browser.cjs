@@ -94,6 +94,26 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    assert.equal(await slider.evaluate(el=>el.getAnimations({subtree:true}).length),3);
    await page.waitForTimeout(1200);
    assert.equal(await slider.evaluate(el=>el.getAnimations({subtree:true}).length),0);
+   await page.evaluate(()=>{
+    const nav=window.sidebar.querySelector('nav'),extra=document.createElement('div');
+    extra.id='sidebar-extras';
+    const more=document.createElement('button');more.className='nav';more.textContent='More';
+    extra.append(...[...nav.children].filter(n=>n.matches('.nav')&&!['assistant','launches','live','community','wallet'].includes(n.dataset.view)));
+    nav.append(more,extra);
+   });
+   for(const height of [768,600,900]){
+    await page.setViewportSize({width:1440,height});
+    const nav=page.locator('.sidebar nav');
+    const stats=await nav.evaluate(n=>{
+     n.scrollTop=n.scrollHeight;
+     const result=[getComputedStyle(n).scrollbarWidth,n.scrollHeight-n.clientHeight,n.scrollTop];
+     n.scrollTop=0;return result;
+    });
+    console.log('Sidebar',height,stats);
+    assert.equal(stats[0],'none');
+    if(height===600)assert(stats[2]>0);else assert.equal(stats[1],0);
+    if(height===768)await page.locator('.sidebar').screenshot({path:'output/phase12/sidebar-short.png'});
+   }
    await page.locator('.sidebar').screenshot({path:'output/phase12/sidebar-glide.png'});
    const submenu=page.locator('.sidebar [data-view="live"] + .live-fold + .stream-tabs');
    assert(await submenu.isVisible());
@@ -109,6 +129,15 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
     await page.locator('.sidebar nav').screenshot({path:'output/phase12/rail-'+(expanded?'expanded':'collapsed')+'.png'});
    };
    await checkArrow(true);
+   const liveRow=page.locator('.sidebar [data-view="live"]');
+   await liveRow.evaluate(b=>b.onclick=()=>window.unexpectedRoute=true);
+   for(const x of [22,65,126,65]){
+    await liveRow.click({position:{x,y:20}});
+    await submenu.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+    assert.equal(await liveRow.getAttribute('aria-expanded'),String(await submenu.isVisible()));
+   }
+   assert.equal(await page.evaluate(()=>!!window.unexpectedRoute),false);
+   assert(await submenu.isVisible());
    await page.getByRole('button',{name:'Collapse Dinn LIVE'}).click();
    await submenu.waitFor({state:'hidden'});
    await checkArrow(false);

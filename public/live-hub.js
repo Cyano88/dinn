@@ -276,7 +276,21 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  heading.id='live-sections';
  const fold=el('button','live-fold');
  fold.type='button';fold.append(icon('right'));fold.setAttribute('aria-controls',heading.id);
- let folded=false,slide;
+ let folded=false,slide,trigger;
+ function toggleFromRow(event){
+  if(!fold.isConnected)return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  toggleSections(!folded,true);
+ }
+ function detachFold(){
+  stopSlide();
+  trigger?.removeEventListener('click',toggleFromRow,true);
+  trigger?.removeAttribute('aria-expanded');
+  trigger?.removeAttribute('aria-controls');
+  trigger=null;
+  fold.remove();
+ }
  function stopSlide(){
   slide?.cancel();slide=null;heading.inert=false;
  }
@@ -286,6 +300,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   const opacity=glide&&!heading.hidden?getComputedStyle(heading).opacity:0;
   stopSlide();
   folded=value;heading.hidden=value&&!glide;
+  trigger?.setAttribute('aria-expanded',String(!value));
   fold.setAttribute('aria-expanded',String(!value));
   fold.setAttribute('aria-label',(value?'Expand':'Collapse')+' Dinn LIVE');
   if(!glide)return;
@@ -303,14 +318,17 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  const sectionTitle=el('h2','live-section-title');
  function positionTabs(){
   stopSlide();
-  if(!active||last){fold.remove();heading.remove();folded=false;return}
+  if(!active||last){detachFold();heading.remove();folded=false;return}
   const parent=document.querySelector('#workspace:not(.rail-closed) .sidebar nav:not([hidden]) [data-view="live"]');
   if(parent&&matchMedia('(min-width:601px)').matches){
    sectionTitle.textContent=mineOpen?'My channel':onlyFollowing?'Following':'Discover';
+   trigger=parent;
+   trigger.setAttribute('aria-controls',heading.id);
+   trigger.addEventListener('click',toggleFromRow,true);
    if(parent.nextElementSibling!==fold||fold.nextElementSibling!==heading)parent.after(fold,heading);
    toggleSections(folded);
    if(sectionTitle.parentNode!==bar)bar.replaceChildren(sectionTitle,studio);
-  }else {fold.remove();heading.hidden=false;if(heading.parentNode!==bar)bar.replaceChildren(heading,studio)}
+  }else {detachFold();heading.hidden=false;if(heading.parentNode!==bar)bar.replaceChildren(heading,studio)}
  }
  show.positionTabs=positionTabs;
  document.addEventListener('dinn:rail-change',positionTabs);
@@ -508,7 +526,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   collapse();frame?.remove();frame=null;
   finishLoading();status.removeAttribute('aria-busy');
   clearTimeout(archiveTimer);
-  if(!visible){fold.remove();folded=false;heading.remove();scroll=0;mine.hidden=studio.hidden=true;return}
+  if(!visible){detachFold();folded=false;heading.remove();scroll=0;mine.hidden=studio.hidden=true;return}
   clearTimeout(loader);
   grid.hidden=status.hidden=program.sections.hidden=!!target;
   if(target||!signature)program.filter.hidden=true;
