@@ -30,3 +30,12 @@ test('support needs five minutes, ignores stalls and stays dismissed until expli
  for(let i=0;i<149;i++)assert.equal(clock.advance(2,true),false);
  assert.equal(clock.advance(2,true),true);
 });
+
+test('Bankr stock tickers without c match only the Coinbase token at the same address',async()=>{
+ const read=topicsService(async()=>({stocks:[
+  {symbol:'NVDA',bankrPairSupported:true,address:'a',coinbase:{address:'a',symbol:'NVDAc'}},
+  {symbol:'GOOGL',bankrPairSupported:true,address:'b',coinbase:{address:'c',symbol:'GOOGLc'}},
+  {symbol:'OTHER',bankrPairSupported:true,address:'d',coinbase:{address:'d',symbol:'MSFTc'}}
+ ]}),async()=>({recentArticles:[]}));
+ assert.deepEqual((await read(3)).markets.map(row=>row.symbol),['NVDAc']);
+});

@@ -27,7 +27,7 @@ export function topicsService(options=baseStockOptions,read=equityContext,now=Da
    if(!data.stocks.some(s=>s.coinbase))throw Error('Pair list unavailable');
    return data.stocks;
   });
-  const supported=pairs[category].filter(symbol=>stocks.some(s=>s.symbol===symbol&&
+  const supported=pairs[category].filter(symbol=>stocks.some(s=>(s.symbol===symbol||s.symbol===symbol.slice(0,-1))&&
    s.bankrPairSupported&&s.coinbase?.symbol===symbol&&s.coinbase.address===s.address&&
    !s.liquidityAdvisory?.illiquid&&!s.coinbase.pausedFeatures?.length));
   const rows=await Promise.all(supported.map(async symbol=>{
