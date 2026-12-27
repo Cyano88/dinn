@@ -37,7 +37,7 @@ export async function calendarRoute({req,res,path,site,post,shows,session,now,ro
       return ok?send({ok}):send({error:'This show cannot be deleted. Refresh My shows.'},409);
      }
      const ok=await store.archive(owner,data.id,data.action==='archive');
-     return ok?send({ok}):send({error:'Check your schedule and cancel any upcoming episodes first.'},409);
+     return ok?send({ok}):send({error:data.action==='restore'?'This show is no longer available to restore.':'Cancel upcoming episodes first.'},409);
     }
     return send(await store.schedule(owner,data));
    }finally{editing.delete(owner)}

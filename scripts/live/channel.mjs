@@ -104,7 +104,7 @@ function storyCard(item,prepare){
   frame?.researchStock?.(item.symbol);
  });
  research.hidden=!frame?.researchStock;
- actions.append(research,button('Set up stream',()=>prepare(item)));
+ actions.append(research,button('Use topic',()=>prepare(item)));
  face.append(cover,meta,source,title,reveal);
  const question=node('strong','',item.question||(item.week||item.kind==='entertainment-news'?'Would your audience watch this?':'What could this mean for '+item.symbol.slice(0,-1)+'?'));
  back.append(close,node('p','storyContext',item.title),question,node('span','byline','Check the sources or use this headline as a show title.'),actions);
@@ -130,7 +130,7 @@ export function mountChannel(root,prepare){
  const name=node('input'),category=node('select'),note=node('span','channelNote');
  note.setAttribute('role','status');
  Object.assign(name,{maxLength:42,required:true,placeholder:'Your channel name'});
- const label=node('label','','Channel name'),focus=node('label','','What do you stream?');
+ const label=node('label','','Channel name'),focus=node('label','','Category');
  shows.forEach(s=>category.add(new Option(s.category,String(s.id))));
  category.value='3';
  label.append(name);focus.append(category);
@@ -147,13 +147,18 @@ export function mountChannel(root,prepare){
   top.replaceChildren(button('Create a channel',()=>display()));
   jump();
  });
- const about=node('input'),bio=node('label','','About your channel (optional)');
- Object.assign(about,{maxLength:160,placeholder:'What do you cover on stream?'});
+ const about=node('input'),bio=node('label','','About (optional)');
+ Object.assign(about,{maxLength:160,placeholder:'What do you stream?'});
  bio.append(about);bio.className='channelBio';
  const panel=node('div','pairPanel'),controls=node('div','channelControls');
  panel.setAttribute('aria-live','polite');
  controls.append(cancel,submit);
- editor.append(label,focus,bio,panel,controls);
+ const stockSection=node('section','channelStock');
+ const stockHeading=node('div','stockHeading');
+ stockHeading.append(node('h3','','Channel stock'),node('span','','Optional'));
+ const stockHelp=node('p','stockHelp','Choose a stock to pair with your token. You can change it until launch.');
+ stockSection.append(stockHeading,stockHelp,panel);
+ editor.append(label,focus,bio,stockSection,controls);
  root.append(top,editor,note,feed);
  let channel,version=0,signature='',generation=0,choices=[],selected=null,expanded=false;
  const descriptions={
@@ -182,10 +187,11 @@ export function mountChannel(root,prepare){
  function pairName(p){return descriptions[p.symbol]?.[0]||p.name||p.symbol}
  function renderOptions(){
   if(editor.hidden)return;
+  stockHeading.querySelector('button')?.remove();
   if(selected&&!choices.some(p=>p.address===selected)){
-   const remove=button('Remove pair',()=>{selected=null;renderOptions()});
-   panel.replaceChildren(stockMark(channel.pair),node('span','','Saved pair · '+channel.pair+' · Unavailable right now'),remove);
-   if(choices.length)panel.append(button('Change pair',()=>{selected=null;expanded=true;renderOptions()}));
+   const remove=button('Remove stock',()=>{selected=null;renderOptions()});
+   panel.replaceChildren(stockMark(channel.pair),node('span','','Saved stock · '+channel.pair+' · Unavailable right now'),remove);
+   if(choices.length)panel.append(button('Change stock',()=>{selected=null;expanded=true;renderOptions()}));
    return;
   }
   if(!choices.length){
@@ -195,16 +201,17 @@ export function mountChannel(root,prepare){
   const preferred=choices.find(p=>new RegExp('\\b('+(descriptions[p.symbol]?.[2]||p.symbol)+')\\b','i').test(about.value));
   const item=choices.find(p=>p.address===selected)||preferred||choices[0];
   const info=node('div','pairInfo'),actions=node('div','pairActions');
-  info.append(node('span','',selected?'Selected stock':'Suggested stock · Optional'),
+  info.append(node('span','',selected?'Selected':'Suggested'),
    node('strong','',pairName(item)+' · '+item.symbol),
    node('span','',reasons[category.value]?.[item.symbol]||descriptions[item.symbol]?.[1]||'Matches your channel specialty'));
-  const pick=button(selected?'Remove pair':'Use '+pairName(item),()=>{
+  const pick=button(selected?'Remove':'Choose',()=>{
    selected=selected?null:item.address;expanded=false;renderOptions();
   });
+  pick.setAttribute('aria-label',(selected?'Remove ':'Choose ')+pairName(item));
   actions.append(pick);
   if(choices.length>1){
-   const toggle=button(expanded?'Hide alternatives':'Alternatives',()=>{expanded=!expanded;renderOptions();panel.querySelector('[aria-expanded]')?.focus({preventScroll:true})});
-   toggle.setAttribute('aria-expanded',String(expanded));actions.prepend(toggle);
+   const toggle=button(expanded?'Show less':'More stocks',()=>{expanded=!expanded;renderOptions();stockHeading.querySelector('[aria-expanded]')?.focus({preventScroll:true})});
+   toggle.setAttribute('aria-expanded',String(expanded));stockHeading.append(toggle);
   }
   panel.replaceChildren(stockMark(item.symbol),info,actions);
   if(expanded){
@@ -218,10 +225,10 @@ export function mountChannel(root,prepare){
  }
  async function recommend(){
   const id=++generation;
-  choices=[];expanded=false;
+  choices=[];expanded=false;stockHeading.querySelector('button')?.remove();
   selected=Number(category.value)===channel?.category?channel.pair_address:null;
   panel.hidden=!!channel?.token;
-  if(panel.hidden)return;
+  if(panel.hidden){stockHeading.lastChild.textContent='Locked';stockHelp.textContent='Your token is paired with '+channel.pair+'. This can’t change after launch.';return}
   const placeholder=node('div','pairLoading channelSkeleton');
   placeholder.setAttribute('aria-label','Checking stock pairs');
   panel.replaceChildren(placeholder);
@@ -233,7 +240,7 @@ export function mountChannel(root,prepare){
    if(id===generation)panel.replaceChildren(node('span','','Couldn’t check stock pairs.'),button('Retry',recommend));
   }
  }
- category.onchange=()=>{note.textContent=channel?'Changing category resets your stock choice.':'You can stream without launching a token.';void recommend()};
+ category.onchange=()=>{note.textContent=channel?.pair&&Number(category.value)!==channel.category?'Changing category clears your previous stock choice.':'';void recommend()};
  about.oninput=()=>{if(choices.length&&!selected&&!expanded)renderOptions()};
  function display(resume=false){
   generation++;
@@ -250,7 +257,7 @@ export function mountChannel(root,prepare){
     return;
    }
    top.append(node('h2','','Create your channel'));
-   note.textContent='You can stream without launching a token.';
+   note.textContent='';
    void recommend();
    return;
   }
@@ -266,10 +273,10 @@ export function mountChannel(root,prepare){
   if(channel.token)meta.append(node('span','','Channel token · '+channel.token.slice(0,6)+'…'+channel.token.slice(-4)));
   const change=button('',()=>{
    change.hidden=true;
-   editor.hidden=false;feed.hidden=true;buttons.hidden=true;meta.hidden=true;
+   editor.hidden=false;feed.hidden=true;top.replaceChildren(node('h2','','Edit channel'));
    name.value=channel.name;category.value=String(channel.category);about.value=channel.description||'';
    category.disabled=!!channel.token;
-   note.textContent=channel.token?'Your channel token and stock pair are permanent.':'You can change your pair until launch.';
+   note.textContent='';
    void recommend();name.focus();
   });
   change.className='editChannel';
@@ -277,7 +284,7 @@ export function mountChannel(root,prepare){
   change.setAttribute('aria-label','Edit channel');
   change.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="m16.5 4.5 3 3m-16 13 4.2-1.2L21 6a2.12 2.12 0 0 0-3-3L4.7 16.3z"/></svg>';
   title.append(change);
-  const buttons=node('div','channelTools');
+
   const frame=window.frameElement;
   if(!channel.token&&channel.pair_address&&frame?.channelLaunch){
    const pending=!!channel.launch_pending;
@@ -299,12 +306,7 @@ export function mountChannel(root,prepare){
    if(pending){change.hidden=true;queueMicrotask(()=>launch.click())}
    meta.append(launch);
   }
-  const setup=button('Set up stream',jump);
-  setup.setAttribute('aria-controls','settings');
-  setup.className='primary';
-  buttons.prepend(setup);
-
-  top.append(identity,buttons);
+  top.append(identity);
   if(channel.token&&channel.viewer_vault){
    const panel=node('details','channelRewards');
    const label=node('summary','','Creator fees and viewer gifts');
@@ -431,7 +433,7 @@ export function mountChannel(root,prepare){
  void load();
  let pending=false,last=Date.now();
  async function poll(){
-  if(!channel||document.hidden||!root.offsetWidth||!editor.hidden||pending||feed.hasAttribute('aria-busy')||Date.now()-last<59000)return;
+  if(!channel||document.hidden||!feed.offsetWidth||!editor.hidden||pending||feed.hasAttribute('aria-busy')||Date.now()-last<59000)return;
   pending=true;last=Date.now();
   try{await refresh(true)}finally{pending=false}
  }

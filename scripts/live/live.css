@@ -556,11 +556,9 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
 @media(max-width:650px){.topicHeading .researchPicker{min-height:44px;font-size:13px}}
 
 .channelTop{flex-wrap:wrap}
-.channelTools{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .channelPlan[aria-busy=true]::before{content:"";display:inline-block;vertical-align:middle;width:12px;height:12px;margin-right:7px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:channelBusy .8s linear infinite}
 @keyframes channelBusy{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.channelPlan[aria-busy=true]::before{animation:none}}
-@media(max-width:650px){#channelDesk .channelTools button{padding:8px 12px}}
 
 .marketLine.quietTape{animation:none;transform:none}
 .tapeTitle{font-weight:600}
@@ -601,8 +599,6 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
 .tools :is(#chatTab,#pollTab,#giftsTab),#liveChat .chatLink{min-height:44px}
 @media(max-width:650px){
  #channelDesk:has(.channelEdit:not([hidden])){margin-top:0}
- #channelDesk .channelTools{display:flex;width:100%;gap:6px}
- #channelDesk .channelTools button{flex:1 1 auto;font-size:12px;padding:8px}
  #channelDesk .channelControls button{padding-inline:6px}
  .topicHeading h2{font-size:18px}
  .topicHeading .pickerSkeleton{width:min(230px,100%);height:44px}
@@ -623,7 +619,7 @@ body:has(#giftPanel:not([hidden]) #giftReconnect:not([hidden])) #pollRoom:not([h
 #channelDesk .topicHeading .sourceState{line-height:16px}
 #channelDesk .topicHeading .researchPicker{height:40px}
 @media(max-width:650px){#channelDesk .topicHeading .researchPicker{height:44px}}
-@media(max-width:360px){#channelDesk .channelTools button{font-size:12px;padding-inline:5px}.channelControls{flex-wrap:wrap}}
+@media(max-width:360px){.channelControls{flex-wrap:wrap}}
 
 #studio #channelDesk:not([hidden]) + .split:has(#watch[hidden]) article:has(#pollRoom[hidden]):has(#earnings[hidden]){display:none}
 @media(max-width:650px){.topicHeading .researchPicker{flex:1 1 130px;min-width:0}.topicHeading .pickerSkeleton{flex:1 1 130px}}
@@ -670,7 +666,6 @@ body:has(#giftPanel:not([hidden]) #giftReconnect:not([hidden])) #pollRoom:not([h
  #studio #settings :is(.audienceChoice label,#scheduleModes button){font-size:13px}
  #studio #settings .studio-title{margin-bottom:10px}
  #studio #settings #connection{padding-block:5px}
- #studio #channelDesk .channelTools button{font-size:12px;padding:6px 8px}
  #studio #channelDesk .pairPanel{padding:11px;gap:7px;border-radius:14px}
  #studio #channelDesk .pairPanel:has(.pairLoading){min-height:135px}
  #studio .pairInfo strong{font-size:15px}
@@ -717,8 +712,6 @@ body:has(#giftPanel:not([hidden]) #giftReconnect:not([hidden])) #pollRoom:not([h
 #channelDesk button.editChannel{width:44px;min-height:44px;display:grid;place-items:center;background:transparent;border:none;color:#55675c;margin:-6px 0;padding:0}
 #channelDesk button.editChannel:is(:hover,:focus-visible){background:#edf2ee;color:#183425}
 #studio .channelTop .channelName{flex:1 1 145px}
-#studio #channelDesk .channelTop .channelTools{width:auto;align-self:flex-start}
-#studio #channelDesk .channelTop .channelTools button{padding-inline:15px}
 #studio .channelTop{align-items:flex-start}
 #studio .channelMeta span{background:transparent;padding:0;color:#53685b;font-weight:500;font-size:12px}
 #studio .channelMeta>span+span{display:inline-flex;gap:5px;align-items:center}
@@ -732,8 +725,56 @@ body:has(#giftPanel:not([hidden]) #giftReconnect:not([hidden])) #pollRoom:not([h
 }
 #channelDesk .channelMeta button.channelPlan{margin:-6px 0;padding:0 2px;min-height:32px;font-size:12px;font-weight:600;border:0;border-radius:5px;color:#1c432d;background:none;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#8ba596}
 #channelDesk .channelMeta button.channelPlan:hover{color:#11663c;text-decoration-color:currentColor}
-#studio:has(.channelTools:not([hidden])) .studio-title h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#studio:has(.channelTools:not([hidden])) #settings .studio-title{margin:0}
-#studio select:focus-visible{outline:2px solid #45604e;outline-offset:2px}
-#studio[data-pointer] select:focus{outline:none;border-color:#a8b6ac}
+#studio:has(.channelName:not([hidden])) .studio-title h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#studio:has(.channelName:not([hidden])) #settings .studio-title{margin:0}
 @media(max-width:650px){#channelDesk .channelMeta button.channelPlan{min-height:40px;margin:-6px 0 -9px}}
+.channelStock{grid-column:1/-1;border-block:1px solid #e5e8e5;padding:16px 0;min-width:0}
+.stockHeading{display:flex;align-items:center;gap:8px;min-height:32px}
+.stockHeading h3{font-size:15px;letter-spacing:-.02em;margin:0}
+.stockHeading span,.stockHelp{font-size:13px;color:#626b65;line-height:1.5}
+.stockHelp{margin:3px 0 12px}
+#channelDesk .stockHeading button{margin:-6px 0 -6px auto;display:flex;align-items:center;gap:8px;border:0;background:none;font-weight:600;color:#294737;padding:6px 3px}
+.stockHeading button:after{content:'';width:6px;height:6px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0;margin:-3px 2px 0 0}
+.stockHeading button[aria-expanded=true]:after{transform:rotate(225deg);margin-top:4px}
+#studio #channelDesk .channelStock .pairPanel{background:transparent;border:0;border-radius:0;padding:0;min-height:66px;gap:12px}
+.channelStock .pairInfo{flex:1 1 100px;gap:2px}
+.channelStock .pairInfo strong{font-size:15px}
+.channelStock .pairInfo span{font-size:12px;color:#606b64}
+.channelStock .pairInfo span:first-child{color:#386346;font-weight:600}
+.channelStock .pairActions{width:auto}
+#channelDesk .channelStock .pairActions button{font-size:13px;min-width:76px;padding:8px 12px}
+.channelStock .otherPairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:3px}
+#channelDesk .otherPairs button{border:none;background:none;padding:6px;justify-content:flex-start;color:#182e23}
+#channelDesk .otherPairs button:hover{background:#eff3ef}
+#studio .channelControls{gap:12px}
+#studio .channelControls button{flex:0 1 auto;min-width:90px}
+#studio .channelControls button.primary{min-width:140px}
+@media(max-width:650px){
+ .channelStock{padding:10px 0 14px}
+ .stockHeading h3{font-size:14px}
+ .stockHeading span,.stockHelp{font-size:12px}
+ #studio .channelStock .pairPanel>.stockMark{width:34px;height:34px}
+ #studio .channelStock .pairInfo strong{font-size:14px}
+ #studio .channelControls button.primary{flex:1}
+}
+#studio :is(select,input,textarea):focus-visible,#listingOption label:has(:focus-visible){outline:2px solid #61656b;outline-offset:2px}
+html[data-pointer] #studio :is(select,input,textarea):focus,html[data-pointer] #listingOption label:has(:focus-visible){outline:none}
+html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),textarea):focus{border-color:#a1a5aa}
+
+/* Set up the broadcast first. Keep research in view alongside it on wide screens. */
+#studio:not([hidden],[data-resuming]):has(.topicFeed:not([hidden])):has(#pollRoom[hidden]):has(#watch[hidden]){
+ display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:16px 32px
+}
+#studio:has(#pollRoom[hidden]):not([data-resuming]):has(#watch[hidden]) #channelDesk:not([hidden]):has(.topicFeed:not([hidden])){display:contents}
+#studio .channelTop,#studio .channelNote,#studio .channelRewards{grid-column:1/-1}
+#studio .topicFeed{order:2;min-width:0}
+#studio .split{min-width:0;width:100%}
+#studio #settings :is(input:not([type=checkbox],[type=radio]),select,textarea):not(:focus){border:1px solid #d2d9d5}
+#studio #channelDesk .topicFace:not(.topicBack)>button{background:#111b1899;border:1px solid #ffffff45}
+#studio #channelDesk .topicFace:not(.topicBack)>button:is(:hover,:focus-visible){background:white;color:#182c23}
+@media(min-width:960px){
+ #studio:not([hidden],[data-resuming]):has(.topicFeed:not([hidden])):has(#pollRoom[hidden]):has(#watch[hidden]){grid-template-columns:minmax(365px,1fr) minmax(0,1.3fr)}
+ #studio .topicFeed .topicHeading{margin-top:0}
+ #studio .topicFeed .topicGrid{grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:12px}
+ #studio #settings{padding:18px;border-radius:18px;border:1px solid #e0e5e1}
+}

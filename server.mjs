@@ -1,4 +1,4 @@
-import {startLiveRewards} from './src/community.mjs';
+import {startLiveRewards,creatorShows} from './src/community.mjs';
 import {startScanner} from './src/studio-scanner.mjs';
 import {hostedLive,useScanner} from './src/hosted-live.mjs';
 import {chatEnabled,chatPass} from './src/live-chat.mjs';
@@ -370,6 +370,15 @@ if(isHosted && process.env.DATABASE_URL){
  setInterval(refresh,10*60_000).unref();
 }
 const stopSantaSync=startSantaInboxSync();
+if(process.env.DATABASE_URL){
+ let sweeping=false;
+ const purge=async()=>{
+  if(sweeping)return;
+  sweeping=true;
+  try{await creatorShows.purgeExpired()}catch{console.warn('LIVE archive cleanup will retry.')}finally{sweeping=false}
+ };
+ void purge();setInterval(purge,60000).unref();
+}
 server.listen(port,host,()=>{console.log(`Dinn preview: http://${host}:${port}`);void startNearWorker();useScanner(startScanner());startLiveRewards();});
 for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{
  stopSantaSync();

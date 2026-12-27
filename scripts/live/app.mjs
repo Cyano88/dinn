@@ -54,8 +54,10 @@ function room(show){
  $('room').className='split';$('room').replaceChildren(art(show.id),info);
 }
 const form=$('settings'), fields=form.elements,stage=$('stage');
-$('studio').addEventListener('pointerdown',()=>{$('studio').dataset.pointer=''},true);
-document.addEventListener('keydown',()=>{delete $('studio').dataset.pointer},true);
+document.addEventListener('pointerdown',()=>{document.documentElement.dataset.pointer=''},true);
+document.addEventListener('keydown',event=>{
+ if(['Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Escape'].includes(event.key))delete document.documentElement.dataset.pointer;
+},true);
 for(const s of shows)fields.category.add(new Option(s.category,s.id));
 fields.category.value='3';
 const storageKey='dinn-studio-draft-v2';

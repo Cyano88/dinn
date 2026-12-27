@@ -20,13 +20,26 @@ export const showSchema=`
   category integer NOT NULL, last_live timestamptz NOT NULL DEFAULT now()
  );
  ALTER TABLE dinn_live_shows ADD COLUMN IF NOT EXISTS archived boolean NOT NULL DEFAULT false;
+ ALTER TABLE dinn_live_shows ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+ UPDATE dinn_live_shows SET expires_at=now()+interval '48 hours' WHERE archived AND expires_at IS NULL;
+ CREATE INDEX IF NOT EXISTS dinn_live_archive_deadline ON dinn_live_shows(expires_at) WHERE archived;
  CREATE UNIQUE INDEX IF NOT EXISTS dinn_live_show_title
  ON dinn_live_shows(owner,lower(title));
  CREATE TABLE IF NOT EXISTS dinn_show_follows (follower text NOT NULL, show_id uuid NOT NULL REFERENCES dinn_live_shows(id), PRIMARY KEY(follower,show_id));`;
 
-const unused=`NOT EXISTS(SELECT 1 FROM dinn_show_follows WHERE show_id=s.id)
- AND NOT EXISTS(SELECT 1 FROM dinn_live_events e WHERE e.show_id=s.id AND
- (e.state<>'cancelled' OR EXISTS(SELECT 1 FROM dinn_live_reminders r WHERE r.event_id=e.id)))`;
+// A show's episodes and social links are ephemeral. Channel and payout records are independent.
+const removeShows=`WITH target AS (
+ SELECT s.id FROM dinn_live_shows s WHERE s.archived
+ AND (($1::text IS NULL AND s.expires_at <= now()) OR (s.owner=$1 AND s.id=$2::uuid))
+ AND NOT EXISTS(SELECT 1 FROM dinn_live_events WHERE show_id=s.id AND state='scheduled')
+ FOR UPDATE
+), reminders AS (
+ DELETE FROM dinn_live_reminders WHERE event_id IN (SELECT id FROM dinn_live_events WHERE show_id IN (SELECT id FROM target))
+), episodes AS (
+ DELETE FROM dinn_live_events WHERE show_id IN (SELECT id FROM target)
+), follows AS (
+ DELETE FROM dinn_show_follows WHERE show_id IN (SELECT id FROM target)
+) DELETE FROM dinn_live_shows WHERE id IN (SELECT id FROM target) RETURNING id`;
 
 export function showStore(database,now=Date.now){
  let ready;
@@ -99,26 +112,26 @@ export function showStore(database,now=Date.now){
   },
   async list(owner,archived=false){
    const sql=await db();
-   return (await sql.query('SELECT id,title,category FROM dinn_live_shows WHERE owner=$1 AND archived=$2 ORDER BY last_live DESC,id',[owner,archived])).rows;
+   return (await sql.query('SELECT id,title,category FROM dinn_live_shows WHERE owner=$1 AND archived=$2 AND (NOT archived OR expires_at>now()) ORDER BY last_live DESC,id',[owner,archived])).rows;
   },
   async archivedShows(owner){
    const sql=await db();
-   return (await sql.query('SELECT id,title,category,('+unused+') AS removable FROM dinn_live_shows s WHERE owner=$1 AND archived ORDER BY last_live DESC,id',[owner])).rows;
+   return (await sql.query('SELECT id,title,category,expires_at AS "expiresAt" FROM dinn_live_shows WHERE owner=$1 AND archived AND expires_at>now() ORDER BY expires_at,id',[owner])).rows;
+  },
+  async purgeExpired(){
+   return (await (await db()).query(removeShows,[null,null])).rows.length;
   },
   async discard(owner,id){
    if(typeof id!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id))return false;
    const sql=await db();
-   const result=await sql.query(`WITH target AS (
-    SELECT s.id FROM dinn_live_shows s WHERE s.owner=$1 AND s.id=$2 AND s.archived AND ${unused} FOR UPDATE
-   ), cancelled AS (
-    DELETE FROM dinn_live_events WHERE show_id IN (SELECT id FROM target) AND state='cancelled'
-   ) DELETE FROM dinn_live_shows WHERE id IN (SELECT id FROM target) RETURNING id`,[owner,id]);
+   if(!owner)return false;
+   const result=await sql.query(removeShows,[owner,id]);
    return !!result.rows.length;
   },
   async archive(owner,id,archived){
    if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)||typeof archived!=='boolean')return false;
    const sql=await db();
-   const result=await sql.query("UPDATE dinn_live_shows s SET archived=$3 WHERE s.owner=$1 AND s.id=$2 AND s.archived<>$3 AND NOT EXISTS(SELECT 1 FROM dinn_live_events e WHERE e.show_id=s.id AND e.state='scheduled') RETURNING id",[owner,id,archived]);
+   const result=await sql.query("UPDATE dinn_live_shows s SET archived=$3,expires_at=CASE WHEN $3 THEN now()+interval '48 hours' ELSE NULL END WHERE ($3 OR s.expires_at>now()) AND s.owner=$1 AND s.id=$2 AND s.archived<>$3 AND NOT EXISTS(SELECT 1 FROM dinn_live_events e WHERE e.show_id=s.id AND e.state='scheduled') RETURNING id",[owner,id,archived]);
    return !!result.rows.length;
   },
   async start(owner,{id,title,category}){

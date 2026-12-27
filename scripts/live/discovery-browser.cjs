@@ -8,13 +8,22 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   page.setDefaultTimeout(4500);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  let fail=false;
+  let fail=false,deleted=false;
   await page.route('**/*',async r=>{
    const path=new URL(r.request().url()).pathname;
    if(path==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('public/index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replaceAll('rel="modulepreload"','rel="ignore"')});
    if(path==='/live/directory')return fail?r.fulfill({status:503}):r.fulfill({json:{rooms:[{title:'Signal Studio',link:'/live/watch/#'+'a'.repeat(36),category:'AI',attendance:12,channel:'studio_test'}]}});
+   if(path==='/live/studio/shows')return r.fulfill({json:{shows:[]}});
+   if(path==='/live/studio/schedule'){
+    if(r.request().method()==='POST'){
+     assert.deepEqual(r.request().postDataJSON(),{action:'discard',id:'archive-test'});
+     deleted=true;return r.fulfill({json:{ok:true}});
+    }
+    return r.fulfill({json:{events:[],archived:deleted?[]:[{id:'archive-test',title:'Saturday session',expiresAt:new Date(Date.now()+172800000).toISOString()}]}});
+   }
+   if(path==='/live/access')return r.fulfill({json:{allowed:true}});
    if(path==='/live/program')return r.fulfill({json:{}});
-   if(path==='/auth/entry.js')return r.fulfill({contentType:'application/javascript',body:'export const getAccessToken=async()=>null'});
+   if(path==='/auth/entry.js')return r.fulfill({contentType:'application/javascript',body:'export const getAccessToken=async()=>1'});
    const file=path.startsWith('/scripts/live/')?path.slice(1):'public'+path;
    if(fs.existsSync(file)&&fs.statSync(file).isFile())return r.fulfill({path:file,...(/\.m?js$/.test(file)?{contentType:'application/javascript'}:{})});
    return r.fulfill({status:404});
@@ -43,10 +52,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    const {mountLive}=await import('/live-hub.js');
    const root=document.querySelector('#live-view');
    document.body.replaceChildren(root);root.hidden=false;
-   await mountLive(root,()=>{},async()=>({}),()=>null)(true);
+   await mountLive(root,key=>window.route=key,async()=>({}),()=>null)(true);
   });
   await page.waitForSelector('.stream-card');
+  const camera=page.getByRole('button',{name:'Go live',exact:true});
+  assert(await camera.locator('svg').isVisible());
   await shot('discover');
+  await camera[width===390?'tap':'click']();
+  assert.equal(await page.evaluate(()=>window.route),'studio');
   fail=true;
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForSelector('.stream-grid[data-stale]');
@@ -56,6 +69,16 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.locator('.stream-state button')[width===390?'tap':'click']();
   await page.waitForSelector('.stream-cover b');
   assert.equal(await page.locator('.stream-state').innerText(),'');
+  await page.getByText('My shows',{exact:true}).click();
+  await page.locator('.archived-shows summary').click();
+  await shot('archive');
+  await page.locator('.delete-show').click();
+  await page.locator('dialog').getByText('Cancel').click();
+  assert(!deleted);
+  await page.locator('.delete-show').click();
+  await page.locator('dialog').getByText('Delete permanently').click();
+  await page.waitForSelector('.archived-shows',{state:'detached'});
+  assert(deleted);
   assert.deepEqual(errors,[]);
   console.log(width,'PASS sign in and Discover recovery');
   await page.close();

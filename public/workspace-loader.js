@@ -1,3 +1,7 @@
+document.addEventListener('pointerdown',()=>{document.documentElement.dataset.pointer=''},true);
+document.addEventListener('keydown',event=>{
+ if(['Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Escape'].includes(event.key))delete document.documentElement.dataset.pointer;
+},true);
 // A visual hint only. Authentication always comes from the session provider.
 const loader=document.getElementById('session-loading');
 const hint='dinn-returning-session';
