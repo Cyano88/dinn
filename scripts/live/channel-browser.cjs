@@ -38,7 +38,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
    if(mode==='error')return r.fulfill({status:503});
    if(mode==='slow')await new Promise(resolve=>setTimeout(resolve,1500));
    const markets=['NVDAc','GOOGLc','MSFTc'].map((symbol,i)=>({symbol,quote:{price:150+i,change:i-0.6,at:Date.now()}}));
-   const stories=['Nvidia previews a new generation of chips for AI developers','How Google is bringing its latest model to mobile devices','Microsoft outlines plans for cloud infrastructure'].map((title,i)=>({title,symbol:markets[i].symbol,url:'https://example.org/',source:'Test newsroom',image:i===1?'/missing-photo.jpg':undefined,publishedAt:Date.now()}));
+   const stories=['Nvidia previews a new generation of chips for AI developers and explains how the launch will change the way they build their next generation of products','How Google is bringing its latest model to mobile devices','Microsoft outlines plans for cloud infrastructure'].map((title,i)=>({title,symbol:markets[i].symbol,url:'https://example.org/',source:'Test newsroom',image:i===1?'/missing-photo.jpg':undefined,publishedAt:Date.now()}));
    return json(mode==='none'?{stories:[],markets:[]}:{stories,markets});
   }
   if(path==='/live/player.html')return r.fulfill({contentType:'text/html',body:'<body style="background:#18201c;color:white">Playback fixture</body>'});
@@ -74,6 +74,14 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await f.locator('.marketRail').click();
  assert.equal(await f.locator('.marketWrap.paused').count(),0);
  await f.locator('.topicFace button').first().click();await p.waitForTimeout(480);await shot('flip');
+ const detail=f.locator('.topic.open .topicBack');
+ const layout=await detail.evaluate(panel=>{
+  const hint=panel.querySelector('.byline'),style=getComputedStyle(hint);
+  const title=panel.querySelector('.storyContext');
+  return {color:style.color,shadow:style.textShadow,visible:hint.clientHeight>=hint.scrollHeight-1&&panel.scrollHeight<=panel.clientHeight+1,
+   readable:title.clientHeight>=parseFloat(getComputedStyle(title).lineHeight)&&getComputedStyle(title).overflowY==='auto'};
+ });
+ assert.deepEqual(layout,{color:'rgb(64, 86, 73)',shadow:'none',visible:true,readable:true});
  await f.getByText('Research with Dinn').first().click();assert.equal(await p.evaluate(()=>window.chosen),'NVDAc');
  await f.getByText('Set up stream',{exact:true}).first().click();
  assert.match(await f.inputValue('input[name=title]'),/^Nvidia/);

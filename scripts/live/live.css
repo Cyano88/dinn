@@ -473,7 +473,7 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
 }
 
 .railSkeleton{height:46px;margin-bottom:16px;background:#edf2ed;border-radius:10px}
-.topicBack .byline{white-space:normal}
+.topicBack .byline{white-space:normal;color:#405649;font-size:14px;line-height:1.4;overflow:visible;text-overflow:clip}
 .marketRail{mask-image:linear-gradient(to right,transparent,#000 10px,#000 calc(100% - 10px),transparent)}
 .marketGroup{padding-left:12px}
 @media(min-width:1001px){
@@ -486,29 +486,34 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
 }
 
 .stockMark{display:inline-grid;place-items:center;position:relative;width:22px;height:22px;flex:none;overflow:hidden;border-radius:50%;background:#e5eee6;color:#23432f;font-size:12px;font-weight:750}
-.stockMark img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:white}
+.stockMark:has(img){background:transparent;color:transparent!important;overflow:visible;border-radius:0;clip-path:circle(50%)}
+.stockMark img{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);max-width:none;display:block;object-fit:cover;border:0;border-radius:0}
 .topicMeta .symbol{display:inline-flex;align-items:center;gap:7px;padding:0;background:transparent;color:#1c3326;font-size:14px}
-.symbol .stockMark{width:27px;height:27px}
+.symbol .stockMark{width:28px;height:28px}
 .marketGroup>span .stockMark{color:#23432f;font-weight:750}
 
 
 .topic{height:338px}
 .topicFace{overflow:hidden;padding:18px;gap:10px}
-.topicFace:not(.topicBack){isolation:isolate;border:0;color:#fff;background:#173629}
-.newsCover{display:grid;place-items:center;position:absolute;inset:0;z-index:-2;overflow:hidden;background:#204739}
+.topicFace:not(.topicBack){isolation:isolate;border:0;color:#fff;background:transparent;clip-path:inset(0 round 18px);border-radius:0}
+.newsCover{display:grid;place-items:center;position:absolute;inset:-1px;z-index:-2;overflow:hidden;background:#204739}
 .newsCover[data-stock=NVDAc]{background:#375633}
 .newsCover[data-stock=GOOGLc],.newsCover[data-stock=MSFTc],.newsCover[data-stock=METAc]{background:#244760}
 .newsCover[data-stock=NFLXc],.newsCover[data-stock=TSLAc]{background:#66252c}
 .newsCover[data-stock=AAPLc],.newsCover[data-stock=SPCXc]{background:#303841}
 .newsCover[data-stock=AMZNc],.newsCover[data-stock=MSTRc]{background:#664424}
-.newsCover>.stockMark{position:absolute;top:11%;right:6%;width:122px;height:122px;font-size:50px;transform:rotate(-9deg);opacity:.72}
+.newsCover>.stockMark{position:absolute;top:11%;right:6%;width:122px;height:122px;font-size:50px;opacity:.72}
 .newsCover>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 32%}
 .topicFace:not(.topicBack)::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(5,13,10,.17),rgba(5,13,10,.14) 22%,rgba(5,13,10,.73) 55%,rgba(5,13,10,.94));pointer-events:none}
 .topicMeta .symbol{background:rgba(12,21,18,.76);color:white;border-radius:24px;padding:4px 11px 4px 4px;font-size:13px}
-.topicFace>.byline{margin-top:auto;color:#fff;max-width:100%;font-size:12px;line-height:1.5;text-shadow:0 1px 4px #101410}
+.topicFace:not(.topicBack)>.byline{margin-top:auto;color:#fff;max-width:100%;font-size:12px;line-height:1.5;text-shadow:0 1px 4px #101410}
 .topic h3{font-size:clamp(17px,1.4vw,20px);line-height:1.28;text-wrap:pretty;font-weight:700;letter-spacing:-.026em;text-shadow:0 1px 5px #1118}
 #channelDesk .topicFace:not(.topicBack)>button{margin:4px 0 0;background:#ffffff19;border-color:#ffffff80;color:#fff;min-height:42px;padding:9px 16px}
 #channelDesk .topicFace:not(.topicBack)>button:hover,#channelDesk .topicFace:not(.topicBack)>button:focus-visible{background:white;color:#1c3326}
-.topicBack{gap:14px}
-.storyContext{font-size:14px;line-height:1.4;max-height:98px;overflow:auto;overflow-wrap:anywhere;margin:0}
-@media(max-width:650px){.topic{height:328px}.topicFace{padding:16px;gap:8px}.topic h3{font-size:18px}.topicBack{gap:10px}}
+.topicBack{gap:10px;color:#1c2b22}
+.topicBack>strong{display:block;overflow:visible;flex:none;font-size:17px;line-height:1.3}
+.topicBack .topicActions{flex:none;width:100%}
+.topicBack>.byline{flex:none}
+.topicBack .storyContext{color:#405649;min-height:0;max-height:none;scrollbar-width:thin}
+.storyContext{font-size:14px;line-height:1.4;overflow:auto;overflow-wrap:anywhere;margin:0}
+@media(max-width:650px){.topic{height:328px}.topicFace{padding:16px;gap:8px}.topic h3{font-size:18px}.topicBack{gap:8px}}
