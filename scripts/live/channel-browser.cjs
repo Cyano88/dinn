@@ -25,7 +25,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await p.route('**/*',async r=>{
   const u=new URL(r.request().url()),path=u.pathname;
   const json=data=>r.fulfill({json:data});
-  if(path==='/')return r.fulfill({contentType:'text/html',body:'<style>body{margin:0}iframe{width:100%;height:100%;border:0}</style><iframe src="/live/?dashboard=1#studio"></iframe><script>document.querySelector("iframe").researchStock=s=>window.chosen=s</script>'});
+  if(path==='/')return r.fulfill({contentType:'text/html',body:'<style>body{margin:0}iframe{width:100%;height:100%;border:0}</style><iframe src="/live/?dashboard=1#studio"></iframe><script>document.querySelector("iframe").researchStock=s=>window.chosen=s;document.querySelector("iframe").channelLaunch=c=>window.launch=c.id</script>'});
   if(path.startsWith('/brand/stocks/')||path.startsWith('/fonts/'))return r.fulfill({path:'public'+path});
   if(path.endsWith('/status'))return json({configured:true,roomStatus:true,login:'studio_test',status:'live'});
   if(path.endsWith('/pairs')){
@@ -33,7 +33,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
    return json({options:symbols.map((symbol,i)=>({symbol,address:'0x'+String(i+1).repeat(40)}))});
   }
   if(path.endsWith('/channel')){
-   if(r.request().method()==='POST')channel=r.request().postDataJSON();
+   if(r.request().method()==='POST'){channel=r.request().postDataJSON();Object.assign(channel,{id:'studio-test',pair:'NVDAc',pair_address:channel.pairAddress})}
    return json({channel});
   }
   if(path.endsWith('/shows'))return json({shows:[]});
@@ -82,6 +82,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
   await topic.hover();await p.waitForTimeout(350);
   assert.notEqual(await topic.evaluate(el=>getComputedStyle(el).transform),'none');
  }
+ await f.getByText('Launch channel token',{exact:true}).click();assert.equal(await p.evaluate(()=>window.launch),'studio-test');
  await f.locator('.topicMeta .stockMark img').first().evaluate(el=>el.dispatchEvent(new Event('error')));
  assert.equal(await f.locator('.topicMeta .stockMark').first().innerText(),'N');
  await f.selectOption('.researchPicker','AAPLc');

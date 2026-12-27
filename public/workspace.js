@@ -90,7 +90,7 @@ const syncRetry=document.createElement('button');syncRetry.type='button';syncRet
 syncHost.append(syncText,syncRetry);$('draft-sync-controls').append(syncHost);
 async function accountRequest(action,data,id){
  if(user!==id)throw Error('Account changed.');const {getAccessToken}=await import('/auth/entry.js');const token=await getAccessToken();if(user!==id)throw Error('Account changed.');if(!token)throw Error('Sign in again to sync your draft.');
- const response=await fetch('/api/drafts/'+action,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(action==='creator-idea'?120000:action==='bankr-receipt'?75000:20000)});const result=await response.json();if(!response.ok){const error=Error(result.error||'Could not sync your draft.');error.status=response.status;throw error;}return result;
+ const response=await fetch('/api/drafts/'+action,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(action==='creator-idea'?120000:['bankr-receipt','channel-recover','channel-issue'].includes(action)?75000:20000)});const result=await response.json();if(!response.ok){const error=Error(result.error||'Could not sync your draft.');error.status=response.status;throw error;}return result;
 }
 let restoringAccount=false,restoreState='';
 function reflectDraftReadiness(live){
@@ -137,7 +137,40 @@ mountGiftInbox($('gift-inbox'),()=>({user,wallet:account,provider,sendTransactio
  const {signature}=await walletSignTypedData(typed,{address:account});
  return signature;
 });
-const showLive=mountLive($('live-view'),target=>view('live',target),giftRequest,()=>user,symbol=>{view('assistant');submitChoice('Research '+symbol+' on Base for my next live stream');});
+async function launchFromStudio(channel,recover=false){
+ const owner=user,run=epoch;
+ if(!owner||!channel?.id||!channel.pair||!channel.pair_address)throw Error('Reopen Creator Studio to check your channel.');
+ if(controller||setupBusy||launchBusy||chatApprovalBusy||chatPendingApproval)throw Error('Finish your current review in Dinn Chat first.');
+ setupBusy=true;
+ try{
+  const storage=accountRecords.scope();
+  if(recover){
+   const saved=account&&JSON.parse(storage.getItem(bankrRecordKey(account))||'null');
+   const matches=saved?.channelId===channel.id;
+   const result=await accountRequest('channel-recover',{channelId:channel.id,...(matches&&saved.hash?{hash:saved.hash}:{})},owner);
+   if(owner!==user||epoch!==run)throw Error('Account changed.');
+   if(matches&&['linked','verified','expired','idle'].includes(result.state)){
+    if(result.token?.toLowerCase()===saved.token.toLowerCase())await storage.setItem(bankrRecordKey(account),JSON.stringify({...saved,state:'verified',hash:result.hash||saved.hash}));
+    else if(!result.token)await storage.removeItem(bankrRecordKey(account));
+   }
+   return result;
+  }
+  const watch=JSON.parse(read('stock-watch')||'{}');
+  const previous=watch.baseCreator;
+  if(previous&&!previous.complete&&previous.channelId!==channel.id)throw Error('Finish or cancel your current token setup in Chat first.');
+  const flow={pairKind:'stock',channelId:channel.id,quoteAddress:channel.pair_address,quoteSymbol:channel.pair,
+   pairTicker:channel.pair.slice(0,-1),name:channel.name.slice(0,40),description:channel.description||'',step:channel.name.length>=2&&channel.name.length<=40?'symbol':'name'};
+  if(owner!==user||epoch!==run)return;
+  await storage.setItem(key('stock-watch'),JSON.stringify({...watch,basePurchase:null,baseLaunchSupply:null,activeLaunchMode:'own',baseCreator:flow}));
+  if(owner!==user||epoch!==run)return;
+  baseAssets.reset();view('assistant');
+  recordSetupReply('Set up my channel token','Your channel token will pair with '+channel.pair+' on Base. You can launch once per channel. '+(flow.step==='name'?'What token name should I use?':'I’ll use “'+flow.name+'”. What ticker would you like? You can also say “change name”.'));
+ }finally{if(owner===user&&epoch===run)setupBusy=false}
+}
+function checkLaunchReceipt(record,args,owner){
+ return record.channelId?accountRequest('channel-recover',{channelId:record.channelId,hash:args.hash},owner):accountRequest('bankr-receipt',args,owner);
+}
+const showLive=mountLive($('live-view'),target=>view('live',target),giftRequest,()=>user,symbol=>{view('assistant');submitChoice('Research '+symbol+' on Base for my next live stream');},launchFromStudio);
 $('community-view').addEventListener('click',e=>{
  const a=e.target.closest('a.member-live,a.live-card');
  if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
@@ -591,7 +624,7 @@ $('chat').onsubmit=async e=>{
    const record=account&&JSON.parse(storage.getItem(bankrRecordKey(account))||'null');
    if(!record)throw Error('No recorded Base launch for this wallet.');
    if(bankrStatus?.[1]&&!record.hash)record.hash=bankrStatus[1];
-   const result=await refreshBankrLaunch({record,storage,check:args=>accountRequest('bankr-receipt',args,owner)});
+   const result=await refreshBankrLaunch({record,storage,check:args=>checkLaunchReceipt(record,args,owner)});
    if(epoch===run){const body=recordSetupReply(text,result);if(result.startsWith('\u2713 Token launched'))void taskFeedback('launch',record.hash,8453,body);}
   }catch(error){if(epoch===run){
     const timedOut=error.name==='TimeoutError'||/signal timed out|timed? ?out|timeout/i.test(error.message);
@@ -786,12 +819,30 @@ $('chat').onsubmit=async e=>{
    if(value.length<2||value.length>40){recordSetupReply(text,'Use a token name between 2 and 40 characters, or say “cancel”.');$('prompt').value='';return;}
    watch={...watch,baseCreator:{...flow,name:value,step:'symbol'}};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));recordSetupReply(text,'What ticker should it use?');$('prompt').value='';return;
   }
+  if(flow.channelId&&/^change (?:the )?name[.!?]?$/i.test(value)){
+   watch={...watch,baseCreator:{...flow,step:'name'}};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
+   recordSetupReply(text,'What should your channel token be called?');$('prompt').value='';return;
+  }
   if(flow.step==='symbol'){
    const symbol=value.replace(/^\$/,'').toUpperCase();if(!/^[A-Z0-9]{2,12}$/.test(symbol)){recordSetupReply(text,'Use a ticker with 2–12 letters or numbers.');$('prompt').value='';return;}
+   if(flow.channelId&&flow.description?.length>=8){
+    const next={...flow,symbol,step:'ready',complete:true};
+    watch={...watch,baseCreator:next};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
+    if(owner!==user||run!==epoch)return;
+    baseAssets.bind({owner,epoch,ticker:next.pairTicker,name:next.name,symbol,description:next.description,source:''});
+    await baseAssets.handle(text,true);$('prompt').value='';return;
+   }
    watch={...watch,baseCreator:{...flow,symbol,step:'description'}};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));recordSetupReply(text,'In one or two sentences, what does the token or its community represent?');$('prompt').value='';return;
   }
   if(flow.step==='description'){
    if(value.length<8||value.length>500){recordSetupReply(text,'Add a short description between 8 and 500 characters.');$('prompt').value='';return;}
+   if(flow.channelId){
+    const next={...flow,description:value,step:'ready',complete:true};
+    watch={...watch,baseCreator:next};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
+    if(owner!==user||run!==epoch)return;
+    baseAssets.bind({owner,epoch,ticker:next.pairTicker,name:next.name,symbol:next.symbol,description:value,source:''});
+    await baseAssets.handle(text,true);$('prompt').value='';return;
+   }
    const next={...flow,description:value,step:flow.pairKind==='stock'?'pair':'ready'};
    if(next.step==='pair'){watch={...watch,baseCreator:next};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));recordSetupReply(text,'Which tokenized stock should it pair with? Give me a ticker such as NVDA or TSLA.');$('prompt').value='';return;}
    const options=await accountRequest('bankr-pairs',{},owner);if(user!==owner||epoch!==run)return;
@@ -857,7 +908,8 @@ $('chat').onsubmit=async e=>{
     const pairTicker=!isResearchLaunch&&watch.baseCreator?.complete?(quoteKind==='weth'?undefined:watch.baseCreator.pairTicker):watch.ticker;
     const quoteAddress=!isResearchLaunch&&watch.baseCreator?.complete?watch.baseCreator.quoteAddress:watch.launchChainId===8453?watch.pairAddress:undefined;
     const supply=launchSupplyChoice||(savedLaunchSupply&&launchSupplySymbol===idea?.symbol?savedLaunchSupply:undefined);
-    const preview=idea?.symbol?await accountRequest('bankr-preview',{...(pairTicker?{ticker:pairTicker}:{}),name:idea.name,symbol:idea.symbol,launcher:account,quoteKind,...(quoteAddress?{quoteAddress}:{}),assets:baseAssets.assets(),...(isResearchLaunch&&watch.launchChainId===8453?{expectedPair:watch.pairAddress}:{}),...(supply?{supply}:{}),...(fdv?{startFdv:fdv}:{}),...(openingPurchase?{openingPurchase}:{})},owner):{message:'Ask for a named token idea to check its Base launch terms.'};
+    const channelId=!isResearchLaunch&&watch?.baseCreator?.channelId||null;
+    const preview=idea?.symbol?await accountRequest('bankr-preview',{...(channelId?{channelId}:{}),...(pairTicker?{ticker:pairTicker}:{}),name:idea.name,symbol:idea.symbol,launcher:account,quoteKind,...(quoteAddress?{quoteAddress}:{}),assets:baseAssets.assets(),...(isResearchLaunch&&watch.launchChainId===8453?{expectedPair:watch.pairAddress}:{}),...(supply?{supply}:{}),...(fdv?{startFdv:fdv}:{}),...(openingPurchase?{openingPurchase}:{})},owner):{message:'Ask for a named token idea to check its Base launch terms.'};
     if(user!==owner||run!==epoch)return;answer=bankrBrief(watch,preview.message,idea,isResearchLaunch&&preview.status==='simulated'?watch.ideaSource:null);
     if(['purchase','approval','simulated'].includes(preview.status)){
      watch={...watch,basePurchase:{wallet:account.toLowerCase(),source:isResearchLaunch?(watch.ideaSource?.url||''):'',symbol:idea.symbol,fdv:preview.startFdv||fdv,amount:openingPurchase,funding:preview.fundingRequired===true,pair:preview.fundingPair}};
@@ -873,23 +925,32 @@ $('chat').onsubmit=async e=>{
       if(current())appendChatActionNote(body,'Spending permission submitted. [View Base transaction](https://basescan.org/tx/'+hash+'). Once confirmed, say "review my Base launch" for the final quote. No token has been launched.');
      }};
     }
-    if(preview.execution){
+    if(preview.execution||preview.channelReview){
      const current=()=>user===owner&&epoch===run&&account?.toLowerCase()===preview.launcher.toLowerCase();
      chatPendingApproval={label:'Base token launch',run:async body=>{
       if(!current()||!['embedded','external'].includes(walletSource)||walletSource==='embedded'&&!walletSendTransaction)throw Error('Select the reviewed launch wallet.');
       const storage=accountRecords.scope();
-      const record=await submitBankrLaunch({review:preview,storage,provider,sendEmbedded:walletSource==='embedded'?walletSendTransaction:null,current,onSwitch:walletNetworkSwitch});
+      let review=preview;
+      if(channelId){
+       if(walletSource!=='embedded'||!preview.channelReview)throw Error('Choose your Dinn wallet and refresh the channel review.');
+       const prior=JSON.parse(accountRecords.scope().getItem(bankrRecordKey(account))||'null');
+       if(prior&&!['verified','reverted'].includes(prior.state))throw Error('Check the previous Base launch before sending another.');
+       const issued=await accountRequest('channel-issue',{channelId,key:preview.channelReview},owner);
+       if(!current())return;
+       review={...preview,channelId,execution:issued.execution};
+      }
+      const record=await submitBankrLaunch({review,storage,provider,sendEmbedded:walletSource==='embedded'?walletSendTransaction:null,current,onSwitch:walletNetworkSwitch});
       if(!current())return;
       say('Base launch submitted. [View transaction](https://basescan.org/tx/'+record.hash+')');
       for(let attempt=0;attempt<8&&current();attempt++){
        await new Promise(resolve=>setTimeout(resolve,3000));if(!current())return;
-       const result=await refreshBankrLaunch({record,storage,check:args=>accountRequest('bankr-receipt',args,owner)});
+       const result=await refreshBankrLaunch({record,storage,check:args=>checkLaunchReceipt(record,args,owner)});
        if(!current())return;
        if(!result.startsWith('Base launch submitted')||attempt===7){const body=say(result);if(result.startsWith('\u2713 Token launched'))void taskFeedback('launch',record.hash,8453,body);return;}
       }
      }};
     }
-   }catch{if(user!==owner||run!==epoch)return;answer=bankrBrief(watch,'Bankr launch terms could not be checked. Try again shortly.');}
+   }catch(error){if(user!==owner||run!==epoch)return;answer=error.status===409?error.message:bankrBrief(watch,'Bankr launch terms could not be checked. Try again shortly.');}
    finally{if(user===owner)setupBusy=false;}
   }
   if(choice==='choose-network')answer=setupInvite;

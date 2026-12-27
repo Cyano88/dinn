@@ -6,7 +6,7 @@ const keyPattern=/^[a-f0-9]{36}$/;
 function el(tag,cls,text){
  const n=document.createElement(tag);n.className=cls;if(text)n.textContent=text;return n;
 }
-export function mountLive(root,navigate,community,getOwner,onResearch){
+export function mountLive(root,navigate,community,getOwner,onResearch,onChannelLaunch){
  const program=programUI(root,community,getOwner,navigate);
  const mine=el('button','','My shows');
  let mineOpen=false,selection=null;
@@ -351,6 +351,10 @@ export function mountLive(root,navigate,community,getOwner,onResearch){
    const result=await community('live-chat',{code});
    if(!valid())throw Error('Your account changed. Rejoin chat.');
    return {pass:result.pass};
+  };
+  if(target==='studio'&&onChannelLaunch)frame.channelLaunch=(channel,recover)=>{
+   if(!active||current!==frame||run!==version||account!==getOwner())throw Error('Reopen Creator Studio.');
+   return onChannelLaunch(channel,recover);
   };
   if(target==='studio')frame.researchStock=symbol=>{
    if(current===frame&&/^[A-Z]{1,6}c$/.test(symbol))onResearch?.(symbol);

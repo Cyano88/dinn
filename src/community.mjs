@@ -55,6 +55,9 @@ async function database(){
  await ready;
  return pool;
 }
+export async function channelOwnerWallet(owner){
+ return giftWallet(await identity().users()._get(owner))?.toLowerCase();
+}
 function identity(){
  return privy??=new PrivyClient({appId:process.env.PRIVY_APP_ID,appSecret:process.env.PRIVY_APP_SECRET});
 }

@@ -29,12 +29,12 @@ async function sendBankrLaunch({review,storage,provider,sendEmbedded,current}){
  const request={from:launcher,to:tx.to,data:tx.data,value:'0x0',gas:tx.gas};
  await provider.request({method:'eth_call',params:[request,'latest']});
  if(!current()||Date.now()>=tx.expiry)throw Error('Review the launch again.');
- const record={state:'awaiting-wallet',token:review.predictedToken,poolId:review.poolId,launcher,quote:review.quote,callHash:tx.callHash};
+ const record={...(review.channelId?{channelId:review.channelId}:{}),state:'awaiting-wallet',token:review.predictedToken,poolId:review.poolId,launcher,quote:review.quote,callHash:tx.callHash};
  await storage.setItem(key,JSON.stringify(record));
  if(!current()||Date.now()>=tx.expiry){await storage.removeItem(key);throw Error('Refresh the launch review.');}
  let sent;
  try{sent=sendEmbedded?await sendEmbedded({...request,chainId:8453,value:0n,gas:BigInt(tx.gas)},{address:launcher,uiOptions:{showWalletUIs:true}}):await provider.request({method:'eth_sendTransaction',params:[{...request,chainId:'0x2105'}]});}
- catch(error){if(Number(error.code)===4001||error.code==='ACTION_REJECTED'){await storage.removeItem(key);throw Error('Wallet approval declined.');}throw Error('Check Base wallet activity before retrying.');}
+ catch(error){if(Number(error.code)===4001||error.code==='ACTION_REJECTED'){await storage.removeItem(key);throw Error(review.channelId?'Approval declined. Check Creator Studio when the launch window closes.':'Wallet approval declined.');}throw Error('Check Base wallet activity before retrying.');}
  const hash=typeof sent==='string'?sent:sent?.hash;
  if(!txHash(hash))throw Error('Check Base wallet activity for the launch transaction ID.');
  await saveBaseAction(storage,launcher,hash,'launch','submitted',review.symbol||'').catch(()=>{});
@@ -44,13 +44,23 @@ async function sendBankrLaunch({review,storage,provider,sendEmbedded,current}){
 }
 
 export async function refreshBankrLaunch({record,storage,check}){
- if(!txHash(record.hash))throw Error('Paste the Base transaction ID after “check Base launch” to recover the receipt.');
- const {hash,token,poolId,launcher,quote,callHash}=record;
+ if(!record.channelId&&!txHash(record.hash))throw Error('Paste the Base transaction ID after “check Base launch” to recover the receipt.');
+ let {hash,token,poolId,launcher,quote,callHash}=record;
  const result=await check({hash,token,poolId,launcher,quote,callHash});
+ if(record.channelId){
+  if(['expired','idle'].includes(result.state)){
+   await storage.removeItem(bankrRecordKey(launcher));
+   return 'No launch was confirmed. Start a new review in Creator Studio.';
+  }
+  if(!hash&&result.state==='pending')return 'Waiting for Base confirmation. Check Creator Studio before trying again.';
+  if(!hash&&txHash(result.hash))hash=result.hash;
+  if(result.state==='linked'&&txHash(hash))result.state='verified';
+  if(!txHash(hash))throw Error('Check your launch in Creator Studio.');
+ }
  if(!['pending','verified','reverted'].includes(result.state))throw Error('Unexpected launch receipt.');
  if(result.state==='verified'&&(result.token?.toLowerCase()!==token.toLowerCase()||result.hash!==hash))throw Error('Launch receipt mismatch.');
  await saveBaseAction(storage,launcher,hash,'launch',result.state==='pending'?'submitted':result.state).catch(()=>{});
- await storage.setItem(bankrRecordKey(launcher),JSON.stringify({...record,state:result.state}));
+ await storage.setItem(bankrRecordKey(launcher),JSON.stringify({...record,hash,state:result.state}));
  const link='[View Base transaction](https://basescan.org/tx/'+hash+')';
  return result.state==='verified'?'✓ Token launched on Base with Dinn, powered by Bankr. Token address: '+token+'. '+link:result.state==='reverted'?'The Base launch reverted. '+link:'Base launch submitted. Say “check Base launch” for confirmation. '+link;
 }

@@ -294,7 +294,7 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
      const data=attributedBaseData(tx.data);
      const estimate=await estimateGas(client.publicClient,{account:launcher,to:tx.to,data,value:0n});
      const gas=estimate>tx.gas?estimate:tx.gas;
-     execution={from:launcher,to:tx.to,data,gas:'0x'+gas.toString(16),callHash:keccak256(data),expiry};
+     execution={from:launcher,to:tx.to,data,gas:'0x'+gas.toString(16),callHash:keccak256(data),deadlineMs:Number(plan.params.deadline)*1000,expiry};
      feeSummary+=' Estimated Base execution gas allowance: '+formatEther(gas*price)+' ETH'+await amountUsd(formatEther(gas*price),BASE_WETH)+', plus the Base data fee.';
     }
    }

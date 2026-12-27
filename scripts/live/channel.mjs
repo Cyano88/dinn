@@ -239,7 +239,30 @@ export function mountChannel(root,prepare){
    note.textContent=channel.token?'Your channel token and stock pair are permanent.':'You can change your pair until launch.';
    void recommend();name.focus();
   });
-  top.append(identity,change);
+  const buttons=node('div','channelTools');
+  const frame=window.frameElement;
+  if(!channel.token&&channel.pair_address&&frame?.channelLaunch){
+   const pending=!!channel.launch_pending;
+   const launch=button(pending?'Check launch':'Launch channel token',async()=>{
+    if(launch.disabled)return;
+    launch.disabled=true;change.disabled=true;
+    launch.setAttribute('aria-busy','true');
+    try{
+     const result=await frame.channelLaunch(channel,pending);
+     if(!pending)return;
+     if(['verified','linked','expired','idle'].includes(result?.state)){
+      await load();
+      note.textContent=result.token?'Your channel token is live on Base.':'No launch was confirmed. You can start a new review.';
+     }else note.textContent='Waiting for Base confirmation or the launch window to close. You don’t need to submit again.';
+    }catch(e){note.textContent=e.message||'Reopen Studio to check your launch.'}
+    finally{launch.disabled=change.disabled=false;launch.removeAttribute('aria-busy')}
+   });
+   launch.className='primary';
+   if(pending){change.hidden=true;queueMicrotask(()=>launch.click())}
+   buttons.append(launch);
+  }
+  buttons.append(change);
+  top.append(identity,buttons);
  }
  async function refresh(quiet=false){
   const id=++version;

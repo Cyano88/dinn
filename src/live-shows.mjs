@@ -10,6 +10,9 @@ export const showSchema=`
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS pair text;
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS pair_address text;
+ ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS launch_review jsonb;
+ ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS launch_hash text;
+ ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS launch_pending boolean NOT NULL DEFAULT false;
  CREATE TABLE IF NOT EXISTS dinn_live_shows (
   id uuid PRIMARY KEY, owner text NOT NULL, title text NOT NULL,
   category integer NOT NULL, last_live timestamptz NOT NULL DEFAULT now()
@@ -35,22 +38,47 @@ export function showStore(database,now=Date.now){
   ...calendar(db,now),
   async channel(owner,settings){
    const sql=await db();
-   if(!settings)return (await sql.query('SELECT id,name,category,token,description,pair,pair_address FROM dinn_live_channels WHERE owner=$1',[owner])).rows[0]??null;
+   if(!settings)return (await sql.query('SELECT id,name,category,token,description,pair,pair_address,launch_pending FROM dinn_live_channels WHERE owner=$1',[owner])).rows[0]??null;
    return (await sql.query(`INSERT INTO dinn_live_channels(owner,id,name,category,description,pair,pair_address)
     VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(owner) DO UPDATE SET
     name=excluded.name,description=excluded.description,category=excluded.category,
-    pair=excluded.pair,pair_address=excluded.pair_address
-    WHERE dinn_live_channels.token IS NULL OR (dinn_live_channels.category=excluded.category
+    pair=excluded.pair,pair_address=excluded.pair_address,launch_review=NULL
+    WHERE NOT dinn_live_channels.launch_pending AND (dinn_live_channels.token IS NULL OR (dinn_live_channels.category=excluded.category
      AND dinn_live_channels.pair IS NOT DISTINCT FROM excluded.pair
-     AND dinn_live_channels.pair_address IS NOT DISTINCT FROM excluded.pair_address)
-    RETURNING id,name,category,token,description,pair,pair_address`,
+     AND dinn_live_channels.pair_address IS NOT DISTINCT FROM excluded.pair_address))
+    RETURNING id,name,category,token,description,pair,pair_address,launch_pending`,
     [owner,randomUUID(),settings.name,settings.category,settings.description||'',settings.pair??null,settings.pair_address??null])).rows[0]??null;
+  },
+  async stageLaunch(owner,id,address,review){
+   const sql=await db();
+   const result=await sql.query(`UPDATE dinn_live_channels SET launch_review=$4
+    WHERE owner=$1 AND id=$2 AND pair_address=$3 AND token IS NULL AND NOT launch_pending RETURNING id`,
+    [owner,id,address,JSON.stringify(review)]);
+   return result.rows.length===1;
+  },
+  async launchReview(owner,id){
+   const sql=await db();
+   return (await sql.query('SELECT token,launch_hash,launch_review AS review, launch_pending AS pending FROM dinn_live_channels WHERE owner=$1 AND id=$2',[owner,id])).rows[0];
+  },
+  async issueLaunch(owner,id,key){
+   const sql=await db();
+   return (await sql.query(`UPDATE dinn_live_channels SET launch_pending=true WHERE owner=$1 AND id=$2
+    AND NOT launch_pending AND token IS NULL AND launch_review->>'key'=$3
+    AND pair_address=launch_review->>'quote'
+    AND (launch_review->'execution'->>'expiry')::bigint>extract(epoch from clock_timestamp())*1000
+    RETURNING launch_review`,[owner,id,key])).rows[0]?.launch_review;
+  },
+  async settleLaunch(owner,id,key,token,hash=null){
+   const sql=await db();
+   return (await sql.query(`UPDATE dinn_live_channels SET token=$4,launch_hash=$5,launch_review=NULL,launch_pending=false
+    WHERE owner=$1 AND id=$2 AND launch_pending AND token IS NULL AND launch_review->>'key'=$3
+    AND ($4::text IS NULL OR launch_review->>'token'=$4) RETURNING id`,[owner,id,key,token,hash])).rows.length===1;
   },
   // Reserved for a verified launch receipt. No HTTP endpoint accepts token writes.
   async bindVerifiedToken(owner,address){
    if(!/^0x[0-9a-f]{40}$/i.test(address))return false;
    const sql=await db();
-   try{return !!(await sql.query('UPDATE dinn_live_channels SET token=$2 WHERE owner=$1 AND token IS NULL RETURNING id',[owner,address.toLowerCase()])).rows.length}
+   try{return !!(await sql.query('UPDATE dinn_live_channels SET token=$2 WHERE owner=$1 AND token IS NULL AND NOT launch_pending RETURNING id',[owner,address.toLowerCase()])).rows.length}
    catch(e){if(e.code==='23505')return false;throw e}
   },
 
