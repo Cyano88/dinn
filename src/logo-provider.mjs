@@ -33,7 +33,7 @@ export async function generateLogoImage({model,prompt,reference},{env=process.en
    const r=await fetcher(base+'/async/jobs/'+encodeURIComponent(job.jobId)+'?provider_address='+encodeURIComponent(job.provider_address),{headers,signal:AbortSignal.timeout(30000)});
    const result=JSON.parse((await boundedBody(r,24000000)).toString());
    if(result.status==='completed'){const image=result.data?.data?.[0]?.b64_json;if(!image)throw Error('No image in the completed job.');return normalise(Buffer.from(image,'base64'));}
-   if(!['pending','running'].includes(result.status))throw Error('Image generation failed.');
+   if(!['pending','processing','running'].includes(result.status))throw Error('Image generation failed.');
    await sleep(Math.min(10000,Math.max(1000,Number(r.headers.get('retry-after')||3)*1000)));
   }
   throw Error('Image is still processing. Check the saved request again.');

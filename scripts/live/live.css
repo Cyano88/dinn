@@ -833,3 +833,6 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 .art-field button:disabled{opacity:.65;cursor:default}
 .art-field>div button:hover{background:#e1ebe2;color:#183023}
 @media(max-width:550px){.art-field img:not([hidden]){width:80px;grid-row:1}.art-field>div{grid-column:1/-1}}
+
+.art-field.art-selected img:not([hidden]){grid-column:1/-1;grid-row:2;width:min(100%,380px);justify-self:start}
+.art-field.art-selected>div{grid-column:1/-1}

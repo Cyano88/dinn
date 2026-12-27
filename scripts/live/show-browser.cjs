@@ -6,7 +6,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  for(const width of [390,1440]){
  const page=await browser.newPage({viewport:{width,height:width===390?844:900}});
  page.setDefaultTimeout(3000);
- const art=await require('sharp')({create:{width:960,height:540,channels:3,background:'#385b44'}}).jpeg().toBuffer();let status=200;
+ const art=process.env.COVER_FIXTURE?fs.readFileSync(process.env.COVER_FIXTURE):await require('sharp')({create:{width:960,height:540,channels:3,background:'#385b44'}}).jpeg().toBuffer();let status=200;
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{
   const path=new URL(r.request().url()).pathname;
@@ -48,7 +48,15 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.getByRole('button',{name:'Edit show',exact:true}).click();
  await page.getByRole('button',{name:'Generate with Dinn'}).click();
  await page.getByRole('button',{name:'Reset',exact:true}).waitFor();
+ await page.locator('.art-selected img').waitFor();
+ await page.locator('.art-selected img').evaluate(img=>img.decode());
  await shot('art');
+ const still=await page.evaluate(async()=>{
+  const {typesetCover}=await import('/scripts/live/artwork.mjs');
+  const image=new Image();image.src='/live/shows/weekly/artwork';await image.decode();
+  return typesetCover(image,{title:'Meet the team',series:'Dinn Weekly',season:1,episode:1});
+ });
+ fs.writeFileSync('output/episode-art'+width+'.jpg',Buffer.from(still.split(',')[1],'base64'));
  await page.getByRole('button',{name:'Reset',exact:true}).click();
  await page.locator('.art-field input').setInputFiles({name:'still.jpg',mimeType:'image/jpeg',buffer:art});
  await page.getByRole('button',{name:'Reset',exact:true}).waitFor();

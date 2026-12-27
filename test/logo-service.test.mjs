@@ -52,10 +52,10 @@ test('only public HTTPS origins can become launch URLs; image inputs are bounded
 });
 test('Z-Image saves the provider handle before polling and resumes without another submission',async()=>{
  const bytes=await png();let submitted=0,polled=0,saved;
- const fetcher=async(url)=>{if(String(url).endsWith('/async/images/generations')){submitted++;return new Response(JSON.stringify({jobId:'job_123',provider_address:'0x'+'1'.repeat(40)}));}polled++;assert.ok(saved);return new Response(JSON.stringify({status:'completed',data:{data:[{b64_json:bytes.toString('base64')}]}}));};
+ const fetcher=async(url)=>{if(String(url).endsWith('/async/images/generations')){submitted++;return new Response(JSON.stringify({jobId:'job_123',provider_address:'0x'+'1'.repeat(40)}));}polled++;assert.ok(saved);if(polled===1)return Response.json({status:'processing'});return new Response(JSON.stringify({status:'completed',data:{data:[{b64_json:bytes.toString('base64')}]}}));};
  const options={env:{OG_API_KEY:'test'},fetcher,onJob:async job=>{saved=job;},sleep:async()=>{}};
- await generateLogoImage({model:'z-image-turbo',prompt:'logo'},options);assert.equal(submitted,1);assert.equal(polled,1);
- await generateLogoImage({model:'z-image-turbo',prompt:'logo'},{...options,resume:saved});assert.equal(submitted,1);assert.equal(polled,2);
+ await generateLogoImage({model:'z-image-turbo',prompt:'logo'},options);assert.equal(submitted,1);assert.equal(polled,2);
+ await generateLogoImage({model:'z-image-turbo',prompt:'logo'},{...options,resume:saved});assert.equal(submitted,1);assert.equal(polled,3);
 });
 
 test('recovered provider job remains generating while its saved handle is polled',async()=>{

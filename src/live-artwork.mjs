@@ -15,14 +15,17 @@ export async function createThumbnail(owner,data,{env=process.env,generate=gener
  WHERE dinn_logo_usage.attempts<$2 RETURNING attempts`,[owner,limit]);
  if(!result.rows.length)fail('Daily image limit reached. Upload a cover or try tomorrow.');
  const prompt='Original editorial still for a Dinn LIVE series. Use the following as subject matter only: '+JSON.stringify({title,description})+
-  '. Design a bold visual metaphor specific to this topic. Documentary lighting, distinctive silhouette, restrained forest green and warm ivory accents. One compelling focal point in the middle horizontal band, composed for a wide 16:9 crop and readable at small sizes. No text, lettering, logos, charts, frames or watermarks.';
+  '. Design a bold visual metaphor specific to this topic. Documentary lighting, distinctive silhouette, restrained forest green and warm ivory accents. Place a large expressive subject on the RIGHT third, centered vertically. Leave the left half uncluttered and dark for a title, composed for a wide 16:9 crop and readable at small sizes. No text, lettering, logos, charts, frames or watermarks.';
  try{
-  const bytes=await generate({model:env.OG_IMAGE_MODEL||'z-image-turbo',prompt},{normalise:async input=>{
+  const bytes=await generate({model:env.OG_IMAGE_MODEL||'z-image-turbo',prompt},{env,normalise:async input=>{
    const img=sharp(input,{limitInputPixels:20000000});
    const meta=await img.metadata();
    if(!['png','jpeg','webp'].includes(meta.format)||meta.pages>1)throw Error();
    return img.rotate().resize(960,540,{fit:'cover'}).jpeg({quality:86}).toBuffer();
   }});
   return {image:'data:image/jpeg;base64,'+bytes.toString('base64')};
- }catch{fail('Could not generate a thumbnail. Try an upload instead.')}
+ }catch(error){
+  if(error.name==='TimeoutError')fail('The image took too long. Try again later.');
+  fail('Image generation is unavailable. Try again later or upload a cover.');
+ }
 }
