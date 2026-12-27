@@ -916,3 +916,12 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
  .show-actions{width:100%}
  .show-actions button{flex:auto}
 }
+
+.archived-shows article .archive-countdown{grid-column:1;width:fit-content;background:#f5f2ea;color:#685328;border-radius:7px;padding:4px 7px;font-size:12px;font-variant-numeric:tabular-nums}
+@media(max-width:560px){
+ .archived-shows article{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px}
+ .archived-shows article b{grid-column:1/-1;grid-row:1;padding-right:128px}
+ .archived-shows article .archive-countdown{grid-column:1/-1;grid-row:1;justify-self:end}
+ .archived-shows article button:first-of-type{grid-column:1;grid-row:2}
+ .archived-shows article .delete-show{grid-column:2;grid-row:2;justify-self:start}
+}

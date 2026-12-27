@@ -778,3 +778,15 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
  #studio .topicFeed .topicGrid{grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:12px}
  #studio #settings{padding:18px;border-radius:18px;border:1px solid #e0e5e1}
 }
+
+#channelDesk .topicsToggle{display:none}
+@media(max-width:959px){
+ #studio #channelDesk .topicsToggle:has(+ .topicFeed:not([hidden])){
+  display:flex;order:1;align-items:center;justify-content:space-between;padding:12px 0;
+  color:#1c2b22;background:transparent;border:0;border-top:1px solid #e0e5e1;border-radius:0;font-size:15px;font-weight:600
+ }
+ .topicsToggle::after{content:"";width:8px;height:8px;margin-right:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+ .topicsToggle[aria-expanded=true]::after{transform:rotate(225deg)}
+ .topicsToggle[aria-expanded=false]+.topicFeed,.topicFeed .topicHeading h2{display:none}
+ #studio .topicFeed .topicHeading{margin-top:0}
+}

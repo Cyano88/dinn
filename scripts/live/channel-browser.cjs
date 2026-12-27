@@ -94,7 +94,13 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await f.getByText('More stocks',{exact:true}).click();await shot('alternatives');
  await f.locator('.otherPairs button').first().click();await shot('pair');
  assert.equal(await f.locator('.pairInfo strong').innerText(),'NVIDIA · NVDAc');
- mode='slow';await f.click('.channelEdit button.primary');await f.waitForSelector('.loadingTopics');await shot('loading');
+ mode='slow';await f.click('.channelEdit button.primary');if(width===390){
+  await f.waitForSelector('.topicsToggle');
+  assert.equal(await f.isVisible('.topicFeed'),false);
+  await shot('studio-compact');
+  await f.tap('.topicsToggle');
+ }
+ await f.waitForSelector('.loadingTopics');await shot('loading');
  await f.waitForSelector('.topicInner');await f.waitForFunction(()=>document.querySelectorAll('.topicFeed .stockMark img').length===14&&[...document.querySelectorAll('.topicFeed .stockMark img')].every(img=>img.naturalWidth>0));
  assert.equal(channel.pairAddress,'0x'+'1'.repeat(40));await shot('studio');
  const edit=f.getByRole('button',{name:'Edit channel',exact:true});
@@ -166,6 +172,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await f.locator('.marketRail').evaluate(el=>el.scrollIntoView({block:'center'}));
  await shot('refresh-failure');
  mode='short';await p.reload();let narrow=p.frames()[1];
+ if(width===390)await narrow.tap(".topicsToggle");
  await narrow.waitForFunction(()=>document.querySelector('.marketLine')?.style.animationDuration);
  assert(await narrow.evaluate(()=>{
   const rail=document.querySelector('.marketRail'),group=rail.querySelector('.marketGroup');
@@ -189,9 +196,9 @@ const fs=require('fs'),assert=require('node:assert/strict');
  assert.equal(await rewardsFrame.locator('.pairPanel').isVisible(),false);
  assert.equal(await rewardsFrame.locator('.channelEdit select').isDisabled(),true);
  await shot('edit-locked',rewardsFrame);
- mode='error';await p.reload();let g=p.frames()[1];await g.waitForSelector('.topicError');await shot('error',g);
+ mode='error';await p.reload();let g=p.frames()[1];if(width===390)await g.tap('.topicsToggle');await g.waitForSelector('.topicError');await shot('error',g);
  mode='none';await g.click('.topicError button');await g.waitForSelector('.topicEmpty');await shot('none',g);
- mode='ok';await p.emulateMedia({reducedMotion:'reduce'});await p.reload();g=p.frames()[1];await g.waitForSelector('.marketLine');
+ mode='ok';await p.emulateMedia({reducedMotion:'reduce'});await p.reload();g=p.frames()[1];if(width===390)await g.tap('.topicsToggle');await g.waitForSelector('.marketLine');
  assert.equal(await g.locator('.marketLine').evaluate(el=>getComputedStyle(el).animationName),'none');await shot('reduced',g);
  await p.goto('https://dinnlabs.com/live/watch/?dashboard=1#'+'a'.repeat(36));
  await p.evaluate(()=>window.stream.onmessage({data:JSON.stringify({title:'Signal Studio',showName:'Signal Studio',category:'AI',channel:'studio_test',attendance:12,broadcast:'live',listed:true,choices:['News','Markets'],selected:-1,counts:[1,2],prompt:'What next?',until:Date.now()+600000,liveGifts:true,linked:[],keys:{}})}));

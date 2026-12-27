@@ -156,10 +156,22 @@ export function mountChannel(root,prepare){
  const stockSection=node('section','channelStock');
  const stockHeading=node('div','stockHeading');
  stockHeading.append(node('h3','','Channel stock'),node('span','','Optional'));
- const stockHelp=node('p','stockHelp','Choose a stock to pair with your token. You can change it until launch.');
+ const stockHelp=node('p','stockHelp','You can stream without a token. Choose or change your stock pair before launch.');
  stockSection.append(stockHeading,stockHelp,panel);
  editor.append(label,focus,bio,stockSection,controls);
- root.append(top,editor,note,feed);
+ const topics=button('',()=>{
+  const open=topics.getAttribute('aria-expanded')!=='true';
+  topics.setAttribute('aria-expanded',String(open));
+  if(open){
+   topics.scrollIntoView({block:'start'});
+   void poll();
+  }
+ });
+ topics.className='topicsToggle';
+ topics.setAttribute('aria-expanded','false');
+ topics.setAttribute('aria-controls','channelTopics');
+ feed.id='channelTopics';
+ root.append(top,editor,note,topics,feed);
  let channel,version=0,signature='',generation=0,choices=[],selected=null,expanded=false;
  const descriptions={
   NVDAc:['NVIDIA','AI chips and GPU infrastructure','gpu|gpus|nvidia|cuda|chips'],
@@ -247,6 +259,7 @@ export function mountChannel(root,prepare){
   top.replaceChildren();
   editor.hidden=!!channel;
   feed.hidden=!channel;
+  if(channel)topics.textContent='Trending in '+shows[channel.category].category;
   cancel.textContent=channel?'Cancel':'Skip to stream setup';
   submit.textContent=channel?'Save changes':'Save channel';
   note.textContent='';

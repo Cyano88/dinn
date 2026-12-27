@@ -21,7 +21,7 @@ export async function calendarRoute({req,res,path,site,post,shows,session,now,ro
   if(path==='/live/studio/schedule'){
    if(!session||session.until<=now())return send({error:'Reopen Creator Studio to reconnect.'},403);
    const store=await shows();
-   if(!post)return send({events:await store.mine(session.owner),archived:await store.archivedShows(session.owner)});
+   if(!post)return send({events:await store.mine(session.owner),archived:await store.archivedShows(session.owner),serverNow:now()});
    const data=await body(req);
    if(!data||typeof data!=='object'||data.token||data.launch)return send({error:'Check your show details.'},400);
    if(data.listed&&!await profileFor(session.owner))return send({error:'Link your X profile to schedule a public show.'},403);

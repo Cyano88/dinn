@@ -76,7 +76,12 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
      action.onclick=()=>prepare(action,episode?'episode':'show',item.id);
      tile.append(name);
      if(episode)tile.append(el('span','',item.listed?'Public':'Link only'));
-     else if(archived)tile.append(el('span','', 'Deletes '+new Date(item.expiresAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})));
+     else if(archived){
+      const time=el('time','archive-countdown');
+      time.dateTime=item.expiresAt;
+      time.title='Deletes '+new Date(item.expiresAt).toLocaleString();
+      tile.append(time);
+     }
      else tile.append(document.createElement('br'));
      if(!archived)tile.append(action);
      if(!episode){
@@ -100,15 +105,28 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    const archived=schedule.archived||[];
    group('Archived shows',archived,false,true);
    const deadline=Math.min(...archived.map(item=>Date.parse(item.expiresAt)));
-   if(Number.isFinite(deadline))archiveTimer=setTimeout(()=>{
+   const clockOffset=Number.isFinite(schedule.serverNow)?schedule.serverNow-Date.now():0;
+   function countdown(){
+    if(run!==version||!mineOpen||owner!==getOwner())return;
+    const now=Date.now()+clockOffset;
+    for(const time of program.sections.querySelectorAll('.archive-countdown')){
+     const minutes=Math.ceil((Date.parse(time.dateTime)-now)/60000);
+     time.textContent=minutes<=0?'Expired':minutes<60?'Deletes in '+minutes+'m':'Deletes in '+Math.floor(minutes/60)+'h'+(minutes%60?' '+minutes%60+'m':'');
+     time.setAttribute('aria-label',time.textContent+'. '+time.title);
+    }
+    if(deadline>now){
+     archiveTimer=setTimeout(countdown,Math.min(60000,deadline-now));
+     return;
+    }
     if(run===version&&mineOpen&&owner===getOwner()){
      const dialog=root.querySelector('dialog.show-review[open]');
      if(dialog)dialog.addEventListener('close',()=>{
       if(run===version&&mineOpen&&owner===getOwner()&&!dialog.returnValue)void myShows(run);
      },{once:true});
-     else void myShows(run);
+     else archiveTimer=setTimeout(()=>myShows(run),3000);
     }
-   },Math.max(30000,deadline-Date.now()+1000));
+   }
+   if(Number.isFinite(deadline))countdown();
    const plan=el('button','plan-show','Schedule a show');plan.onclick=()=>prepare(plan,'plan','new');
    const start=el('button','start-show','Create your first show');
    start.onclick=()=>prepare(start);
@@ -165,7 +183,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  }
  const studio=el('button','studio-link'),back=el('button','stream-back','All streams');
  studio.hidden=true;
- studio.title='Go live';studio.setAttribute('aria-label','Go live');
+ studio.title='Creator Studio';studio.setAttribute('aria-label','Creator Studio');
  studio.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5.5" width="14" height="13" rx="3"/><path d="m16 10 5-3.5a.6.6 0 0 1 1 .5v10a.6.6 0 0 1-1 .5L16 14Z"/><circle cx="9" cy="12" r="2.25" fill="currentColor" stroke="none"/></svg>';
  back.prepend(icon('back'));
  const grid=el('div','stream-grid'),status=el('div','stream-state');
