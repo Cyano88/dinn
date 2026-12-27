@@ -43,7 +43,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await shot('startup');
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('launchflow:auth',{detail:{state:'connected',authenticated:true}})));
   assert.equal(await page.isVisible('#session-loading .loading-mark'),false);
-  await page.waitForTimeout(480);
+  assert.equal(await page.locator('.session-lines').count(),0);
+  await page.waitForTimeout(680);
+  assert.equal(await page.locator('#session-loading').evaluate(el=>getComputedStyle(el,'::after').opacity),'1');
   await shot('returning');
   await page.evaluate(()=>{
    document.querySelector('#session-loading').hidden=true;

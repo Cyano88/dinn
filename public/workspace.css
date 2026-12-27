@@ -609,14 +609,11 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
 .fee-gift select{display:block;width:100%;font:inherit;background:white;color:inherit;border:1px solid #cfdad2;border-radius:8px;padding:9px;margin-top:6px}
 
 /* Avoid flashing the sign-in screen or private content during session restoration. */
-.session-lines{display:grid;gap:14px;width:min(78vw,420px)}
-.session-lines i,.launch-pending{display:block;border-radius:10px;height:14px;background:#edf1ee;opacity:0;animation:showPlaceholder .15s .25s forwards}
-.session-lines i:first-child{height:22px;width:42%}
-.session-lines i:last-child{width:70%}
+.launch-pending{display:block;border-radius:10px;height:14px;background:#edf1ee;opacity:0;animation:showPlaceholder .15s .25s forwards}
 .launch-pending{height:108px;margin:18px 0}
 @keyframes showPlaceholder{to{opacity:1}}
 @media(prefers-reduced-motion:no-preference){
- .session-lines i,.launch-pending{background:linear-gradient(100deg,#edf1ee 35%,#f6f8f7 50%,#edf1ee 65%);background-size:240% 100%;animation:showPlaceholder .15s .25s forwards,dinnLoading 1.6s .25s linear infinite}
+ .launch-pending{background:linear-gradient(100deg,#edf1ee 35%,#f6f8f7 50%,#edf1ee 65%);background-size:240% 100%;animation:showPlaceholder .15s .25s forwards,dinnLoading 1.6s .25s linear infinite}
  @keyframes dinnLoading{to{background-position:-175% 0}}
 }
 
@@ -868,7 +865,9 @@ button.live-pending[aria-busy=true]::before{
 @keyframes giftReviewSpin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.gift-main[aria-busy=true]::after{animation:none}}
 
-#session-loading:not(.returning) .session-lines,#session-loading.returning :is(.loading-mark,.loading-caption){display:none}
+#session-loading.returning::after{content:'';width:20px;height:20px;border:2px solid #e0e6e2;border-top-color:#385044;border-radius:50%;opacity:0;animation:showPlaceholder .12s .45s forwards,giftReviewSpin .85s .45s linear infinite}
+@media(prefers-reduced-motion:reduce){#session-loading.returning::after{content:'Loading workspace…';width:auto;height:auto;border:0;font-size:13px;color:#56635a;animation:showPlaceholder 0s .45s forwards}}
+#session-loading.returning :is(.loading-mark,.loading-caption){display:none}
 #session-loading:not(.returning) :is(.loading-caption,.loading-mark){visibility:hidden;animation:dinnWelcome .18s ease .18s forwards}
 #session-loading .loading-caption{margin:0;text-align:center}
 @keyframes dinnWelcome{from{opacity:0;visibility:visible}to{opacity:1;visibility:visible}}
