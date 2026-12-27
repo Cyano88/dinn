@@ -187,6 +187,20 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  const bar=el('div','stream-bar'), heading=el('div','stream-tabs');
  const discover=el('button','','Discover'),following=el('button','','Following');
  heading.append(discover,following,mine);
+ heading.setAttribute('role','group');
+ heading.setAttribute('aria-label','Dinn LIVE');
+ const sectionTitle=el('h2','live-section-title');
+ function positionTabs(){
+  if(!active||last){heading.remove();return}
+  const parent=document.querySelector('#workspace:not(.rail-closed) .sidebar nav:not([hidden]) [data-view="live"]');
+  if(parent&&matchMedia('(min-width:601px)').matches){
+   sectionTitle.textContent=mineOpen?'My shows':onlyFollowing?'Following':'Discover';
+   if(parent.nextElementSibling!==heading)parent.after(heading);
+   if(sectionTitle.parentNode!==bar)bar.replaceChildren(sectionTitle,studio);
+  }else if(heading.parentNode!==bar)bar.replaceChildren(heading,studio);
+ }
+ show.positionTabs=positionTabs;
+ document.addEventListener('dinn:rail-change',positionTabs);
  let onlyFollowing=false,owner=null;
  function filter(value,own=false){mineOpen=own;mine.setAttribute("aria-pressed",String(own));program.filter.value="";
   onlyFollowing=value;
@@ -228,7 +242,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  }
  const studio=el('button','studio-link'),back=el('button','stream-back','All streams');
  studio.hidden=true;
- studio.title='Creator Studio';studio.setAttribute('aria-label','Creator Studio');
+ studio.title='Go live';studio.setAttribute('aria-label','Go live');
  studio.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5.5" width="14" height="13" rx="3"/><path d="m16 10 5-3.5a.6.6 0 0 1 1 .5v10a.6.6 0 0 1-1 .5L16 14Z"/><circle cx="9" cy="12" r="2.25" fill="currentColor" stroke="none"/></svg>';
  back.prepend(icon('back'));
  const grid=el('div','stream-grid'),status=el('div','stream-state');
@@ -377,7 +391,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   collapse();frame?.remove();frame=null;
   finishLoading();status.removeAttribute('aria-busy');
   clearTimeout(archiveTimer);
-  if(!visible){scroll=0;mine.hidden=studio.hidden=true;return}
+  if(!visible){heading.remove();scroll=0;mine.hidden=studio.hidden=true;return}
   clearTimeout(loader);
   grid.hidden=status.hidden=program.sections.hidden=!!target;
   if(target||!signature)program.filter.hidden=true;
@@ -386,7 +400,8 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   if(target){
    back.lastChild.textContent='Back to Dinn LIVE';
    bar.replaceChildren(back,...(target==='studio'?[]:[expand]));
-  }else if(heading.parentNode!==bar)bar.replaceChildren(heading,studio);
+  }
+  positionTabs();
   root.classList.toggle('watching',!!target);
   if(!target){
    if(mineOpen){mine.hidden=studio.hidden=false;await myShows(run);return}

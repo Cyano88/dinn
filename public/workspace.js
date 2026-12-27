@@ -525,6 +525,7 @@ function positionNavigation(){
   sidebarNav.replaceChildren(...primary.map(key=>pages.find(b=>b.dataset.view===key)),desktopMore,extras);
   if(extras.querySelector('[aria-current="page"]'))expandMore(true);
  }
+ showLive.positionTabs();
  revealActiveMobileTab();
 }
 more.onclick=()=>{sheet.showModal();more.setAttribute('aria-expanded','true')};

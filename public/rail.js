@@ -73,6 +73,7 @@ export function mountRail(nav){
  }
  function set(closed){
   workspace.classList.toggle('rail-closed',closed);
+  document.dispatchEvent(new Event('dinn:rail-change'));
   toggle.setAttribute('aria-expanded',String(!closed));
   toggle.title=closed?'Expand sidebar':'Collapse sidebar';toggle.setAttribute('aria-label',toggle.title);
  }

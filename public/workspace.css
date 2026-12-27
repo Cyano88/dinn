@@ -976,3 +976,10 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 @media(prefers-reduced-motion:reduce){#live-view .waiting::after{display:none}.studio-loading{animation:none;opacity:1}}
 
 .archived-shows .archive-empty{display:block;padding:10px 0 18px;font-size:13px;color:#56635a}
+
+.sidebar nav>.stream-tabs{flex:none;display:grid;gap:2px;margin:0 0 4px 20px;padding-left:10px;border-left:1px solid #dce4de}
+.sidebar nav>.stream-tabs button{display:flex;align-items:center;background:transparent;border:0;border-radius:9px;padding:8px 10px;min-height:36px;text-align:left;font:inherit;font-size:13px;font-weight:500;color:#55635b;cursor:pointer}
+.sidebar nav>.stream-tabs button[hidden]{display:none}
+.sidebar nav>.stream-tabs button:hover{background:#f1f4f1}
+.sidebar nav>.stream-tabs button[aria-pressed=true]{background:#eaf1eb;color:#173822;font-weight:650}
+.stream-bar .live-section-title{font-size:22px;letter-spacing:-.035em}
