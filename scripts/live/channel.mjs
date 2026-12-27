@@ -10,6 +10,17 @@ async function request(path,settings){
  return res.json();
 }
 
+function stockMark(symbol){
+ const mark=node('span','stockMark',symbol.slice(0,1));
+ mark.setAttribute('aria-hidden','true');
+ if(!/^[A-Z]{1,6}c$/.test(symbol))return mark;
+ const img=new Image(22,22);
+ img.alt='';
+ img.src='/brand/stocks/'+symbol+'.png';
+ mark.append(img);
+ return mark;
+}
+
 function ticker(markets,stories){
  const rail=node('div','marketRail'),line=node('div','marketLine'),group=node('div','marketGroup');
  rail.tabIndex=0;
@@ -17,10 +28,15 @@ function ticker(markets,stories){
  for(const {symbol,quote:q} of markets){
   if(!q)continue;
   const price=node('span','',symbol.slice(0,-1)+'  $'+q.price.toFixed(2));
+  price.prepend(stockMark(symbol));
   price.append(node('b',q.change<0?'down':'up',(q.change>0?'+':'')+q.change.toFixed(2)+'%'),node('span','',date(q.at)));
   group.append(price);
  }
- for(const item of stories)group.append(node('span','',item.title));
+ for(const item of stories){
+  const headline=node('span','',item.title);
+  headline.prepend(stockMark(item.symbol));
+  group.append(headline);
+ }
  const copy=group.cloneNode(true);
  copy.setAttribute('aria-hidden','true');
  line.append(group,copy);rail.append(line);
@@ -40,7 +56,9 @@ function storyCard(item,prepare){
  Object.assign(source,{href:item.url,rel:'noopener noreferrer',target:'_blank'});
  const title=node('h3','',item.title);
  const meta=node('div','topicMeta');
- meta.append(node('strong','symbol',item.symbol),source);
+ const badge=node('strong','symbol',item.symbol);
+ badge.prepend(stockMark(item.symbol));
+ meta.append(badge,source);
  const reveal=button('Explore topic',()=>flip(true));
  const close=button('Back',()=>flip(false));
  const actions=node('div','topicActions');
@@ -65,6 +83,10 @@ function storyCard(item,prepare){
 }
 
 export function mountChannel(root,prepare){
+ // Capture image errors on both marquee copies, including cloned nodes.
+ root.addEventListener('error',e=>{
+  if(e.target instanceof HTMLImageElement&&e.target.parentElement?.classList.contains('stockMark'))e.target.remove();
+ },true);
  root.hidden=false;
  const top=node('div','channelTop'),feed=node('section','topicFeed');
  const editor=node('form','channelEdit');
