@@ -31,8 +31,13 @@ export function mountChat(root,host,post){
  const send=button('Send',async()=>{
   const text=input.value.trim(),current=generation;
   if(!text)return;
-  await post('chat-send',{text});
-  if(current===generation&&text===input.value.trim())input.value='';
+  const echo=make('div',text+' · Sending…');
+  echo.className='sendingChat';input.value='';
+  footer.before(echo);
+  try{await post('chat-send',{text})}
+  catch(error){if(current===generation&&!input.value)input.value=text;throw error}
+  finally{echo.remove()}
+  if(current!==generation)return;
   input.focus();
  });
  const submit=send.onclick;
@@ -148,7 +153,7 @@ export function mountChat(root,host,post){
   if(data.messages){
    if(me!==data.me){input.value='';cancel();note.textContent=''}
    mutedList=data.mutedList||[];me=data.me;muted=data.muted;controls();log.replaceChildren();
-   data.messages.forEach(append);
+   data.messages.slice(-60).forEach(append);
    if(!data.messages.length){const empty=make('p',me?'Start the conversation.':'No messages yet.');empty.className='chatEmpty';log.append(empty)}
   }else if(data.message)append(data.message);
   if(data.messages){seeded=true;resumeJoin()}
@@ -161,7 +166,7 @@ export function mountChat(root,host,post){
  if(embedded)window.addEventListener('dinn:watch-ready',()=>{controls();resumeJoin()});
  function reset(){
   seeded=false;
-  generation++;mutedList=[];challenge=popup=null;me=null;pending=muted=false;input.value='';log.replaceChildren();note.textContent='';
+  root.querySelector('.sendingChat')?.remove();generation++;mutedList=[];challenge=popup=null;me=null;pending=muted=false;input.value='';log.replaceChildren();note.textContent='';
   cancel();latest.hidden=true;controls();
  }
  return {receive,reset,resume,open:controls,available(value){ready=value;controls()}};

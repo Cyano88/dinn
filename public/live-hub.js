@@ -6,7 +6,7 @@ const keyPattern=/^[a-f0-9]{36}$/;
 function el(tag,cls,text){
  const n=document.createElement(tag);n.className=cls;if(text)n.textContent=text;return n;
 }
-export function mountLive(root,navigate,community,getOwner){
+export function mountLive(root,navigate,community,getOwner,onResearch){
  const program=programUI(root,community,getOwner,navigate);
  const mine=el('button','','My shows');
  let mineOpen=false,selection=null;
@@ -212,7 +212,7 @@ export function mountLive(root,navigate,community,getOwner){
    a.querySelector('.stream-avatar')?.remove();a.dataset.photo=r.avatar;
    const img=new Image();img.className='stream-avatar';img.alt='';img.onerror=()=>img.remove();img.src=r.avatar;a.append(img);
   }
-  for(const [node,text] of [[thumb.lastElementChild,viewers],[title,r.title],[meta,['@'+(r.handle||r.channel),r.showName!==r.title?r.showName:null,r.category].filter(Boolean).join(' · ')]]){
+  for(const [node,text] of [[thumb.lastElementChild,viewers],[title,r.title],[meta,['@'+(r.handle||r.channel),r.channelTitle|| (r.showName!==r.title?r.showName:null),r.category].filter(Boolean).join(' · ')]]){
    if(node.textContent!==text)node.textContent=text;
   }
   return a;
@@ -351,6 +351,9 @@ export function mountLive(root,navigate,community,getOwner){
    const result=await community('live-chat',{code});
    if(!valid())throw Error('Your account changed. Rejoin chat.');
    return {pass:result.pass};
+  };
+  if(target==='studio')frame.researchStock=symbol=>{
+   if(current===frame&&/^[A-Z]{1,6}c$/.test(symbol))onResearch?.(symbol);
   };
   frame.onload=()=>{if(current===frame)root.classList.remove('opening')};
   frame.title=target==='studio'?'Creator Studio':'Dinn LIVE stream';

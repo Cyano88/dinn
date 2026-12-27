@@ -14,6 +14,7 @@
 <p class="rotateHint">Rotate your phone to watch here.</p>
 </article>
 <aside class="tools">
+<div id="support" hidden role="status"></div>
 <div class="switcher" role="tablist" aria-label="Stream">
 <button id="chatTab" role="tab" aria-controls="liveChat" aria-selected="true">Chat</button>
 <button id="pollTab" role="tab" aria-controls="pollPanel" aria-selected="false" tabindex="-1">Poll</button>
@@ -27,8 +28,9 @@
 <p role="status" id="feedback"></p>
 </section>
 <section id="giftPanel" role="tabpanel" aria-labelledby="giftsTab" hidden>
+<p id="giftReconnect" role="status" hidden>Reconnecting to the gift list…</p>
 <section id="viewerOptIn" hidden>
-<h2>STACK creator gifts</h2>
+<h2>Creator gifts</h2>
 <strong role="timer" id="linkClock" hidden></strong><p id="viewerStatus" role="status"></p>
 <button type="button" id="participate">Join audience</button>
 <a id="linkProfile" target="_blank" rel="noopener noreferrer" hidden>Link my Dinn profile</a>

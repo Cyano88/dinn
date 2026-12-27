@@ -1,3 +1,4 @@
+import {mountSupport} from './support.mjs';
 import {pending,spin} from './pending.mjs';
 import {hostedRoom,viewerSplit,syncViewerSelection} from './catalog.mjs';
 import {mountChat} from './chat-ui.mjs';
@@ -5,6 +6,7 @@ import {syncPlayer,giftExample} from './catalog.mjs';
 const $=id=>document.getElementById(id);
 const host=!!$('settings');
 const hosted=hostedRoom;
+const support=!host&&hosted?mountSupport($('video'),$('support'),()=>{$('giftsTab').click();$('giftsTab').focus()}):null;
 const prefix=hosted?(host?'/live':'/live/watch'):'';
 let source,key,channel,expiryTimer,broadcast;
 const chat=mountChat($('liveChat'),host,(action,data)=>post(key+'/'+action,data));
@@ -92,6 +94,7 @@ function connected(){
  $('roomInfo').removeAttribute('aria-busy');$('roomInfo').removeAttribute('aria-label');
 }
 function ended(message){
+ support?.reset();
  clearInterval(expiryTimer);
  connected();
  source?.close();source=null;chat.reset();
@@ -248,6 +251,7 @@ function displayExample(s){
   if(seat!==s.seat||s.linkedUntil)$('joinNote').textContent='';
   seat=s.seat;seatCode=s.code;
   const link=$('linkProfile');
+  $('giftReconnect').hidden=true;
   const controlParent=s.liveGifts?$('viewerOptIn'):$('giftPanel');
   if($('seatControls').parentElement!==controlParent)controlParent.append($('seatControls'));
   $('sampleIntro').hidden=hosted||!!s.liveGifts&&!s.example;
@@ -344,6 +348,7 @@ if(host){
 }
 
 function subscribe(id){
+ support?.reset();
  stock='';viewers=[];picked.clear();lastExample=null;
  key=id;source?.close();
  if(!host){
@@ -362,8 +367,8 @@ function subscribe(id){
   if(source!==stream)return;
   if(source.readyState===EventSource.CLOSED)return ended('Stream unavailable. Check the link or try again later.');
   if(host){recipients.clear();linkedSeats=[];$('connectedSeats').replaceChildren();$('liveRecipients').hidden=true;giftLink()}
-  else{clearInterval(expiryTimer);$('viewerOptIn').hidden=true}
-  connected();$('roomInfo').textContent='Reconnecting…';
+  else{clearInterval(expiryTimer);$('viewerOptIn').hidden=true;$('giftReconnect').hidden=false}
+  support?.update(null);connected();$('roomInfo').textContent='Reconnecting…';
  };
  stream.onmessage=e=>{
   if(source!==stream)return;
@@ -387,9 +392,10 @@ function subscribe(id){
     if(!s.liveGifts&&!$('giftPanel').hidden)$('chatTab').click();
    }
   }
+  support?.update(s);
   displayExample(s);
   $('roomTitle').textContent=s.title;
-  const description=[s.showName!==s.title?s.showName:null,s.category].filter(Boolean).join(' · ');
+  const description=[s.channelTitle,s.showName!==s.title?s.showName:null,s.category].filter(Boolean).join(' · ');
   const hasPoll=s.choices.length>0;
   if(host)$('roomPrompt').closest('details').hidden=!hasPoll;
   else $('pollTab').hidden=!hasPoll;
@@ -479,7 +485,15 @@ if(host){
 }else{
 
  for(const i of [0,1])$('pick'+i).onclick=async()=>{
-  try{await post(key+'/vote',{choice:i})}catch{$('feedback').textContent='Vote unconfirmed. Try again.'}
+  const stream=source;
+  const buttons=[$('pick0'),$('pick1')],before=buttons.map(b=>b.getAttribute('aria-pressed'));
+  buttons.forEach((b,n)=>b.setAttribute('aria-pressed',String(i===n)));
+  $('feedback').textContent='Submitting vote…';
+  try{await post(key+'/vote',{choice:i});if(stream===source)$('feedback').textContent='Vote recorded.'}
+  catch{if(stream===source){
+   buttons.forEach((b,n)=>b.setAttribute('aria-pressed',before[n]||'false'));
+   $('feedback').textContent='Vote unconfirmed. Try again.';
+  }}
  };
  spin($('pick0'),[$('pick1')]);spin($('pick1'),[$('pick0')]);
  spin($('join'),[$('participate')]);spin($('participate'),[$('join')]);

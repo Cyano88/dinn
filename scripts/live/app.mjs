@@ -12,6 +12,8 @@ const shapes=[
  '<g transform="rotate(18 180 100)" stroke="currentColor" stroke-width="5" stroke-linejoin="round"><circle fill="var(--bg)" cx="180" cy="100" r="80"/><path d="M180 66 213 90 201 127 159 127 147 90Z M180 66V37M213 90 243 79M201 127 220 153M159 127 140 153M147 90 117 79"/><path d="M154 26 180 39 206 26M241 50 242 80 259 97M246 143 218 152 204 176M156 176 142 152 114 143M101 97 118 80 119 50"/></g>',
  '<path d="M73 119 110 106 143 72Q150 66 166 66H211Q224 66 235 79L260 104 292 111Q307 114 307 133V143H57Q53 126 73 119"/><g fill="var(--bg)"><path d="M127 104 155 76H178V104ZM188 76H214L243 104H188Z"/><circle cx="111" cy="143" r="30"/><circle cx="255" cy="143" r="30"/></g><circle cx="111" cy="143" r="22"/><circle cx="255" cy="143" r="22"/>'
 ];
+palette.push(['#fae3c1','#86471c'],['#cfe8d8','#204831'],['#233648','#dcebf8']);
+shapes.push('<rect x="105" y="49" width="150" height="102" rx="12"/><path fill="var(--bg)" d="M165 74v52l42-26Z"/>','<path d="M110 145V92h34v53zm53 0V60h34v85zm53 0V28h34v117z"/>','<circle cx="180" cy="100" r="54"/><ellipse cx="180" cy="100" rx="118" ry="18" fill="none" stroke="currentColor" stroke-width="6" transform="rotate(-25 180 100)"/>');
 function art(id){
  const [bg,ink]=palette[id];
  const box=el('div','');box.className='art';
@@ -213,7 +215,7 @@ function draft(){
  const s=shows[Number(fields.category.value)];
  $('cover').replaceChildren(art(s.id));
  $('draft').textContent=fields.title.value.trim()||'Your show';
- $('pair').textContent=s.category+' · Suggested stock pair '+s.stock;
+ $('pair').textContent=hostedRoom?s.category:s.category+' · Suggested stock pair '+s.stock;
 }
 let channel='';
 function stop(){
@@ -381,3 +383,19 @@ function route(){
 }
 window.addEventListener('hashchange',route);route();
 if(result&&result!=='connected')$('status').textContent=result==='cancelled'?'Connection cancelled.':'Connection failed. Please try again.';
+
+if(hostedRoom)import('./channel.mjs').then(({mountChannel})=>mountChannel($('channelDesk'),(item,channelCategory)=>{
+ const topic=fields.title;
+ const headline=Array.from(item.title);
+ let value=headline.length>58?headline.slice(0,57).join('')+'…':item.title;
+ if(value.length>58)value=value.slice(0,56)+'…';
+ topic.value=value;
+ if(!fields.category.disabled){
+  fields.category.value=String(channelCategory);
+ }
+ if(!$('enablePoll').checked){
+  fields.prompt.value='What should we explore about '+item.symbol+'?';
+  fields.first.value='The news';fields.second.value='The market reaction';
+ }
+ saveDraft();draft();topic.focus({preventScroll:true});form.scrollIntoView({block:'start'});
+}));

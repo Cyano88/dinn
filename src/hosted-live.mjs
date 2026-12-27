@@ -1,3 +1,4 @@
+import {pairs,topicsService} from './live-topics.mjs';
 import {calendarRoute} from './live-pages.mjs';
 import {readFile} from 'node:fs/promises';
 import {randomBytes} from 'node:crypto';
@@ -8,7 +9,7 @@ import {createRooms} from '../scripts/live/rooms.mjs';
 import {twitchApi} from '../scripts/live/twitch.mjs';
 
 
-const assets=new Set(['player.html','player.mjs','pending.mjs','schedule.mjs','episode.mjs','episode.css','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
+const assets=new Set(['channel.mjs','support.mjs','player.html','player.mjs','pending.mjs','schedule.mjs','episode.mjs','episode.css','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
 async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
@@ -17,6 +18,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
  const configured=new URL(env.DINN_PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://dinnlabs.com');
  if(configured.protocol!=='https:'||configured.username||configured.password)throw Error('LIVE requires an HTTPS public URL.');
  const site=configured.origin;
+ const topics=topicsService();
  const sessions=new Map();
  const twitch=twitchApi({env,request,now,site,base:'/live'});
  let members;
@@ -86,6 +88,27 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
   }
   const prefix=guest?'/live/watch':'/live';
   const local=path.slice(prefix.length);
+  if(!guest&&['/studio/channel','/studio/topics'].includes(local)){
+   const {owner}=sessions.get(cookie);
+   try{
+    const db=await shows();
+    let settings;
+    if(post){
+     if(local!=='/studio/channel')return reject(405);
+     let body='';
+     for await(const chunk of req){body+=chunk;if(body.length>1024)return reject(413)}
+     let input;
+     try{input=JSON.parse(body)}catch{return reject(400)}
+     const name=typeof input?.name==='string'?input.name.trim():'';
+     if(!name||name.length>42||/[\x00-\x1f]/.test(name)||!Number.isInteger(input.category)||!pairs[input.category]||Object.keys(input).length!==2)return reject(400);
+     settings={name,category:input.category};
+    }
+    const channel=await db.channel(owner,settings);
+    const result=local==='/studio/channel'?{channel}:channel?await topics(channel.category):{markets:[],stories:[]};
+    res.writeHead(200,{'Content-Type':'application/json'});
+    return res.end(JSON.stringify(result));
+   }catch{return reject(503)}
+  }
   if(!guest&&local==='/studio/shows'&&!post){
    const {owner}=sessions.get(cookie);
    try{
@@ -100,6 +123,7 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
    const profile=()=>profileFor(session.owner);
    const host={
     owner:session.owner,
+    channel:async()=> (await shows()).channel?.(session.owner),
     canGift:()=>canGift(session.owner),
     startEvent:async data=>(await shows()).startEvent(session.owner,data),
     save:async data=>(await shows()).start(session.owner,data),

@@ -193,3 +193,25 @@ test('creator and viewer: reminder survives startup, disconnection and reconnect
   }
  }finally{await db.close()}
 });
+
+test('channel settings require owner session and cannot assign or replace the permanent token',async()=>{
+ const db=new PGlite();
+ try{
+  const store=showStore(async()=>({query:(q,args)=>args?db.query(q,args):db.exec(q)}));
+  const call=harness({},'dinnlabs.com',false,{store,verify:async()=> 'owner'});
+  const url='/live/studio/channel';
+  assert.equal((await call(url)).status,403);
+  const {cookie}=await call('/live/access',{token:'operator',body:{}});
+  const body={name:'Test',category:1};
+  const token='0x'+'a'.repeat(40);
+  assert.equal((await call(url,{cookie,body:{...body,token}})).status,400);
+  const first=JSON.parse((await call(url,{cookie,body})).body).channel;
+  assert.equal(await store.bindVerifiedToken('owner',token),true);
+  assert.equal(await store.bindVerifiedToken('owner','0x'+'b'.repeat(40)),false);
+  const second=JSON.parse((await call(url,{cookie,body:{...body,name:'Renamed'}})).body).channel;
+  assert.equal(first.id,second.id);assert.equal(second.token,token);
+  assert.equal(await store.channel('other'),null);
+  await store.channel('other',body);
+  assert.equal(await store.bindVerifiedToken('other',token),false);
+ }finally{await db.close()}
+});

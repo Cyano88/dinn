@@ -6,7 +6,7 @@ export const hostedRoom=typeof location!=='undefined'&&location.protocol==='http
 }
 export function playerUrl(channel, host) {
   const url = new URL('https://player.twitch.tv/');
-  url.search = new URLSearchParams({channel:channelName(channel),parent:host,autoplay:'false',muted:'true'});
+  url.search = new URLSearchParams({channel:channelName(channel),parent:host,autoplay:'false',muted:'true'}).toString();
   return url.href;
 }
 
@@ -16,7 +16,10 @@ export const shows = [
   ['Tech','Unboxed','AAPLc','Put two phones to the test. Which feature should the host try first?','Night camera','Battery life'],
   ['AI','Prompt Battle','GOOGLc','Two builders get one prompt and ten minutes. Pick the challenge.','Build a game','Design a city'],
   ['Sports','Extra Time','AMZNc','Join the post-match debate. Which moment deserves a closer look?','The late goal','The penalty call'],
-  ['Automotive','Road Test','TSLAc','Follow an electric road trip. Choose the next driving test.','City traffic','Highway range']
+  ['Automotive','Road Test','TSLAc','Follow an electric road trip. Choose the next driving test.','City traffic','Highway range'],
+  ['Entertainment','After Credits','NFLXc','What makes a series worth a second season?','The cast','The ending'],
+  ['Crypto','Market Notes','MSTRc','Which source should we unpack first?','Company filings','Market data'],
+  ['Space','Launch Window','SPCXc','What should we cover first?','The mission','The hardware']
 ].map(([category,title,stock,description,a,b],id)=>({id,category,title,stock,description,choices:[a,b]}));
 
 export function selectShows(category,query) {
@@ -116,6 +119,9 @@ export function mountPlayer(box,channel){
  let signature='';
  function receive(event){
   if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
+  if(event.data?.type==='dinn-playback'&&Number.isFinite(event.data.seconds)){
+   box.dispatchEvent(new CustomEvent('playback',{detail:event.data}));return;
+  }
   if(event.data?.type==='dinn-offline'){showOffline(box,channel);return}
   if(event.data?.type!=='dinn-quality')return;
   const {choices,current}=event.data;

@@ -137,7 +137,7 @@ mountGiftInbox($('gift-inbox'),()=>({user,wallet:account,provider,sendTransactio
  const {signature}=await walletSignTypedData(typed,{address:account});
  return signature;
 });
-const showLive=mountLive($('live-view'),target=>view('live',target),giftRequest,()=>user);
+const showLive=mountLive($('live-view'),target=>view('live',target),giftRequest,()=>user,symbol=>{view('assistant');submitChoice('Research '+symbol+' on Base for my next live stream');});
 $('community-view').addEventListener('click',e=>{
  const a=e.target.closest('a.member-live,a.live-card');
  if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;

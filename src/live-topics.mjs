@@ -1,0 +1,45 @@
+import {baseStockOptions} from './base-stock-data.mjs';
+import {equityContext} from './equity-context.mjs';
+
+// Preserve the category IDs used by saved shows.
+export const pairs=[
+ ['NFLXc','METAc'],['NVDAc','MSFTc'],['AAPLc','GOOGLc','MSFTc'],
+ ['GOOGLc','NVDAc','MSFTc'],['AMZNc','NFLXc'],['TSLAc'],
+ ['NFLXc','AMZNc','AAPLc'],['MSTRc'],['SPCXc']
+];
+
+export function topicsService(options=baseStockOptions,read=equityContext,now=Date.now){
+ const cache=new Map();
+ function shared(key,load){
+  const entry=cache.get(key);
+  if(entry&&now()<entry.until)return entry.promise;
+  const next={until:Infinity,promise:Promise.resolve().then(load).then(result=>{
+   next.until=now()+300000;
+   return result;
+  },error=>{next.until=now()+15000;throw error})};
+  cache.set(key,next);
+  return next.promise;
+ }
+ return async category=>{
+  if(!Number.isInteger(category)||!pairs[category])throw Error('Unknown category');
+  const stocks=await shared('registry',async()=>{
+   const data=await options({signal:AbortSignal.timeout(9000)});
+   if(!data.stocks.some(s=>s.coinbase))throw Error('Pair list unavailable');
+   return data.stocks;
+  });
+  const supported=pairs[category].filter(symbol=>stocks.some(s=>s.symbol===symbol&&
+   s.bankrPairSupported&&s.coinbase?.symbol===symbol&&s.coinbase.address===s.address&&
+   !s.liquidityAdvisory?.illiquid&&!s.coinbase.pausedFeatures?.length));
+  const rows=await Promise.all(supported.map(async symbol=>{
+   const result=await shared(symbol,()=>read(symbol,{headlinesOnly:true})).catch(()=>null);
+   const q=result?.quote;
+   return {symbol,quote:q&&Number.isFinite(q.changePercent)?{price:q.priceUsd,change:q.changePercent,at:q.asOf}:null,
+    articles:(result?.recentArticles||[]).filter(a=>a.url.startsWith('https://')&&Date.parse(a.publishedAt)<=now()&&Date.parse(a.publishedAt)>now()-4*86400000)
+     .map(({title,url,publishedAt,source})=>({symbol,title,url,publishedAt,source}))};
+  }));
+  const seen=new Set();
+  const stories=rows.flatMap(r=>r.articles).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt))
+   .filter(a=>{if(seen.has(a.url)||seen.has(a.title))return false;seen.add(a.url);seen.add(a.title);return true});
+  return {markets:rows.map(({symbol,quote})=>({symbol,quote})),stories:stories.slice(0,3)};
+ };
+}

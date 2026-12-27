@@ -60,13 +60,13 @@ async function readEvidence(ticker,{fetchImpl,env,now}){
   return request;
  }
  const [chart,filings,...news]=await Promise.allSettled([get('https://query1.finance.yahoo.com/v8/finance/chart/'+ticker+'?range=1d&interval=5m',true),get(filingsUrl(ticker),true).then(data=>filingsArticles(data,ticker,now)),...feeds.map(([,url])=>rss(url))]);
- const meta=chart.value?.chart?.result?.[0]?.meta;
+ const meta=chart.status==='fulfilled'?chart.value?.chart?.result?.[0]?.meta:null;
  const observed=meta?.regularMarketTime*1000;
  const quote=meta?.symbol===ticker&&meta.currency==='USD'&&meta.instrumentType==='EQUITY'&&Number.isFinite(meta.regularMarketPrice)&&meta.regularMarketPrice>0&&Number.isFinite(meta.chartPreviousClose)&&meta.chartPreviousClose>0&&observed<=now+60000&&now-observed<5*day?
   {priceUsd:meta.regularMarketPrice,previousCloseUsd:meta.chartPreviousClose,changePercent:(meta.regularMarketPrice/meta.chartPreviousClose-1)*100,asOf:new Date(observed).toISOString(),url:'https://finance.yahoo.com/quote/'+ticker+'/'}:null;
  const articles=[];
  for(const [i,source] of news.entries()){
-  for(const match of String(source.value||'').slice(0,1000000).matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)){
+  for(const match of String(source.status==='fulfilled'?source.value:'').slice(0,1000000).matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)){
    let title=field(match[1],'title').slice(0,300),url=field(match[1],'link'),time=Date.parse(field(match[1],'pubDate'));
    if(url.length>2000||!URL.canParse(url)||!Number.isFinite(time)||time>now||now-time>4*day||!/^https:\/\/[\w.-]+\/[\w%/.?=&:+~-]+$/i.test(url)||!title)continue;
    const feed=feeds[i][0],indexed=feed==='Google News'||feed==='Issuer search';
@@ -88,7 +88,7 @@ async function readEvidence(ticker,{fetchImpl,env,now}){
 
   }
  }
- articles.push(...(filings.value||[]));
+ if(filings.status==='fulfilled')articles.push(...filings.value);
  // A headline can contextualize only a move in the same session window.
  const inSession=articles.filter(a=>a.kind!=='regulatory-filing'&&quote&&Date.parse(a.publishedAt)<=observed&&observed-Date.parse(a.publishedAt)<day);
  const candidates=diverseArticles(inSession,20);

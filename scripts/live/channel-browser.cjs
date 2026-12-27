@@ -1,0 +1,94 @@
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const fs=require('fs'),assert=require('node:assert/strict');
+(async()=>{
+ const {liveRouter}=await import('../../src/hosted-live.mjs');
+ const output=require('node:path').resolve(__dirname,'../../output/phase12');
+ fs.mkdirSync(output,{recursive:true});
+ const errors=[];
+ const {Readable}=require('stream');
+ const router=liveRouter({verify:async()=> 'test'});
+ let cookie;
+ async function call(url,post=false){
+  const req=Object.assign(Readable.from([]),{url,method:post?'POST':'GET',headers:{origin:'https://dinnlabs.com',host:'dinnlabs.com',authorization:'Bearer mock',cookie}});
+  const res={headers:{},getHeader(k){return this.headers[k]},setHeader(k,v){this.headers[k]=v},writeHead(status,headers){this.status=status;Object.assign(this.headers,headers)},end(body){this.body=body}};
+  await router(req,res);return res;
+ }
+ cookie=(await call('/live/access',true)).headers['Set-Cookie'].split(';')[0];
+ const b=await chromium.launch({channel:'chrome',headless:true});
+ try{
+ for(const width of [390,1440]){
+ const p=await b.newPage({viewport:{width,height:width===390?844:900}});
+ p.setDefaultTimeout(4500);
+ let mode='empty',channel=null;
+ p.on('pageerror',e=>errors.push(e.message));
+ await p.addInitScript(()=>{window.EventSource=class extends EventTarget{static CLOSED=2;readyState=1;constructor(){super();window.stream=this}close(){}}});
+ await p.route('**/*',async r=>{
+  const u=new URL(r.request().url()),path=u.pathname;
+  const json=data=>r.fulfill({json:data});
+  if(path==='/')return r.fulfill({contentType:'text/html',body:'<style>body{margin:0}iframe{width:100%;height:100%;border:0}</style><iframe src="/live/?dashboard=1#studio"></iframe><script>document.querySelector("iframe").researchStock=s=>window.chosen=s</script>'});
+  if(path.startsWith('/fonts/'))return r.fulfill({path:'public'+path});
+  if(path.endsWith('/status'))return json({configured:true,roomStatus:true,login:'studio_test',status:'live'});
+  if(path.endsWith('/channel')){
+   if(r.request().method()==='POST')channel=r.request().postDataJSON();
+   return json({channel});
+  }
+  if(path.endsWith('/shows'))return json({shows:[]});
+  if(path.endsWith('/schedule'))return json({events:[]});
+  if(path.endsWith('/topics')){
+   if(mode==='error')return r.fulfill({status:503});
+   if(mode==='slow')await new Promise(resolve=>setTimeout(resolve,1500));
+   const markets=['NVDAc','GOOGLc','MSFTc'].map((symbol,i)=>({symbol,quote:{price:150+i,change:i-0.6,at:Date.now()}}));
+   const stories=['Nvidia previews a new generation of chips for AI developers','How Google is bringing its latest model to mobile devices','Microsoft outlines plans for cloud infrastructure'].map((title,i)=>({title,symbol:markets[i].symbol,url:'https://example.org/',source:'Test newsroom',publishedAt:Date.now()}));
+   return json(mode==='none'?{stories:[],markets:[]}:{stories,markets});
+  }
+  if(path==='/live/player.html')return r.fulfill({contentType:'text/html',body:'<body style="background:#18201c;color:white">Playback fixture</body>'});
+  if(path==='/live/directory')return json({rooms:[]});
+  if(path.startsWith('/live/')){
+   const res=await call(path+u.search);
+   if(res.status!==200)console.log(path,res.status);
+   return r.fulfill({status:res.status,body:res.body,headers:res.headers});
+  }
+  return r.fulfill({status:404});
+ });
+ await p.goto('https://dinnlabs.com/');
+ const f=p.frames()[1];
+ const shot=async(label,frame=f)=>{
+  await p.waitForTimeout(180);
+  const diff=await frame.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+  console.log(width,label,diff);assert.equal(diff,0);
+  await p.screenshot({path:output+'/'+width+'-'+label+'.png'});
+ };
+ await f.waitForSelector('.channelEdit:visible');await shot('empty');
+ await f.fill('.channelEdit input','Signal Studio');
+ mode='slow';await f.click('.channelEdit button.primary');await f.waitForSelector('.loadingTopics');await shot('loading');
+ await f.waitForSelector('.topicInner');await shot('studio');
+ const tape=f.locator('.marketLine');
+ await f.locator('.marketRail').focus();
+ assert.equal(await tape.evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
+ await f.locator('.marketWrap button').click();
+ assert.equal(await f.locator('.marketWrap button').innerText(),'Resume');
+ await f.locator('.marketWrap button').click();
+ await f.locator('.topicFace button').first().click();await p.waitForTimeout(480);await shot('flip');
+ await f.getByText('Research with Dinn').first().click();assert.equal(await p.evaluate(()=>window.chosen),'NVDAc');
+ await f.getByText('Set up stream',{exact:true}).first().click();
+ assert.match(await f.inputValue('input[name=title]'),/^Nvidia/);
+ await shot('draft');
+ mode='error';await p.reload();let g=p.frames()[1];await g.waitForSelector('.topicError');await shot('error',g);
+ mode='none';await g.click('.topicError button');await g.waitForSelector('.topicEmpty');await shot('none',g);
+ mode='ok';await p.emulateMedia({reducedMotion:'reduce'});await p.reload();g=p.frames()[1];await g.waitForSelector('.marketLine');
+ assert.equal(await g.locator('.marketLine').evaluate(el=>getComputedStyle(el).animationName),'none');await shot('reduced',g);
+ await p.goto('https://dinnlabs.com/live/watch/?dashboard=1#'+'a'.repeat(36));
+ await p.evaluate(()=>window.stream.onmessage({data:JSON.stringify({title:'Signal Studio',showName:'Signal Studio',category:'AI',channel:'studio_test',attendance:12,broadcast:'live',listed:true,choices:['News','Markets'],selected:-1,counts:[1,2],prompt:'What next?',until:Date.now()+600000,liveGifts:true,linked:[],keys:{}})}));
+ await shot('active',p);
+ await p.evaluate(()=>document.querySelector('#video').dispatchEvent(new CustomEvent('playback',{detail:{seconds:0,waiting:true}})));
+ await p.waitForSelector('.streamHealth:visible');await shot('buffering',p);
+ await p.evaluate(()=>{for(let i=0;i<150;i++)document.querySelector('#video').dispatchEvent(new CustomEvent('playback',{detail:{seconds:2}}))});
+ await p.waitForSelector('#support:visible');await shot('gift',p);
+ await p.click('#support button');await p.waitForSelector('#giftPanel:visible');
+ await p.evaluate(()=>window.stream.onerror());await shot('reconnect',p);
+ await p.waitForSelector('#giftReconnect:visible');assert.match(await p.locator('#roomInfo').textContent(),/Reconnect/);
+ await p.close();
+ }
+ assert.deepEqual(errors,[]);
+ } finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

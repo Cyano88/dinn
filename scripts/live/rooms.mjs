@@ -45,7 +45,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
    const stream=r.readStatus?.snapshot?.();
    if(!stream)continue;
    const {title,category,stock,channel}=r.show;
-   entries.push({title,category,eventId:r.show.eventId,showName:r.show.showName,showId:r.show.showId,channel,profile:r.profile,link:'/live/watch/#'+r.key,
+   entries.push({title,category,channelTitle:r.show.channelTitle,eventId:r.show.eventId,showName:r.show.showName,showId:r.show.showId,channel,profile:r.profile,link:'/live/watch/#'+r.key,
     attendance:attendance(r),twitchViewers:stream.viewers,thumbnail:stream.thumbnail});
   }
   return entries.sort((a,b)=>b.attendance-a.attendance);
@@ -165,6 +165,8 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
      }else if(data.giftSource)return reply(400);
      if(data.token||data.launch||data.showId&&typeof data.showId!=='string')return reply(400);
      if(data.eventId&&!data.showId)return reply(400);
+     const identity=await host.channel?.();
+     if(identity)room.show.channelTitle=identity.name;
      const saved=await host.save({id:data.showId,title,category:data.category});
      if(!saved)return reply(409,{error:'Choose an existing show or use a different show name.'});
      if(!host.valid()||!room.readStatus.snapshot()||rooms.size>=10)return reply(409);

@@ -18,7 +18,16 @@ function send(choices=[],current=''){
  const signature=JSON.stringify(data);
  if(previous!==signature){previous=signature;parent.postMessage(data,location.origin)}
 }
+let lastTime=null,playing=false,stalls=0;
 function read(){
+ try{
+  const time=player.getCurrentTime();
+  const seconds=playing&&lastTime!==null?time-lastTime:0;
+  lastTime=time;
+  stalls=playing&&seconds===0?stalls+1:0;
+  parent.postMessage({type:'dinn-playback',seconds,waiting:stalls>=3},location.origin);
+ }catch{}
+
  if(document.hidden)return;
  try{
   const choices=qualityOptions(player.getQualities());
@@ -32,6 +41,8 @@ script.onload=()=>{
  try{
   const Player=window.Twitch.Player;
   player=new Player(target,{channel,parent:[location.hostname],width:'100%',height:'100%',autoplay:false,muted:true});
+  player.addEventListener(Player.PLAYING,()=>{playing=true;lastTime=null});
+  player.addEventListener(Player.PAUSE,()=>{playing=false;lastTime=null});
   for(const event of [Player.READY,Player.PLAYING,Player.ONLINE])player.addEventListener(event,()=>{
    read();clearInterval(interval);interval=setInterval(read,2000);
   });

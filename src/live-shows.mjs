@@ -3,6 +3,10 @@ import {randomUUID} from 'node:crypto';
 
 // A show outlives any one broadcast. Never persist stream keys or private invite links.
 export const showSchema=`
+ CREATE TABLE IF NOT EXISTS dinn_live_channels (
+  owner text PRIMARY KEY, id uuid UNIQUE NOT NULL, name text NOT NULL,
+  category integer NOT NULL, token text UNIQUE CHECK(token ~ '^0x[0-9a-f]{40}$')
+ );
  CREATE TABLE IF NOT EXISTS dinn_live_shows (
   id uuid PRIMARY KEY, owner text NOT NULL, title text NOT NULL,
   category integer NOT NULL, last_live timestamptz NOT NULL DEFAULT now()
@@ -26,6 +30,20 @@ export function showStore(database,now=Date.now){
  }
  return {
   ...calendar(db,now),
+  async channel(owner,settings){
+   const sql=await db();
+   if(!settings)return (await sql.query('SELECT id,name,category,token FROM dinn_live_channels WHERE owner=$1',[owner])).rows[0]??null;
+   return (await sql.query('INSERT INTO dinn_live_channels(owner,id,name,category) VALUES($1,$2,$3,$4) ON CONFLICT(owner) DO UPDATE SET name=excluded.name,category=excluded.category RETURNING id,name,category,token',
+    [owner,randomUUID(),settings.name,settings.category])).rows[0];
+  },
+  // Reserved for a verified launch receipt. No HTTP endpoint accepts token writes.
+  async bindVerifiedToken(owner,address){
+   if(!/^0x[0-9a-f]{40}$/i.test(address))return false;
+   const sql=await db();
+   try{return !!(await sql.query('UPDATE dinn_live_channels SET token=$2 WHERE owner=$1 AND token IS NULL RETURNING id',[owner,address.toLowerCase()])).rows.length}
+   catch(e){if(e.code==='23505')return false;throw e}
+  },
+
   async following(owner){
    const sql=await db();
    return (await sql.query('SELECT show_id FROM dinn_show_follows WHERE follower=$1',[owner])).rows.map(r=>r.show_id);

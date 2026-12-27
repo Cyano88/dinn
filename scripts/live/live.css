@@ -390,3 +390,96 @@ main[data-studio-boot]::before{content:'';position:absolute;inset:5% 6% auto;hei
 .audience main{width:100%;padding:12px clamp(14px,2vw,32px) 24px}
 
 @media(max-width:600px){body.audience main{padding:0 0 18px;width:92%}}
+
+/* Channel desk and stream-side prompts */
+@font-face{font-family:Jakarta;src:url(/fonts/plus-jakarta-sans-latin-wght-normal.woff2) format('woff2');font-weight:200 800;font-display:swap}
+body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:tabular-nums}
+#channelDesk{padding:12px 0 26px;margin-bottom:26px;border-bottom:1px solid #dce4de}
+#studio:has(#pollRoom:not([hidden])) #channelDesk,#studio[data-resuming] #channelDesk{display:none}
+.channelTop,.channelName,.topicHeading,.topicMeta,.topicActions,.marketWrap,.topicError,#support{display:flex;align-items:center;gap:12px}
+.channelTop,.topicHeading,.topicMeta{justify-content:space-between}
+.channelName{flex-wrap:wrap;min-width:0;gap:8px}
+.channelTop h2,.topicHeading h2{margin:0}
+.channelTop h2{font-size:clamp(24px,2vw,32px)}
+.channelName span,.symbol{background:#e5f2e8;color:#24593a;padding:5px 10px;border-radius:30px;font-size:13px;font-weight:700}
+.channelEdit{display:grid;grid-template-columns:1fr 1fr auto auto;align-items:end;gap:12px}
+.channelEdit label{margin:12px 0 0}
+.channelNote,.topicHeading span,.byline,.topicEmpty,.topicError,.streamHealth,.sendingChat{color:#53685b;font-size:13px;line-height:1.5}
+.channelNote:not(:empty){display:block;margin-top:12px}
+#channelDesk button,#support button{font-size:13px;min-height:44px;padding:9px 16px;flex-shrink:0}
+.topicHeading{margin:26px 0 16px}
+.topicHeading h2{font-size:21px}
+.marketWrap{font-size:13px;margin-bottom:16px;border-block:1px solid #e1e8e1;gap:16px}
+.marketWrap>b{flex:none}
+.marketRail{overflow:hidden;flex:1;min-width:0}
+.marketLine,.marketGroup,.marketGroup>span{display:flex;align-items:center;width:max-content}
+.marketLine{animation:newsTape 74s linear 1.5s infinite}
+.marketGroup{min-width:1380px;justify-content:space-around}
+.marketGroup>span{white-space:nowrap;gap:9px;font-weight:600}
+.marketGroup>span span{color:#64766a;font-weight:500}
+.marketGroup>span:after{content:'·';margin:0 20px;color:#819187}
+.marketGroup .up{color:#18653b}.marketGroup .down{color:#a53626}
+.marketWrap:hover .marketLine,.marketWrap:focus-within .marketLine,.paused .marketLine{animation-play-state:paused}
+#channelDesk .marketWrap button{border:none;background:transparent;padding:0;width:56px}
+@keyframes newsTape{to{transform:translate3d(-50%,0,0)}}
+.topicGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.topic{min-width:0;perspective:1100px;height:218px}
+.topicInner{position:relative;height:100%;transform-style:preserve-3d;transition:transform .42s cubic-bezier(.2,.75,.25,1)}
+.open .topicInner,.topicBack{transform:rotateY(180deg)}
+.topicFace{position:absolute;inset:0;padding:18px;background:#fff;border:1px solid #dce4de;border-radius:18px;display:flex;flex-direction:column;align-items:start;gap:12px;backface-visibility:hidden}
+.topicBack{background:#f1f6f0}
+.topicMeta{width:100%;min-width:0}
+.byline{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topic h3,.topicBack>strong{font-size:17px;line-height:1.4;letter-spacing:-.025em;margin:0;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.topicFace>button,.topicActions{margin-top:auto}
+#channelDesk .topicActions button{padding:9px 11px;font-size:12px}
+#channelDesk .topicActions button:last-child{background:#1c3326;color:white}
+#channelDesk .topicBack>button{margin:0;background:none;border:0;padding:0;min-height:32px}
+.topicActions{gap:6px;flex-wrap:wrap}
+.loadingTopics .topic,.channelSkeleton{border-radius:18px;background:#edf2ed;animation:deskPulse 1.5s ease-in-out infinite alternate}
+.channelSkeleton{height:44px;width:100%}
+@keyframes deskPulse{to{opacity:.45}}
+#support{background:#edf5ed;padding:14px;border-radius:16px;flex-wrap:wrap;gap:6px;margin-bottom:12px;font-size:13px;line-height:1.55;animation:welcome .46s cubic-bezier(.22,1.4,.4,1)}
+#support div{width:100%}
+#support strong:before{content:'🎁 ';font-size:16px}
+#support button{padding:8px 12px}
+#support button:first-of-type{background:#1c3326;color:white}
+#support button:last-child{background:none;border:none}
+.streamHealth:empty{display:none}
+.sendingChat{overflow-wrap:anywhere;padding:8px}
+@keyframes welcome{from{opacity:0;transform:translate3d(0,12px,0)}}
+@media(max-width:1000px){
+ .topicGrid{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:min(88%,350px);overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 0 8px}
+ .topic{scroll-snap-align:start;height:218px}
+ .topicFace{padding:14px}
+ .channelEdit{grid-template-columns:1fr 1fr}
+}
+@media(max-width:650px){
+ .topicHeading{flex-wrap:wrap;gap:5px}
+ .topicHeading span{display:none}
+ .channelEdit label{grid-column:1/-1}
+ .topicFace{gap:9px}
+ .topic h3,.topicBack>strong{font-size:16px}
+ .topicActions{gap:4px}
+ #channelDesk .topicActions button{padding:8px;font-size:12px}
+ .marketWrap{gap:8px;font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){
+ .marketLine,#support,.loadingTopics .topic,.channelSkeleton{animation:none}
+ .topicInner{transition:none}
+ .marketRail{overflow:auto}
+ .marketGroup[aria-hidden],.marketWrap button{display:none}
+}
+
+.railSkeleton{height:46px;margin-bottom:16px;background:#edf2ed;border-radius:10px}
+.topicBack .byline{white-space:normal}
+.marketRail{mask-image:linear-gradient(to right,transparent,#000 10px,#000 calc(100% - 10px),transparent)}
+.marketGroup{padding-left:12px}
+@media(min-width:1001px){
+ .topicGrid[data-count="1"]{grid-template-columns:1fr}
+ .topicGrid[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:650px){
+ .channelEdit:not(:has(button[hidden])){grid-template-columns:1fr 1fr}
+ .channelEdit:has(button[hidden]) button.primary{grid-column:1/-1}
+}
