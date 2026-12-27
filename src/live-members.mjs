@@ -34,7 +34,7 @@ export function liveMembers(now=Date.now,allowed=pilotEnabled,active=checkSeats)
    if(await active([key])!==session)throw fail(409,'Rejoin the stream.');
    const existing=records.get(key);
    if(existing&&existing.id!==id)throw fail(409,'This seat is already linked.');
-   if(!existing&&records.size>=500)throw fail(429,'Try again later.');
+   if(!existing&&records.size>=(session?.vault?12000:500))throw fail(429,'Try again later.');
    for(const [old,row] of records)if(row.id===id)records.delete(old);
    const until=now()+600000;
    records.set(key,{id,until,session,wallet:person.wallet.toLowerCase(),handle:person.handle});
@@ -65,6 +65,24 @@ export function liveMembers(now=Date.now,allowed=pilotEnabled,active=checkSeats)
   if(keys.some((key,i)=>records.get(key)!==rows[i]||rows[i].until<=now()))throw fail(409,'Ask viewers to reconnect.');
   return {people,until:rows.map(row=>row.until)};
  }
+ // Use the wallet verified at opt-in. Revalidate every profile before releasing a signature.
+ request.audience=(session,keys)=>{
+  if(!session?.vault||!keys?.length||keys.length>1200)throw fail(409,'No linked viewers are currently available.');
+  const rows=keys.map(key=>records.get(key));
+  if(rows.some(row=>row?.session!==session||row.until<=now()))throw fail(409,'The gift list changed. Review it again.');
+  return {people:rows.map(({id,wallet})=>({id,wallet})),until:rows.map(row=>row.until)};
+ };
+ request.recheck=async({people},{sql,lookup},deadline)=>{
+  let index=0,stopped=false;
+  async function worker(){
+   while(!stopped&&index<people.length){
+    if(now()>=deadline)throw fail(409,'Your review expired. Check the audience again.');
+    const row=people[index++],person=await giftRecipient(sql,row.id,lookup);
+    if(person.wallet.toLowerCase()!==row.wallet)throw fail(409,'A linked wallet changed. Review the list again.');
+   }
+  }
+  try{await Promise.all(Array.from({length:Math.min(6,people.length)},worker))}finally{stopped=true}
+ };
  request.linked=key=>{const record=records.get(key);return record?.until>now()?record.until:null};
  return request;
 }

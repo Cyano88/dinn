@@ -134,6 +134,7 @@ export async function communityRequest(action,data,req,{db=database,verify=async
    const {hostedGiftRequest}=await import('./hosted-live.mjs');
    return hostedGiftRequest(action,data,{sql,owner,lookup});
   }
+  if(!['gift-live-join','gift-live-review'].includes(action))throw pilotClosed();
   return liveRequest(action,data,{sql,owner,lookup});
  }
  if(action.startsWith('gift-santa-')){

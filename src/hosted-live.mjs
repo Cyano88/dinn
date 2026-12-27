@@ -1,3 +1,4 @@
+import {liveFunding} from './live-funding.mjs';
 import {channelGifts} from './live-channel-gifts.mjs';
 import {pairService} from './live-pairs.mjs';
 import {imageCsp} from './live-images.mjs';
@@ -17,7 +18,8 @@ async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
 }
-export function liveRouter({gifting=channelGifts(),scanner,suggestPairs,verify=liveOperatorId,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
+export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,verify=liveOperatorId,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
+ funding??=liveFunding({env,now,verifyCreator:async owner=>(await import('./community.mjs')).channelOwnerWallet(owner)});
  const configured=new URL(env.DINN_PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://dinnlabs.com');
  if(configured.protocol!=='https:'||configured.username||configured.password)throw Error('LIVE requires an HTTPS public URL.');
  const site=configured.origin;
@@ -180,7 +182,10 @@ export function liveRouter({gifting=channelGifts(),scanner,suggestPairs,verify=l
     channel:async()=> (await shows()).channel?.(session.owner),
     moments:async channel=>(await import('./live-moments.mjs')).streamMoments(channel),
     canGift:()=>canGift(session.owner),
-    channelGifts:identity=>gifting.resolve(session.owner,identity),
+    channelGifts:async identity=>{
+     const binding=await gifting.resolve(session.owner,identity);
+     return binding&&Object.freeze({...binding,funding:funding.enabled(binding)});
+    },
     startEvent:async data=>(await shows()).startEvent(session.owner,data),
     save:async data=>(await shows()).start(session.owner,data),
     valid:()=>session===sessions.get(cookie)&&session.until>now()
@@ -241,6 +246,16 @@ export function liveRouter({gifting=channelGifts(),scanner,suggestPairs,verify=l
  route.liveEvent=id=>rooms.liveEvent(id);
  route.publicShow=id=>rooms.directory().some(r=>r.showId===id);
  route.review=async(action,data,context)=>{
+  if(action==='gift-live-everyone'||action==='gift-live-fund'){
+   const audience=()=>{
+    const active=rooms.audienceFor(context.owner);
+    if(!active?.session.funding)throw Object.assign(Error('Channel gifts are unavailable.'),{status:409});
+    return {session:active.session,list:members.audience(active.session,active.keys)};
+   };
+   return funding.run(action,data,{owner:context.owner,sql:context.sql,audience,
+    channel:async owner=>(await shows()).channel(owner),
+    recheck:(list,deadline)=>members.recheck(list,context,deadline)});
+  }
   const result=await members(action,data,context);
   if(action==='gift-live-join')rooms.syncLinks();
   if(action==='gift-live-plan'){

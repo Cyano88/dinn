@@ -58,9 +58,10 @@ export function rewards({client,approved=approvedReserve,launch,cacheRead=shared
   assert(Number.isInteger(decimals)&&decimals>=0&&decimals<=36);
   return {symbol,decimals};
  }
- async function snapshot(row){
+ async function snapshot(row,{fresh=false}={}){
   const entry=deployment(row);
-  return cacheRead('studio:'+row.viewer_vault,async()=>{
+  const load=fresh?(_key,read)=>read():cacheRead;
+  return load('studio:'+row.viewer_vault,async()=>{
    const height=await block();
    const info=await (launch??createLaunchClient({chain:'base',publicClient:rpc()})).launchInfo(row.token);
    const {symbol,decimals}=await asset(row,height);
@@ -72,12 +73,12 @@ export function rewards({client,approved=approvedReserve,launch,cacheRead=shared
     const rows=await Promise.all(ids.map(id=>rpc().readContract({address:BANKR_V4_LAUNCH_ADDRESSES.base.ledger,abi:fees,functionName:'claimable',args:[id,who],blockNumber:height})));
     const index=BigInt(stock)<BigInt(row.token)?0:1;
     assert(rows.every(r=>r[1-index]===0n));
-    return rows.reduce((v,r)=>v+r[index],0n);
+    return {regular:rows[0][index],total:rows.reduce((v,r)=>v+r[index],0n)};
    };
    const [held,reserved,unclaimed,host]=await Promise.all([balance(vault),read(row,height,'reserved'),due(vault),due(entry.creator)]);
    assert(held>=reserved);
    const amount=n=>formatUnits(n,decimals);
-   return {poolId:info.poolId,decimals,symbol,block:String(height),walletDue:amount(host),viewerDue:amount(unclaimed),available:amount(held-reserved),reserved:amount(reserved)};
+   return {poolId:info.poolId,decimals,symbol,block:String(height),regularDue:unclaimed.regular,walletDue:amount(host.total),viewerDue:amount(unclaimed.total),available:amount(held-reserved),reserved:amount(reserved)};
   });
  }
  // Only index confirmed vault events. Replaying a range is idempotent.
@@ -169,7 +170,7 @@ export function rewards({client,approved=approvedReserve,launch,cacheRead=shared
   return {tx:{kind:'collect',to:tx.to,data:tx.data},fee:formatEther(gas*price)};
  }
  async function summary(row){
-  const {poolId,decimals,...balances}=await snapshot(row);
+  const {poolId,decimals,regularDue,...balances}=await snapshot(row);
   return balances;
  }
  return {summary,inbox,collect,tick,snapshot};

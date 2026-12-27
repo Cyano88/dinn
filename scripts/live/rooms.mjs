@@ -65,6 +65,13 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   }
   return false;
  }
+ function audienceFor(owner){
+  for(const room of rooms.values()){
+   if(!owner||room.creator!==owner||!room.giftBinding?.vault||!giftsOpen(room))continue;
+   const keys=online(room).map(n=>seatKey(room,n)).filter(k=>linked(k));
+   return {session:room.giftBinding,keys};
+  }
+ }
  function activeSeats(keys,owner){return !!giftSession(keys,owner)}
  function syncLinks(){
   for(const r of rooms.values()){
@@ -82,6 +89,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
    if(r.giftBinding?.vault){
     audience.channelGift=r.giftBinding.symbol;
     if(!voter)audience.giftChannelId=r.giftBinding.id;
+    if(r.giftBinding.funding)audience.canFundEveryone=true;
    }
    if(voter){if(seat){audience.linkedUntil=linked(seatKey(r,seat));audience.serverTime=now()}}
    else audience.linked=audience.viewers.filter(n=>linked(audience.keys[n]));
@@ -278,5 +286,5 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   }
   return reply(404);
  }
- return {handle,current,activeEvent,starting:owner=>starting.has(owner),liveEvent,tick,directory,activeSeats,giftSession,syncLinks};
+ return {handle,current,activeEvent,starting:owner=>starting.has(owner),liveEvent,tick,directory,audienceFor,activeSeats,giftSession,syncLinks};
 }

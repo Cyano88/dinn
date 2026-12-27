@@ -1,6 +1,14 @@
 # Dinn LIVE community rewards
 
-Experimental. No mainnet deployment, signing service or public toggle.
+Gift Everyone is disabled by default. No channel vault is approved in this release. The verifier authorizes a specific audience. Only the host's wallet can submit the Base transaction.
+
+## Funding controls
+
+Keep DINN_LIVE_FUNDING unset until the contract and signer have been independently reviewed. Use a dedicated DINN_LIVE_VERIFIER_KEY in the server secret store only. Its address must match the immutable verifier in each approved vault. Never reuse the creator, treasury or campaign key. Verify manifest persistence, backups, restore, key recovery and the indexer before activation. Enable only for reviewed deployments using DINN_LIVE_FUNDING=1. Existing streams need to restart to see the control. Disabling stops new authorizations. Issued signatures remain usable until expiry, up to 60 seconds. Leave indexing and existing claims available.
+
+The active host reviews everyone linked to their current stream. The budget is unreserved stock plus the regular creator bucket owed to the vault. Decay fees and the host's share are excluded. Recipients claim individually with no time lock. A changed list, balance or identity requires a new review. The server stores an insert-only private manifest, verifies it, acquires a per-vault authorization lock, signs and simulates the exact request. A cancelled wallet prompt can leave a lock until the deadline. Confirm settlement from the indexed AudienceFunded event. Never treat a manifest or submitted hash alone as payment. Only the complete audience can be funded here. Manually selected groups remain review-only.
+
+Run node --test scripts/live/funding.test.mjs campaigns/live-rewards/everyone.test.mjs scripts/live/hosted.test.mjs scripts/live/reward-records.test.mjs with disposable identities. Large live audiences still need timed provider-load testing. The authenticated viewer list is process-local and must be rebuilt after a restart.
 
 ## What the split protects
 
@@ -30,7 +38,7 @@ The rehearsal sells half the simulated opening purchase through the pool manager
 
 ## Studio and inbox
 
-Studio reads the linked vault and distinguishes wallet fees, uncollected viewer fees, stock available for new gifts and amounts already reserved. Each approved deployment needs a fromBlock equal to its deployment height. The worker indexes AudienceFunded and Collected up to the Base safe block in bounded ranges. A missing or mismatched private manifest stops that vault's cursor until repaired. Inbox refreshes use the local index. A viewer's collection request checks the authenticated wallet, onchain audience, amount, unlock and proof before preparing a transaction. No verifier or deployment is configured by this change.
+Studio reads the linked vault and distinguishes wallet fees, uncollected viewer fees, stock available for new gifts and amounts already reserved. Each approved deployment needs a fromBlock equal to its deployment height. The worker indexes AudienceFunded and Collected up to the Base safe block in bounded ranges. A missing or mismatched private manifest stops that vault's cursor until repaired. Inbox refreshes use the local index. A viewer's collection request checks the authenticated wallet, onchain audience, amount, unlock and proof before preparing a transaction. No production verifier key or channel deployment is configured by this change.
 
 ## Release gates
 
@@ -46,4 +54,4 @@ The 20-wallet direct-transfer path is separate from fundEveryone. The latter com
 
 Studio clears the selection if the eligible list changes. Existing STACK can preview a larger audience but has no vault. No legacy transfer is attempted for a large split. Creator streams have a safety limit of 1,200 simultaneous connections including the host. The 1,000-viewer exercise uses in-process event listeners and simulated identities. This is not a production load test.
 
-Before enabling funding, wire audienceService to the authenticated show, verified vault registry, signer and durable private storage keyed by vault and nonce. Never overwrite a saved manifest. Store and back up the normalized wallet list before releasing a signature. Recreate proofs using treeFor. Read the funded root from Base and serve proofs only for the requesting wallet. Record confirmations and expose collection in the gift inbox. Rehearse disaster recovery before accepting deposits. The SQL schema and insert-only adapter are in manifests.sql and manifests.mjs. The recovery test uses PGlite. No production migration has been run.
+The server uses audienceService, the authenticated stream and private SQL manifests. See src/live-funding.mjs and src/live-reward-records.mjs. The recovery test uses PGlite.

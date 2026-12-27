@@ -7,3 +7,8 @@ CREATE TABLE IF NOT EXISTS dinn_live_manifests (
   PRIMARY KEY(vault,nonce)
 );
 REVOKE ALL ON dinn_live_manifests FROM PUBLIC;
+
+CREATE TABLE IF NOT EXISTS dinn_live_funding_locks (
+ vault text PRIMARY KEY, nonce text NOT NULL, deadline bigint NOT NULL
+);
+REVOKE ALL ON dinn_live_funding_locks FROM PUBLIC;

@@ -1,7 +1,7 @@
 import {pending} from './pending.mjs';
 import {syncViewerSelection} from './catalog.mjs';
 
-// Review only. Reserve gifts never use the ordinary wallet or legacy fee claim.
+// Only the host's wallet can fund a reviewed audience. Individual splits stay read-only.
 export function channelPanel(slot){
  const node=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el};
  const panel=node('details'),title=node('summary'),balances=node('dl'),hint=node('p');
@@ -10,17 +10,23 @@ export function channelPanel(slot){
  review.type=refresh.type='button';review.className='primary';
  result.setAttribute('role','status');
  const controls=node('div');
- controls.className='gift-plan-actions';controls.append(refresh,review);
- panel.append(title,balances,hint,seats,controls,result);slot.append(panel);
+ const everyone=node('button','Gift everyone'),confirm=node('button','Confirm in wallet'),receipt=node('p');
+ everyone.type=confirm.type='button';everyone.className=confirm.className='primary';
+ everyone.hidden=confirm.hidden=true;
+ controls.className='gift-plan-actions';controls.append(refresh,review,everyone);
+ panel.append(title,balances,hint,seats,controls,result,confirm,receipt);slot.append(panel);
  let current={seats:[],keys:{},recipients:new Set()},symbol='',channelId='',revision=0,read=0,timer;
+ let plan=null,enabled=false;
  function clear(){
+  plan=null;confirm.hidden=true;
+  everyone.hidden=!enabled||!current.seats.length;
   clearTimeout(timer);revision++;result.textContent='';
   review.hidden=!current.recipients.size;
  }
  function reset(){
   panel.open=false;panel.hidden=true;symbol='';channelId='';read++;
   current={seats:[],keys:{},recipients:new Set()};
-  clear();hint.textContent='';seats.replaceChildren();balances.replaceChildren();balances.removeAttribute('aria-busy');
+  clear();receipt.replaceChildren();hint.textContent='';seats.replaceChildren();balances.replaceChildren();balances.removeAttribute('aria-busy');
  }
  async function load(){
   const request=++read;
@@ -54,6 +60,35 @@ export function channelPanel(slot){
    timer=setTimeout(()=>{result.textContent='Review again for current amounts.'},ttl);
   }catch(e){if(version===revision)result.textContent=e?.message||'Check the viewers and try again.'}
  });
+ everyone.onclick=()=>pending(everyone,async()=>{
+  clear();
+  const version=revision,start=performance.now();
+  try{
+   const next=await window.frameElement.reviewEveryone();
+   if(version!==revision)return;
+   const ttl=next.validForMs-(performance.now()-start)-12000;
+   if(next.mode!=='everyone'||next.symbol!==symbol||next.count!==current.seats.length||!(ttl>0))throw Error('Review the updated gift list.');
+   plan=next;
+   everyone.hidden=true;
+   result.replaceChildren(node('strong',next.each+' '+symbol+' each'),node('br'),
+    next.count+' linked '+(next.count===1?'viewer':'viewers')+' · '+next.total+' '+symbol+' total. ',
+    next.remaining==='0'?'':next.remaining+' '+symbol+' stays in reserve. ','Viewers claim in Dinn. You pay network fees.');
+   confirm.hidden=false;
+   timer=setTimeout(()=>{clear();result.textContent='Review again for current amounts.'},ttl);
+  }catch(e){if(version===revision)result.textContent=e.message||'Unable to review gifts.'}
+ },[review,refresh]);
+ confirm.onclick=()=>pending(confirm,async()=>{
+  if(!plan)return;
+  const version=revision,nonce=plan.nonce,id=channelId;
+  clearTimeout(timer);plan=null;
+  try{
+   const hash=await window.frameElement.fundEveryone(nonce,()=>version===revision&&panel.open&&channelId===id);
+   if(id!==channelId)return;
+   const link=node('a','View transaction');link.href='https://basescan.org/tx/'+hash;link.target='_blank';link.rel='noopener noreferrer';
+   receipt.replaceChildren('Submitted · ',link);
+  }catch(e){if(id===channelId)receipt.textContent=e.message||'Check your wallet before trying again.'}
+  finally{if(version===revision)clear()}
+ },[review,refresh,everyone]);
  function update(state){
   if(!state.liveGifts||!state.channelGift){if(symbol)reset();return}
   if(symbol!==state.channelGift||channelId!==state.giftChannelId){
@@ -62,9 +97,12 @@ export function channelPanel(slot){
   }
   const next=syncViewerSelection(current,current.recipients,state);
   current=next;
-  if(!next.redraw&&hint.textContent)return;
+  const ready=!!state.canFundEveryone&&!!window.frameElement?.reviewEveryone;
+  if(!next.redraw&&hint.textContent&&enabled===ready)return;
+  enabled=ready;everyone.hidden=!enabled||!next.seats.length;
   current.recipients.clear();clear();
   hint.textContent=next.seats.length?'Plan an equal split for up to 20 viewers. No transfers yet.':'Viewers can link their profile in Gifts. Planning only.';
+  if(enabled)hint.textContent=next.seats.length?'Gift all linked viewers. Selected groups are preview only.':'Viewers can link their profile in Gifts.';
   seats.replaceChildren(...next.seats.map(n=>{
    const button=node('button','Viewer '+n);button.type='button';button.setAttribute('aria-pressed','false');
    button.onclick=()=>{

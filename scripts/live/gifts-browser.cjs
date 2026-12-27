@@ -37,6 +37,26 @@ const assert=require('node:assert/strict');
    await frame.evaluate(()=>panel.update({...state,linked:[1]}));
    assert(await frame.getByText('Review split').isHidden());
    assert.equal(await frame.locator('[role=status]').textContent(),'');
+   assert(await frame.getByText('Gift everyone',{exact:true}).isHidden());
+   await frame.evaluate(()=>{
+    window.frameElement.reviewEveryone=async()=>({mode:'everyone',symbol:'NFLXc',count:2,each:'0.025',total:'0.05',remaining:'0',nonce:'a',validForMs:58000});
+    window.frameElement.fundEveryone=async(nonce,valid)=>{
+     if(!valid()||nonce!=='a')throw Error('Expired');
+     return '0x'+'1'.repeat(64);
+    };
+    state.canFundEveryone=true;panel.update(state);
+   });
+   await frame.getByText('Gift everyone',{exact:true}).click();
+   await frame.getByText('Confirm in wallet').waitFor();
+   assert(await frame.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await frame.locator('.channel-gifts').screenshot({path:'output/phase12/gift-everyone-'+width+'.png'});
+   await frame.evaluate(()=>panel.update({...state,linked:[1]}));
+   assert(await frame.getByText('Confirm in wallet').isHidden());
+   await frame.evaluate(()=>panel.update(state));
+   await frame.getByText('Gift everyone',{exact:true}).click();
+   await frame.getByText('Confirm in wallet').click();
+   await frame.getByText('View transaction').waitFor();
+   assert(!(await frame.locator('body').innerText()).includes('Confirmed'));
    await frame.evaluate(()=>panel.reset());
    assert(await frame.locator('details').isHidden());
    await page.close();console.log(width,'channel reserve review PASS');

@@ -320,7 +320,13 @@ test('channel gifts are bound to the live host, verified stock and currently lin
  const gifting=channelGifts({approved:id=>id===row.id?entry:null,wallet:async owner=>wallets[owner],
   snapshot:async()=>{onRead();return {available,walletDue:'99',reserved:'77',viewerDue:'88',symbol:'NFLXc',block:'12',decimals:8}}});
  const store={channel:async()=>row,startEvent:async()=>({id:'event'}),start:async()=>({id:'show',title:'Live'}),list:async()=>[]};
- const call=harness({},'dinnlabs.com',true,{gifting,store,canGift:async()=>true,now:()=>time,verify:async()=> 'host'});
+ const funding={enabled:()=>true,run:async(action,input,context)=>{
+  const {session,list}=context.audience();
+  assert.equal(session.owner,'host');
+  await context.recheck(list,time+60000);
+  return {count:list.people.length};
+ }};
+ const call=harness({},'dinnlabs.com',true,{funding,gifting,store,canGift:async()=>true,now:()=>time,verify:async()=> 'host'});
  const {cookie}=await call('/live/access',{token:'operator',body:{}});
  const start=await call('/live/twitch/start',{cookie,body:{}});
  const state=new URL(JSON.parse(start.body).url).searchParams.get('state');
@@ -346,6 +352,9 @@ test('channel gifts are bound to the live host, verified stock and currently lin
  const a=await join('alice'),b=await join('bob');
  const keys=Object.values(last(host).keys);
  const plan=(owner='host',input=keys)=>call.router.review('gift-live-plan',{keys:input,token:wallet(9),amount:'99'},context(owner));
+ const all=owner=>call.router.review('gift-live-everyone',{keys:[],wallet:wallet(9)},context(owner));
+ assert.deepEqual(await all('host'),{count:2});
+ await assert.rejects(all('alice'));
  const split=await plan();
  assert.equal(split.each,'0.00000002');assert.equal(split.remaining,'0.00000001');
  assert.deepEqual(split.handles,['alice','bob']);assert.equal(split.mode,'review');

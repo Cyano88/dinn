@@ -10,7 +10,7 @@ import {verifySplit} from '../campaigns/live-rewards/terms.mjs';
 const deployments=Object.freeze([]);
 export const hasLiveReserves=deployments.length>0;
 const base=BANKR_V4_LAUNCH_ADDRESSES.base;
-const escrow='0x7b231B1700F986E816D6a620521b1Ef828F9966D';
+export const escrow='0x7b231B1700F986E816D6a620521b1Ef828F9966D';
 const escrowHash='0xc587c6c5acaf3cfb9ddc65644794a97bbe5858f26423195f585c24b659c05e3d';
 const roles=['creator','stock','verifier','ledger','escrow'];
 const abi=parseAbi([...roles.map(k=>'function '+k+'() view returns (address)'),'function claimRestricted(address) view returns (bool)']);

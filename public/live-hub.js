@@ -6,7 +6,7 @@ const keyPattern=/^[a-f0-9]{36}$/;
 function el(tag,cls,text){
  const n=document.createElement(tag);n.className=cls;if(text)n.textContent=text;return n;
 }
-export function mountLive(root,navigate,community,getOwner,onResearch,onChannelLaunch){
+export function mountLive(root,navigate,community,getOwner,onResearch,onChannelLaunch,onFundEveryone){
  const program=programUI(root,community,getOwner,navigate);
  const mine=el('button','','My channel');
  let mineOpen=false,selection=null,archiveTimer;
@@ -595,6 +595,23 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    if(!valid())throw Error('Your account changed. Rejoin chat.');
    return {pass:result.pass};
   };
+  if(target==='studio'&&onFundEveryone){
+   let approved;
+   const valid=()=>active&&current===frame&&run===version&&account&&account===getOwner();
+   frame.reviewEveryone=async()=>{
+    if(!valid())throw Error('Reopen Creator Studio.');
+    approved=null;
+    const plan=await community('gift-live-everyone',{});
+    if(!valid())throw Error('Your account changed.');
+    approved=Object.freeze(plan);
+    return approved;
+   };
+   frame.fundEveryone=async(nonce,unchanged)=>{
+    if(!valid()||!approved||nonce!==approved.nonce||!unchanged())throw Error('Review the gift list again.');
+    const plan=approved;approved=null;
+    return onFundEveryone(plan,()=>valid()&&unchanged());
+   };
+  }
   if(target==='studio')frame.reviewChannelGifts=async keys=>{
    const valid=()=>active&&current===frame&&run===version&&account&&account===getOwner();
    if(!valid())throw Error('Reopen Creator Studio.');

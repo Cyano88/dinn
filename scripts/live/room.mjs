@@ -289,7 +289,7 @@ function displayExample(s){
    link.textContent=window.frameElement?.openChatSignIn?'Sign in to continue':'Share my profile';
    if(seat&&!s.linkedUntil)$('viewerStatus').textContent='Share your X handle and Base wallet with the creator for 10 minutes. Gifts are optional.';
   }else if(!seat)link.removeAttribute('href');else link.href=localDinn+'#live-join='+s.code;
-  if(s.channelGift)$('viewerStatus').textContent=s.linkedUntil?'Linked for gift planning only. No funds will be sent.':'Share your profile for 10 minutes to help the host plan '+s.channelGift+' gifts. No funds will be sent.';
+  if(s.channelGift&&!s.canFundEveryone)$('viewerStatus').textContent=s.linkedUntil?'Linked for gift planning only. No funds will be sent.':'Share your profile for 10 minutes to help the host plan '+s.channelGift+' gifts. No funds will be sent.';
   $('join').textContent=s.liveGifts?'Leave gift list':seat?'Leave sample':'Try sample gift';
   if(!s.liveGifts)$('joinNote').textContent=seat?'Joined as Viewer '+seat+'.':'Join anonymously to take part.';
   const g=hosted?null:s.example;
@@ -448,7 +448,7 @@ function subscribe(id){
     if(!s.liveGifts&&!$('giftPanel').hidden)$('chatTab').click();
    }
   }
-  support?.update(s.channelGift?{...s,liveGifts:false}:s);
+  support?.update(s.channelGift&&!s.canFundEveryone?{...s,liveGifts:false}:s);
   displayExample(s);
   $('roomTitle').textContent=s.title;
   const description=[s.channelTitle,s.showName!==s.title?s.showName:null,s.category].filter(Boolean).join(' · ');

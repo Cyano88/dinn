@@ -170,7 +170,13 @@ async function launchFromStudio(channel,recover=false){
 function checkLaunchReceipt(record,args,owner){
  return record.channelId?accountRequest('channel-recover',{channelId:record.channelId,hash:args.hash},owner):accountRequest('bankr-receipt',args,owner);
 }
-const showLive=mountLive($('live-view'),target=>view('live',target),giftRequest,()=>user,symbol=>{view('assistant');submitChoice('Research '+symbol+' on Base for my next live stream');},launchFromStudio);
+const showLive=mountLive($('live-view'),target=>view('live',target),giftRequest,()=>user,symbol=>{view('assistant');submitChoice('Research '+symbol+' on Base for my next live stream');},launchFromStudio,async(plan,active)=>{
+ const wallet=account,session=epoch,connected=provider;
+ const current=()=>active()&&session===epoch&&wallet===account&&connected===provider&&walletSource==='embedded';
+ const {fundChannelAudience}=await import('../ui/live-funding.js');
+ return fundChannelAudience(plan,{current,wallet,provider:connected,sendTransaction:walletSendTransaction,
+  prepare:nonce=>giftRequest('gift-live-fund',{nonce})});
+});
 $('community-view').addEventListener('click',e=>{
  const a=e.target.closest('a.member-live,a.live-card');
  if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
