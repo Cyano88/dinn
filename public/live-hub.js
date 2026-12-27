@@ -23,9 +23,33 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    selection=key?{key,id}:null;authorized=true;navigate('studio');
   }finally{opening=false}
  }
- async function myShows(run){
+ function shimmer(cls,parts){
+  const shell=el('div',cls);
+  shell.setAttribute('aria-hidden','true');
+  for(const piece of parts.split(' '))shell.append(el('i','waiting '+piece));
+  return shell;
+ }
+ let studioObserver,studioTimeout;
+ const studioShell=el('div','studio-loading');
+ studioShell.setAttribute('aria-hidden','true');
+ studioShell.append(shimmer('ghost-channel','name meta'),shimmer('ghost-form','mode label field label field connection poll label audience submit'),shimmer('ghost-topics','heading picker tape story story'));
+ function finishLoading(){
+  studioObserver?.disconnect();clearTimeout(studioTimeout);
+  studioShell.remove();root.classList.remove('opening');root.removeAttribute('aria-busy');
+ }
+ async function myShows(run,keep=false){
   clearTimeout(archiveTimer);
-  program.filter.hidden=true;grid.replaceChildren();status.replaceChildren();program.sections.replaceChildren();
+  if(run!==version||!mineOpen)return;
+  program.filter.hidden=true;grid.replaceChildren();
+  if(!keep){
+   status.replaceChildren();program.sections.replaceChildren();
+   status.setAttribute('aria-busy','true');
+  }
+  const delay=setTimeout(()=>{
+   if(keep||run!==version)return;
+   const actions=shimmer('show-actions','create schedule');
+   status.replaceChildren(shimmer('shows-loading','caption'),actions);
+  },180);
   try{
    if(!await access(true)||run!==version)throw Error();
    const [info,schedule]=await Promise.all(['shows','schedule'].map(async name=>{
@@ -33,6 +57,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     if(!res.ok)throw Error();return res.json();
    }));
    if(run!==version)return;
+   program.sections.replaceChildren();
    async function changeVisibility(item,restore,discard=false){
     if(run!==version)return;
     const dialog=el('dialog','air-dialog show-review');
@@ -57,7 +82,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
       const result=await res.json();
       if(!res.ok||!result.ok)throw Error(result.error||'Could not update your shows.');
       dialog.close('saved');
-      if(run===version){mine.focus();await myShows(run)}
+      if(run===version){mine.focus();await myShows(run,true)}
      }catch(e){error.textContent=e.message||'Try again.'}
     };
     spin(confirmAction,[keep]);
@@ -121,9 +146,9 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     if(run===version&&mineOpen&&owner===getOwner()){
      const dialog=root.querySelector('dialog.show-review[open]');
      if(dialog)dialog.addEventListener('close',()=>{
-      if(run===version&&mineOpen&&owner===getOwner()&&!dialog.returnValue)void myShows(run);
+      if(run===version&&mineOpen&&owner===getOwner()&&!dialog.returnValue)void myShows(run,true);
      },{once:true});
-     else archiveTimer=setTimeout(()=>myShows(run),3000);
+     else archiveTimer=setTimeout(()=>{if(run===version)void myShows(run,true)},3000);
     }
    }
    if(Number.isFinite(deadline))countdown();
@@ -136,6 +161,9 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    if(run!==version)return;
    const retry=el('button','','Try again');retry.onclick=()=>myShows(run);
    status.replaceChildren(el('strong','','Could not load your shows.'),retry);
+  }finally{
+   clearTimeout(delay);
+   if(run===version)status.removeAttribute('aria-busy');
   }
  }
  program.filter.onchange=()=>{if(!mineOpen){signature='';scroll=0;void refresh()}};
@@ -330,7 +358,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   active=visible;last=target||'';
   request?.abort();request=null;clearTimeout(timer);
   collapse();frame?.remove();frame=null;
-  root.classList.remove('opening');
+  finishLoading();status.removeAttribute('aria-busy');
   clearTimeout(archiveTimer);
   if(!visible){scroll=0;mine.hidden=studio.hidden=true;return}
   clearTimeout(loader);
@@ -349,7 +377,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    if(!signature){
     grid.replaceChildren();status.replaceChildren();
     loader=setTimeout(()=>{
-     if(run===version&&!signature&&request)for(let i=0;i<3;i++)grid.append(el('div','stream-cover waiting'));
+     if(run===version&&!signature&&request)for(let i=0;i<3;i++)grid.append(shimmer('ghost-stream','stream-cover headline byline'));
     },180);
    }else requestAnimationFrame(()=>{if(run===version)root.scrollTop=scroll});
    void refresh();
@@ -358,13 +386,17 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    return;
   }
   root.classList.add('opening');
+  if(target==='studio'){
+   root.setAttribute('aria-busy','true');
+   root.append(studioShell);
+  }
   if(keyPattern.test(target))void followControl(target,run);
   let src;
   if(target==='studio'){
 
    const ok=authorized||await access(true).catch(()=>false);authorized=false;
    if(run!==version)return;
-   if(!ok){root.classList.remove('opening');signature='';status.hidden=false;status.textContent='Creator Studio requires an authorized Dinn account.';return}
+   if(!ok){finishLoading();signature='';status.hidden=false;status.textContent='Creator Studio requires an authorized Dinn account.';return}
    const url=new URL(location.href),result=url.searchParams.get('twitch');
    if(result){url.searchParams.delete('twitch');history.replaceState(history.state,'',url)}
    src='/live/?dashboard=1'+(selection?'&'+selection.key+'='+encodeURIComponent(selection.id):'')+(result?'&twitch='+encodeURIComponent(result):'')+'#studio';selection=null;
@@ -403,7 +435,19 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   if(target==='studio')frame.researchStock=symbol=>{
    if(current===frame&&/^[A-Z]{1,6}c$/.test(symbol))onResearch?.(symbol);
   };
-  frame.onload=()=>{if(current===frame)root.classList.remove('opening')};
+  frame.onload=()=>{
+   if(current!==frame||run!==version)return;
+   const doc=current.contentDocument;
+   if(target!=='studio'||!doc?.body)return finishLoading();
+   const ready=()=>{
+    if(current===frame&&run===version&&!doc.querySelector('main[data-studio-boot],#channelDesk[aria-busy=true]'))finishLoading();
+   };
+   studioObserver=new MutationObserver(ready);
+   studioObserver.observe(doc.body,{attributes:true,subtree:true,attributeFilter:['aria-busy','data-studio-boot']});
+   studioTimeout=setTimeout(readyAfterTimeout,15000);
+   function readyAfterTimeout(){if(current===frame&&run===version)finishLoading()}
+   ready();
+  };
   frame.title=target==='studio'?'Creator Studio':'Dinn LIVE stream';
   if(existing){
    root.classList.remove('opening');
