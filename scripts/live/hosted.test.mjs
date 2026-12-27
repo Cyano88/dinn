@@ -334,6 +334,11 @@ test('channel gifts are bound to the live host, verified stock and currently lin
  const state=new URL(JSON.parse(start.body).url).searchParams.get('state');
  const linked=await call('/live/twitch/callback?code=demo&state='+state,{cookie:cookie+'; '+start.cookie});
  const open=extra=>call('/live/twitch/rooms/start',{cookie:cookie+'; '+linked.cookie,body:{title:'Test',poll:false,category:0,channel:'tester',...extra}});
+ const token=row.token;
+ row.token=null;
+ assert.equal(JSON.parse((await call('/live/studio/shows',{cookie})).body).gifts,false);
+ assert.equal((await open({giftSource:'stack'})).status,403);
+ row.token=token;
  assert.equal((await open({giftSource:'stack'})).status,403);
  const result=await open({});
  assert.equal(result.status,201);

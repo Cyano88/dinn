@@ -169,7 +169,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
     for(const show of list)for(const ep of show.episodes||[])ep.live=!!rooms.liveEvent(ep.id);
     const identity=await db.channel?.(owner);
     const channel=identity?{id:identity.id,name:identity.name,category:identity.category,pair:identity.pair,token:identity.token,earnings:!!identity.viewer_vault,description:identity.description}:null;
-    const gifts=!identity?.token&&await canGift(owner).catch(()=>false);
+    const gifts=!db.channel&&await canGift(owner).catch(()=>false);
     res.writeHead(200,{'Content-Type':'application/json'});
     return res.end(JSON.stringify({shows:list,channel,gifts:!!gifts,current:rooms.current(owner)}));
    }catch{return reject(503)}

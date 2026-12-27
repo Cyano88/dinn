@@ -63,7 +63,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
   if(path==='/live/shows/weekly/artwork')return r.fulfill({contentType:'image/jpeg',body:await require('sharp')({create:{width:960,height:540,channels:3,background:'#295539'}}).jpeg().toBuffer()});
   if(['offline','ready'].includes(mode)){
    const event={id:'test-episode',showId:'weekly',showName:'Dinn Weekly',season:1,episode:1,title:'Meet the team',revision:2,starts:Date.now()-60000,listed:true};
-   if(path.endsWith('/shows'))return json({shows:[{id:'weekly',title:'Dinn Weekly',artwork:true,category:3,episodes:[event]}]});
+   if(path.endsWith('/shows'))return json({channel:{name:'Dinn Insider'},gifts:true,shows:[{id:'weekly',title:'Dinn Weekly',artwork:true,category:3,episodes:[event]}]});
    if(path.endsWith('/schedule'))return json({events:[event]});
   }
   if(path.endsWith('/shows')&&mode==='shows-error')return r.fulfill({status:503});
@@ -252,6 +252,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await unlinked.waitForLoadState('load');
  await unlinked.waitForSelector('#settings[data-event-id="test-episode"]');
  assert.equal(await unlinked.inputValue('[name=title]'),'Meet the team');
+ assert.equal(await unlinked.isVisible('#giftOption'),false);
  await shot('scheduled-offline',unlinked);
  mode='ready';
  await unlinked.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));

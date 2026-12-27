@@ -181,7 +181,12 @@ async function loadShows(resume=true){
   }
   $('showSelector').hidden=!ownedShows.length;
   seasonOptions(ownedShows.find(s=>s.id===fields.showId.value));form.artwork?.sync();
-  $('giftOption').hidden=!data.gifts;
+  $('giftOption').hidden=!!data.channel||!data.gifts;
+  if($('giftOption').hidden){
+   $('giftSource').checked=false;
+   $('giftSource').disabled=true;
+   $('earnings').hidden=true;
+  }else $('giftSource').disabled=false;
   $('showHint').textContent='';
   if(resume&&data.current){
    if(pendingEpisode)sessionStorage.removeItem(storageKey);

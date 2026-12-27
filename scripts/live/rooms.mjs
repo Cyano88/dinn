@@ -187,7 +187,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
     try{
      const identity=await host.channel?.();
      if(data.giftSource==='stack'){
-      if(identity?.token||!await host.canGift())return reply(403,{error:'Creator fees unavailable for this wallet.'});
+      if(identity||!await host.canGift())return reply(403,{error:'Creator fees unavailable for this wallet.'});
       room.creator=host.owner;
       room.giftBinding={owner:host.owner};
      }else if(data.giftSource)return reply(400);
