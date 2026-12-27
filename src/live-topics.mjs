@@ -5,9 +5,9 @@ import {studioNews} from './equity-context.mjs';
 
 // Preserve the category IDs used by saved shows.
 export const pairs=[
- ['NFLXc','METAc'],['NVDAc','MSFTc'],['AAPLc','GOOGLc','MSFTc'],
- ['GOOGLc','NVDAc','MSFTc','AMDc','AMZNc','METAc','AVGOc','MRVLc','MUc','ORCLc','INTCc','PLTRc'],['AMZNc','NFLXc'],['TSLAc'],
- ['NFLXc','AMZNc','AAPLc'],['MSTRc'],['SPCXc']
+ ['NFLXc','METAc'],['NVDAc','TTWOc','MSFTc','AMDc','GMEc'],['AAPLc','GOOGLc','MSFTc'],
+ ['NVDAc','GOOGLc','MSFTc','AMDc','AMZNc','METAc','AVGOc','MRVLc','MUc','ORCLc','INTCc','PLTRc'],['AMZNc','NFLXc'],['TSLAc'],
+ ['NFLXc','AMZNc','AAPLc'],['MSTRc','CRCLc'],['SPCXc']
 ];
 
 
@@ -47,7 +47,7 @@ export function topicsService(options=baseStockOptions,read=studioNews,now=Date.
   cache.set(key,next);
   return next.promise;
  }
- return async category=>{
+ async function markets(category){
   if(!Number.isInteger(category)||!pairs[category])throw Error('Unknown category');
   const stocks=await shared('registry',async()=>{
    const data=await options({signal:AbortSignal.timeout(9000)});
@@ -59,6 +59,10 @@ export function topicsService(options=baseStockOptions,read=studioNews,now=Date.
    !s.liquidityAdvisory?.illiquid&&!s.coinbase.pausedFeatures?.length));
   const tracked=stocks.filter(s=>s.bankrPairSupported&&s.coinbase?.address===s.address&&pairs.flat().includes(s.coinbase?.symbol));
   const batch=shared('markets:'+tracked.map(s=>s.address).sort().join(','),()=>prices(tracked,now),58000).catch(()=>new Map());
+  return {supported,tracked,batch};
+ }
+ async function topics(category){
+  const {supported,tracked,batch}=await markets(category);
   const chart=category===6&&supported.includes('NFLXc')&&read===studioNews?
    shared('chart',()=>netflixCharts(now())).catch(()=>[]):[];
   const rows=await Promise.all(supported.map(async symbol=>{
@@ -80,5 +84,6 @@ export function topicsService(options=baseStockOptions,read=studioNews,now=Date.
   }));
   return {markets:rows.map(({symbol,quote})=>({symbol,quote})),stories:cards,
    headlines:ranked.slice(0,8).map(({symbol,title,publishedAt,source})=>({symbol,title,publishedAt,source}))};
- };
+ }
+ return Object.assign(topics,{markets});
 }

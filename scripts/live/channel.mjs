@@ -6,7 +6,7 @@ const date=value=>new Date(value).toLocaleDateString('en-GB',{day:'numeric',mont
 async function request(path,settings){
  const res=await fetch('/live/studio/'+path,{signal:AbortSignal.timeout(22000),cache:'no-store',
   ...(settings?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)}:{})});
- if(!res.ok)throw Error('Studio unavailable');
+ if(!res.ok)throw Object.assign(Error('Studio unavailable'),{status:res.status});
  return res.json();
 }
 
@@ -127,24 +127,117 @@ export function mountChannel(root,prepare){
  label.append(name);focus.append(category);
  const submit=node('button','primary','Save channel');
  const cancel=button('Cancel',()=>display());
- editor.append(label,focus,submit,cancel);
+ const about=node('input'),bio=node('label','','About your channel (optional)');
+ Object.assign(about,{maxLength:160,placeholder:'What do you cover on stream?'});
+ bio.append(about);bio.className='channelBio';
+ const panel=node('div','pairPanel'),controls=node('div','channelControls');
+ panel.setAttribute('aria-live','polite');
+ controls.append(cancel,submit);
+ editor.append(label,focus,bio,panel,controls);
  root.append(top,editor,note,feed);
- let channel,version=0,signature='';
+ let channel,version=0,signature='',generation=0,choices=[],selected=null,expanded=false;
+ const descriptions={
+  NVDAc:['NVIDIA','AI chips and GPU infrastructure','gpu|gpus|nvidia|cuda|chips'],
+  GOOGLc:['Google','Gemini and Google’s AI tools','gemini|google|deepmind|android'],
+  MSFTc:['Microsoft','Copilot and Azure AI','copilot|azure|microsoft|openai|xbox'],
+  NFLXc:['Netflix','Streaming releases and original series','netflix|movies|films|series'],
+  AMZNc:['Amazon','Prime Video and original productions','amazon|prime'],
+  METAc:['Meta','Social discovery and online relationships','meta|instagram'],
+  TTWOc:['Take-Two','Game releases and Rockstar titles','gta|rockstar'],
+  GMEc:['GameStop','Gaming hardware and collectibles','gamestop|collectibles'],
+  AMDc:['AMD','Processors and graphics hardware','amd|radeon|ryzen'],
+  AAPLc:['Apple','iPhone and Apple devices','iphone|apple'],
+  TSLAc:['Tesla','Electric cars and autonomous driving','tesla'],
+  SPCXc:['SpaceX','Launches, satellites and spaceflight','spacex'],
+  MSTRc:['Strategy','Bitcoin treasury strategies','bitcoin'],
+  CRCLc:['Circle','USDC and stablecoin payments','usdc|stablecoins']
+ };
+ const reasons={
+  0:{NFLXc:'Dating series and reality shows'},
+  1:{NVDAc:'GeForce graphics and PC gaming',MSFTc:'Xbox and Game Pass'},
+  2:{GOOGLc:'Android and Pixel devices',MSFTc:'Windows and Surface devices'},
+  4:{AMZNc:'Live sports on Prime Video',NFLXc:'Live events and sports documentaries'}
+ };
+ function pairName(p){return descriptions[p.symbol]?.[0]||p.name||p.symbol}
+ function renderOptions(){
+  if(editor.hidden)return;
+  if(selected&&!choices.some(p=>p.address===selected)){
+   const remove=button('Remove pair',()=>{selected=null;renderOptions()});
+   panel.replaceChildren(stockMark(channel.pair),node('span','','Saved pair · '+channel.pair+' · Unavailable right now'),remove);
+   if(choices.length)panel.append(button('Change pair',()=>{selected=null;expanded=true;renderOptions()}));
+   return;
+  }
+  if(!choices.length){
+   panel.replaceChildren(node('span','','No verified pair right now. You can still stream.'),button('Retry',recommend));
+   return;
+  }
+  const preferred=choices.find(p=>new RegExp('\\b('+(descriptions[p.symbol]?.[2]||p.symbol)+')\\b','i').test(about.value));
+  const item=choices.find(p=>p.address===selected)||preferred||choices[0];
+  const info=node('div','pairInfo'),actions=node('div','pairActions');
+  info.append(node('span','',selected?'Selected pair':'Recommended pair'),
+   node('strong','',pairName(item)+' · '+item.symbol),
+   node('span','',reasons[category.value]?.[item.symbol]||descriptions[item.symbol]?.[1]||'Matches your channel specialty'));
+  const pick=button(selected?'Remove pair':'Use '+pairName(item),()=>{
+   selected=selected?null:item.address;expanded=false;renderOptions();
+  });
+  actions.append(pick);
+  if(choices.length>1){
+   const toggle=button(expanded?'Hide alternatives':'Alternatives',()=>{expanded=!expanded;renderOptions();panel.querySelector('[aria-expanded]')?.focus({preventScroll:true})});
+   toggle.setAttribute('aria-expanded',String(expanded));actions.prepend(toggle);
+  }
+  panel.replaceChildren(stockMark(item.symbol),info,actions);
+  if(expanded){
+   const list=node('div','otherPairs');
+   for(const other of choices.filter(p=>p!==item)){
+    const choose=button(pairName(other)+' · '+other.symbol,()=>{selected=other.address;expanded=false;renderOptions()});
+    choose.prepend(stockMark(other.symbol));list.append(choose);
+   }
+   panel.append(list);
+  }
+ }
+ async function recommend(){
+  const id=++generation;
+  choices=[];expanded=false;
+  selected=Number(category.value)===channel?.category?channel.pair_address:null;
+  panel.hidden=!!channel?.token;
+  if(panel.hidden)return;
+  const placeholder=node('div','pairLoading channelSkeleton');
+  placeholder.setAttribute('aria-label','Checking stock pairs');
+  panel.replaceChildren(placeholder);
+  try{
+   const {options}=await request('pairs?category='+category.value);
+   if(id!==generation||editor.hidden)return;
+   choices=options;renderOptions();
+  }catch{
+   if(id===generation)panel.replaceChildren(node('span','','Couldn’t check stock pairs.'),button('Retry',recommend));
+  }
+ }
+ category.onchange=()=>{note.textContent=channel?'Changing specialty resets your pair.':'You can go live without a token. Saving won’t launch one.';void recommend()};
+ about.oninput=()=>{if(choices.length&&!selected&&!expanded)renderOptions()};
  function display(){
+  generation++;
   top.replaceChildren();
   editor.hidden=!!channel;cancel.hidden=!channel;
   note.textContent='';
   if(!channel){
-   top.append(node('h2','','Your channel'));
-   note.textContent='Pick a specialty for research ideas. You can stream without a token.';
+   top.append(node('h2','','Create your channel'));
+   note.textContent='You can go live without a token. Saving won’t launch one.';
+   void recommend();
    return;
   }
   const identity=node('div','channelName');
   identity.append(node('h2','',channel.name),node('span','',shows[channel.category].category));
+  if(channel.pair){
+   const saved=node('span','savedPair',channel.pair);
+   saved.prepend(stockMark(channel.pair));saved.title='Channel stock pair';identity.append(saved);
+  }
   if(channel.token)identity.append(node('span','','Channel token · '+channel.token.slice(0,6)+'…'+channel.token.slice(-4)));
   const change=button('Edit channel',()=>{
    editor.hidden=false;change.hidden=true;
-   name.value=channel.name;category.value=String(channel.category);name.focus();
+   name.value=channel.name;category.value=String(channel.category);about.value=channel.description||'';
+   category.disabled=!!channel.token;
+   note.textContent=channel.token?'Your channel token and stock pair are permanent.':'You can change your pair until launch.';
+   void recommend();name.focus();
   });
   top.append(identity,change);
  }
@@ -190,11 +283,17 @@ export function mountChannel(root,prepare){
   e.preventDefault();
   if(!name.value.trim()){name.focus();return}
   submit.disabled=cancel.disabled=true;note.textContent='Saving…';
+  const payload={name:name.value.trim(),category:Number(category.value),description:about.value.trim(),pairAddress:selected};
+  editor.inert=true;
   try{
-   ({channel}=await request('channel',{name:name.value.trim(),category:Number(category.value)}));
+   ({channel}=await request('channel',payload));
    display();root.scrollIntoView({block:'start'});void refresh();
-  }catch{note.textContent='Could not save your channel. Please try again.'}
-  finally{submit.disabled=cancel.disabled=false}
+  }catch(error){
+   if(error.status===409){
+    note.textContent='Your channel or pair changed. Check the current selection before saving.';
+    void recommend();
+   }else note.textContent='Could not save your channel. Please try again.';
+  }finally{editor.inert=false;submit.disabled=cancel.disabled=false}
  };
  async function load(){
   editor.hidden=true;top.replaceChildren(node('div','channelSkeleton'));

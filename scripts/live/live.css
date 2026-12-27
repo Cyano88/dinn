@@ -524,3 +524,26 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
  .topicGrid article.topic{transition:transform .28s cubic-bezier(.2,.85,.3,1.35)}
  .topicGrid article.topic:not(.open):hover{transform:translate3d(0,-3px,0) scale(1.015);z-index:1}
 }
+
+#channelDesk .channelEdit{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;max-width:840px}
+.channelEdit .channelBio,.pairPanel,.channelControls,.otherPairs{grid-column:1/-1}
+.channelEdit .channelBio{margin-top:0}
+.pairPanel{display:flex;align-items:center;flex-wrap:wrap;gap:12px;background:#eff5ef;border-radius:18px;padding:16px;min-height:100px;font-size:14px}
+.pairPanel>.stockMark{width:42px;height:42px}
+.pairInfo{display:grid;gap:3px;flex:1 1 210px;min-width:0;overflow-wrap:anywhere}
+.pairInfo span{color:#435e4c;font-size:13px;line-height:1.4}
+.pairInfo strong{font-size:17px}
+.channelControls,.pairActions,.otherPairs,.otherPairs button,.channelName .savedPair{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.channelControls{justify-content:flex-end}
+.otherPairs{width:100%;padding-top:10px;border-top:1px solid #dce4de}
+#channelDesk .pairActions button[aria-expanded]{border:0;background:transparent;text-decoration:underline;text-underline-offset:3px}
+#channelDesk .pairLoading{width:100%;height:60px;margin:0}
+.channelName .savedPair .stockMark{padding:0}
+@media(max-width:650px){
+ #channelDesk .channelEdit{gap:10px}
+ .pairPanel{padding:13px;gap:10px}
+ .pairInfo{flex:1 1 160px}
+ .pairActions{width:100%;justify-content:space-between;gap:4px}
+ #channelDesk .pairActions button{padding:8px 10px}
+ .channelControls button{flex:1}
+}

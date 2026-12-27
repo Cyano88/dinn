@@ -7,6 +7,9 @@ export const showSchema=`
   owner text PRIMARY KEY, id uuid UNIQUE NOT NULL, name text NOT NULL,
   category integer NOT NULL, token text UNIQUE CHECK(token ~ '^0x[0-9a-f]{40}$')
  );
+ ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';
+ ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS pair text;
+ ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS pair_address text;
  CREATE TABLE IF NOT EXISTS dinn_live_shows (
   id uuid PRIMARY KEY, owner text NOT NULL, title text NOT NULL,
   category integer NOT NULL, last_live timestamptz NOT NULL DEFAULT now()
@@ -32,9 +35,16 @@ export function showStore(database,now=Date.now){
   ...calendar(db,now),
   async channel(owner,settings){
    const sql=await db();
-   if(!settings)return (await sql.query('SELECT id,name,category,token FROM dinn_live_channels WHERE owner=$1',[owner])).rows[0]??null;
-   return (await sql.query('INSERT INTO dinn_live_channels(owner,id,name,category) VALUES($1,$2,$3,$4) ON CONFLICT(owner) DO UPDATE SET name=excluded.name,category=excluded.category RETURNING id,name,category,token',
-    [owner,randomUUID(),settings.name,settings.category])).rows[0];
+   if(!settings)return (await sql.query('SELECT id,name,category,token,description,pair,pair_address FROM dinn_live_channels WHERE owner=$1',[owner])).rows[0]??null;
+   return (await sql.query(`INSERT INTO dinn_live_channels(owner,id,name,category,description,pair,pair_address)
+    VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(owner) DO UPDATE SET
+    name=excluded.name,description=excluded.description,category=excluded.category,
+    pair=excluded.pair,pair_address=excluded.pair_address
+    WHERE dinn_live_channels.token IS NULL OR (dinn_live_channels.category=excluded.category
+     AND dinn_live_channels.pair IS NOT DISTINCT FROM excluded.pair
+     AND dinn_live_channels.pair_address IS NOT DISTINCT FROM excluded.pair_address)
+    RETURNING id,name,category,token,description,pair,pair_address`,
+    [owner,randomUUID(),settings.name,settings.category,settings.description||'',settings.pair??null,settings.pair_address??null])).rows[0]??null;
   },
   // Reserved for a verified launch receipt. No HTTP endpoint accepts token writes.
   async bindVerifiedToken(owner,address){

@@ -93,3 +93,31 @@ test('Studio shares one price batch across categories, keeps news separate and d
  now=60000;assert.equal((await get(3)).markets[0].quote,null);assert.equal(news,1);
  now=300000;assert.equal((await get(1)).markets[0].quote.price,100);assert.equal(news,2);
 });
+
+import {checkRoute,pairService} from '../../src/live-pairs.mjs';
+test('stock recommendations check launch settings, buy and exact reverse quote without execution',async()=>{
+ const stock={address:'0x'+'4'.repeat(40),symbol:'NVDAc',decimals:8};
+ const env={DINN_BANKR_BASE_FEE_RECIPIENT:'0x'+'3'.repeat(40),DINN_BANKR_BASE_LAUNCHPAD_ID:'4'};
+ let launches=false;
+ const client={contracts:()=>({settings:{padQuote:async()=>({launches})}})};
+ const calls=[];
+ const price=async (args,options)=>{
+  calls.push(args);assert.deepEqual(options,{env});
+  return calls.length===1?{expectedAmount:'0.12345678'}:null;
+ };
+ assert.equal(await checkRoute(stock,{env,client,price}),false);
+ assert.equal(calls.length,0);launches=true;
+ assert.equal(await checkRoute(stock,{env,client,price}),false);
+ assert.equal(calls[0].amountRaw,'10000000');
+ assert.equal(calls[1].amountRaw,'12345678');
+ assert.equal(calls[1].asset.address,stock.address);
+});
+test('pair recommendations share checks, skip missing markets and reject disabled launches',async()=>{
+ let reads=0,now=0,paused=false;
+ const tracked=['A','B','C','D'].map(symbol=>({coinbase:{symbol,address:symbol}}));
+ const markets=async()=>({supported:['A','B','C','D'],tracked,batch:new Map(['A','B','C'].map(s=>[s,{liquidity:100}]))});
+ const suggest=pairService(markets,{now:()=>now,launchClient:{status:async()=>({deployed:true,paused})},verify:async s=>{reads++;return s.symbol!=='A'}});
+ const [a,b]=await Promise.all([suggest(0),suggest(0)]);
+ assert.deepEqual(a,b);assert.deepEqual(a.map(x=>x.symbol),['B','C']);assert.equal(reads,3);
+ now=130000;paused=true;await assert.rejects(suggest(0));
+});

@@ -28,6 +28,10 @@ const fs=require('fs'),assert=require('node:assert/strict');
   if(path==='/')return r.fulfill({contentType:'text/html',body:'<style>body{margin:0}iframe{width:100%;height:100%;border:0}</style><iframe src="/live/?dashboard=1#studio"></iframe><script>document.querySelector("iframe").researchStock=s=>window.chosen=s</script>'});
   if(path.startsWith('/brand/stocks/')||path.startsWith('/fonts/'))return r.fulfill({path:'public'+path});
   if(path.endsWith('/status'))return json({configured:true,roomStatus:true,login:'studio_test',status:'live'});
+  if(path.endsWith('/pairs')){
+   const symbols=u.searchParams.get('category')==='6'?['NFLXc','AMZNc']:['NVDAc','GOOGLc','MSFTc'];
+   return json({options:symbols.map((symbol,i)=>({symbol,address:'0x'+String(i+1).repeat(40)}))});
+  }
   if(path.endsWith('/channel')){
    if(r.request().method()==='POST')channel=r.request().postDataJSON();
    return json({channel});
@@ -59,10 +63,19 @@ const fs=require('fs'),assert=require('node:assert/strict');
   await p.screenshot({path:output+'/'+width+'-'+label+'.png'});
  };
  await f.waitForSelector('.channelEdit:visible');await shot('empty');
- await f.fill('.channelEdit input','Signal Studio');
+ await f.fill('.channelEdit input[placeholder="Your channel name"]','Signal Studio');
+ await f.selectOption('.channelEdit select','6');
+ await f.getByText('Netflix · NFLXc',{exact:true}).waitFor();
+ await f.selectOption('.channelEdit select','3');
+ await f.getByText('NVIDIA · NVDAc',{exact:true}).waitFor();
+ await f.fill('.channelBio input','AI projects with Gemini');
+ await f.getByText('Google · GOOGLc',{exact:true}).waitFor();
+ await f.getByText('Alternatives',{exact:true}).click();await shot('alternatives');
+ await f.locator('.otherPairs button').first().click();await shot('pair');
+ assert.equal(await f.locator('.pairInfo strong').innerText(),'NVIDIA · NVDAc');
  mode='slow';await f.click('.channelEdit button.primary');await f.waitForSelector('.loadingTopics');await shot('loading');
- await f.waitForSelector('.topicInner');await f.waitForFunction(()=>document.querySelectorAll('.stockMark img').length===12&&[...document.querySelectorAll('.stockMark img')].every(img=>img.naturalWidth>0));
- await shot('studio');
+ await f.waitForSelector('.topicInner');await f.waitForFunction(()=>document.querySelectorAll('.topicFeed .stockMark img').length===12&&[...document.querySelectorAll('.topicFeed .stockMark img')].every(img=>img.naturalWidth>0));
+ assert.equal(channel.pairAddress,'0x'+'1'.repeat(40));await shot('studio');
  assert.match(await f.locator('.marketGroup').first().innerText(),/NVDAc.*150\.00.*0\.60%.*0\.91.*Nvidia/s);
  if(width===1440){
   const topic=f.locator('article.topic').first();

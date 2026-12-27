@@ -215,3 +215,34 @@ test('channel settings require owner session and cannot assign or replace the pe
   assert.equal(await store.bindVerifiedToken('other',token),false);
  }finally{await db.close()}
 });
+
+test('studio suggests only verified options and protects saved pairs after token binding',async()=>{
+ const db=new PGlite();
+ try{
+  const store=showStore(async()=>({query:(q,args)=>args?db.query(q,args):db.exec(q)}));
+  const address='0x'+'1'.repeat(40);
+  let available=true;
+  const call=harness({},'dinnlabs.com',false,{store,verify:async()=> 'owner',
+   suggestPairs:async cat=>available&&cat===3?[{symbol:'NVDAc',address}]:[]});
+  const api='/live/studio/channel',url='/live/studio/pairs?category=3';
+  assert.equal((await call(url)).status,403);
+  const {cookie}=await call('/live/access',{token:'operator',body:{}});
+  assert.equal((await call('/live/studio/pairs?category=9',{cookie})).status,400);
+  assert.equal(JSON.parse((await call(url,{cookie})).body).options[0].address,address);
+  const body={name:'GPU Lab',category:3,description:'AI chips',pairAddress:address};
+  const save=extra=>call(api,{cookie,body:{...body,...extra}});
+  assert.equal((await save({pairAddress:'0x'+'2'.repeat(40)})).status,409);
+  assert.equal((await save({category:6})).status,409);
+  assert.equal((await save({description:'x'.repeat(161)})).status,400);
+  const first=JSON.parse((await save({})).body).channel;
+  assert.equal(first.pair,'NVDAc');assert.equal(first.pair_address,address);
+  available=false;
+  assert.equal((await save({name:'Renamed'})).status,200);
+  assert.equal((await store.channel('owner')).pair_address,address);
+  assert.equal(await store.bindVerifiedToken('owner','0x'+'a'.repeat(40)),true);
+  assert.equal((await save({pairAddress:null})).status,409);
+  assert.equal((await save({category:6})).status,409);
+  assert.equal((await save({description:'GPU tests'})).status,200);
+  assert.equal((await store.channel('owner')).id,first.id);
+ }finally{await db.close()}
+});

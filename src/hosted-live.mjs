@@ -1,3 +1,4 @@
+import {pairService} from './live-pairs.mjs';
 import {imageCsp} from './live-images.mjs';
 import {pairs,topicsService} from './live-topics.mjs';
 import {calendarRoute} from './live-pages.mjs';
@@ -15,11 +16,12 @@ async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
 }
-export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
+export function liveRouter({suggestPairs,verify=liveOperatorId,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
  const configured=new URL(env.DINN_PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://dinnlabs.com');
  if(configured.protocol!=='https:'||configured.username||configured.password)throw Error('LIVE requires an HTTPS public URL.');
  const site=configured.origin;
  const topics=topicsService();
+ const suggestions=suggestPairs??pairService(topics.markets,{env,now});
  const sessions=new Map();
  const twitch=twitchApi({env,request,now,site,base:'/live'});
  let members;
@@ -89,6 +91,16 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
   }
   const prefix=guest?'/live/watch':'/live';
   const local=path.slice(prefix.length);
+  if(!guest&&local==='/studio/pairs'){
+   if(post)return reject(405);
+   const raw=new URL(req.url,site).searchParams.get('category');
+   if(!raw||!/^\d$/.test(raw)||!pairs[Number(raw)])return reject(400);
+   try{
+    const options=await suggestions(Number(raw));
+    res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+    return res.end(JSON.stringify({options}));
+   }catch{return reject(503)}
+  }
   if(!guest&&['/studio/channel','/studio/topics'].includes(local)){
    const {owner}=sessions.get(cookie);
    try{
@@ -101,10 +113,27 @@ export function liveRouter({verify=liveOperatorId,profileFor=publicProfile,store
      let input;
      try{input=JSON.parse(body)}catch{return reject(400)}
      const name=typeof input?.name==='string'?input.name.trim():'';
-     if(!name||name.length>42||/[\x00-\x1f]/.test(name)||!Number.isInteger(input.category)||!pairs[input.category]||Object.keys(input).length!==2)return reject(400);
-     settings={name,category:input.category};
+     if(!name||name.length>42||/[\x00-\x1f]/.test(name)||!Number.isInteger(input.category)||!pairs[input.category]||Object.keys(input).some(k=>!['name','category','description','pairAddress'].includes(k)))return reject(400);
+     const previous=await db.channel(owner);
+     const description=input.description===undefined?previous?.description||'':input.description;
+     if(typeof description!=='string'||description.length>160||/[\x00-\x1f\x7f]/.test(description))return reject(400);
+     settings={name,category:input.category,description:description.trim()};
+     const selected=input.pairAddress===undefined?previous?.pair_address??null:input.pairAddress;
+     if(selected!==null&&(typeof selected!=='string'||!/^0x[a-f0-9]{40}$/.test(selected)))return reject(400);
+     if(previous?.token){
+      if(previous.category!==settings.category||selected!==previous.pair_address)return reject(409);
+      settings.pair=previous.pair;settings.pair_address=previous.pair_address;
+     }else if(selected&&selected===previous?.pair_address&&settings.category===previous.category){
+      // Preserve a preference when only editing metadata. Never treat it as launch authorization.
+      settings.pair=previous.pair;settings.pair_address=previous.pair_address;
+     }else if(selected){
+      const option=(await suggestions(input.category)).find(p=>p.address===selected);
+      if(!option)return reject(409);
+      settings.pair=option.symbol;settings.pair_address=option.address;
+     }
     }
     const channel=await db.channel(owner,settings);
+    if(settings&&!channel)return reject(409);
     const result=local==='/studio/channel'?{channel}:channel?await topics(channel.category):{markets:[],stories:[]};
     res.writeHead(200,{'Content-Type':'application/json'});
     return res.end(JSON.stringify(result));
