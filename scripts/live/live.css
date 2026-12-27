@@ -414,7 +414,7 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
 .marketRail{touch-action:pan-y;overflow:hidden;flex:1;min-width:0}
 .marketLine,.marketGroup,.marketGroup>span{display:flex;align-items:center;width:max-content}
 .marketLine{animation:newsTape 100s linear 1s infinite;will-change:transform;transform:translate3d(0,0,0)}
-.marketGroup{min-width:1380px;justify-content:space-around}
+.marketGroup{flex:none}
 .marketGroup>span{white-space:nowrap;gap:9px;font-weight:600}
 .marketGroup>span span{color:#64766a;font-weight:500}
 .marketGroup>span:after{content:'·';margin:0 20px;color:#819187}
@@ -422,7 +422,7 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
 @media(hover:hover){.marketRail:hover .marketLine{animation-play-state:paused}}
 .marketRail:focus .marketLine,.paused .marketLine{animation-play-state:paused}
 
-@keyframes newsTape{to{transform:translate3d(-50%,0,0)}}
+@keyframes newsTape{to{transform:translate3d(var(--tape-shift,-50%),0,0)}}
 .topicGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .topic{min-width:0;perspective:1100px;height:218px}
 .topicInner{position:relative;height:100%;transform-style:preserve-3d;transition:transform .42s cubic-bezier(.2,.75,.25,1)}
@@ -561,3 +561,6 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
 @keyframes channelBusy{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.channelTools button[aria-busy=true]::before{animation:none}}
 @media(max-width:650px){#channelDesk .channelTools button{padding:8px 12px}}
+
+.marketLine.quietTape{animation:none;transform:none}
+.tapeTitle{font-weight:600}

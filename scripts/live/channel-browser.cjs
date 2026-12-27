@@ -18,7 +18,18 @@ const fs=require('fs'),assert=require('node:assert/strict');
  try{
  for(const width of [390,1440]){
  const p=await b.newPage({viewport:{width,height:width===390?844:900}});
- p.setDefaultTimeout(4500);
+ p.setDefaultTimeout(6500);
+ await p.addInitScript(()=>{
+  const original=setInterval;
+  window.setInterval=(fn,ms,...args)=>{
+   if(ms===60000&&fn.name==='poll')window.testRefresh=async()=>{
+    const orig=Date.now;
+    Date.now=()=>orig()+60001;
+    try{await fn()}finally{Date.now=orig}
+   };
+   return original(fn,ms,...args);
+  };
+ });
  let mode='empty',channel=null;
  p.on('pageerror',e=>errors.push(e.message));
  await p.addInitScript(()=>{window.EventSource=class extends EventTarget{static CLOSED=2;readyState=1;constructor(){super();window.stream=this}close(){}}});
@@ -39,6 +50,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
   if(path.endsWith('/shows'))return json({shows:[]});
   if(path.endsWith('/schedule'))return json({events:[]});
   if(path.endsWith('/topics')){
+   if(mode==='short')return json({stories:[],markets:[{symbol:'DISc',quote:null}]});
    if(mode==='error')return r.fulfill({status:503});
    if(mode==='slow')await new Promise(resolve=>setTimeout(resolve,1500));
    const markets=['NVDAc','GOOGLc','MSFTc','AAPLc'].map((symbol,i)=>({symbol,pairListed:symbol!=='AAPLc',quote:{price:150+i,change:i-0.6,at:Date.now()}}));
@@ -109,6 +121,21 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await f.getByText('Set up stream',{exact:true}).first().click();
  assert.match(await f.inputValue('input[name=title]'),/^Nvidia/);
  await shot('draft');
+ mode='error';
+ await f.evaluate(()=>window.testRefresh());
+ assert.equal(await f.locator('.marketRail').count(),1);
+ assert.equal(await f.locator('.tickerQuote:visible').count(),0);
+ assert.equal(await f.locator('.researchPicker').count(),1);
+ await f.locator('.marketRail').evaluate(el=>el.scrollIntoView({block:'center'}));
+ await shot('refresh-failure');
+ mode='short';await p.reload();let narrow=p.frames()[1];
+ await narrow.waitForFunction(()=>document.querySelector('.marketLine')?.style.animationDuration);
+ assert(await narrow.evaluate(()=>{
+  const rail=document.querySelector('.marketRail'),group=rail.querySelector('.marketGroup');
+  return group.offsetWidth<300&&group.parentElement.children.length===1&&getComputedStyle(group.parentElement).animationName==='none';
+ }));
+ await narrow.locator('.marketRail').evaluate(el=>el.scrollIntoView({block:'center'}));
+ await shot('short-ticker',narrow);
  mode='error';await p.reload();let g=p.frames()[1];await g.waitForSelector('.topicError');await shot('error',g);
  mode='none';await g.click('.topicError button');await g.waitForSelector('.topicEmpty');await shot('none',g);
  mode='ok';await p.emulateMedia({reducedMotion:'reduce'});await p.reload();g=p.frames()[1];await g.waitForSelector('.marketLine');

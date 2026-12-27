@@ -9,7 +9,8 @@ test('HTTP preview rejects mutation and preserves draft-only boundaries',async()
  try{
   await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>{throw new Error('Server exited before startup');}),new Promise((_,reject)=>{const t=setTimeout(()=>reject(new Error('Startup timeout')),15000);t.unref();})]);
   const root=`http://127.0.0.1:${port}`;
-  for(const symbol of ['AAPL','AMZN','GOOGL','META','MSFT','MSTR','NFLX','NVDA','SPCX','TSLA']){
+  const {pairs}=await import('../src/live-topics.mjs');
+  for(const symbol of new Set(pairs.flat().map(s=>s.slice(0,-1)))){
    const icon=await fetch(root+'/brand/stocks/'+symbol+'c.png');
    assert.equal(icon.status,200,symbol);assert.equal(icon.headers.get('content-type'),'image/png');
    assert.equal(Buffer.from(await icon.arrayBuffer()).toString('hex',0,8),'89504e470d0a1a0a');

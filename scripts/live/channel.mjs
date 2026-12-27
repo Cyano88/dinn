@@ -36,7 +36,7 @@ function updatePrices(wrap,markets){
   slot.replaceChildren('$'+q.price.toFixed(2)+' ',node('b',q.change<0?'down':q.change>0?'up':'',
    sign+Math.abs(q.change).toFixed(2)+'% ('+sign+dollars+')'));
  }
- wrap.firstElementChild.textContent=wrap.querySelector('.tickerQuote:not([hidden])')?'Base · 24h':'News';
+ wrap.firstElementChild.textContent=wrap.querySelector('.tickerQuote:not([hidden])')?'Base · 24h':wrap.querySelector('.tapeTitle')?'News':'Stocks';
 }
 
 function ticker(markets,stories){
@@ -47,7 +47,7 @@ function ticker(markets,stories){
   const itemRow=node('span'),slot=node('span','tickerQuote');
   slot.dataset.symbol=item.symbol;
   itemRow.append(stockMark(item.symbol),item.symbol,slot);
-  if(item.title)itemRow.append(item.title);
+  if(item.title)itemRow.append(node('strong','tapeTitle',item.title));
   if(item.publishedAt)itemRow.append(node('span','',(item.platform?item.platform+' · ':'')+item.source+' · '+date(item.publishedAt)));
   group.append(itemRow);
  }
@@ -59,12 +59,21 @@ function ticker(markets,stories){
  rail.setAttribute('aria-label','Market news and Base token prices with 24-hour changes. Tap to pause or resume.');
  rail.onclick=()=>{if(!reduced.matches){wrap.classList.toggle('paused');rail.blur()}};
  wrap.append(node('b'),rail);updatePrices(wrap,markets);
- // Measure after fonts settle. Each copy travels one full width at a constant speed.
- void document.fonts.ready.then(()=>requestAnimationFrame(()=>{
-  if(!line.isConnected)return;
+ // Move by one real group. Extra copies fill wide screens even for one symbol.
+ const size=()=>{
   const width=group.getBoundingClientRect().width;
-  if(width>0)line.style.animationDuration=(width/38)+'s';
- }));
+  if(!width||!rail.clientWidth)return;
+  const still=width<=rail.clientWidth&&!stories.length&&!line.querySelector('.tickerQuote:not([hidden])');
+  line.classList.toggle('quietTape',still);
+  const count=still?1:Math.max(2,1+Math.ceil(rail.clientWidth/width));
+  while(line.children.length<count)line.append(copy.cloneNode(true));
+  while(line.children.length>count)line.lastElementChild.remove();
+  line.style.setProperty('--tape-shift',-width+'px');
+  line.style.animationDuration=(width/38)+'s';
+ };
+ const observer=new ResizeObserver(size);
+ observer.observe(rail);observer.observe(group);
+ wrap.stopTicker=()=>observer.disconnect();
  return wrap;
 }
 
@@ -272,6 +281,7 @@ export function mountChannel(root,prepare){
   if(!quiet){
    const skeleton=node('div','topicGrid loadingTopics');
    for(let i=0;i<3;i++)skeleton.append(node('div','topic'));
+   feed.querySelector('.marketWrap')?.stopTicker();
    feed.replaceChildren(heading,node('div','railSkeleton'),skeleton);
    feed.setAttribute('aria-busy','true');
   }
@@ -279,7 +289,14 @@ export function mountChannel(root,prepare){
    const {stories,markets,headlines,coverage,checkedAt}=await request('topics');
    if(id!==version)return;
    const current=feed.querySelector('.marketWrap');
-   if(quiet&&current)updatePrices(current,markets);
+   if(quiet&&current){
+    updatePrices(current,markets);
+    if(!markets.length&&!stories.length&&!headlines?.length){
+     const label=feed.querySelector('.sourceState');
+     if(label)label.textContent='Showing previous headlines · Retrying';
+     return;
+    }
+   }
    if(quiet&&(feed.matches(':focus-within,:hover')||feed.querySelector('.open,.paused')))return;
    const status=coverage==='offline'?'Sources unavailable':coverage==='partial'?'Some sources unavailable':'';
    const stamp=checkedAt?'Last checked '+new Date(checkedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
@@ -305,16 +322,24 @@ export function mountChannel(root,prepare){
     heading.append(picker);
    }
    heading.append(node('small','sourceState',detail));
-   const rail=markets.some(m=>m.quote)||stories.length?ticker(markets,headlines||stories):null;
+   const items=headlines?.length?headlines:stories;
+   const rail=markets.length||items.length?ticker(markets,items):null;
    if(!stories.length){
     grid.className='topicEmpty';
     grid.append(node('span','',coverage==='offline'?'News unavailable. Dinn will retry automatically.':markets.length?'No recent stories match this specialty.':'No verified stock pair available for this category.'));
    }
+   current?.stopTicker();
    feed.replaceChildren(heading,...(rail?[rail]:[]),grid);
   }catch{
    if(id!==version)return;
    if(!quiet)feed.replaceChildren(heading);
-   else feed.querySelector('.marketWrap')?.remove();
+   else if(feed.querySelector('.marketWrap')){
+    updatePrices(feed.querySelector('.marketWrap'),[]);
+    const label=feed.querySelector('.sourceState');
+    if(label)label.textContent='Showing previous headlines · Retrying';
+    signature='';
+    return;
+   }
    feed.querySelector('.topicError')?.remove();
    const error=node('div','topicError','Research unavailable. ');
    error.append(button('Retry',()=>refresh()));feed.append(error);
