@@ -12,13 +12,16 @@ export async function registry(){
 
 export async function discoverBaseHoldings(client,account,blockNumber,listLaunches,listStocks=registry){
  const sources=await Promise.allSettled([listStocks(),listLaunches()]);
- const eligible=new Map(),logos=new Map();
+ const eligible=new Map(),logos=new Map(),pools=new Map();
  let partial=false;
  for(const [index,result] of sources.entries()){
   if(result.status==='rejected'){partial=true;continue;}
   for(const entry of result.value){
    const token=entry?.address??entry;if(!address(token))continue;
    eligible.set(token.toLowerCase(),index?'dinn-launch':'stock');
+   if(index===1&&address(entry.pairAddress)&&entry.pairAddress.toLowerCase()!==token.toLowerCase()&&/^0x(?!0{64}$)[a-f0-9]{64}$/i.test(entry.poolId)){
+    pools.set(token.toLowerCase(),{pair:entry.pairAddress.toLowerCase(),id:entry.poolId});
+   }
    if(typeof entry.logo==='string')logos.set(token.toLowerCase(),entry.logo);
   }
  }
@@ -33,5 +36,5 @@ export async function discoverBaseHoldings(client,account,blockNumber,listLaunch
    });
   }catch{partial=true;}
  }
- return {held,partial,logos};
+ return {held,partial,logos,pools};
 }
