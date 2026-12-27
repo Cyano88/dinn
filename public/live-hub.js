@@ -1,5 +1,4 @@
 import {renderChannel,followButton} from './live-channel.js';
-import {shareChannel} from '../scripts/live/share-channel.mjs';
 import {artworkField} from '../scripts/live/artwork.mjs';
 import {showTile} from './show-library.js';
 import {takeGuestWatch} from './guest-watch.js';
@@ -37,7 +36,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   if(route&&/^(channel|series):[a-f0-9-]{36}$/.test(route)){
    returnTarget=history.state.channelReturn;
    void show(true,route);
-  }else if(!channelPage.hidden)void show(true,returnTarget);
+  }else if(root.classList.contains("channel-visible"))void show(true,returnTarget);
  });
  async function channelView(target,run){
   const user=getOwner(),valid=()=>version===run&&user===getOwner()&&active;
@@ -119,15 +118,16 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  async function myShows(run,keep=false){
   clearTimeout(archiveTimer);
   if(run!==version||!mineOpen)return;
-  program.filter.hidden=true;grid.replaceChildren();
+  const priorTab=channelPage.querySelector('.channel-switch [aria-pressed=true]')?.textContent||'Home';
+  program.filter.hidden=true;grid.replaceChildren();grid.hidden=true;
   if(!keep){
-   status.replaceChildren();program.sections.replaceChildren();
+   status.hidden=true;status.replaceChildren();program.sections.replaceChildren();
    status.setAttribute('aria-busy','true');
   }
   const delay=setTimeout(()=>{
    if(keep||run!==version)return;
-   const actions=shimmer('show-actions','create schedule');
-   status.replaceChildren(shimmer('shows-loading','caption'),actions);
+   channelPage.hidden=false;
+   channelPage.replaceChildren(shimmer('channel-loading owner-loading','cover profile tabs'));
   },180);
   try{
    if(!await access(true,run)||run!==version)throw Error();
@@ -240,7 +240,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
      details.open=wasOpen;
      details.append(el('summary','',title+' ('+items.length+')'),row);
      program.sections.append(details);
-    }else program.sections.append(el('h2','',title),row);
+    }else program.sections.append(row);
    };
    group('Shows',info?.shows||[],false);
    const archived=schedule?.archived||[];
@@ -271,23 +271,40 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     }
    }
    countdown();
+   const plan=el('button','plan-show','Schedule a show');plan.onclick=()=>prepare(plan,'plan','new');
+   const start=el('button','start-show',!info?.channel?'Create channel':info.shows.length?'New show':'Create your first show');
+   start.onclick=()=>prepare(start);
+   const actions=el('div','show-actions');actions.append(start);if(info?.channel&&schedule)actions.append(plan);
+   status.replaceChildren();
+   if(info?.channel){
+    const channel={...info.channel,shows:info.shows};
+    const manage={tab:keep?priorTab:'Home',episode:(b,id)=>prepare(b,'episode',id),select:tab=>{
+     program.sections.hidden=tab!=='Shows';
+     if(schedule)actions.append(plan);
+     if(tab==='Shows')program.sections.prepend(actions);
+     else if(tab==='Live'&&schedule)channelPage.querySelector('.channel-body').append(plan);
+     else if(tab==='Home'&&!info.shows.length)channelPage.querySelector('.channel-body').append(actions);
+    }};
+    if(info.interrupted||info.current&&!info.shows.some(s=>s.episodes?.some(e=>e.live))){
+     const resume=el('button','channel-resume',info.interrupted?'Resume live':'Return to Studio');
+     resume.onclick=()=>prepare(resume);manage.resume=resume;
+    }
+    channelPage.hidden=false;grid.hidden=true;
+    renderChannel(channelPage,channel,{},{
+     manage,edit:b=>prepare(b,'edit','channel'),watch:navigate
+    });
+   }else{
+    channelPage.hidden=true;program.sections.hidden=false;
+    if(info)status.append(el('strong','','Set up your channel to host shows.'),actions);
+   }
+   status.hidden=!!info?.channel&&!!schedule;
    if(!info||!schedule){
     const retry=el('button','','Try again');retry.onclick=()=>myShows(run,true);
     status.replaceChildren(el('strong','',info?'Could not load scheduled and archived shows.':'Could not load your channel.'),retry);
-    return;
    }
-   const plan=el('button','plan-show','Schedule a show');plan.onclick=()=>prepare(plan,'plan','new');
-   const start=el('button','start-show',!info.channel?'Create channel':info.shows.length?'New show':'Create your first show');
-   start.onclick=()=>prepare(start);
-   const actions=el('div','show-actions');actions.append(start);if(info.channel)actions.append(plan);
-   if(info.channel?.id&&info.shows.some(show=>show.episodes?.some(ep=>ep.listed))){
-    const share=el('button','share-channel','Share channel');
-    share.onclick=()=>shareChannel(share,info.channel.id,info.channel.name);
-    actions.append(share);
-   }
-   status.replaceChildren(el('strong','',info.channel?.name||'Set up your channel to host shows.'),actions);
   }catch{
    if(run!==version)return;
+   status.hidden=false;if(!keep)channelPage.hidden=true;
    const retry=el('button','','Try again');retry.onclick=()=>myShows(run);
    status.replaceChildren(el('strong','','Could not connect to My channel.'),retry);
   }finally{
@@ -370,7 +387,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   show(true,null,true);
  }
  discover.setAttribute('aria-pressed','true');following.setAttribute('aria-pressed','false');
- discover.onclick=()=>{if(!channelPage.hidden)navigate(null);else if(onlyFollowing||mineOpen||feesOpen)filter(false)};
+ discover.onclick=()=>{if(root.classList.contains("channel-visible"))navigate(null);else if(onlyFollowing||mineOpen||feesOpen)filter(false)};
  following.onclick=()=>{if(!onlyFollowing)filter(true)};
  async function followControl(target,run){
   try{
@@ -400,7 +417,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  back.prepend(icon('back'));
  const grid=el('div','stream-grid'),status=el('div','stream-state');
  status.setAttribute('role','status');
- bar.append(heading,studio);root.append(bar,program.filter,grid,status,program.sections,dashboard,channelPage);
+ bar.append(heading,studio);root.append(bar,program.filter,grid,status,channelPage,program.sections,dashboard);
  studio.onclick=()=>navigate('studio');back.onclick=()=>navigate(null);
  const expand=el('button','stream-expand','Full screen');expand.setAttribute('aria-label','Full screen');
  function sizeLabel(){
@@ -538,10 +555,19 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   program.account();
   if(owner!==getOwner()){feesOpen=false;fees.hidden=true;fees.setAttribute('aria-pressed','false')}
   if(owner!==getOwner()){owner=getOwner();selection=null;mineOpen=false;mine.removeAttribute("aria-pressed");onlyFollowing=false;signature='';force=true;discover.setAttribute('aria-pressed','true');following.setAttribute('aria-pressed','false')}
+  if(visible&&target==='mine'){
+   target=null;mineOpen=true;onlyFollowing=feesOpen=false;force=true;
+   discover.setAttribute('aria-pressed','false');following.setAttribute('aria-pressed','false');
+   mine.setAttribute('aria-pressed','true');fees.setAttribute('aria-pressed','false');
+  }
+  if(visible&&!target&&history.state?.dinnPage?.name==='live'){
+   const state=history.state;
+   history.replaceState({...state,dinnPage:{...state.dinnPage,community:mineOpen?'mine':null}},'',location.href);
+  }
   if(force){signature='';scroll=0}
   if(!force&&active===visible&&last===(target||''))return;
   const run=++version;
-  if(!channelPage.hidden&&!/^(channel|series):/.test(target||'')&&history.state?.dinnChannel){
+  if(root.classList.contains('channel-visible')&&!/^(channel|series):/.test(target||'')&&history.state?.dinnChannel){
    const {dinnChannel,channelReturn,...rest}=history.state;
    const url=new URL(location.href);url.searchParams.delete('channel');url.searchParams.delete('live');
    history.replaceState(rest,'',url);

@@ -32,18 +32,20 @@ function picture(src,fallback){
  img.onerror=()=>fallback?img.replaceWith(el('span',fallback,'channel-initial')):img.remove();
  img.src=src;return img;
 }
-export function renderChannel(page,data,following,{community,valid,changed,studio,edit,watch}){
- const own=!!data.id&&following.ownedChannel===data.id;
+export function renderChannel(page,data,following,{community,valid,changed,studio,edit,watch,manage}){
+ const own=!!manage||!!data.id&&following.ownedChannel===data.id;
  const episodes=data.shows.flatMap(show=>show.episodes.map(e=>({...e,show})));
  const live=episodes.filter(e=>e.live&&e.watch);
  const upcoming=episodes.filter(e=>e.state==='scheduled').sort((a,b)=>a.starts-b.starts);
  const recent=episodes.filter(e=>!e.active&&!e.live&&e.state!=='scheduled').sort((a,b)=>b.starts-a.starts);
  const replays=recent.filter(e=>e.replay);
  const featured=[...live,...upcoming,...recent].find(e=>e.cover||e.show.artwork);
+ const series=data.shows.find(s=>s.artwork);
  const cover=el('div','','channel-banner');
  const art=e=>e.cover?'/live/shows/'+e.id+'/cover':e.show.artwork?'/live/shows/'+e.show.id+'/artwork':null;
  cover.setAttribute('aria-hidden','true');cover.textContent=data.name;
- if(featured)cover.append(picture(art(featured)));
+ if(series)cover.append(picture('/live/shows/'+series.id+'/artwork'));
+ else if(featured)cover.append(picture(art(featured)));
  const header=el('div','','channel-identity'),avatar=el('div','','channel-face');
  const initial=data.name.slice(0,1).toUpperCase();
  if(data.profile?.avatar?.startsWith('https://pbs.twimg.com/'))avatar.append(picture(data.profile.avatar,initial));
@@ -62,10 +64,10 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
  const follow=(id,scope,selected)=>followButton({id,scope,selected,community,valid,changed:diff=>{if(scope==='channel')update(diff);changed()}});
  if(own){
   const editButton=button('Edit channel',()=>edit(editButton));
-  actions.append(editButton,studio);
+  actions.append(editButton);if(studio)actions.append(studio);
  }else actions.append(follow(data.id,'channel',!!following.channels?.some(c=>c.id===data.id)));
  const share=button('Share channel',()=>shareChannel(share,data.id,data.name));
- actions.append(share);
+ if(!manage||data.id&&episodes.some(e=>e.listed))actions.append(share);
  header.append(avatar,info,actions);
  const mast=el('div','','channel-masthead'),profile=el('div');
  profile.append(header);mast.append(cover,profile);page.replaceChildren(mast);
@@ -74,6 +76,7 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
  tabs.setAttribute('aria-label','Channel sections');page.append(tabs,body);
  function tile(e,hero){
   const target=e.live?e.watch:e.replay;
+  const scheduled=manage&&e.state==='scheduled'&&!e.active&&!target;
   const row=el(target?'a':'article','',hero?'channel-feature':'channel-episode');
   if(target){
    row.href=target;
@@ -81,12 +84,18 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
    else {row.target='_blank';row.rel='noopener noreferrer'}
   }
   const image=el('div','','channel-art');
+  if(scheduled){
+   const start=button('',()=>manage.episode(start,e.id),'channel-episode-camera');
+   start.append(icon('live'));start.setAttribute('aria-label','Open '+e.title+' in Studio');
+   image.append(start);
+  }
   if(art(e))image.append(picture(art(e)));
   const state=e.live?'Live now':e.state==='scheduled'?'Upcoming':e.active?'Starting':e.replay?'Replay':'Ended';
   image.append(el('span',state,e.live?'channel-on':''));
   const details=el('div','','channel-caption');
   details.append(el('small',e.show.title+' \u00b7 S'+e.season+' E'+e.episode),el(hero?'h2':'strong',e.title),
    el('small',e.live?'Watch live':new Date(e.starts).toLocaleString(undefined,{dateStyle:'medium',...(e.state==='scheduled'?{timeStyle:'short'}:{})})));
+  if(manage&&e.listed===false)details.append(el('small','Link only'));
   row.append(image,details);return row;
  }
  function section(title,items,show){
@@ -101,6 +110,11 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
  function select(tab){
   for(const n of tabs.children)n.setAttribute('aria-pressed',String(n.textContent===tab));
   body.replaceChildren();
+  if(manage){
+   manage.select(tab);
+   if(tab==='Shows')return;
+   if(manage.resume&&tab!=='Replays')body.append(manage.resume);
+  }
   if(tab==='Home'||tab==='Live'){
    if(live.length)body.append(tile(live[0],true));
    section('Upcoming',upcoming);
@@ -108,8 +122,9 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
   }else if(tab==='Shows'){
    for(const show of data.shows)section(show.title,episodes.filter(e=>e.show===show),show);
   }else section('Replays',replays);
-  if(!body.children.length)body.append(el('p',tab==='Live'?'No live or upcoming streams.':tab==='Replays'?'No replays yet.':'No episodes yet.'));
+  if(tab==='Live'&&!live.length&&!upcoming.length&&!manage?.resume)body.prepend(el('p','No live or upcoming streams.'));
+  else if(!body.children.length)body.append(el('p',tab==='Live'?'No live or upcoming streams.':tab==='Replays'?'No replays yet.':'No episodes yet.'));
  }
  for(const title of ['Home','Shows','Live','Replays'])tabs.append(button(title,()=>select(title)));
- select('Home');
+ select(manage?.tab||'Home');
 }

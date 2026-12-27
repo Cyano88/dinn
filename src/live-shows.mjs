@@ -118,6 +118,13 @@ export function showStore(database,now=Date.now){
    catch(e){if(e.code==='23505')return false;throw e}
   },
 
+  async channelAudience(owner){
+   const sql=await db();
+   const {rows}=await sql.query(`SELECT (SELECT count(*)::int FROM dinn_live_channel_follows f WHERE f.channel_id=c.id) AS followers,
+    p.handle,p.avatar FROM dinn_live_channels c LEFT JOIN dinn_community_profiles p ON p.owner=c.owner WHERE c.owner=$1`,[owner]);
+   const row=rows[0];
+   return row?{followers:row.followers,profile:row.handle?{handle:row.handle,avatar:row.avatar}:null}:{};
+  },
   async following(owner){
    const sql=await db();
    return (await sql.query('SELECT show_id FROM dinn_show_follows WHERE follower=$1',[owner])).rows.map(r=>r.show_id);

@@ -1902,11 +1902,11 @@ window.addEventListener('launchflow:auth',()=>{
   if(/^[a-f0-9]{36}$/.test(stream)){linkedMember=null;view('live',stream);return}
   view('live',null);return
  }
- if(['discover','studio'].includes(liveRoute)){
+ if(['discover','studio','mine'].includes(liveRoute)){
   if(new URLSearchParams(location.search).get('reconnect')==='twitch'){
    const url=new URL(location.href);url.searchParams.set('twitch','expired');window.history.replaceState(window.history.state,'',url);
   }
-  linkedMember=null;view('live',liveRoute==='studio'?'studio':null);return;
+  linkedMember=null;view('live',liveRoute==='discover'?null:liveRoute);return;
  }
  if((location.hostname==='localhost'&&/^#live-(join|chat)=/.test(location.hash))||
     (location.protocol==='https:'&&/^#live-(join|chat)=/.test(location.hash))){

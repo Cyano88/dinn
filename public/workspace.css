@@ -1300,3 +1300,16 @@ dialog.show-library[open]{display:flex;flex-direction:column}
 @media(max-width:780px){
  .channel-art span{inset:5px 5px auto auto}
 }
+
+.channel-body>.plan-show,.channel-body>.show-actions,.channel-body>.channel-resume{margin-top:16px}
+.live-channel-page:not([hidden])+.air-list>.show-actions{justify-content:flex-start;margin:18px 0 8px}
+.live-channel-page:not([hidden])+.air-list>.show-actions button{flex:none;border-radius:22px;padding-inline:16px}
+.live-channel-page .channel-episode-camera{position:absolute;inset:auto 7px 7px auto;display:grid;place-items:center;width:36px;min-height:36px;padding:0;color:white;background:#172e24}
+.live-channel-page .channel-episode-camera:hover{background:#33533e}
+.channel-episode-camera .rail-glyph{display:block;stroke-linecap:round;stroke-linejoin:round;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7}
+.owner-loading .cover{aspect-ratio:16/9;height:auto}
+@media(min-width:781px){
+ .owner-loading{grid-template-columns:min(40%,450px) 1fr;align-items:center}
+ .owner-loading .profile{height:110px;width:80%}
+ .owner-loading .tabs{grid-column:1/-1;width:320px}
+}

@@ -96,6 +96,9 @@ test('one channel has several shows, seasonal numbering, private episodes and in
   assert(!JSON.stringify(publicPage).includes('Private'));
   assert.equal(await store.followChannel('host',channel.id,true),false);
   assert(await store.followChannel('viewer',channel.id,true));
+  await db.query("INSERT INTO dinn_community_profiles VALUES('host','host_name','photo')");
+  assert.deepEqual(await store.channelAudience('host'),{followers:1,profile:{handle:'host_name',avatar:'photo'}});
+  assert.deepEqual(await store.channelAudience('viewer'),{});
   assert.deepEqual((await store.followedChannels('viewer'))[0].shows,[showId]);
   assert.equal((await store.recordings(null,showId))[0].stream_id,'451');
   assert.equal((await store.recordings('other',null)).length,0);

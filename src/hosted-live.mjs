@@ -188,10 +188,15 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
    try{
     const db=await shows();
     const list=await (db.catalogue?db.catalogue(owner):db.list(owner));
-    if(new URL(req.url,site).searchParams.has('catalogue'))await twitch.replays(db,list,rooms.activeEvent,owner).catch(()=>{});
-    for(const show of list)for(const ep of show.episodes||[])ep.live=!!rooms.liveEvent(ep.id);
+    const catalogue=new URL(req.url,site).searchParams.has('catalogue');
+    if(catalogue)await twitch.replays(db,list,rooms.activeEvent,owner).catch(()=>{});
+    for(const show of list)for(const ep of show.episodes||[]){
+     ep.watch=rooms.liveEvent(ep.id);ep.live=!!ep.watch;
+     if(catalogue)ep.active=rooms.activeEvent(ep.id);
+    }
     const identity=await db.channel?.(owner);
     const channel=identity?{id:identity.id,name:identity.name,category:identity.category,pair:identity.pair,token:identity.token,earnings:!!identity.viewer_vault,description:identity.description}:null;
+    if(catalogue&&channel&&db.channelAudience)Object.assign(channel,await db.channelAudience(owner));
     const gifts=!db.channel&&await canGift(owner).catch(()=>false);
     res.writeHead(200,{'Content-Type':'application/json'});
     const current=rooms.current(owner);
