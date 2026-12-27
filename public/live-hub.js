@@ -13,7 +13,7 @@ function el(tag,cls,text){
 export function mountLive(root,navigate,community,getOwner,onResearch,onChannelLaunch,onFundEveryone,onVault){
  const incoming=new URL(location.href);
  let shared=incoming.searchParams.get('live')==='discover'&&incoming.searchParams.get('channel');
- const program=programUI(root,community,getOwner,navigate);
+ const program=programUI(root,community,getOwner,navigate,prepare);
  const mine=el('button','','My channel');
  let mineOpen=false,selection=null,archiveTimer;
  mine.hidden=true;mine.onclick=()=>{if(!mineOpen){filter(false,true)}};
@@ -151,9 +151,8 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     if(!items.length)return;
     const row=el('div',!episode&&!archived?'air-grid show-grid':'air-grid');
     for(const item of items){
-     const tile=el('article',''),name=el(episode?'a':'b','',item.title);
+     const tile=el('article',''),name=el('b','',item.title);
      if(episode){
-      name.href='/live/shows/'+item.id;
       tile.append(el('strong','',new Date(item.starts).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})));
      }
      const action=el('button','',episode?'Manage episode':'New episode');
@@ -166,7 +165,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
       time.title='Deletes '+new Date(item.expiresAt).toLocaleString();
       tile.append(time);
      }
-     else showTile(tile,item,{current:info?.current,action,edit:()=>editShow(item),archive:schedule&&info?()=>changeVisibility(item,false):null});
+     else showTile(tile,item,{prepare,current:info?.current,action,edit:()=>editShow(item),archive:schedule&&info?()=>changeVisibility(item,false):null});
      if(episode)tile.append(action);
      if(archived&&schedule&&info){
       const remove=el('button','',archived?'Restore':'Archive');

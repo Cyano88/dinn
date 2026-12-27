@@ -86,8 +86,8 @@ export function mountSchedule(form,loadShows,draft){
    if(v!==version)return;
    list.replaceChildren();list.hidden=!events.length;
    for(const event of events){
-    const item=document.createElement('article'),date=document.createElement('p'),link=document.createElement('a');
-    link.textContent=event.title;link.href='/live/shows/'+event.id;link.target='_blank';link.rel='noopener';
+    const item=document.createElement('article'),date=document.createElement('p'),link=document.createElement('b');
+    link.textContent=event.title;const url=location.origin+'/?live=discover&episode='+event.id;
     date.textContent=(event.listed?'Public':'Link only')+' · '+new Date(event.starts).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
     const cancel=button('Cancel',()=>{
      target=event;
@@ -98,9 +98,9 @@ export function mountSchedule(form,loadShows,draft){
     });
     const copy=button('Share',async()=>{
      try{
-      if(navigator.share)await navigator.share({title:event.title,url:link.href});
-      else{await navigator.clipboard.writeText(link.href);copy.textContent='Copied';setTimeout(()=>copy.textContent='Share',1800)}
-     }catch(e){if(e.name!=='AbortError')info.textContent='Open the show title to share its link.'}
+      if(navigator.share)await navigator.share({title:event.title,url});
+      else{await navigator.clipboard.writeText(url);copy.textContent='Copied';setTimeout(()=>copy.textContent='Share',1800)}
+     }catch(e){if(e.name!=='AbortError')info.textContent='Could not share. Try again.'}
     });
     spin(copy);
     item.append(link,date,button('Prepare episode',()=>mode(false,event)),copy,button('Reschedule',()=>mode(true,event)),cancel);

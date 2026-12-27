@@ -54,15 +54,15 @@ test('schedule routes gate writes, escape public metadata and keep unlisted show
  const id='c535678b-86ea-44f3-ae53-a807abd7baf6';
  const fake={event:async()=>({title:'<script>alert(1)</script>',listed:false,description:'" onload="bad'}),schedule:async(owner,data)=>({id:owner==='creator'&&data.title==='Next'?id:null})};
  async function call(path,auth=false){
-  const res={writeHead(code){this.code=code},end(body){this.body=body}};
+  const res={writeHead(code,headers){this.code=code;this.headers=headers},end(body){this.body=body}};
   await calendarRoute({path,res,req:Readable.from([JSON.stringify({title:'Next'})]),post:path.includes('studio'),shows:async()=>fake,session:auth?{owner:'creator',until:1000}:null,now:()=>1,rooms:{liveEvent:()=>null},site:'https://dinnlabs.com'});
   return res;
  }
  assert.equal((await call('/live/studio/schedule')).code,403);
  assert.equal(JSON.parse((await call('/live/studio/schedule',true)).body).id,id);
- const html=(await call('/live/shows/'+id)).body;
- assert.doesNotMatch(html,/<script>alert|content="" onload/);
- assert.match(html,/&lt;script&gt;/);
+ const link=await call('/live/shows/'+id);
+ assert.equal(link.code,303);
+ assert.equal(link.headers.Location,'/?live=discover&episode='+id);
  assert.equal(JSON.parse((await call('/live/shows/'+id+'/status')).body).watch,null);
 });
 test('one channel has several shows, seasonal numbering, private episodes and independent follows',async()=>{

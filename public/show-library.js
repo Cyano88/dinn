@@ -11,7 +11,7 @@ function picture(title,url){
  }
  return frame;
 }
-function browse(item,episodes,current){
+function browse(item,episodes,current,prepare){
  const dialog=make('dialog','air-dialog show-library'),top=make('header'),close=make('button','','Close');
  dialog.setAttribute('aria-label',item.title+' episodes');
  close.onclick=()=>dialog.close();
@@ -36,6 +36,9 @@ function browse(item,episodes,current){
    const label=live?'Live now':connecting?'Connecting':scheduled?(left<=-900000?'Start time passed':left<=0?'Starting soon':'Scheduled'):replay?'Watch replay':'Replay unavailable';
    const line=make(live||connecting||scheduled||replay?'a':'article','episode-row');
    if(line.tagName==='A')line.href=replay||'/live/shows/'+e.id;
+   if(prepare&&scheduled&&!live&&!connecting){
+    line.onclick=ev=>{ev.preventDefault();dialog.close();void prepare(line,'episode',e.id)};
+   }
    if(replay){line.target='_blank';line.rel='noopener noreferrer';line.title='Watch replay on Twitch'}
    const inherited=item.artwork&&e.customCover===false;
    const box=picture(item.title,!inherited&&e.cover?media(e.id,'cover'):item.artwork?media(item.id,'artwork'):null);
@@ -52,7 +55,7 @@ function browse(item,episodes,current){
  dialog.append(top,tools,list);render();
  dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
 }
-export function showTile(tile,item,{current,action,edit,archive,follow}={}){
+export function showTile(tile,item,{prepare,current,action,edit,archive,follow}={}){
  const episodes=[...(item.episodes||[])].sort((a,b)=>b.season-a.season||b.episode-a.episode);
  const custom=episodes.find(e=>e.customCover||e.cover);
  const art=item.artwork?media(item.id,'artwork'):custom?media(custom.id,'cover'):null;
@@ -64,7 +67,7 @@ export function showTile(tile,item,{current,action,edit,archive,follow}={}){
  else if(!art)cover.append(make('span','episode-count','Add cover'));
  open.append(cover,make('strong','',item.title));
  open.setAttribute('aria-label',episodes.length?'View '+item.title+' episodes':'Edit '+item.title);
- open.onclick=()=>episodes.length?browse(item,episodes,current):edit?.();
+ open.onclick=()=>episodes.length?browse(item,episodes,current,prepare):edit?.();
  const count=(n,label)=>n?new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n).toLowerCase()+' '+label+(n>1?'s':''):'';
  const meta=[count(new Set(episodes.map(e=>e.season)).size,'season'),count(item.followers,'follower')].filter(Boolean);
  const actions=make('div','show-actions-row');

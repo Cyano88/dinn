@@ -1,3 +1,4 @@
+import {icon} from './rail.js';
 import {shareChannel} from '../scripts/live/share-channel.mjs';
 import {showTile} from './show-library.js';
 import {spin} from '../scripts/live/pending.mjs';
@@ -11,7 +12,7 @@ const time=at=>new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeSty
 const path=id=>'/live/shows/'+id;
 const url=new URL(location.href);
 const episode=url.searchParams.get('episode');
-export function programUI(root,community,getOwner,navigate){
+export function programUI(root,community,getOwner,navigate,prepare){
  const sections=node('div','','air-list'),filter=node('select','','air-filter');
  filter.setAttribute('aria-label','Category');
  const bell=button('',open);
@@ -20,12 +21,13 @@ export function programUI(root,community,getOwner,navigate){
  document.querySelector('#gift-inbox')?.before(bell);
  const dialog=node('dialog','','air-dialog');
  dialog.setAttribute('aria-label','Show reminders');document.body.append(dialog);
- let subscribed=false;
+ let subscribed=false,hosted=new Set();
  let owner,alerts=[],saved=new Set(),seq=0;
  function sync(){
+  for(const b of sections.querySelectorAll('[data-host-show]'))b.hidden=!hosted.has(b.dataset.hostShow);
   for(const n of sections.querySelectorAll('[data-reminder]')){
    const enabled=saved.has(n.dataset.reminder);
-   n.textContent=enabled?'Reminder on':'Remind me';
+   n.setAttribute('aria-label',enabled?'Turn off reminder':'Remind me');
    n.setAttribute('aria-pressed',String(enabled));
    n.title=enabled?'Turn off this reminder':'Get an in-app alert 15 minutes before and when the show goes live';
   }
@@ -34,9 +36,9 @@ export function programUI(root,community,getOwner,navigate){
   if(!owner||document.hidden)return;
   const v=++seq;
   try{
-   const data=await community('show-alerts',{read});
+   const data=await community('show-alerts',{read,includeHosted:true});
    if(v!==seq||getOwner()!==owner)return;
-   subscribed=!!data.subscribed;saved=new Set(data.ids);alerts=data.alerts||[];
+   hosted=new Set(data.hosted||[]);subscribed=!!data.subscribed;saved=new Set(data.ids);alerts=data.alerts||[];
    bell.hidden=!alerts.length;bell.classList.toggle('unread',alerts.some(a=>a.unread));sync();
   }catch{/* Preserve the last successful read. */}
  }
@@ -52,7 +54,7 @@ export function programUI(root,community,getOwner,navigate){
  }
  function account(){
   if(owner===getOwner())return;
-  owner=getOwner();seq++;alerts=[];saved.clear();sections.replaceChildren();dialog.close();bell.hidden=true;filter.value='';
+  owner=getOwner();seq++;alerts=[];hosted.clear();saved.clear();sections.replaceChildren();dialog.close();bell.hidden=true;filter.value='';
   void poll();
  }
  document.addEventListener('visibilitychange',()=>void poll());
@@ -99,35 +101,47 @@ export function programUI(root,community,getOwner,navigate){
   }catch{content.textContent='Could not load this channel. Try again.'}
   finally{content.removeAttribute('aria-busy')}
  }
- function card(e,recent=false,watch=null,active=false){
-  const item=node('article',''),link=node('a',e.title);
-  link.href=watch||path(e.id);
+ function card(e,recent=false,watch=null,active=false,replay=null){
+  const item=node('article',''),link=node(watch||replay?'a':'b',e.title);
+  if(watch||replay)link.href=watch||replay;
+  if(replay){link.target='_blank';link.rel='noopener noreferrer'}
   if(e.cover){
    const img=new Image();img.loading='lazy';img.alt='';img.src=path(e.id)+'/cover';item.append(img);
   }
   const minutes=Math.ceil((e.starts-Date.now())/60000);
-  const when=watch?'Live now':active?'Connecting to the stream…':recent?'Ended':e.state==='cancelled'?'Cancelled':e.state==='started'?'Ended':minutes<=-15?'Start time passed':minutes<=0?'Starting soon':minutes<=60?'In '+minutes+' min':time(e.starts);
+  const when=watch?'Live now':replay?'Watch replay':active?'Connecting to the stream…':recent?'Ended':e.state==='cancelled'?'Cancelled':e.state==='started'?'Ended':minutes<=-15?'Start time passed':minutes<=0?'Starting soon':minutes<=60?'In '+minutes+' min':time(e.starts);
   item.append(node('strong',when),link,node('span',[e.handle&&'@'+e.handle,e.categoryName].filter(Boolean).join(' · ')));
-  if(e.listed&&e.showId)item.append(button('View channel',()=>catalogue(e.showId)));
-  if(e.state==='scheduled'&&minutes>-15&&!watch){
-   const opt=button('Remind me',async()=>{
-    const user=owner;opt.disabled=true;
-    try{
-     const {enabled}=await community('show-remind',{id:e.id,enabled:!saved.has(e.id)});
-     if(owner!==user)return;
-     seq++;if(enabled)saved.add(e.id);else saved.delete(e.id);sync();void poll();
-    }catch{opt.textContent='Try again'}
-    finally{opt.disabled=false}
-   });
-   opt.dataset.reminder=e.id;item.append(opt);
-   const share=button('Share',async()=>{
-    const url=location.origin+path(e.id);
+  const actions=node('div','','episode-actions');
+  item.append(actions);
+  if(e.listed&&e.showId)actions.append(button('View channel',()=>catalogue(e.showId)));
+  function control(glyph,label,run){
+   const b=button('',run);b.className='episode-icon '+glyph;b.title=label;
+   b.setAttribute('aria-label',label);b.append(icon(glyph));actions.append(b);return b;
+  }
+  if(e.state==='scheduled'&&!watch&&!active){
+   const camera=control('live','Go live',()=>prepare(camera,'episode',e.id));
+   camera.dataset.hostShow=e.showId;camera.hidden=!hosted.has(e.showId);
+   if(minutes>-15){
+    const opt=control('reminder','Remind me',async()=>{
+     const user=owner;
+     try{
+      const {enabled}=await community('show-remind',{id:e.id,enabled:!saved.has(e.id)});
+      if(owner!==user)return;
+      seq++;if(enabled)saved.add(e.id);else saved.delete(e.id);sync();void poll();
+     }catch{opt.title='Could not update reminder. Try again.'}
+    });
+    opt.dataset.reminder=e.id;spin(opt);
+   }
+   const share=control('share','Share episode',async()=>{
+    const url=location.origin+'/?live=discover&episode='+e.id;
     try{
      if(navigator.share)return await navigator.share({title:e.title,url});
-     await navigator.clipboard.writeText(url);share.textContent='Copied';setTimeout(()=>share.textContent='Share',1800);
-    }catch(err){if(err.name!=='AbortError')location.assign(url)}
+     await navigator.clipboard.writeText(url);
+     share.replaceChildren(icon('done'));share.title='Link copied';
+     setTimeout(()=>{share.replaceChildren(icon('share'));share.title='Share episode'},1800);
+    }catch(err){if(err.name!=='AbortError')share.title='Could not share. Try again.'}
    });
-   spin(opt);spin(share);item.append(share);
+   spin(share);
   }
   return item;
  }
@@ -155,7 +169,7 @@ export function programUI(root,community,getOwner,navigate){
   }
   const shared=!following&&data.shared;
   if(shared?.missing)sections.append(node('p','This shared show is unavailable.'));
-  if(shared?.event)group('Shared with you',[card(shared.event,false,shared.watch,shared.active)]);
+  if(shared?.event)group(shared.event.showName||'Episode',[card(shared.event,false,shared.watch,shared.active,shared.replay)]);
   for(const [key,title] of [['upcoming','Upcoming shows'],['recent','Recent shows']]){
    group(title,data[key].filter(e=>e.id!==shared?.event?.id).map(e=>card(e,key==='recent')));
   }
