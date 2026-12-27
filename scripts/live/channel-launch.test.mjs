@@ -86,3 +86,47 @@ test('missing transaction waits for finalized deadline and empty code',async()=>
  final='0x05';
  assert.equal((await findMint(review,client)).state,'expired');
 });
+
+test('automatic setup only at final review, single reservation, pair lock and resume into fresh channel launch',async()=>{
+ const {reserveDeployment}=await import('../../src/vault-pilot.mjs');
+ const db=new PGlite();
+ try{
+  const store=showStore(async()=>({query:(q,args)=>args?db.query(q,args):db.exec(q)}));
+  const {id:channelId}=await store.channel('owner',settings);
+  const input={channelId,launcher,quoteKind:'stock',quoteAddress:quote,ticker:'NVDA',symbol:'GPU'};
+  let state='new',reviews=0,prepared=0;
+  const vault=address('7');
+  const svc=channelLaunchService({store,env:{},wallet:async()=>launcher,
+   client:{publicClient:{getTransactionCount:async()=>3}},block:async()=>({number:1n}),
+   setup:async(owner,id,data)=>{
+    assert.equal(owner,'owner');assert.equal(id,channelId);
+    if(data.step==='status')return {state};
+    reviews++;
+    return {state:'review',approved:true,enough:true,initHash:hash,fee:'0.00002'};
+   },
+   reserve:{require:async()=>vault,call:async()=>{}},lookup:async()=>({stocks:[{address:quote,symbol:pair,bankrPairSupported:true}]}),route:async()=>true});
+  const preview=async(data,to)=>{
+   prepared++;
+   if(state==='verified')assert.equal(to,vault);
+   return {launcher,quote,execution:{expiry:Date.now()+10000,deadlineMs:Date.now()+20000,callHash:hash},predictedToken:token,poolId:hash,message:'Launch'};
+  };
+  for(const status of ['purchase','valuation','approval']){
+   assert.equal((await svc.prepare('owner',input,async()=>({status}))).status,status);
+  }
+  assert.equal(reviews,0);
+  const p=await svc.prepare('owner',input,preview);
+  assert.equal(p.status,'vault-review');assert.equal(p.execution,undefined);
+  await assert.rejects(svc.issue('owner',{channelId,key:p.vaultPlan.ticket}));
+  await assert.rejects(reserveDeployment(db,channelId,quote,hash,launcher,'wrong'));
+  await reserveDeployment(db,channelId,quote,hash,launcher,p.vaultPlan.ticket);
+  await assert.rejects(reserveDeployment(db,channelId,quote,hash,launcher,p.vaultPlan.ticket));
+  assert.equal(await store.channel('owner',{...settings,pair:null,pair_address:null}),null);
+  state='pending';
+  assert.equal((await svc.prepare('owner',input,preview)).status,'vault-pending');
+  assert.equal(prepared,1);
+  state='verified';
+  const final=await svc.prepare('owner',input,preview);
+  assert.ok(final.channelReview);assert.equal(final.execution,undefined);assert.equal(reviews,1);assert.equal(prepared,2);
+  assert.ok((await svc.issue('owner',{channelId,key:final.channelReview})).execution);
+ }finally{await db.close()}
+});

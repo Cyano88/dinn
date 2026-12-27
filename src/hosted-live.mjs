@@ -148,11 +148,12 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
       settings.pair=option.symbol;settings.pair_address=option.address;
      }
     }
-    const channel=await db.channel(owner,settings);
+    let channel=await db.channel(owner,settings);
+    if(post&&channel)channel=await db.channel(owner);
     if(settings&&!channel)return reject(409);
     if(channel?.pair_address&&!channel.token&&local==='/studio/channel'){
      const {approvedReserve}=await import('./channel-reserve.mjs');
-     channel.reserveReady=!!approvedReserve(channel.id,channel.pair_address);
+     channel.reserveReady=!!approvedReserve(channel.id,channel.pair_address)||env.DINN_CHANNEL_VAULTS==='1'||!!(env.PILOT_INIT_HASH&&channel.id===env.PILOT_CHANNEL_ID);
     }
     const result=local==='/studio/channel'?{channel}:channel?await topics(channel.category):{markets:[],stories:[]};
     res.writeHead(200,{'Content-Type':'application/json'});

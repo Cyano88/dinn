@@ -90,7 +90,7 @@ const syncRetry=document.createElement('button');syncRetry.type='button';syncRet
 syncHost.append(syncText,syncRetry);$('draft-sync-controls').append(syncHost);
 async function accountRequest(action,data,id){
  if(user!==id)throw Error('Account changed.');const {getAccessToken}=await import('/auth/entry.js');const token=await getAccessToken();if(user!==id)throw Error('Account changed.');if(!token)throw Error('Sign in again to sync your draft.');
- const response=await fetch('/api/drafts/'+action,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(action==='creator-idea'?120000:['bankr-receipt','channel-recover','channel-issue','vault-pilot'].includes(action)?75000:20000)});const result=await response.json();if(!response.ok){const error=Error(result.error||'Could not sync your draft.');error.status=response.status;throw error;}return result;
+ const response=await fetch('/api/drafts/'+action,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(action==='creator-idea'?120000:['bankr-receipt','channel-recover','channel-issue','vault-pilot','channel-vault'].includes(action)?75000:20000)});const result=await response.json();if(!response.ok){const error=Error(result.error||'Could not sync your draft.');error.status=response.status;throw error;}return result;
 }
 let restoringAccount=false,restoreState='';
 function reflectDraftReadiness(live){
@@ -157,6 +157,11 @@ async function launchFromStudio(channel,recover=false){
   }
   const watch=JSON.parse(read('stock-watch')||'{}');
   const previous=watch.baseCreator;
+  if(previous?.complete&&previous.channelId===channel.id&&previous.quoteAddress===channel.pair_address){
+   view('assistant');
+   setTimeout(()=>{if(owner===user&&epoch===run&&!$('prompt').value&&!chatPendingApproval)submitChoice('Review my Base launch')},0);
+   return;
+  }
   if(previous&&!previous.complete&&previous.channelId!==channel.id)throw Error('Finish or cancel your current token setup in Chat first.');
   const flow={pairKind:'stock',channelId:channel.id,quoteAddress:channel.pair_address,quoteSymbol:channel.pair,
    pairTicker:channel.pair.slice(0,-1),name:channel.name.slice(0,40),description:channel.description||'',step:channel.name.length>=2&&channel.name.length<=40?'symbol':'name'};
@@ -927,11 +932,49 @@ $('chat').onsubmit=async e=>{
     const channelId=!isResearchLaunch&&watch?.baseCreator?.channelId||null;
     const preview=idea?.symbol?await accountRequest('bankr-preview',{...(channelId?{channelId}:{}),...(pairTicker?{ticker:pairTicker}:{}),name:idea.name,symbol:idea.symbol,launcher:account,quoteKind,...(quoteAddress?{quoteAddress}:{}),assets:baseAssets.assets(),...(isResearchLaunch&&watch.launchChainId===8453?{expectedPair:watch.pairAddress}:{}),...(supply?{supply}:{}),...(fdv?{startFdv:fdv}:{}),...(openingPurchase?{openingPurchase}:{})},owner):{message:'Ask for a named token idea to check its Base launch terms.'};
     if(user!==owner||run!==epoch)return;answer=bankrBrief(watch,preview.message,idea,isResearchLaunch&&preview.status==='simulated'?watch.ideaSource:null);
-    if(['purchase','approval','simulated'].includes(preview.status)){
+    if(['purchase','approval','simulated','vault-review'].includes(preview.status)){
      watch={...watch,basePurchase:{wallet:account.toLowerCase(),source:isResearchLaunch?(watch.ideaSource?.url||''):'',symbol:idea.symbol,fdv:preview.startFdv||fdv,amount:openingPurchase,funding:preview.fundingRequired===true,pair:preview.fundingPair}};
      waitingForOpeningDeposit=preview.fundingRequired===true;
      await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
      if(user!==owner||run!==epoch)return;
+    }
+    if(channelId&&preview.vaultPlan){
+     const plan=preview.vaultPlan,wallet=account,connected=provider;
+     const current=()=>owner===user&&run===epoch&&wallet===account&&connected===provider&&walletSource==='embedded';
+     const request=data=>accountRequest('channel-vault',{...data,channelId},owner);
+     const resume=async(body,hash)=>{
+      if(hash)appendChatActionNote(body,'Vault submitted. [View on Base](https://basescan.org/tx/'+hash+')');
+      for(let i=0;i<65&&current();i++){
+       await new Promise(resolve=>setTimeout(resolve,i<3?5000:20000));
+       if(!current())return;
+       if(document.hidden)continue;
+       const state=await request({step:'status'});
+       if(!current())return;
+       if(state.state==='verified'){
+        appendChatActionNote(body,'Community vault ready. Refreshing your launch terms.');
+        setTimeout(()=>{if(current()&&!chatPendingApproval&&!setupBusy&&!controller&&!$('prompt').value)submitChoice('Review my Base launch')},0);
+        return;
+       }
+       if(state.state!=='pending')break;
+      }
+      if(current())appendChatActionNote(body,'Your draft is saved. Say ?review my Base launch? to resume.');
+     };
+     if(preview.status==='vault-review'&&plan.enough){
+      chatPendingApproval={label:'community vault',prompt:'Confirm the one-time setup in your Dinn wallet.',run:async body=>{
+       const {deployReviewed}=await import('../ui/vault-pilot.js');
+       const hash=await deployReviewed(plan,{current,provider:connected,wallet,sendTransaction:walletSendTransaction,request});
+       const storageKey='dinn:vault:'+plan.initHash;
+       try{localStorage.setItem(storageKey,hash)}catch{}
+       await request({step:'record',initHash:plan.initHash,hash});
+       try{localStorage.removeItem(storageKey)}catch{}
+       if(current())void resume(body,hash).catch(()=>{if(current())appendChatActionNote(body,'Your vault was submitted. Say ?review my Base launch? to resume.')});
+      }};
+     }
+     if(preview.status==='vault-pending'||preview.status==='vault-held'){
+      const saved=plan.initHash&&localStorage.getItem('dinn:vault:'+plan.initHash);
+      if(saved)await request({step:'record',initHash:plan.initHash,hash:saved});
+      if(saved||plan.hash)setTimeout(()=>{if(current())void resume(say('Checking your community vault.'),saved||plan.hash).catch(()=>{})},0);
+     }
     }
     if(preview.status==='approval'){
      const current=()=>user===owner&&epoch===run&&account?.toLowerCase()===preview.launcher.toLowerCase();

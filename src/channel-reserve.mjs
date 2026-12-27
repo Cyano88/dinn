@@ -4,11 +4,22 @@ import {decodeFunctionData,isAddressEqual,keccak256,parseAbi,zeroAddress} from '
 import {getBytecode,readContract,getChainId} from 'viem/actions';
 import {verifySplit} from '../campaigns/live-rewards/terms.mjs';
 
-// Only independently reviewed deployments belong here. No browser/env override.
-// Require stock-only fee accrual, approved verifier, immutable runtime and a
-// successful real-ledger rehearsal before pinning a fresh vault to one channel.
-const deployments=Object.freeze([]);
-export const hasLiveReserves=deployments.length>0;
+// Populate only after validating the exact creation transaction and contract roles.
+const deployments=[];
+export let hasLiveReserves=false;
+export async function registerVerifiedVault(sdk,entry,hash,input,deployer){
+ const {receiptCheck}=await import('../campaigns/live-rewards/pilot-checks.mjs');
+ const candidate={...entry,...await receiptCheck(sdk.publicClient,hash,input,deployer)};
+ await verifyVault(sdk,candidate,entry.creator,entry.stock,entry.padId);
+ const prior=deployments.find(d=>d.channelId===entry.channelId||d.address===candidate.address);
+ if(prior){
+  assert(prior.channelId===entry.channelId&&prior.address===candidate.address&&prior.runtimeHash===candidate.runtimeHash);
+  return prior;
+ }
+ deployments.push(Object.freeze(candidate));
+ hasLiveReserves=true;
+ return candidate;
+}
 const base=BANKR_V4_LAUNCH_ADDRESSES.base;
 export const escrow='0x7b231B1700F986E816D6a620521b1Ef828F9966D';
 const escrowHash='0xc587c6c5acaf3cfb9ddc65644794a97bbe5858f26423195f585c24b659c05e3d';

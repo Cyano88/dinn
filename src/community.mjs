@@ -73,9 +73,14 @@ const fields=`p.id,p.handle,p.name,p.avatar,
  exists(select 1 from dinn_community_follows f where f.target=p.id and f.follower=$1) as followed`;
 export const creatorShows=showStore(database);
 export function startLiveRewards(){
- if(!hasLiveReserves||!process.env.DATABASE_URL)return;
+ if(!process.env.DATABASE_URL||!hasLiveReserves&&!process.env.PILOT_CHANNEL_ID&&process.env.DINN_CHANNEL_VAULTS!=='1')return;
  async function cycle(){
-  try{await liveRewards.tick(await database())}catch{console.warn('LIVE gift sync unavailable. Retrying.')}
+  try{
+   const sql=await database();
+   const {restoreVaults}=await import('./vault-pilot.mjs');
+   await restoreVaults(sql,process.env);
+   if(hasLiveReserves)await liveRewards.tick(sql);
+  }catch{console.warn('LIVE gift sync unavailable. Retrying.')}
   setTimeout(cycle,30000).unref();
  }
  void cycle();

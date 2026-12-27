@@ -10,7 +10,7 @@ export async function deployReviewed(plan,{current,provider,wallet,sendTransacti
  }
  if(plan.state!=='review'||!plan.approved||!plan.enough)throw Error('Review the vault again.');
  await validate();
- const fresh=await request({step:'reserve',initHash:plan.initHash,budget:plan.budget});
+ const fresh=await request({step:'reserve',ticket:plan.ticket,initHash:plan.initHash,budget:plan.budget});
  if(fresh.state!=='ready'||fresh.deployer!==plan.deployer||fresh.initHash!==plan.initHash||
     keccak256(fresh.input)!==plan.initHash)throw Error('Review the existing deployment.');
  await validate();
@@ -42,22 +42,6 @@ export function mountVault(root,el,request,context,active){
   timer=setTimeout(()=>{if(live()){if(document.hidden)poll();else void review()}},20000);
  }
  function recordKey(id){return 'dinn:vault:'+id}
- async function record(initHash,hash){
-  try{localStorage.setItem(recordKey(initHash),hash)}catch{}
-  await request({step:'record',initHash,hash});
-  try{localStorage.removeItem(recordKey(initHash))}catch{}
-  show(text('Submitted. Waiting for Base to confirm.'),receipt(hash));poll();
- }
- async function requestDeployment(plan){
-  let hash;
-  try{
-   hash=await deployReviewed(plan,{...context(),request});
-   await record(plan.initHash,hash);
-  }catch{
-   show(text('Deployment paused. Check the existing request before trying again.'),hash?receipt(hash):retry());
-   if(hash)poll();
-  }
- }
  async function review(){
   if(!live())return;
   try{
@@ -65,7 +49,7 @@ export function mountVault(root,el,request,context,active){
    if(!live())return;
    if(p.state==='held'){
     const hash=localStorage.getItem(recordKey(p.initHash));
-    if(hash)return await record(p.initHash,hash);
+    if(hash)return show(text('Resume your launch in Dinn Chat.'),receipt(hash));
     return show(text('A deployment was started. Reconcile the wallet history before another attempt.'),retry());
    }
    if(p.state==='pending'){show(text('Waiting for Base to confirm.'),receipt(p.hash));poll();return}
@@ -78,8 +62,8 @@ export function mountVault(root,el,request,context,active){
    const details=el('details');details.append(el('summary','','Contract details'));
    for(const [name,value] of [['Creator and deployer',p.deployer],['Stock contract',p.stock],['Verifier',p.verifier],['Creation hash',p.initHash]])
     details.append(text(name),el('code','',value));
-   const action=!p.enough?'Add ETH on Base to cover the network fee.':!p.approved?'Waiting for approval of this exact contract.':'';
-   show(list,details,...(action?[text(action),retry()]:[text('Only the network fee is paid. Review it in your wallet before signing.'),button('Review in wallet',()=>requestDeployment(p))]));
+   const action=!p.enough?'Add ETH on Base to cover the network fee.':'Continue in Dinn Chat when you launch your channel token.';
+   show(list,details,text(action));
   }catch(e){show(text(e.status===409?e.message:'Could not verify the vault. Try again.'),retry())}
  }
  show(retry());

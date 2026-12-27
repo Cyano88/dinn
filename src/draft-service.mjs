@@ -22,10 +22,10 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
   pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});
   return (await pending).findings(id);
  },async handle(req,path,data){
-  if(!['/api/drafts/vault-pilot','/api/drafts/policy-status','/api/drafts/policy-accept','/api/drafts/get','/api/drafts/save','/api/drafts/records','/api/drafts/record','/api/drafts/creator-idea','/api/drafts/channel-issue','/api/drafts/channel-recover','/api/drafts/bankr-preview','/api/drafts/bankr-pairs','/api/drafts/bankr-register','/api/drafts/bankr-receipt','/api/drafts/open-idea'].includes(path))return {status:404,body:{error:'Unknown draft action.'}};
+  if(!['/api/drafts/channel-vault','/api/drafts/vault-pilot','/api/drafts/policy-status','/api/drafts/policy-accept','/api/drafts/get','/api/drafts/save','/api/drafts/records','/api/drafts/record','/api/drafts/creator-idea','/api/drafts/channel-issue','/api/drafts/channel-recover','/api/drafts/bankr-preview','/api/drafts/bankr-pairs','/api/drafts/bankr-register','/api/drafts/bankr-receipt','/api/drafts/open-idea'].includes(path))return {status:404,body:{error:'Unknown draft action.'}};
   if(!enabled())return {status:503,body:{error:'Account draft storage is unavailable.'}};
   const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token||token.length>12000)return {status:401,body:{error:'Sign in to sync your draft.'}};
-  if(Object.keys(data).some(k=>!(path.endsWith('/vault-pilot')?['step','initHash','hash','budget']:path.endsWith('/policy-accept')?['owner','version','terms','privacy']:path.endsWith('/save')?['revision','data']:path.endsWith('/record')?['key','revision','value']:path.endsWith('/open-idea')?['id']:path.endsWith('/bankr-receipt')?['hash','token','poolId','launcher','quote','callHash']:path.endsWith('/bankr-register')?['address']:path.endsWith('/bankr-pairs')?['ticker','expectedPair']:path.endsWith('/channel-issue')?['channelId','key']:path.endsWith('/channel-recover')?['channelId','hash']:path.endsWith('/bankr-preview')?['channelId','ticker','name','symbol','launcher','startFdv','supply','expectedPair','quoteKind','quoteAddress','assets','openingPurchase']:path.endsWith('/creator-idea')?['ticker','url']:[]).includes(k)))return {status:400,body:{error:'Unexpected draft request field.'}};
+  if(Object.keys(data).some(k=>!(path.endsWith('/channel-vault')?['channelId','step','initHash','budget','hash','ticket']:path.endsWith('/vault-pilot')?['step','initHash','hash','budget']:path.endsWith('/policy-accept')?['owner','version','terms','privacy']:path.endsWith('/save')?['revision','data']:path.endsWith('/record')?['key','revision','value']:path.endsWith('/open-idea')?['id']:path.endsWith('/bankr-receipt')?['hash','token','poolId','launcher','quote','callHash']:path.endsWith('/bankr-register')?['address']:path.endsWith('/bankr-pairs')?['ticker','expectedPair']:path.endsWith('/channel-issue')?['channelId','key']:path.endsWith('/channel-recover')?['channelId','hash']:path.endsWith('/bankr-preview')?['channelId','ticker','name','symbol','launcher','startFdv','supply','expectedPair','quoteKind','quoteAddress','assets','openingPurchase']:path.endsWith('/creator-idea')?['ticker','url']:[]).includes(k)))return {status:400,body:{error:'Unexpected draft request field.'}};
   if(path.endsWith('/save')){if(!Number.isSafeInteger(data.revision)||data.revision<0)return {status:400,body:{error:'Invalid draft revision.'}};try{data={revision:data.revision,data:validateDraft(data.data)};}catch(e){return {status:400,body:{error:e.message}};}}
   // Local development forwards the verified user's bearer token to this app's hosted API.
   // It never opens the production database to the browser or to the local network.
@@ -46,6 +46,7 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
   }
   if(await needsAcceptance(owner))return {status:428,body:{error:'Review the current terms to continue.'}};
   if(path.endsWith('/vault-pilot')){
+   if(data.step!=='review')return {status:403,body:{error:'Continue in your channel launch.'}};
    try{
     const {liveOperatorId}=await import('./waitlist.mjs');
     if(env.DINN_HOSTED_LIVE!=='1'||await liveOperatorId(token)!==owner)return {status:403,body:{error:'Private deployment.'}};
@@ -65,13 +66,20 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
      await recordBankr({...item,pageOwner:website?owner:null,website,logo:currentLogoUrl(logo)});
   }
   let channelService;
-  if(path.endsWith('/channel-issue')||path.endsWith('/channel-recover')||path.endsWith('/bankr-preview')&&'channelId' in data){
+  if(path.endsWith('/channel-vault')||path.endsWith('/channel-issue')||path.endsWith('/channel-recover')||path.endsWith('/bankr-preview')&&'channelId' in data){
    if(typeof data.channelId!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(data.channelId))return {status:400,body:{error:'Choose your channel.'}};
    const {liveOperatorId}=await import('./waitlist.mjs');
    if(env.DINN_HOSTED_LIVE!=='1'||await liveOperatorId(token)!==owner)return {status:403,body:{error:'Sign in to Creator Studio.'}};
-   const {creatorShows,channelOwnerWallet}=await import('./community.mjs');
+   const {creatorShows,channelOwnerWallet,pilotDatabase}=await import('./community.mjs');
    const {channelLaunchService}=await import('./channel-launch.mjs');
-   channelService=channelLaunchService({store:creatorShows,wallet:channelOwnerWallet,env});
+   const enabled=env.DINN_CHANNEL_VAULTS==='1'||data.channelId===env.PILOT_CHANNEL_ID;
+   const setup=enabled?(await import('./vault-pilot.mjs')).automaticVault(await pilotDatabase(),env,channelOwnerWallet):null;
+   if(path.endsWith('/channel-vault')){
+    if(!setup||!['reserve','record','status'].includes(data.step))return {status:403,body:{error:'Channel setup unavailable.'}};
+    try{return {status:200,body:await setup(owner,data.channelId,data)}}
+    catch(e){return {status:409,body:{error:e.pilot?e.message:'Review your channel launch again.'}}}
+   }
+   channelService=channelLaunchService({store:creatorShows,wallet:channelOwnerWallet,env,setup});
    if(!path.endsWith('/bankr-preview')){
     try{return {status:200,body:path.endsWith('/channel-issue')?await channelService.issue(owner,data):await channelService.recover(owner,data,publishReceipt)}}
     catch(e){return {status:409,body:{error:e.channelError?e.message:'Could not verify your channel launch. Check Creator Studio before retrying.'}}}
@@ -95,7 +103,7 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
   }
   if(path.endsWith('/bankr-preview')){
    try{const {bankrLaunchPreview}=await import('./bankr-launch-preview.mjs');const preview=async (data,viewerVault)=>await bankrLaunchPreview(data,{env,viewerVault,publishMetadata:async fields=>{pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});const {publishProjectMetadata}=await import('./bankr-project-metadata.mjs');return publishProjectMetadata(await pending,env,fields);}});return {status:200,body:channelService?await channelService.prepare(owner,data,preview):await preview(data)};}
-   catch(e){if(e.channelError)return {status:409,body:{error:e.message}};return {status:503,body:{error:'Dinn could not verify the Bankr launch terms on Base. Try again shortly.'}};}
+   catch(e){if(e.channelError||e.pilot)return {status:409,body:{error:e.message}};return {status:503,body:{error:'Dinn could not verify the Bankr launch terms on Base. Try again shortly.'}};}
   }
   if(path.endsWith('/bankr-pairs')){
    try{const {bankrPairOptions}=await import('./bankr-launch-preview.mjs');return {status:200,body:await bankrPairOptions(data,{env})};}

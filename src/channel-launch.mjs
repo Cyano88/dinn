@@ -2,7 +2,7 @@ import {reservePolicy} from './channel-reserve.mjs';
 import {randomUUID} from 'node:crypto';
 import {createLaunchClient} from '@bankr/launch-sdk';
 import {getBlock,getBytecode,getLogs} from 'viem/actions';
-import {zeroAddress,parseAbiItem} from 'viem';
+import {zeroAddress,parseAbiItem,getContractAddress} from 'viem';
 import {serverRpcUrl} from './rpc-config.mjs';
 import {baseStockLookup} from './base-stock-data.mjs';
 import {checkRoute} from './live-pairs.mjs';
@@ -37,7 +37,7 @@ export async function findMint(review,client){
  return {state:'pending',hash:logs[0]?.transactionHash};
 }
 
-export function channelLaunchService({store,wallet,env,client,reserve=reservePolicy,lookup=baseStockLookup,route=checkRoute,check=checkBankrReceipt,discover=findMint,block=getBlock}){
+export function channelLaunchService({store,wallet,env,client,setup,reserve=reservePolicy,lookup=baseStockLookup,route=checkRoute,check=checkBankrReceipt,discover=findMint,block=getBlock}){
  const sdk=()=>client??=createLaunchClient({chain:'base',rpcUrl:serverRpcUrl(8453,env)});
  async function verifyPair(address,symbol){
   const found=(await lookup({address})).stocks.find(s=>s.address===address&&s.symbol===symbol);
@@ -51,6 +51,25 @@ export function channelLaunchService({store,wallet,env,client,reserve=reservePol
   if(data.quoteKind!=='stock'||data.quoteAddress?.toLowerCase()!==channel.pair_address||
      data.ticker+'c'!==channel.pair)fail(changed);
   if(!data.launcher||await wallet(owner)!==data.launcher.toLowerCase())fail('Switch to your Dinn wallet to launch your channel token.');
+  if(setup&&!channel.viewer_vault){
+   const status=await setup(owner,channel.id,{step:'status'});
+   if(['pending','held','failed'].includes(status.state))return {status:'vault-'+status.state,vaultPlan:status,message:status.state==='pending'?'Your community vault is confirming on Base. I?ll continue once it?s ready.':status.state==='held'?'A vault request is already open. Check your Dinn wallet before continuing.':'Vault setup failed. Your token has not launched.'};
+   if(status.state==='new'){
+    // Only simulate until the creator has chosen every launch term.
+    const nonce=await sdk().publicClient.getTransactionCount({address:data.launcher,blockTag:'pending'});
+    const predicted=getContractAddress({from:data.launcher,nonce:BigInt(nonce)});
+    const draft=await preview({...data,expectedPair:channel.pair_address},predicted);
+    if(!draft.execution)return draft;
+    if(draft.launcher?.toLowerCase()!==data.launcher.toLowerCase()||draft.quote?.toLowerCase()!==channel.pair_address)fail(changed);
+    const plan=await setup(owner,channel.id,{step:'review'});
+    if(plan.state!=='review')fail(busy);
+    if(!plan.approved)return {status:'reserve-unavailable',message:'Your launch draft is saved. Community vault setup is not open yet.'};
+    const review={kind:'vault',key:randomUUID(),initHash:plan.initHash,expiry:Date.now()+180000};
+    if(!await store.stageLaunch(owner,channel.id,channel.pair_address,review))fail(busy);
+    return {status:'vault-review',vaultPlan:{...plan,ticket:review.key},startFdv:draft.startFdv,
+     message:'Before launching '+data.symbol+', Dinn sets up a community vault for 50% of your net creator fees. This locks your channel to '+channel.pair+'.\n\nOne-time setup fee on Base: about '+Number(plan.fee).toFixed(9)+' ETH. '+(plan.enough?'Approve setup? You?ll review the token launch separately. The setup fee is spent even if you stop afterward.':'Add ETH on Base, then review your launch again.')};
+   }
+  }
   const vault=await reserve.require(channel.id,data.launcher,channel.pair_address,sdk,env);
   if(!vault)return {status:'reserve-unavailable',message:'Your channel token is still a draft. Launching opens once the 50% viewer reserve is verified. You can stream without a token.'};
   const result=await preview({...data,expectedPair:channel.pair_address},vault);
@@ -71,7 +90,7 @@ export function channelLaunchService({store,wallet,env,client,reserve=reservePol
  async function issue(owner,{channelId,key}){
   const row=await store.launchReview(owner,channelId);
   if(row?.pending)fail(busy);
-  if(!row?.review||row.review.key!==key||row.token||await wallet(owner)!==row.review.launcher)fail(changed);
+  if(!row?.review||row.review.kind==='vault'||row.review.key!==key||row.token||await wallet(owner)!==row.review.launcher)fail(changed);
   if(!row.review.vault||await reserve.require(channelId,row.review.launcher,row.review.quote,sdk,env)!==row.review.vault)fail('The viewer reserve needs verification. Reopen Creator Studio.');
   await reserve.call(row.review,env.DINN_BANKR_BASE_LAUNCHPAD_ID);
   await verifyPair(row.review.quote,row.review.quoteSymbol);

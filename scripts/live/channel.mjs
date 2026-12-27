@@ -146,7 +146,7 @@ export function mountChannel(root,prepare){
  const stockSection=node('section','channelStock');
  const stockHeading=node('div','stockHeading');
  stockHeading.append(node('h3','','Channel stock'),node('span','','Optional'));
- const stockHelp=node('p','stockHelp','You can stream without a token. Choose or change your stock pair before launch.');
+ const stockHelp=node('p','stockHelp','You can stream without a token. Choose your pair before setting up your community vault.');
  stockSection.append(stockHeading,stockHelp,panel);
  editor.append(label,focus,bio,stockSection,controls);
  const topics=button('',()=>{
@@ -229,7 +229,8 @@ export function mountChannel(root,prepare){
   const id=++generation;
   choices=[];expanded=false;stockHeading.querySelector('button')?.remove();
   selected=Number(category.value)===channel?.category?channel.pair_address:null;
-  panel.hidden=!!channel?.token;
+  panel.hidden=!!(channel?.token||channel?.vault_started);
+  if(channel?.vault_started&&!channel.token){stockHeading.lastChild.textContent='Locked';stockHelp.textContent='Your community vault uses '+channel.pair+'. Continue your launch in Dinn Chat.';return}
   if(panel.hidden){stockHeading.lastChild.textContent='Locked';stockHelp.textContent='Your token is paired with '+channel.pair+'. This can’t change after launch.';return}
   const placeholder=node('div','pairLoading channelSkeleton');
   placeholder.setAttribute('aria-label','Checking stock pairs');
@@ -274,7 +275,7 @@ export function mountChannel(root,prepare){
    change.hidden=true;
    editor.hidden=false;feed.hidden=true;top.replaceChildren(node('h2','','Edit channel'));
    name.value=channel.name;category.value=String(channel.category);about.value=channel.description||'';
-   category.disabled=!!channel.token;
+   category.disabled=!!(channel.token||channel.vault_started);
    note.textContent='';
    void recommend();name.focus();
   });
