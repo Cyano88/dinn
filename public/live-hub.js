@@ -37,6 +37,18 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   studioObserver?.disconnect();clearTimeout(studioTimeout);
   studioShell.remove();root.classList.remove('opening');root.removeAttribute('aria-busy');
  }
+ async function channelRead(url,options,run){
+  for(const delay of [600,1400,2600,0]){
+   if(run!==version||owner!==getOwner())throw Error();
+   try{
+    const response=await fetch(url,{...options,cache:'no-store',signal:AbortSignal.timeout(9000)});
+    if(!delay||![502,503,504].includes(response.status))return response;
+   }catch(error){
+    if(!delay||!(error instanceof TypeError)||!navigator.onLine)throw error;
+   }
+   await new Promise(resolve=>setTimeout(resolve,delay));
+  }
+ }
  async function myShows(run,keep=false){
   clearTimeout(archiveTimer);
   if(run!==version||!mineOpen)return;
@@ -51,11 +63,14 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    status.replaceChildren(shimmer('shows-loading','caption'),actions);
   },180);
   try{
-   if(!await access(true)||run!==version)throw Error();
-   const [info,schedule]=await Promise.all(['shows','schedule'].map(async name=>{
-    const res=await fetch('/live/studio/'+name+(name==='shows'?'?catalogue=1':''),{signal:AbortSignal.timeout(9000)});
+   if(!await access(true,run)||run!==version)throw Error();
+   const [catalogueResult,scheduleResult]=await Promise.allSettled(['shows','schedule'].map(async name=>{
+    const res=await channelRead('/live/studio/'+name+(name==='shows'?'?catalogue=1':''),{},run);
     if(!res.ok)throw Error();return res.json();
    }));
+   if(run!==version||owner!==getOwner())return;
+   const info=catalogueResult.value,schedule=scheduleResult.value;
+   if(!info&&!schedule)throw Error();
    if(run!==version)return;
    const wasOpen=keep&&!!program.sections.querySelector('.archived-shows[open]');
    program.sections.replaceChildren();
@@ -66,7 +81,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     const heading=el('h2','',discard?'Delete this show?':restore?'Restore this show?':'Archive this show?');
     heading.id='show-review-title';
     const scheduled=schedule.events.some(e=>e.showId===item.id);
-    const active=info.current?.showId===item.id;
+    const active=info?.current?.showId===item.id;
     const message=discard?'This removes all episodes, follows and reminders for this show. Shared links will stop working. You can’t undo this.':restore?'This show will be available in Creator Studio again.':active?'End the stream before removing this show.':scheduled?'Cancel the scheduled episodes first.':'Restore it within 48 hours. After that, the show, episodes, follows and reminders are permanently deleted.';
     const keep=el('button','',active||scheduled?'Close':'Cancel'),confirmAction=el('button','',discard?'Delete permanently':restore?'Restore show':'Archive show');
     const error=el('p','');error.setAttribute('role','alert');
@@ -152,7 +167,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
      for(const e of entries){
       const line=el('div','series-entry');
       const time=new Date(e.starts).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
-      const label=info.current?.showId===item.id&&info.current?.eventId===e.id?'Live':e.state==='scheduled'?(e.starts<Date.now()-900000?'Start time passed':'Scheduled'):'Aired';
+      const label=info?.current?.showId===item.id&&info.current?.eventId===e.id?'Live':e.state==='scheduled'?(e.starts<Date.now()-900000?'Start time passed':'Scheduled'):'Aired';
       line.append(el('b','','E'+e.episode+' · '+e.title),el('span','',label+' · '+time+(e.listed?'':' · Link only')));
       if(e.replay){const replay=el('a','','Watch replay');replay.href=e.replay;replay.target='_blank';replay.rel='noopener';line.append(replay)}
       season.append(line);
@@ -184,7 +199,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
      if(!episode&&!archived){
       const edit=el('button','','Edit show');edit.onclick=()=>editShow(item);tile.append(edit);
      }
-     if(!episode){
+     if(!episode&&schedule&&info){
       const remove=el('button','',archived?'Restore':'Archive');
       remove.onclick=()=>changeVisibility(item,archived);tile.append(remove);
       if(archived){
@@ -202,11 +217,11 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
      program.sections.append(details);
     }else program.sections.append(el('h2','',title),row);
    };
-   group('Upcoming',schedule.events,true);group('Shows',info.shows,false);
-   const archived=schedule.archived||[];
+   group('Upcoming',schedule?.events||[],true);group('Shows',info?.shows||[],false);
+   const archived=schedule?.archived||[];
    group('Archived shows',archived,false,true);
 
-   const clockOffset=Number.isFinite(schedule.serverNow)?schedule.serverNow-Date.now():0;
+   const clockOffset=Number.isFinite(schedule?.serverNow)?schedule.serverNow-Date.now():0;
    function countdown(){
     if(run!==version||!mineOpen||owner!==getOwner())return;
     const now=Date.now()+clockOffset;
@@ -231,6 +246,11 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     }
    }
    countdown();
+   if(!info||!schedule){
+    const retry=el('button','','Try again');retry.onclick=()=>myShows(run,true);
+    status.replaceChildren(el('strong','',info?'Could not load scheduled and archived shows.':'Could not load your channel.'),retry);
+    return;
+   }
    const plan=el('button','plan-show','Schedule a show');plan.onclick=()=>prepare(plan,'plan','new');
    const start=el('button','start-show',!info.channel?'Create channel':info.shows.length?'New show':'Create your first show');
    start.onclick=()=>prepare(start);
@@ -243,7 +263,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   }catch{
    if(run!==version)return;
    const retry=el('button','','Try again');retry.onclick=()=>myShows(run);
-   status.replaceChildren(el('strong','','Could not load your shows.'),retry);
+   status.replaceChildren(el('strong','','Could not connect to My channel.'),retry);
   }finally{
    clearTimeout(delay);
    if(run===version)status.removeAttribute('aria-busy');
@@ -348,11 +368,11 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  };
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&root.classList.contains('expanded'))collapse()});
  let loader,updated=0,timer,request,frame,version=0,scroll=0,signature='',last='',active=false;
- async function access(open){
+ async function access(open,run=version){
   const {getAccessToken}=await import('/auth/entry.js');
   const token=await getAccessToken();
   if(!token)return false;
-  const r=await fetch('/live/access',{method:open?'POST':'GET',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000)});
+  const r=await channelRead('/live/access',{method:open?'POST':'GET',headers:{Authorization:'Bearer '+token}},run);
   return r.ok&&(open||(await r.json()).allowed===true);
  }
  function updateCard(r,a){

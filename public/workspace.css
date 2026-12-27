@@ -679,7 +679,20 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
  .sidebar .nav{white-space:nowrap;flex-shrink:0}
  .rail-toggle{display:grid;place-items:center;position:absolute;right:12px;top:24px;border:none;background:none;width:38px;height:38px;border-radius:10px;color:#536258}
  .rail-toggle:hover{background:#e9efea}
- .rail-toggle svg{display:block}
+ .rail-toggle svg{display:block;width:24px;height:24px;stroke-width:1.85;overflow:visible}
+ .rail-closed .rail-toggle svg{transform:scaleX(-1)}
+ .rail-toggle path:nth-child(2){opacity:.78}
+ .rail-toggle path:nth-child(3){opacity:.56}
+ @media(prefers-reduced-motion:no-preference){
+  .rail-toggle path{animation:dinnRailGlide .64s cubic-bezier(.22,.75,.26,1) .28s 1}
+  .rail-toggle path:nth-child(2){animation-delay:.21s}
+  .rail-toggle path:nth-child(3){animation-delay:.14s}
+ }
+ @keyframes dinnRailGlide{
+  0%{transform:translateX(0)}
+  42%{transform:translateX(-3px);opacity:1}
+  100%{transform:translateX(0)}
+ }
  #workspace.rail-closed{grid-template-columns:74px minmax(0,1fr)}
  #workspace.rail-closed .sidebar{padding-inline:12px}
  .rail-closed .sidebar .brand{visibility:hidden}
