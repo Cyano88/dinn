@@ -16,29 +16,40 @@ function browse(item,episodes,current){
  dialog.setAttribute('aria-label',item.title+' episodes');
  close.onclick=()=>dialog.close();
  top.append(make('h2','',item.title),close);
- const selector=make('select'),list=make('div','episode-list');
+ const seasons=[...new Set(episodes.map(e=>e.season))];
+ const tools=make('div','season-tools'),count=make('small'),list=make('div','episode-list');
+ const selector=make('select');
  selector.setAttribute('aria-label','Season');
- for(const season of new Set(episodes.map(e=>e.season)))selector.add(new Option('Season '+season,season));
+ for(const season of seasons)selector.add(new Option('Season '+season,season));
+ const active=episodes.find(e=>e.live);
+ if(active)selector.value=String(active.season);
+ tools.append(seasons.length>1?selector:make('b','','Season '+seasons[0]),count);
  const render=()=>{
+  const visible=episodes.filter(e=>e.season===Number(selector.value));
   list.replaceChildren();
-  for(const e of episodes.filter(e=>e.season===Number(selector.value))){
-   const live=current?.eventId===e.id||e.live;
+  count.textContent=visible.length+(visible.length===1?' episode':' episodes');
+  for(const e of visible){
+   const live=!!e.live,connecting=!live&&(e.active||current?.eventId===e.id);
    const scheduled=e.state==='scheduled';
-   const replay=!live&&!scheduled&&e.replay;
-   const label=live?'Live now':scheduled?(Number(e.starts)<Date.now()-900000?'Start time passed':'Scheduled'):replay?'Watch replay':'Aired';
-   const line=make('a','episode-row');
-   line.href=replay||'/live/shows/'+e.id;
-   if(replay){line.target='_blank';line.rel='noopener noreferrer'}
-   const box=picture(item.title,e.cover?media(e.id,'cover'):item.artwork?media(item.id,'artwork'):null);
+   const replay=!live&&!connecting&&!scheduled&&e.replay;
+   const left=Number(e.starts)-Date.now();
+   const label=live?'Live now':connecting?'Connecting':scheduled?(left<=-900000?'Start time passed':left<=0?'Starting soon':'Scheduled'):replay?'Watch replay':'Replay unavailable';
+   const line=make(live||connecting||scheduled||replay?'a':'article','episode-row');
+   if(line.tagName==='A')line.href=replay||'/live/shows/'+e.id;
+   if(replay){line.target='_blank';line.rel='noopener noreferrer';line.title='Watch replay on Twitch'}
+   const inherited=item.artwork&&e.customCover===false;
+   const box=picture(item.title,!inherited&&e.cover?media(e.id,'cover'):item.artwork?media(item.id,'artwork'):null);
    const details=make('div','episode-info');
-   const date=new Date(Number(e.starts)).toLocaleString(undefined,{dateStyle:'medium',...(scheduled?{timeStyle:'short'}:{})});
-   details.append(make('b','','E'+String(e.episode).padStart(2,'0')+' \u00b7 '+e.title),make('span','',date+(e.listed===false?' \u00b7 Link only':'')),make('strong',live?'on-air':'',label));
+   const date=new Date(Number(e.starts)).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',...(scheduled?{hour:'numeric',minute:'2-digit'}:{})});
+   const meta=make('span','episode-meta','S'+String(e.season).padStart(2,'0')+' \u00b7 EP '+String(e.episode).padStart(2,'0')+(e.listed===false?'  \u00b7 Link only':''));
+   const status=make('strong',live?'on-air':replay?'replay':scheduled||connecting?'upcoming':'ended',label);
+   details.append(meta,make('b','',e.title),make('span','episode-date',date),status);
    line.append(box,details);list.append(line);
   }
-  dialog.scrollTop=0;
+  list.scrollTop=0;
  };
  selector.onchange=render;
- dialog.append(top,selector,list);render();
+ dialog.append(top,tools,list);render();
  dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
 }
 export function showTile(tile,item,{current,action,edit,archive,follow}={}){

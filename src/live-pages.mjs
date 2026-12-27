@@ -66,7 +66,7 @@ export async function calendarRoute({req,res,path,site,post,shows,replays,sessio
    const channel=await store.publicCatalogue(id);
    if(!channel){reject();return true}
    if(replays)await replays(store,channel.shows,rooms.activeEvent,null,id).catch(()=>{});
-   for(const show of channel.shows)for(const ep of show.episodes)ep.live=!!rooms.liveEvent?.(ep.id);
+   for(const show of channel.shows)for(const ep of show.episodes){ep.live=!!rooms.liveEvent?.(ep.id);ep.active=!!rooms.activeEvent?.(ep.id)}
    return send(channel);
   }
   if(kind==='artwork'){

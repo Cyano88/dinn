@@ -11,7 +11,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.route('**/*',r=>{
   const path=new URL(r.request().url()).pathname;
   if(path==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('public/index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')});
-  if(path==='/live/studio/shows')return r.fulfill({json:{channel:{name:'Dinn Insider'},shows:[{id:'weekly',title:'Dinn Weekly',artwork:true,synopsis:'Inside Dinn. Every week.',followers:1200,episodes:[{id:'one',season:1,episode:1,title:'Meet the team',state:'started',listed:true,starts:Date.now()-9000000,cover:true,replay:'https://www.twitch.tv/videos/12345'},{id:'two',season:2,episode:1,title:'Inside the build',state:'scheduled',listed:true,starts:Date.now()+9000000,cover:true}]},{id:'test',title:'Stock Spotlight',episodes:[],followers:0}]}});
+  if(path==='/live/studio/shows')return r.fulfill({json:{channel:{name:'Dinn Insider'},shows:[{id:'weekly',title:'Dinn Weekly',artwork:true,synopsis:'Inside Dinn. Every week.',followers:1200,episodes:[{id:'extra',season:1,episode:2,title:'Behind the scenes',state:'started',listed:false,starts:Date.now()-3600000,cover:true,customCover:false},{id:'one',season:1,episode:1,title:'Meet the team',state:'started',listed:true,starts:Date.now()-9000000,cover:true,replay:'https://www.twitch.tv/videos/12345'},{id:'two',season:2,episode:1,title:'Inside the build',state:'scheduled',listed:true,starts:Date.now()+9000000,cover:true}]},{id:'test',title:'Stock Spotlight',episodes:[],followers:0}]}});
   if(path==='/live/studio/schedule')return r.fulfill({json:r.request().method()==='POST'?{image:'data:image/jpeg;base64,'+art.toString('base64')}:{events:[],archived:[],serverNow:Date.now()}});
   if(path.endsWith('/artwork')||path.endsWith('/cover'))return r.fulfill({contentType:'image/jpeg',body:art});
   if(path==='/live/access')return r.fulfill({json:{allowed:true}});
@@ -33,6 +33,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  });
  await page.getByRole('button',{name:'My channel',exact:true}).last().click();
  await page.locator('.show-picture.stacked').waitFor();
+ if(process.env.COVER_FIXTURE){
+  const covers=await page.evaluate(async()=>{
+   const {typesetCover}=await import('/scripts/live/artwork.mjs');
+   const image=new Image();image.src='/live/shows/weekly/artwork';await image.decode();
+   return [typesetCover(image,{title:'Dinn Weekly'}),typesetCover(image,{title:'Meet the team',series:'Dinn Weekly',season:1,episode:1})];
+  });
+  await page.route('**/live/shows/*/*',r=>r.fulfill({contentType:'image/jpeg',body:Buffer.from(covers[Number(r.request().url().endsWith('/one/cover'))].split(',')[1],'base64')}));
+ }
  const shot=async name=>{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.show-tile,dialog[open]')].every(n=>n.getBoundingClientRect().right<=innerWidth+1)),true);
   await page.screenshot({path:'output/'+name+width+'.png'});
@@ -42,6 +50,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.getByText('Scheduled',{exact:true}).waitFor();
  await page.locator('.show-library select').selectOption('1');
  await page.getByText('Watch replay').waitFor();
+ await page.locator('.episode-row img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+ assert.equal(await page.locator('article.episode-row').innerText().then(t=>t.includes('Replay unavailable')),true);
+ assert.equal(await page.locator('article.episode-row img').getAttribute('src'),'/live/shows/weekly/artwork');
+ assert.equal(await page.locator('a.episode-row').getAttribute('href'),'https://www.twitch.tv/videos/12345');
  await shot('episodes');
  await page.keyboard.press('Escape');
  await page.locator('.show-options summary').first().click();

@@ -166,6 +166,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
     const db=await shows();
     const list=await (db.catalogue?db.catalogue(owner):db.list(owner));
     if(new URL(req.url,site).searchParams.has('catalogue'))await twitch.replays(db,list,rooms.activeEvent,owner).catch(()=>{});
+    for(const show of list)for(const ep of show.episodes||[])ep.live=!!rooms.liveEvent(ep.id);
     const identity=await db.channel?.(owner);
     const channel=identity?{name:identity.name,category:identity.category,pair:identity.pair,token:identity.token,earnings:!!identity.viewer_vault,description:identity.description}:null;
     const gifts=!identity?.token&&await canGift(owner).catch(()=>false);
