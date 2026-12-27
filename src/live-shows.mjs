@@ -1,4 +1,4 @@
-import {calendar,calendarSchema} from './live-calendar.mjs';
+import {calendar,calendarSchema,image} from './live-calendar.mjs';
 import {randomUUID} from 'node:crypto';
 
 // A show outlives any one broadcast. Never persist stream keys or private invite links.
@@ -155,15 +155,17 @@ export function showStore(database,now=Date.now){
    const result=await sql.query("UPDATE dinn_live_shows s SET archived=$3,expires_at=CASE WHEN $3 THEN now()+interval '48 hours' ELSE NULL END WHERE ($3 OR s.expires_at>now()) AND s.owner=$1 AND s.id=$2 AND s.archived<>$3 AND NOT EXISTS(SELECT 1 FROM dinn_live_events e WHERE e.show_id=s.id AND e.state='scheduled') RETURNING id",[owner,id,archived]);
    return !!result.rows.length;
   },
-  async start(owner,{id,title,category}){
+  async start(owner,{id,title,category,showCover,publish=false}){
    if(!owner||!title||title.length>58||!Number.isInteger(category))return null;
    if(id&&!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id))return null;
    const sql=await db();
+   const artwork=await image(showCover);
+   if(publish&&!artwork&&(!id||!await this.artwork(id,owner)))throw Object.assign(Error('Add a show cover before going live.'),{status:400});
    const result=id?await sql.query(
-    'UPDATE dinn_live_shows SET last_live=now() WHERE owner=$1 AND id=$2 AND category=$3 AND NOT archived RETURNING id,title,category',
-    [owner,id,category]):await sql.query(
-    'INSERT INTO dinn_live_shows(id,owner,title,category) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id,title,category',
-    [randomUUID(),owner,title,category]);
+    'UPDATE dinn_live_shows SET last_live=now(),artwork=coalesce(artwork,$4) WHERE owner=$1 AND id=$2 AND category=$3 AND NOT archived RETURNING id,title,category',
+    [owner,id,category,artwork]):await sql.query(
+    'INSERT INTO dinn_live_shows(id,owner,title,category,artwork) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id,title,category',
+    [randomUUID(),owner,title,category,artwork]);
    return result.rows[0]||null;
   }
  };

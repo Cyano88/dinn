@@ -1,3 +1,5 @@
+import sharp from 'sharp';
+const showCover='data:image/jpeg;base64,'+(await sharp({create:{width:32,height:18,channels:3,background:'#184738'}}).jpeg().toBuffer()).toString('base64');
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
@@ -155,13 +157,13 @@ test('creator and viewer: reminder survives startup, disconnection and reconnect
   const start=await call('/live/twitch/start',{cookie,body:{}});
   const state=new URL(JSON.parse(start.body).url).searchParams.get('state');
   const linked=await call('/live/twitch/callback?code=demo&state='+state,{cookie:cookie+'; '+start.cookie});
-  assert.equal((await call('/live/studio/schedule',{cookie,body:{action:'create',title:'Test',starts:now+600000,category:0,listed:false}})).status,409);
+  assert.equal((await call('/live/studio/schedule',{cookie,body:{action:'create',showCover,title:'Test',starts:now+600000,category:0,listed:false}})).status,409);
   await store.channel('host',{name:'Test channel',category:0});
   const alerts=()=>store.alerts('viewer',call.router.liveEvent,[],call.router.activeEvent);
   const read=async path=>JSON.parse((await call(path)).body);
   for(const listed of [false,true]){
    const title=listed?'Friday':'Thursday';
-   const created=await call('/live/studio/schedule',{cookie,body:{action:'create',title,category:0,listed,starts:now+600000}});
+   const created=await call('/live/studio/schedule',{cookie,body:{action:'create',showCover,title,category:0,listed,starts:now+600000}});
    assert.equal(created.status,200);
    const {id,showId}=JSON.parse(created.body);
    const status=()=>read('/live/shows/'+id+'/status');

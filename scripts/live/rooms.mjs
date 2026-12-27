@@ -145,7 +145,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   if(post){
    try{
     let raw='';req.setEncoding('utf8');
-    for await(const chunk of req){raw+=chunk;if(raw.length>2048)return reply(413)}
+    for await(const chunk of req){raw+=chunk;if(raw.length>(owner&&host&&req.url==='/rooms/start'?2250000:2048))return reply(413)}
     data=JSON.parse(raw);
     if(!data||typeof data!=='object')return reply(400);
    }catch{return reply(400)}
@@ -206,19 +206,19 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
      const season=Number(data.season||1);
      const showName=clean(data.showName||title,58);
      if(!showName||!Number.isInteger(season)||season<1||season>999||(!data.showId&&season!==1))return reply(400);
-     const saved=await host.save({id:data.showId,title:showName,category:data.category});
+     const saved=await host.save({publish:true,showCover:data.showCover,id:data.showId,title:showName,category:data.category});
      if(!saved)return reply(409,{error:'Choose an existing show or use a different show name.'});
      if(!host.valid()||!room.readStatus.snapshot()||rooms.size>=10)return reply(409);
      if(host.startEvent){
       const {streamId,broadcaster}=room.readStatus.snapshot();
-      const event=await host.startEvent({id:data.eventId,showId:saved.id,title,season,listed:room.listed,revision:data.revision,streamId,broadcaster});
+      const event=await host.startEvent({cover:data.cover,id:data.eventId,showId:saved.id,title,season,listed:room.listed,revision:data.revision,streamId,broadcaster});
       if(!event)return reply(409,{error:'Schedule changed. Reopen Studio before going live.'});
       room.show.eventId=event.id;
      }
      room.owner=host.owner;room.category=data.category;
      room.show.showId=saved.id;
      room.show.showName=saved.title;
-    }catch{return reply(503,{error:'Could not save your show. Try again.'})}
+    }catch(e){if(e.status===400)return reply(400,{error:e.message});return reply(503,{error:'Could not save your show. Try again.'})}
     finally{starting.delete(host.owner)}
    }
    room.broadcast=room.readStatus?'checking':'unverified';

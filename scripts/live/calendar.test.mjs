@@ -1,3 +1,5 @@
+import sharp from 'sharp';
+const showCover='data:image/jpeg;base64,'+(await sharp({create:{width:32,height:18,channels:3,background:'#184738'}}).jpeg().toBuffer()).toString('base64');
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
@@ -8,7 +10,7 @@ test('episode visibility, ownership, clock, reminders and single start',async()=
  await db.exec('CREATE TABLE dinn_community_profiles(owner text,handle text,avatar text)');
  let now=Date.now();
  const store=showStore(async()=>({query:(q,args)=>args?db.query(q,args):db.exec(q)}),()=>now);
- const base={action:'create',category:0,title:'Demo',listed:true,starts:now+7200000};
+ const base={action:'create',showCover,category:0,title:'Demo',listed:true,starts:now+7200000};
  const {id,showId}=await store.schedule('a',base);
  await db.query("INSERT INTO dinn_community_profiles VALUES('a','alice',null)");
  assert.equal((await store.profiles([showId]))[showId].handle,'alice');
@@ -69,7 +71,7 @@ test('one channel has several shows, seasonal numbering, private episodes and in
   const store=showStore(async()=>({query:(q,args)=>args?db.query(q,args):db.exec(q)}));
   await db.exec('CREATE TABLE dinn_community_profiles(owner text,handle text,avatar text)');
   const channel=await store.channel('host',{name:'Channel',category:0});
-  const base={action:'create',starts:Date.now()+3600000,category:0,listed:true,title:'Meet everyone',showName:'Pop the Balloon'};
+  const base={action:'create',showCover,starts:Date.now()+3600000,category:0,listed:true,title:'Meet everyone',showName:'Pop the Balloon'};
   const {showId}=await store.schedule('host',base);
   await store.schedule('host',{...base,showId,title:'Final'});
   await store.startEvent('host',{showId,title:'Reunion',season:2,listed:true,streamId:'451',broadcaster:'20'});
@@ -101,5 +103,45 @@ test('one channel has several shows, seasonal numbering, private episodes and in
   assert.equal((await alerts()).alerts.length,0);
   await store.followChannel('viewer',channel.id,false);
   assert.deepEqual(await store.followedChannels('viewer'),[]);
+ }finally{await db.close()}
+});
+
+test('draft can lack art, publishing requires it and a custom thumbnail wins over inherited artwork',async()=>{
+ const db=new PGlite();
+ try{
+  const store=showStore(async()=>({query:(q,a)=>a?db.query(q,a):db.exec(q)}));
+  const item=await store.start('a',{title:'Weekly',category:0});
+  const draft={title:'One',category:0,showId:item.id,listed:true,action:'create',starts:Date.now()+900000};
+  await assert.rejects(store.schedule('a',draft),/show cover/);
+  await assert.rejects(store.schedule('a',{...draft,showId:null,cover:showCover}),/show cover/);
+  assert.equal(await store.startEvent('a',draft),null);
+  const e=await store.schedule('a',{...draft,showCover});
+  const bytes=await store.artwork(item.id,'a');
+  assert.deepEqual(await store.cover(e.id),bytes);
+  const red='data:image/jpeg;base64,'+(await sharp({create:{width:32,height:18,channels:3,background:'red'}}).jpeg().toBuffer()).toString('base64');
+  const next=await store.startEvent('a',{...draft,cover:red});
+  assert.notDeepEqual(await store.cover(next.id),bytes);
+  const latest=await store.startEvent('a',draft);
+  assert.deepEqual(await store.cover(latest.id),bytes);
+  const series=await store.catalogue('a');
+  assert.deepEqual(series[0].episodes.map(e=>e.customCover),[false,true,false]);
+ }finally{await db.close()}
+});
+
+test('thumbnail generation shares the account allowance and returns a 16:9 still',async()=>{
+ const {createThumbnail}=await import('../../src/live-artwork.mjs');
+ const db=new PGlite();
+ try{
+  await db.exec('CREATE TABLE dinn_logo_usage(owner text,day date,attempts int,PRIMARY KEY(owner,day))');
+  const env={DINN_LOGOS_ENABLED:'true',OG_IMAGE_API_KEY:'fixture',DINN_LOGO_DAILY_LIMIT:'1'};
+  const generate=async({prompt},{normalise})=>{
+   assert.match(prompt,/Dinn Weekly/);
+   return normalise(Buffer.from(showCover.split(',')[1],'base64'));
+  };
+  const run=()=>createThumbnail('a',{title:'Dinn Weekly'},{env,db,generate});
+  const {image}=await run();
+  const meta=await sharp(Buffer.from(image.split(',')[1],'base64')).metadata();
+  assert.deepEqual([meta.width,meta.height,meta.format],[960,540,'jpeg']);
+  await assert.rejects(run(),/Daily image limit/);
  }finally{await db.close()}
 });

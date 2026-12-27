@@ -1,3 +1,4 @@
+import {showTile} from './show-library.js';
 import {spin} from '../scripts/live/pending.mjs';
 function node(tag,text,cls=''){
  const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;
@@ -88,22 +89,7 @@ export function programUI(root,community,getOwner,navigate){
    content.append(follow(data.id,'channel',following.channels?.some(c=>c.id===data.id)||false));
    for(const show of data.shows){
     const block=node('article','');
-    if(show.artwork){
-     const img=new Image();img.alt='';img.loading='lazy';img.src=path(show.id)+'/artwork';block.append(img);
-    }
-    const title=node('div','','catalogue-title');
-    title.append(node('h3',show.title),follow(show.id,'show',following.ids.includes(show.id)));
-    block.append(title,node('span',show.followers+' follower'+(show.followers===1?'':'s')));
-    if(show.synopsis)block.append(node('p',show.synopsis));
-    let season,number;
-    for(const e of show.episodes){
-     if(e.season!==number){
-      number=e.season;season=node('details','','series-season');
-      season.append(node('summary','Season '+number));block.append(season);
-     }
-     const entry=node('a','E'+e.episode+' · '+e.title,'series-entry');entry.href=e.replay||path(e.id);if(e.replay)entry.append(node('span','Watch replay'));
-     entry.append(node('span',time(e.starts)));season.append(entry);
-    }
+    showTile(block,show,{follow:follow(show.id,'show',following.ids.includes(show.id))});
     content.append(block);
    }
   }catch{content.textContent='Could not load this channel. Try again.'}

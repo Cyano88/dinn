@@ -1,3 +1,5 @@
+import sharp from 'sharp';
+const showCover='data:image/jpeg;base64,'+(await sharp({create:{width:32,height:18,channels:3,background:'#184738'}}).jpeg().toBuffer()).toString('base64');
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
@@ -8,7 +10,7 @@ test('shows survive new sessions, isolate owners and retain their original names
  try{
   const store=()=>showStore(async()=>({query:(q,args)=>args?db.query(q,args):db.exec(q)}));
   const first=store(),draft={title:'Friday Night',category:1};
-  const show=await first.start('alice',draft);
+  const show=await first.start('alice',{...draft,showCover});
   assert.ok(show.id);
   const second=store();
   assert.deepEqual(await second.list('alice'),[show]);
@@ -32,7 +34,7 @@ test('shows survive new sessions, isolate owners and retain their original names
   assert.equal(await second.archive('alice',show.id,false),true);
   assert.deepEqual(await first.list('alice'),[show]);
   assert.equal(await second.discard('alice',show.id),false);
-  const episode=await first.schedule('alice',{action:'create',title:'Unused',category:1,listed:false,starts:Date.now()+600000});
+  const episode=await first.schedule('alice',{action:'create',showCover,title:'Unused',category:1,listed:false,starts:Date.now()+600000});
   await first.schedule('alice',{id:episode.id,action:'cancel',revision:1});
   assert.ok(await first.archive('alice',episode.showId,true));
   const expiry=(await first.archivedShows('alice'))[0].expiresAt;
@@ -47,7 +49,7 @@ test('shows survive new sessions, isolate owners and retain their original names
   assert.equal(await first.discard('alice',show.id),true);
   const series=await first.start('alice',draft);
   await first.follow('bob',series.id,true);
-  const event=await first.schedule('alice',{action:'create',showId:series.id,title:'Live',category:1,listed:true,starts:Date.now()+600000});
+  const event=await first.schedule('alice',{action:'create',showCover,showId:series.id,title:'Live',category:1,listed:true,starts:Date.now()+600000});
   await db.query('INSERT INTO dinn_live_reminders(viewer,event_id,enrolled) VALUES ($1,$2,1)',['bob',event.id]);
   await first.schedule('alice',{id:event.id,action:'cancel',revision:1});
   await first.archive('alice',series.id,true);

@@ -3,7 +3,7 @@ async function body(req){
  const chunks=[];let size=0;
  for await(const chunk of req){
   size+=chunk.length;
-  if(size>1150000)return null;
+  if(size>2250000)return null;
   chunks.push(Buffer.from(chunk));
  }
  try{return JSON.parse(Buffer.concat(chunks))}catch{return null}
@@ -24,6 +24,12 @@ export async function calendarRoute({req,res,path,site,post,shows,replays,sessio
    if(!post)return send({events:await store.mine(session.owner),archived:await store.archivedShows(session.owner),serverNow:now()});
    const data=await body(req);
    if(!data||typeof data!=='object'||data.token||data.launch)return send({error:'Check your show details.'},400);
+   if(data.action==='generate-thumbnail'){
+    const {createThumbnail}=await import('./live-artwork.mjs');
+    const result=await createThumbnail(session.owner,data);
+    if(session.until<=now())return send({error:'Reopen Studio.'},403);
+    return send(result);
+   }
    if(data.action==='create'&&store.channel&&!await store.channel(session.owner))return send({error:'Create your channel first.'},409);
    if(data.listed&&!await profileFor(session.owner))return send({error:'Link your X profile to schedule a public show.'},403);
    if(session.until<=now())return send({error:'Reopen Creator Studio to reconnect.'},403);
@@ -60,6 +66,7 @@ export async function calendarRoute({req,res,path,site,post,shows,replays,sessio
    const channel=await store.publicCatalogue(id);
    if(!channel){reject();return true}
    if(replays)await replays(store,channel.shows,rooms.activeEvent,null,id).catch(()=>{});
+   for(const show of channel.shows)for(const ep of show.episodes)ep.live=!!rooms.liveEvent?.(ep.id);
    return send(channel);
   }
   if(kind==='artwork'){

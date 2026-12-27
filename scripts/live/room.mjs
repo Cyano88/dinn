@@ -526,11 +526,13 @@ if(host){
   if($('settings').dataset.busy==='true'||$('settings').dataset.ready!=='true')return;
   $('roomInfo').textContent='';starting(true);
   try{
+   if(hosted&&!data.eventId)Object.assign(data,$('settings').artwork?.read());
    open(await post('start',data));
+   $('settings').artwork?.clear();
    $('settings').elements.streamAudience.value='link';$('listingOption').dispatchEvent(new Event('change'));
   }catch(e){
    starting(false);
-   $('status').textContent=['Schedule changed','Connect Twitch','End your previous','Start streaming','Twitch could','Choose an existing','Could not save','Creator fees unavailable'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.';
+   $('status').textContent=['Wait for the image','Add a show cover','Schedule changed','Connect Twitch','End your previous','Start streaming','Twitch could','Choose an existing','Could not save','Creator fees unavailable'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.';
   }
 
  });

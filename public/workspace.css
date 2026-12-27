@@ -1048,9 +1048,6 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .edit-series :is(input,textarea){display:block;width:100%;min-width:0;font:inherit;border:1px solid #d5ddd6;padding:10px;border-radius:12px}
 .edit-series button:last-child{background:#1c2b22;color:#fff}
 .channel-catalogue img{display:block;width:100%;aspect-ratio:16/9;border-radius:12px}
-.air-grid article:has(.series-stats)>button{padding:9px 10px;font-size:13px;min-height:44px}
-.air-grid article:has(.series-stats)>button:first-of-type{background:#1c2b22;color:white}
-.air-grid article:has(.series-stats)>button:last-of-type{background:transparent}
 
 .wallet-amount-heading{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .wallet-amount-usd{font-size:12px;font-weight:500;color:#52645b;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -1131,3 +1128,50 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .vault-review summary::-webkit-details-marker{display:none}
 .vault-review summary::after{content:"";width:7px;height:7px;border-bottom:1.5px solid;border-right:1.5px solid;transform:rotate(45deg) translateY(-2px)}
 .vault-review details[open] summary::after{transform:rotate(225deg) translateY(-2px)}
+
+.air-grid.show-grid{gap:24px 20px}
+.show-grid article.show-tile,.channel-catalogue .show-tile{min-width:0;display:flex;flex-direction:column;align-items:stretch;border:0;padding:10px 0 0;overflow:visible}
+.show-tile button.show-open,.show-tile .show-open{display:block;border:0;border-radius:0;background:transparent;color:#192f21;padding:0;margin:0;text-align:left;width:100%;height:auto;white-space:normal;overflow:visible}
+.show-picture{position:relative;isolation:isolate;width:100%;aspect-ratio:16/9;border-radius:14px}
+.show-picture>b,.show-picture img{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;object-fit:cover;width:100%;height:100%;margin:0;border-radius:inherit}
+.show-picture>b{background:#263f33;color:#f0f4ec;font-size:clamp(16px,2vw,23px);letter-spacing:-.04em;padding:10%;text-align:center;box-sizing:border-box;overflow:hidden}
+.show-picture.stacked:before,.show-picture.stacked:after{content:'';position:absolute;inset:-10px 7% 40%;background:#e1e9e2;border-radius:12px;z-index:-2}
+.show-picture.stacked:after{inset:-5px 3.5% 40%;background:#a3b7aa;z-index:-1}
+.show-picture span.episode-count{position:absolute;bottom:10px;right:10px;color:white;background:#101b16db;border-radius:6px;font-size:12px;font-weight:600;padding:4px 8px}
+.show-tile .show-open strong{display:block;color:#192f21;font-size:17px;letter-spacing:-.025em;margin-top:12px;line-height:1.3}
+.air-grid .show-tile .series-stats{font-size:13px;margin:4px 0 0}
+.show-tile .series-description{font-size:14px;line-height:1.45;color:#516256;margin:7px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.show-actions-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:12px}
+.show-tile .show-actions-row button{margin:0;font-size:13px;min-height:38px;border-radius:20px;padding:9px 15px}
+.show-grid .show-actions-row>button{background:#1c2b22;color:white}
+.show-options{position:relative}
+.show-options summary{list-style:none;cursor:pointer;width:44px;height:42px;display:grid;place-items:center;letter-spacing:2px;border-radius:20px}
+.show-options summary::-webkit-details-marker,.show-options summary:after{display:none}
+.show-options summary:hover,.show-options[open] summary{background:#eef4ef}
+.show-options>div{position:absolute;right:0;bottom:100%;padding:6px;border:1px solid #dfe5df;background:white;box-shadow:0 8px 25px #1c2b2214;border-radius:14px;z-index:3;min-width:142px}
+.show-options>div button{background:transparent;width:100%;text-align:left}
+.show-options>div button:hover{background:#f2f5f1}
+dialog.show-library{width:min(600px,94vw);box-sizing:border-box;max-height:84dvh;overflow:auto;padding:20px}
+.show-library header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.show-library header>*{margin:0}
+.show-library select{color:#1c2b22;background:#f0f4ef;border:0;border-radius:12px;font:inherit;font-size:14px;padding:10px;margin:16px 0}
+.show-library a.episode-row{display:grid;grid-template-columns:35% minmax(0,1fr);gap:14px;align-items:center;margin:0;padding:14px 0;border-top:1px solid #e5eae5;overflow-wrap:anywhere}
+.episode-row .show-picture{border-radius:9px}
+.episode-row .show-picture>b{font-size:12px}
+.episode-info{font-size:15px;line-height:1.4}
+.episode-info span,.episode-info strong{font-size:12px;display:block;margin-top:4px}
+.episode-info strong{color:#376347}.episode-info .on-air{color:#a83128}
+@media(max-width:520px){dialog.show-library{padding:16px}.show-library a.episode-row{gap:10px;grid-template-columns:39% minmax(0,1fr)}.episode-info{font-size:14px}}
+
+.art-field:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;border-top:1px solid #e0e7e1;padding:14px 0;font-size:14px;min-width:0}
+.art-field b{font-weight:600;color:#192f21;line-height:1.4}
+.art-field img:not([hidden]){display:block;grid-column:2;grid-row:1/3;width:104px;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:9px}
+.art-field img[hidden],.art-field input[hidden],.art-field button[hidden]{display:none!important}
+.art-field small{grid-column:1/-1;font-size:12px;color:#56695e;line-height:1.45}
+.art-field small:empty{display:none}
+.art-field>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;grid-column:1}
+.art-field>div button,.air-dialog .art-field button{margin:0;min-height:36px;width:auto;padding:6px 10px;border:none;font:inherit;font-size:12px;font-weight:600;color:#203c2b;background:#edf3ed;border-radius:18px;cursor:pointer}
+.art-field>div button:last-child{background:transparent;padding-inline:4px}
+.art-field button:disabled{opacity:.65;cursor:default}
+.art-field>div button:hover{background:#e1ebe2;color:#183023}
+@media(max-width:550px){.art-field img:not([hidden]){width:80px;grid-row:1}.art-field>div{grid-column:1/-1}}

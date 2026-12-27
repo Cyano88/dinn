@@ -1,3 +1,5 @@
+import {artworkField} from '../scripts/live/artwork.mjs';
+import {showTile} from './show-library.js';
 import {takeGuestWatch} from './guest-watch.js';
 import {pending,spin} from '../scripts/live/pending.mjs';
 import {programUI} from './live-program.js';
@@ -120,11 +122,11 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    function editShow(item){
     const dialog=el('dialog','air-dialog show-review edit-series');
     dialog.setAttribute('aria-label','Edit show');
-    const description=el('textarea',''),photo=el('input','');
+    const description=el('textarea','');
     description.value=item.synopsis||'';description.maxLength=320;description.rows=3;
-    photo.type='file';photo.accept='image/jpeg,image/webp,image/png';
-    const about=el('label','','Show description'),cover=el('label','','Show cover · 16:9');
-    about.append(description);cover.append(photo);
+    const about=el('label','','Show description'),cover=el('div','');
+    about.append(description);
+    const field=artworkField(cover,{title:'Show cover',source:item.artwork?'/live/shows/'+item.id+'/artwork':'',topic:()=>({title:item.title,description:description.value})});
     const error=el('p','');error.setAttribute('role','alert');
     const cancel=el('button','','Cancel'),save=el('button','','Save changes');
     cancel.onclick=()=>dialog.close();
@@ -133,13 +135,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     save.onclick=async()=>{
      try{
       const data={id:item.id,action:'edit-show',description:description.value};
-      if(photo.files[0]){
-       const img=await createImageBitmap(photo.files[0]);
-       const canvas=document.createElement('canvas');canvas.width=960;canvas.height=540;
-       const k=Math.max(960/img.width,540/img.height);
-       canvas.getContext('2d').drawImage(img,(960-img.width*k)/2,(540-img.height*k)/2,img.width*k,img.height*k);img.close();
-       data.cover=canvas.toDataURL('image/jpeg',.84);
-      }
+      data.cover=field.read();
       if(run!==version||owner!==getOwner()||!dialog.open)return;
       const r=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)});
       if(!r.ok||!(await r.json()).ok)throw Error();
@@ -148,37 +144,9 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     };
     spin(save,[cancel]);dialog.append(el('h2','',item.title),about,cover,error,cancel,save);root.append(dialog);dialog.showModal();
    }
-   function catalogue(item,tile){
-    const episodes=item.episodes||[],seasons=new Map();
-    for(const entry of episodes){
-     if(!seasons.has(entry.season))seasons.set(entry.season,[]);
-     seasons.get(entry.season).push(entry);
-    }
-    const cover=episodes.find(e=>e.cover);
-    if(item.artwork||cover){
-     const img=new Image();img.loading='lazy';img.alt='';img.src='/live/shows/'+(item.artwork?item.id+'/artwork':cover.id+'/cover');tile.prepend(img);
-    }
-    const count=(n,label)=>n+' '+label+(n===1?'':'s');
-    tile.append(el('span','series-stats',[count(seasons.size,'season'),count(episodes.length,'episode'),count(item.followers||0,'follower')].join(' · ')));
-    const description=item.synopsis;
-    if(description)tile.append(el('p','series-description',description));
-    for(const [number,entries] of seasons){
-     const season=el('details','series-season');
-     season.append(el('summary','','Season '+number));
-     for(const e of entries){
-      const line=el('div','series-entry');
-      const time=new Date(e.starts).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
-      const label=info?.current?.showId===item.id&&info.current?.eventId===e.id?'Live':e.state==='scheduled'?(e.starts<Date.now()-900000?'Start time passed':'Scheduled'):'Aired';
-      line.append(el('b','','E'+e.episode+' · '+e.title),el('span','',label+' · '+time+(e.listed?'':' · Link only')));
-      if(e.replay){const replay=el('a','','Watch replay');replay.href=e.replay;replay.target='_blank';replay.rel='noopener';line.append(replay)}
-      season.append(line);
-     }
-     tile.append(season);
-    }
-   }
    const group=(title,items,episode,archived=false)=>{
     if(!items.length)return;
-    const row=el('div','air-grid');
+    const row=el('div',!episode&&!archived?'air-grid show-grid':'air-grid');
     for(const item of items){
      const tile=el('article',''),name=el(episode?'a':'b','',item.title);
      if(episode){
@@ -195,12 +163,9 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
       time.title='Deletes '+new Date(item.expiresAt).toLocaleString();
       tile.append(time);
      }
-     else catalogue(item,tile);
-     if(!archived)tile.append(action);
-     if(!episode&&!archived){
-      const edit=el('button','','Edit show');edit.onclick=()=>editShow(item);tile.append(edit);
-     }
-     if(!episode&&schedule&&info){
+     else showTile(tile,item,{current:info?.current,action,edit:()=>editShow(item),archive:schedule&&info?()=>changeVisibility(item,false):null});
+     if(episode)tile.append(action);
+     if(archived&&schedule&&info){
       const remove=el('button','',archived?'Restore':'Archive');
       remove.onclick=()=>changeVisibility(item,archived);tile.append(remove);
       if(archived){

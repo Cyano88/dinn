@@ -20,7 +20,7 @@ export async function normaliseLogo(bytes){
  const png=await image.rotate().resize(1024,1024,{fit:'contain',background:'#ffffff',withoutEnlargement:true}).png({compressionLevel:9}).toBuffer();
  if(png.length>2000000)throw Error('Generated logo exceeds the image size limit.');return png;
 }
-export async function generateLogoImage({model,prompt,reference},{env=process.env,fetcher=fetch,download=fetchProviderImage,resume,onJob=async()=>{},sleep=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+export async function generateLogoImage({model,prompt,reference},{env=process.env,fetcher=fetch,download=fetchProviderImage,normalise=normaliseLogo,resume,onJob=async()=>{},sleep=ms=>new Promise(r=>setTimeout(r,ms))}={}){
  const endpoint=new URL((env.OG_BASE_URL||'https://router-api.0g.ai/v1').replace(/\/$/,'')+'/images/generations');
  if(endpoint.protocol!=='https:'||!(env.OG_IMAGE_API_KEY||env.OG_API_KEY))throw Error('0G image generation is not configured.');
  const size=model.includes('seedream-4.5')||model.includes('seedream-5.0-lite')?'2048x2048':'1024x1024';
@@ -32,7 +32,7 @@ export async function generateLogoImage({model,prompt,reference},{env=process.en
   for(let attempt=0;attempt<60;attempt++){
    const r=await fetcher(base+'/async/jobs/'+encodeURIComponent(job.jobId)+'?provider_address='+encodeURIComponent(job.provider_address),{headers,signal:AbortSignal.timeout(30000)});
    const result=JSON.parse((await boundedBody(r,24000000)).toString());
-   if(result.status==='completed'){const image=result.data?.data?.[0]?.b64_json;if(!image)throw Error('No image in the completed job.');return normaliseLogo(Buffer.from(image,'base64'));}
+   if(result.status==='completed'){const image=result.data?.data?.[0]?.b64_json;if(!image)throw Error('No image in the completed job.');return normalise(Buffer.from(image,'base64'));}
    if(!['pending','running'].includes(result.status))throw Error('Image generation failed.');
    await sleep(Math.min(10000,Math.max(1000,Number(r.headers.get('retry-after')||3)*1000)));
   }
@@ -42,5 +42,5 @@ export async function generateLogoImage({model,prompt,reference},{env=process.en
  if(response.status===403){const error=Error('The 0G API key does not allow this image model. Enable image access to continue.');error.publicMessage=error.message;throw error;}
  const parsed=JSON.parse((await boundedBody(response,24000000)).toString('utf8'));const item=parsed.data?.[0];if(!item)throw Error('No image returned by 0G.');
  const bytes=item.b64_json?Buffer.from(item.b64_json,'base64'):item.url?await download(item.url):null;
- if(!bytes?.length)throw Error('No usable image returned by 0G.');return normaliseLogo(bytes);
+ if(!bytes?.length)throw Error('No usable image returned by 0G.');return normalise(bytes);
 }

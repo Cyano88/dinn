@@ -30,14 +30,14 @@ const valid=id=>typeof id==='string'&&idPattern.test(id);
 const grace=900000;
 const bad=message=>{throw Object.assign(Error(message),{status:400})};
 const fields=`e.id,e.season,e.episode,e.title,e.description,e.starts,e.listed,e.state,e.revision,
- e.cover IS NOT NULL AS cover,s.id AS "showId",s.title AS "showName",s.category,
+ (e.cover IS NOT NULL OR s.artwork IS NOT NULL) AS cover,s.id AS "showId",s.title AS "showName",s.category,
  p.handle,p.avatar`;
 const join=` FROM dinn_live_events e JOIN dinn_live_shows s ON s.id=e.show_id
  LEFT JOIN dinn_community_profiles p ON p.owner=s.owner `;
 function clean(row){
  return {...row,starts:Number(row.starts),categoryName:shows[row.category]?.category||'Other'};
 }
-async function image(value){
+export async function image(value){
  if(!value)return null;
  if(typeof value!=='string'||value.length>1100000||!/^data:image\/jpeg;base64,/.test(value))bad('Choose a smaller cover.');
  try{
@@ -101,7 +101,7 @@ export function calendar(db,now=Date.now){
    const {rows}=await sql.query(`SELECT s.id,s.title,s.category,s.synopsis,s.artwork IS NOT NULL AS artwork,
     (SELECT count(*)::int FROM dinn_show_follows f WHERE f.show_id=s.id) AS followers,
     coalesce((SELECT json_agg(json_build_object('id',e.id,'title',e.title,'season',e.season,'episode',e.episode,
-     'starts',e.starts,'listed',e.listed,'state',e.state,'cover',e.cover IS NOT NULL,'description',e.description)
+     'starts',e.starts,'listed',e.listed,'state',e.state,'cover',(e.cover IS NOT NULL OR s.artwork IS NOT NULL),'customCover',e.cover IS NOT NULL,'description',e.description)
      ORDER BY e.season DESC,e.episode DESC) FROM dinn_live_events e WHERE e.show_id=s.id AND (NOT $2::boolean OR e.listed) AND e.state<>'cancelled'),'[]') AS episodes
     FROM dinn_live_shows s WHERE s.owner=$1 AND NOT archived ORDER BY s.last_live DESC,s.id`,[owner,publicOnly]);
    return rows.map(s=>({...s,categoryName:shows[s.category]?.category||'Other'}));
@@ -127,14 +127,16 @@ export function calendar(db,now=Date.now){
       !Number.isInteger(category)||!shows[category]||(showId&&!valid(showId)))bad('Check the show details.');
    const showName=showId?title:typeof data.showName==='string'?data.showName.trim():title;
    if(!showName||showName.length>58)bad('Check your show name.');
-   const cover=await image(data.cover);
+   const cover=await image(data.cover),artwork=await image(data.showCover);
+   if(!showId&&!artwork)bad('Add a show cover before scheduling.');
+   if(showId&&!artwork&&!await this.artwork(showId,owner))bad('Add a show cover before scheduling.');
    if(starts<=now())bad('Choose a future date and time.');
-   const q=showId?'SELECT id FROM dinn_live_shows WHERE id=$1 AND owner=$2 AND category=$3 AND NOT archived AND $11::int<=COALESCE((SELECT max(season) FROM dinn_live_events WHERE show_id=$1 AND state<>\'cancelled\'),0)+1':
-    'INSERT INTO dinn_live_shows(id,owner,category,title) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id';
+   const q=showId?'UPDATE dinn_live_shows SET artwork=coalesce(artwork,$13) WHERE id=$1 AND owner=$2 AND category=$3 AND NOT archived AND coalesce(artwork,$13) IS NOT NULL AND $11::int<=COALESCE((SELECT max(season) FROM dinn_live_events WHERE show_id=$1 AND state<>\'cancelled\'),0)+1 RETURNING id':
+    'INSERT INTO dinn_live_shows(id,owner,category,title,artwork) VALUES($1,$2,$3,$4,$13) ON CONFLICT DO NOTHING RETURNING id';
    const result=await sql.query(`WITH target AS (${q})
      INSERT INTO dinn_live_events(id,show_id,title,description,starts,listed,cover,updated,season,episode)
      SELECT $5,id,coalesce($12::text,$4::text),$6,$7,$8,$9,$10,$11,COALESCE((SELECT max(episode) FROM dinn_live_events WHERE show_id=target.id AND season=$11 AND state<>'cancelled'),0)+1 FROM target ON CONFLICT DO NOTHING RETURNING id,show_id AS "showId"`,
-     [showId||randomUUID(),owner,category,showName,randomUUID(),description,starts,listed,cover,at,season,title]);
+     [showId||randomUUID(),owner,category,showName,randomUUID(),description,starts,listed,cover,at,season,title,artwork]);
    if(!result.rows.length)bad('Choose your existing show or enter a new name.');
    return result.rows[0];
   },
@@ -164,21 +166,22 @@ export function calendar(db,now=Date.now){
   },
   async cover(id){
    if(!valid(id))return null;
-   return (await (await db()).query('SELECT cover FROM dinn_live_events WHERE id=$1',[id])).rows[0]?.cover;
+   return (await (await db()).query('SELECT coalesce(e.cover,s.artwork) AS cover FROM dinn_live_events e JOIN dinn_live_shows s ON s.id=e.show_id WHERE e.id=$1 AND NOT s.archived AND e.state<>\'cancelled\'',[id])).rows[0]?.cover;
   },
-  async startEvent(owner,{id,showId,title,listed,revision,season=1,streamId=null,broadcaster=null}){
+  async startEvent(owner,{id,showId,title,listed,revision,season=1,streamId=null,broadcaster=null,cover}){
    if(!valid(showId)||!Number.isInteger(season)||season<1||season>999)return null;
    const sql=await db();
    if(!id){
-    return (await sql.query(`INSERT INTO dinn_live_events(id,show_id,title,description,starts,listed,updated,state,season,episode,stream_id,broadcaster_id)
-     SELECT $1,id,$2,'',$3,$4, $3,'started',$7,COALESCE((SELECT max(episode) FROM dinn_live_events WHERE show_id=$5 AND season=$7 AND state<>'cancelled'),0)+1,$8,$9
-     FROM dinn_live_shows WHERE id=$5 AND owner=$6 AND NOT archived
+    const thumbnail=await image(cover);
+    return (await sql.query(`INSERT INTO dinn_live_events(id,show_id,title,description,starts,listed,updated,state,season,episode,stream_id,broadcaster_id,cover)
+     SELECT $1,id,$2,'',$3,$4, $3,'started',$7,COALESCE((SELECT max(episode) FROM dinn_live_events WHERE show_id=$5 AND season=$7 AND state<>'cancelled'),0)+1,$8,$9,$10
+     FROM dinn_live_shows WHERE id=$5 AND owner=$6 AND NOT archived AND artwork IS NOT NULL
      AND $7<=COALESCE((SELECT max(season) FROM dinn_live_events WHERE show_id=$5 AND state<>'cancelled'),0)+1 ON CONFLICT DO NOTHING RETURNING id`,
-     [randomUUID(),title,now(),listed,showId,owner,season,streamId,broadcaster])).rows[0]??null;
+     [randomUUID(),title,now(),listed,showId,owner,season,streamId,broadcaster,thumbnail])).rows[0]??null;
    }
    if(!valid(id)||!Number.isInteger(revision))return null;
    return (await sql.query(`UPDATE dinn_live_events e SET state='started',updated=$1,stream_id=$8,broadcaster_id=$9
-    FROM dinn_live_shows s WHERE e.show_id=s.id AND s.id=$2 AND s.owner=$3 AND NOT s.archived AND e.id=$4
+    FROM dinn_live_shows s WHERE e.show_id=s.id AND s.id=$2 AND s.owner=$3 AND NOT s.archived AND s.artwork IS NOT NULL AND e.id=$4
     AND e.title=$5 AND e.listed=$6 AND e.revision=$7 AND e.state='scheduled' RETURNING e.id`,
     [now(),showId,owner,id,title,listed,revision,streamId,broadcaster])).rows[0]??null;
   },

@@ -82,7 +82,7 @@ function updateDiscard(){
  const category=shows[fields.category.value];
  $('discardDraft').hidden=!(fields.title.value||fields.pilot.value||fields.showId.value||fields.category.value!=='3'||
    (!fields.channel.readOnly&&fields.channel.value)||$('enablePoll').checked||$('giftSource').checked||
-   $('settings').elements.streamAudience.value==='public'||$('synopsis').value||$('episodePhoto').value||form.classList.contains('scheduling')||
+   $('settings').elements.streamAudience.value==='public'||$('synopsis').value||form.artwork?.changed()||form.classList.contains('scheduling')||
    fields.prompt.value!==category.description||fields.first.value!==category.choices[0]||fields.second.value!==category.choices[1]);
 }
 $('discardDraft').onclick=()=>$('discardDialog').showModal();
@@ -92,8 +92,8 @@ $('clearDraft').onclick=()=>{
  form.dispatchEvent(new Event('discard-draft'));
  fields.category.value='3';
  fields.channel.value=linked||'';
- $('synopsis').value=$('episodePhoto').value=$('scheduleTime').value='';
- $('showId').value='';
+ $('synopsis').value=$('scheduleTime').value='';
+ $('showId').value='';form.artwork?.clear();
  $('showId').dispatchEvent(new Event('change'));
  for(const k of [storageKey,'dinn-preview-vote','dinn-resume-show','dinn-show'])sessionStorage.removeItem(k);
  const url=new URL(location.href);
@@ -141,6 +141,7 @@ function seasonOptions(selected,requested){
 function selectShow(){
  stop();$('roomInfo').textContent='';
  const selected=ownedShows.find(item=>item.id===$('showId').value);
+ form.artwork?.sync();
  seasonOptions(selected);fields.pilot.value='';
  fields.category.disabled=!!selected;
  fields.title.value='';fields.title.placeholder=selected?'Name this episode':'Name your show';
@@ -179,7 +180,7 @@ async function loadShows(resume=true){
    ownedShows.push(item);$('showId').add(new Option(item.title,item.id));
   }
   $('showSelector').hidden=!ownedShows.length;
-  seasonOptions(ownedShows.find(s=>s.id===fields.showId.value));
+  seasonOptions(ownedShows.find(s=>s.id===fields.showId.value));form.artwork?.sync();
   $('giftOption').hidden=!data.gifts;
   $('showHint').textContent='';
   if(resume&&data.current){
@@ -224,7 +225,10 @@ window.addEventListener('DOMContentLoaded',async()=>{
   const schedule=hostedRoom?import('./schedule.mjs').catch(()=>null):null;
   const [module]=await Promise.all([schedule,loadShows(),initialStatus]);
   if(form.hasAttribute('data-shows-unavailable'))return;
-  if(module)module.mountSchedule(form,loadShows,draft);
+  if(module){
+   module.mountArtwork(form,()=>ownedShows.find(s=>s.id===fields.showId.value),draft);
+   module.mountSchedule(form,loadShows,draft);
+  }
   else if(hostedRoom)$('calendarMessage').textContent='Schedule unavailable. Reopen Studio to retry.';
  }finally{
   main.removeAttribute('data-studio-boot');main.removeAttribute('aria-busy');
