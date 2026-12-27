@@ -557,9 +557,9 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
 
 .channelTop{flex-wrap:wrap}
 .channelTools{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.channelTools button[aria-busy=true]::before{content:"";display:inline-block;vertical-align:middle;width:12px;height:12px;margin-right:7px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:channelBusy .8s linear infinite}
+.channelPlan[aria-busy=true]::before{content:"";display:inline-block;vertical-align:middle;width:12px;height:12px;margin-right:7px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:channelBusy .8s linear infinite}
 @keyframes channelBusy{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.channelTools button[aria-busy=true]::before{animation:none}}
+@media(prefers-reduced-motion:reduce){.channelPlan[aria-busy=true]::before{animation:none}}
 @media(max-width:650px){#channelDesk .channelTools button{padding:8px 12px}}
 
 .marketLine.quietTape{animation:none;transform:none}
@@ -710,3 +710,30 @@ body:has(#giftPanel:not([hidden]) #giftReconnect:not([hidden])) #pollRoom:not([h
  @keyframes feeRise{from{transform:translate3d(0,5px,0);opacity:0}}
  @keyframes feeSpark{from{box-shadow:0 0 0 0 #27975d66}to{box-shadow:0 0 0 7px #27975d00}}
 }
+#studio .channelName{display:grid;gap:3px}
+.channelTitle,.channelMeta{display:flex;align-items:center;min-width:0}
+.channelTitle h2{min-width:0;overflow-wrap:anywhere}
+.channelMeta{gap:6px;flex-wrap:wrap}
+#channelDesk button.editChannel{width:44px;min-height:44px;display:grid;place-items:center;background:transparent;border:none;color:#55675c;margin:-6px 0;padding:0}
+#channelDesk button.editChannel:is(:hover,:focus-visible){background:#edf2ee;color:#183425}
+#studio .channelTop .channelName{flex:1 1 145px}
+#studio #channelDesk .channelTop .channelTools{width:auto;align-self:flex-start}
+#studio #channelDesk .channelTop .channelTools button{padding-inline:15px}
+#studio .channelTop{align-items:flex-start}
+#studio .channelMeta span{background:transparent;padding:0;color:#53685b;font-weight:500;font-size:12px}
+#studio .channelMeta>span+span{display:inline-flex;gap:5px;align-items:center}
+#studio .channelMeta>span+span::before{content:"·";padding-right:1px}
+#studio .channelMeta .stockMark{width:17px;height:17px}
+#studio .channelMeta .stockMark img{width:100%;height:100%}
+#studio .channelMeta>span:nth-child(3){font-variant-numeric:tabular-nums}
+@media(max-width:650px){
+ #studio .channelTop .channelMeta>span:nth-child(3){flex-basis:100%}
+ #studio .channelTop .channelMeta>span:nth-child(3)::before{display:none}
+}
+#channelDesk .channelMeta button.channelPlan{margin:-6px 0;padding:0 2px;min-height:32px;font-size:12px;font-weight:600;border:0;border-radius:5px;color:#1c432d;background:none;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#8ba596}
+#channelDesk .channelMeta button.channelPlan:hover{color:#11663c;text-decoration-color:currentColor}
+#studio:has(.channelTools:not([hidden])) .studio-title h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#studio:has(.channelTools:not([hidden])) #settings .studio-title{margin:0}
+#studio select:focus-visible{outline:2px solid #45604e;outline-offset:2px}
+#studio[data-pointer] select:focus{outline:none;border-color:#a8b6ac}
+@media(max-width:650px){#channelDesk .channelMeta button.channelPlan{min-height:40px;margin:-6px 0 -9px}}

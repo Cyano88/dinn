@@ -255,19 +255,28 @@ export function mountChannel(root,prepare){
    return;
   }
   const identity=node('div','channelName');
-  identity.append(node('h2','',channel.name),node('span','',shows[channel.category].category));
+  const title=node('div','channelTitle'),meta=node('div','channelMeta');
+  title.append(node('h2','',channel.name));
+  meta.append(node('span','',shows[channel.category].category));
+  identity.append(title,meta);
   if(channel.pair){
    const saved=node('span','savedPair',channel.pair);
-   saved.prepend(stockMark(channel.pair));saved.title='Channel stock pair';identity.append(saved);
+   saved.prepend(stockMark(channel.pair));saved.title='Channel stock pair';meta.append(saved);
   }
-  if(channel.token)identity.append(node('span','','Channel token · '+channel.token.slice(0,6)+'…'+channel.token.slice(-4)));
-  const change=button('Edit channel',()=>{
-   editor.hidden=false;feed.hidden=true;buttons.hidden=true;
+  if(channel.token)meta.append(node('span','','Channel token · '+channel.token.slice(0,6)+'…'+channel.token.slice(-4)));
+  const change=button('',()=>{
+   change.hidden=true;
+   editor.hidden=false;feed.hidden=true;buttons.hidden=true;meta.hidden=true;
    name.value=channel.name;category.value=String(channel.category);about.value=channel.description||'';
    category.disabled=!!channel.token;
    note.textContent=channel.token?'Your channel token and stock pair are permanent.':'You can change your pair until launch.';
    void recommend();name.focus();
   });
+  change.className='editChannel';
+  change.title='Edit channel';
+  change.setAttribute('aria-label','Edit channel');
+  change.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="m16.5 4.5 3 3m-16 13 4.2-1.2L21 6a2.12 2.12 0 0 0-3-3L4.7 16.3z"/></svg>';
+  title.append(change);
   const buttons=node('div','channelTools');
   const frame=window.frameElement;
   if(!channel.token&&channel.pair_address&&frame?.channelLaunch){
@@ -286,14 +295,15 @@ export function mountChannel(root,prepare){
     }catch(e){note.textContent=e.message||'Reopen Studio to check your launch.'}
     finally{launch.disabled=change.disabled=false;launch.removeAttribute('aria-busy')}
    });
-   if(pending)launch.className='primary';
+   launch.className='channelPlan';
    if(pending){change.hidden=true;queueMicrotask(()=>launch.click())}
-   buttons.append(launch);
+   meta.append(launch);
   }
-  const setup=button('Stream setup',jump);
+  const setup=button('Set up stream',jump);
+  setup.setAttribute('aria-controls','settings');
   setup.className='primary';
   buttons.prepend(setup);
-  buttons.append(change);
+
   top.append(identity,buttons);
   if(channel.token&&channel.viewer_vault){
    const panel=node('details','channelRewards');
