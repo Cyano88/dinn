@@ -1,3 +1,4 @@
+import {renderChannel,followButton} from './live-channel.js';
 import {shareChannel} from '../scripts/live/share-channel.mjs';
 import {artworkField} from '../scripts/live/artwork.mjs';
 import {showTile} from './show-library.js';
@@ -20,7 +21,60 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    doc?.getElementById('liveChat')?.dispatchEvent(new CustomEvent('dinn-mention',{detail:id}));return;
   }
   mention=id?{target,id}:null;navigate(target);
- },prepare);
+ },prepare,openChannel);
+ const channelPage=el('section','live-channel-page');
+ channelPage.hidden=true;
+ let returnTarget=null;
+ function openChannel(id,byChannel=false,replace=false){
+  const route=(byChannel?'channel:':'series:')+id;
+  returnTarget=last||null;
+  if(!replace)history.pushState({...history.state,dinnChannel:route,channelReturn:returnTarget},'',location.href);
+  void show(true,route);
+ }
+ window.addEventListener('popstate',()=>{
+  if(!active||owner!==getOwner())return;
+  const route=history.state?.dinnChannel;
+  if(route&&/^(channel|series):[a-f0-9-]{36}$/.test(route)){
+   returnTarget=history.state.channelReturn;
+   void show(true,route);
+  }else if(!channelPage.hidden)void show(true,returnTarget);
+ });
+ async function channelView(target,run){
+  const user=getOwner(),valid=()=>version===run&&user===getOwner()&&active;
+  const [kind,id]=target.split(':');
+  const previous=returnTarget;
+  const goBack=()=>{
+   if(history.state?.dinnChannel)history.back();
+   else navigate(null);
+  };
+  const backButton=el('button','stream-back',previous?'Back to stream':'Back to Dinn LIVE');
+  backButton.prepend(icon('back'));backButton.onclick=goBack;
+  bar.replaceChildren(backButton);
+  channelPage.hidden=false;root.scrollTop=0;
+  channelPage.replaceChildren(shimmer('channel-loading','cover profile tabs'));
+  try{
+   const [res,following]=await Promise.all([
+    fetch('/live/'+(kind==='channel'?'channels':'shows')+'/'+encodeURIComponent(id)+'/catalogue',{cache:'no-store',signal:AbortSignal.timeout(9000)}),
+    community('show-following',{})
+   ]);
+   if(!res.ok)throw Error();
+   const data=await res.json();
+   if(!valid())return;
+   if(/^[a-f0-9-]{36}$/.test(data.id)){
+    const url=new URL(location.href);
+    url.searchParams.set('live','discover');url.searchParams.set('channel',data.id);url.hash='';
+    history.replaceState(history.state,'',url);
+   }
+   const camera=studio.cloneNode(true);camera.hidden=false;camera.onclick=()=>navigate('studio');
+   renderChannel(channelPage,data,following,{valid,community,changed:()=>{signature='';void program.refreshAlerts()},
+    edit:b=>prepare(b,'edit','channel'),studio:camera,watch:navigate});
+  }catch{
+   if(!valid())return;
+   const retry=el('button','','Try again');
+   retry.onclick=()=>channelView(target,run);
+   channelPage.replaceChildren(el('p','','Could not load this channel.'),retry);
+  }
+ }
  const mine=el('button','','My channel');
  let mineOpen=false,selection=null,archiveTimer;
  mine.hidden=true;mine.onclick=()=>{if(!mineOpen){filter(false,true)}};
@@ -295,7 +349,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  function positionTabs(){
   fees.textContent=matchMedia('(max-width:600px)').matches?'Earnings':'Creator earnings';
   stopSlide();
-  if(!active||last){detachFold();heading.remove();folded=false;return}
+  if(!active||last&&!root.classList.contains('channel-visible')){detachFold();heading.remove();folded=false;return}
   const parent=document.querySelector('#workspace:not(.rail-closed) .sidebar nav:not([hidden]) [data-view="live"]');
   if(parent&&matchMedia('(min-width:601px)').matches){
    sectionTitle.textContent=feesOpen?'Creator earnings':mineOpen?'My channel':onlyFollowing?'Following':'Discover';
@@ -304,8 +358,8 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    trigger.addEventListener('click',toggleFromRow,true);
    if(parent.nextElementSibling!==fold||fold.nextElementSibling!==heading)parent.after(fold,heading);
    toggleSections(folded);
-   if(sectionTitle.parentNode!==bar)bar.replaceChildren(sectionTitle,studio);
-  }else {detachFold();heading.hidden=false;if(heading.parentNode!==bar)bar.replaceChildren(heading,studio)}
+   if(!root.classList.contains('channel-visible')&&sectionTitle.parentNode!==bar)bar.replaceChildren(sectionTitle,studio);
+  }else {detachFold();heading.hidden=false;if(root.classList.contains('channel-visible')){heading.remove();return}if(heading.parentNode!==bar)bar.replaceChildren(heading,studio)}
  }
  show.positionTabs=positionTabs;
  document.addEventListener('dinn:rail-change',positionTabs);
@@ -316,7 +370,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   show(true,null,true);
  }
  discover.setAttribute('aria-pressed','true');following.setAttribute('aria-pressed','false');
- discover.onclick=()=>{if(onlyFollowing||mineOpen||feesOpen)filter(false)};
+ discover.onclick=()=>{if(!channelPage.hidden)navigate(null);else if(onlyFollowing||mineOpen||feesOpen)filter(false)};
  following.onclick=()=>{if(!onlyFollowing)filter(true)};
  async function followControl(target,run){
   try{
@@ -324,31 +378,19 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    if(!response.ok||run!==version)return;
    const item=(await response.json()).rooms.find(r=>r.link==='/live/watch/#'+target);
    if(!item?.showId||run!==version)return;
-   let selected=(await community('show-following',{})).ids.includes(item.showId);
-   if(run!==version)return;
-   const button=el('button','stream-follow');
-   function label(){
-    button.textContent=selected?'Following':'Follow show';
-    button.setAttribute('aria-pressed',String(selected));
-    button.setAttribute('aria-label',(selected?'Unfollow ':'Follow ')+item.showName);
+   const user=getOwner(),valid=()=>run===version&&user===getOwner();
+   const following=await community('show-following',{});
+   if(!valid())return;
+   const channel=el('button','stream-channel','Channel');
+   channel.onclick=()=>openChannel(item.showId);
+   bar.insertBefore(channel,expand);
+   if(following.hosted?.includes(item.showId)){
+    const own=el('span','stream-owner','Your show');
+    bar.insertBefore(own,expand);return;
    }
-   label();bar.insertBefore(button,expand);
-   const openChannel=el('button','stream-channel','Channel');
-   openChannel.onclick=()=>program.catalogue(item.showId);
-   bar.insertBefore(openChannel,button);
-   button.onclick=async()=>{
-    if(run!==version)return;
-    button.disabled=true;
-    try{
-     const result=await community('show-follow',{id:item.showId,follow:!selected});
-     if(run!==version)return;
-     selected=result.following;label();signature='';void program.refreshAlerts();
-    }catch(e){
-     button.textContent=e.message||'Try again';
-     setTimeout(label,2400);
-    }finally{button.disabled=false}
-   };
-
+   const button=followButton({id:item.showId,scope:'show',name:item.showName,selected:following.ids.includes(item.showId),community,valid,
+    changed:()=>{signature='';void program.refreshAlerts()}});
+   button.className='stream-follow';bar.insertBefore(button,expand);
   }catch{/* Playback remains available during a Community outage. */}
  }
  const studio=el('button','studio-link'),back=el('button','stream-back','All streams');
@@ -358,7 +400,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  back.prepend(icon('back'));
  const grid=el('div','stream-grid'),status=el('div','stream-state');
  status.setAttribute('role','status');
- bar.append(heading,studio);root.append(bar,program.filter,grid,status,program.sections,dashboard);
+ bar.append(heading,studio);root.append(bar,program.filter,grid,status,program.sections,dashboard,channelPage);
  studio.onclick=()=>navigate('studio');back.onclick=()=>navigate(null);
  const expand=el('button','stream-expand','Full screen');expand.setAttribute('aria-label','Full screen');
  function sizeLabel(){
@@ -499,6 +541,13 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   if(force){signature='';scroll=0}
   if(!force&&active===visible&&last===(target||''))return;
   const run=++version;
+  if(!channelPage.hidden&&!/^(channel|series):/.test(target||'')&&history.state?.dinnChannel){
+   const {dinnChannel,channelReturn,...rest}=history.state;
+   const url=new URL(location.href);url.searchParams.delete('channel');url.searchParams.delete('live');
+   history.replaceState(rest,'',url);
+  }
+  channelPage.hidden=true;channelPage.replaceChildren();
+  root.classList.remove('channel-visible');
   dashboard.querySelector('dialog')?.close();dashboard.replaceChildren();dashboard.hidden=true;
   if(!force&&active&&!last)scroll=root.scrollTop;
   active=visible;last=target||'';
@@ -516,11 +565,17 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    back.lastChild.textContent='Back to Dinn LIVE';back.setAttribute('aria-label','Back to Dinn LIVE');
    bar.replaceChildren(back,...(target==='studio'?[]:[expand]));
   }
+  if(/^(channel|series):/.test(target||'')){
+   root.classList.remove('watching','watch-focus');
+   root.classList.add('channel-visible');
+   positionTabs();
+   return channelView(target,run);
+  }
   positionTabs();
   root.classList.toggle('watching',!!target);root.classList.toggle('watch-focus',keyPattern.test(target||''));
   if(!target){
    if(owner&&shared&&/^[a-f0-9-]{36}$/.test(shared)){
-    const id=shared;shared=null;void program.catalogue(id,true);
+    const id=shared;shared=null;return openChannel(id,true,true);
    }
    if(feesOpen){
     grid.hidden=status.hidden=program.sections.hidden=program.filter.hidden=true;

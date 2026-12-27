@@ -307,6 +307,11 @@ export function mountChannel(root,prepare){
    meta.append(launch);
   }
   top.append(identity);
+  const url=new URL(location.href);
+  if(url.searchParams.get('edit')==='channel'){
+   url.searchParams.delete('edit');history.replaceState(history.state,'',url);
+   change.click();
+  }
   if(channel.token&&channel.viewer_vault){
    const panel=node('details','channelRewards');
    const label=node('summary','','Creator fees and viewer gifts');

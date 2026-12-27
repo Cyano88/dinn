@@ -114,6 +114,11 @@ if(!host){
   else window.addEventListener('dinn:watch-ready',dashboardReady,{once:true});
  }
  if(guestFrame){
+  const follow=document.createElement('button');
+  follow.id='guestFollow';follow.type='button';follow.hidden=true;
+  follow.textContent='Follow';follow.setAttribute('aria-label','Follow show');
+  follow.onclick=()=>window.frameElement?.openChatSignIn?.('follow');
+  expand.before(follow);
   $('communityExit').target='_top';
   $('nextRoom').target='_top';
  }
@@ -178,6 +183,7 @@ function ended(message){
   $('hostStatus').textContent='';
   if(hosted)$('settings').dispatchEvent(new Event('refresh-broadcast'));
  }
+ if($('guestFollow'))$('guestFollow').hidden=true;
  channel=null;player();
 }
 let stock='',lastExample;
@@ -597,6 +603,7 @@ function subscribe(id,retries=0){
    $('hostWatch').href='https://www.twitch.tv/'+channel;
    $('hostStatus').textContent='@'+channel+' · '+state+' · '+description;
   }else{
+   if($('guestFollow'))$('guestFollow').hidden=!s.listed||!s.showId;
    $('broadcast').textContent='@'+channel;
    $('likeCount').textContent=s.likes||0;
    $('summaryToggle').textContent=state+' \u00b7 '+present;

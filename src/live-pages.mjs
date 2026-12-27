@@ -18,7 +18,7 @@ function channelPage(channel,site,path){
   s.episodes.map(e=>'<a href="/live/shows/'+e.id+'"><span>S'+String(e.season).padStart(2,'0')+' &middot; EP '+String(e.episode).padStart(2,'0')+'</span>'+escape(e.title)+'</a>').join('')+'</details>').join('');
  return start+'<title>'+name+' &middot; Dinn LIVE</title><meta property="og:title" content="'+name+' on Dinn LIVE"><meta property="og:url" content="'+url+'"><meta property="og:description" content="'+description+'">'+
   (hero?'<meta property="og:image" content="'+site+'/live/shows/'+hero.id+'/cover"><meta name="twitter:card" content="summary_large_image">':'')+
-  '<body><main class="public-channel">'+brand+'<header><div><h1>'+name+'</h1>'+(description?'<p>'+description+'</p>':'')+'</div><footer><a href="/?live=discover&amp;channel='+channel.id+'">Follow channel</a><button>Share channel</button></footer></header>'+
+  '<body><main class="public-channel">'+brand+'<header><div><h1>'+name+'</h1>'+(description?'<p>'+description+'</p>':'')+'</div><footer><a href="/?live=discover&amp;channel='+channel.id+'">Open in Dinn</a><button>Share channel</button></footer></header>'+
   section('Live now',live)+section('Upcoming',upcoming)+section('Replays',replays)+'<section><h2>Shows</h2>'+shows+'</section></main><script type="module" src="/live/share-channel.mjs"></script></body></html>';
 }
 async function body(req){
@@ -83,8 +83,12 @@ export async function calendarRoute({req,res,path,site,post,shows,replays,sessio
    if(channel){
     if(replays)await replays(store,channel.shows,rooms.activeEvent,null,channel.shows[0].id).catch(()=>{});
     for(const show of channel.shows)for(const ep of show.episodes){
-     ep.live=!!rooms.liveEvent?.(ep.id);ep.active=!!rooms.activeEvent?.(ep.id);
+     ep.watch=rooms.liveEvent?.(ep.id)||null;ep.live=!!ep.watch;ep.active=!!rooms.activeEvent?.(ep.id);
     }
+   }
+   if(channel&&store.profiles&&channel.shows.length){
+    const id=channel.shows[0].id;
+    channel.profile=(await store.profiles([id]))[id];
    }
    if(channelRoute[2])return send(channel||{},channel?200:404);
    return send(channelPage(channel,site,path),channel?200:404,'text/html; charset=utf-8');
@@ -100,7 +104,8 @@ export async function calendarRoute({req,res,path,site,post,shows,replays,sessio
    const channel=await store.publicCatalogue(id);
    if(!channel){reject();return true}
    if(replays)await replays(store,channel.shows,rooms.activeEvent,null,id).catch(()=>{});
-   for(const show of channel.shows)for(const ep of show.episodes){ep.live=!!rooms.liveEvent?.(ep.id);ep.active=!!rooms.activeEvent?.(ep.id)}
+   for(const show of channel.shows)for(const ep of show.episodes){ep.watch=rooms.liveEvent?.(ep.id)||null;ep.live=!!ep.watch;ep.active=!!rooms.activeEvent?.(ep.id)}
+   if(store.profiles)channel.profile=(await store.profiles([id]))[id];
    return send(channel);
   }
   if(kind==='artwork'){

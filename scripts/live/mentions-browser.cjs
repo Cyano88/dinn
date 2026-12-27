@@ -12,7 +12,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   const path=new URL(r.request().url()).pathname;
   if(path==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('public/index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')});
   if(path==='/live/access')return r.fulfill({json:{allowed:true}});
-  if(path==='/live/watch/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('scripts/live/guest.html','utf8').replace('<header','<header hidden').replace('src="/room.mjs"','src="/live/room.mjs"').replace('href="/live.css"','href="/live/live.css"')});
+  if(path==='/live/watch/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('scripts/live/guest.html','utf8').replace('<header',r.request().url().includes('guest=1')?'<header':'<header hidden').replace('src="/room.mjs"','src="/live/room.mjs"').replace('href="/live.css"','href="/live/live.css"')});
   if(path==='/live/directory'||path==='/live/program')return r.fulfill({json:{rooms:[{link:'/live/watch/#'+'a'.repeat(36),channel:'studio_test',title:'Weekly',showName:'Weekly',attendance:3}],events:[],recent:[]}});
   if(path.endsWith('/player.html'))return r.fulfill({contentType:'text/html',body:'<body></body>'});
   if(path==='/auth/entry.js')return r.fulfill({contentType:'application/javascript',body:'export const getAccessToken=async()=>1'});
@@ -55,6 +55,16 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  assert.equal(await frame.locator('#likeCount').innerText(),'0');
  assert.deepEqual(errors,[]);
  console.log(width,'notification, scroll, like and unlike passed');
+ await page.goto('https://dinnlabs.com/?live=watch#'+'a'.repeat(36));
+ await page.evaluate(async()=>{const {mountGuestWatch}=await import('/guest-watch.js');mountGuestWatch()});
+ await page.waitForFunction(()=>document.querySelector('.guest-watch')?.contentWindow.stream?.onmessage);
+ const guest=page.frames().find(f=>f.url().includes('guest=1'));
+ await guest.evaluate(()=>window.stream.onmessage({data:JSON.stringify({title:'Weekly',showId:'weekly',showName:'Weekly',channel:'studio_test',attendance:1,broadcast:'live',listed:true,choices:[],selected:-1,counts:[0,0],until:Date.now()+60000,linked:[],keys:{}})}));
+ await guest.locator('#guestFollow').click();
+ await page.locator('dialog.watch-login[open]').waitFor();
+ assert.equal(await page.locator('.signin-title-default').first().textContent(),'Follow this show');
+ assert.deepEqual(errors,[]);
+ console.log(width,'guest sign-in passed');
  await page.close();
  }
  }finally{await browser.close()}

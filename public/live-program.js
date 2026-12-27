@@ -1,6 +1,4 @@
 import {icon} from './rail.js';
-import {shareChannel} from '../scripts/live/share-channel.mjs';
-import {showTile} from './show-library.js';
 import {spin} from '../scripts/live/pending.mjs';
 function node(tag,text,cls=''){
  const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;
@@ -12,7 +10,7 @@ const time=at=>new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeSty
 const path=id=>'/live/shows/'+id;
 const url=new URL(location.href);
 const episode=url.searchParams.get('episode');
-export function programUI(root,community,getOwner,navigate,prepare){
+export function programUI(root,community,getOwner,navigate,prepare,catalogue){
  const sections=node('div','','air-list'),filter=node('select','','air-filter');
  filter.setAttribute('aria-label','Category');
  const bell=button('',open);
@@ -64,48 +62,6 @@ export function programUI(root,community,getOwner,navigate,prepare){
  }
  document.addEventListener('visibilitychange',()=>void poll());
  setInterval(()=>{if(owner)void poll()},30000);
- async function catalogue(showId,byChannel=false){
-  const user=getOwner();
-  const panel=node('dialog','','air-dialog channel-catalogue');
-  panel.setAttribute('aria-label','Channel catalogue');
-  const close=button('Close',()=>panel.close());
-  const content=node('section','','catalogue-content');
-  panel.append(close,content);document.body.append(panel);panel.onclose=()=>panel.remove();panel.showModal();
-  content.setAttribute('aria-busy','true');
-  try{
-   const [res,following]=await Promise.all([fetch((byChannel?'/live/channels/'+showId:path(showId))+'/catalogue',{cache:'no-store',signal:AbortSignal.timeout(9000)}),community('show-following',{})]);
-   if(!res.ok)throw Error();
-   const data=await res.json();
-   if(user!==getOwner()||!panel.open)return panel.close();
-   function follow(id,scope,selected){
-    const action=button('',async()=>{
-     if(user!==getOwner())return panel.close();
-     try{
-      const value=await community('show-follow',{scope,id,follow:!selected});
-      selected=value.following;label();void poll();
-     }catch{action.textContent='Try again'}
-    });
-    function label(){
-     action.textContent=selected?'Following':'Follow '+scope;
-     action.setAttribute('aria-pressed',String(selected));
-     action.setAttribute('aria-label',(selected?'Unfollow ':'Follow ')+scope);
-    }
-    label();spin(action);return action;
-   }
-   content.append(node('h2',data.name));
-   if(data.description)content.append(node('p',data.description));
-   const followChannel=follow(data.id,'channel',following.channels?.some(c=>c.id===data.id)||false);
-   const share=button('Share channel',()=>shareChannel(share,data.id,data.name));
-   content.append(followChannel,share);
-   if(byChannel)followChannel.focus({preventScroll:true});
-   for(const show of data.shows){
-    const block=node('article','');
-    showTile(block,show,{follow:follow(show.id,'show',following.ids.includes(show.id))});
-    content.append(block);
-   }
-  }catch{content.textContent='Could not load this channel. Try again.'}
-  finally{content.removeAttribute('aria-busy')}
- }
  function card(e,recent=false,watch=null,active=false,replay=null){
   const item=node('article',''),link=node(watch||replay?'a':'b',e.title);
   if(watch||replay)link.href=watch||replay;

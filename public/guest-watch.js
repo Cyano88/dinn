@@ -38,11 +38,11 @@ export function mountGuestWatch(){
  function remember(){
   try{sessionStorage.setItem('dinn-chat-return',JSON.stringify({stream:id,mode:giftMode?'gifts':'chat',expires:Date.now()+600000}))}catch{}
  }
- function open(join=true,gifts=false){
+ function open(join=true,gifts=false,follow=false){
   if(modal.open||!frame.isConnected)return;
   giftMode=gifts;
-  title.textContent=gifts?'Join the gift list':'Join live chat';
-  description.textContent=gifts?'Sign in to return to Gifts. Choose whether to share your profile after sign-in.':'Sign in to join the conversation. Your linked X handle and photo appear beside your messages.';
+  title.textContent=follow?'Follow this show':gifts?'Join the gift list':'Join live chat';
+  description.textContent=follow?'Sign in to follow this show on Dinn.':gifts?'Sign in to return to Gifts. Choose whether to share your profile after sign-in.':'Sign in to join the conversation. Your linked X handle and photo appear beside your messages.';
   if(join)remember();
   modal.showModal();
  }
@@ -52,7 +52,7 @@ export function mountGuestWatch(){
   modal.close();
   frame.contentDocument?.querySelector(giftMode?'#linkProfile':'.chatLink')?.focus({preventScroll:true});
  }
- frame.openChatSignIn=mode=>open(true,mode==='gifts');
+ frame.openChatSignIn=mode=>open(mode!=='follow',mode==='gifts',mode==='follow');
  close.onclick=dismiss;
  modal.oncancel=e=>{e.preventDefault();dismiss()};
  modal.onclick=e=>{if(e.target===modal)dismiss()};

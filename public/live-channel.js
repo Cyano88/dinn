@@ -1,0 +1,115 @@
+import {icon} from './rail.js';
+import {shareChannel} from '../scripts/live/share-channel.mjs';
+
+function el(tag,text='',cls=''){
+ const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;
+}
+function button(text,click,cls){
+ const b=el('button',text,cls);b.type='button';b.onclick=click;return b;
+}
+export function followButton({id,scope,selected,name,community,valid,changed}){
+ const action=button('',async()=>{
+  if(!valid()||action.disabled)return;
+  action.disabled=true;action.setAttribute('aria-busy','true');
+  try{
+   const result=await community('show-follow',{id,scope,follow:!selected});
+   if(!valid())return;
+   const diff=Number(result.following)-Number(selected);
+   selected=result.following;label();changed(diff);
+  }catch{
+   if(valid()){action.textContent='Try again';setTimeout(label,2200)}
+  }finally{action.disabled=false;action.removeAttribute('aria-busy')}
+ },'channel-follow');
+ function label(){
+  action.textContent=selected?'Following':'Follow '+scope;
+  action.setAttribute('aria-label',(selected?'Unfollow ':'Follow ')+(name||scope));
+  action.setAttribute('aria-pressed',String(selected));
+ }
+ label();return action;
+}
+function picture(src,fallback){
+ const img=new Image();img.alt='';img.decoding='async';
+ img.onerror=()=>fallback?img.replaceWith(el('span',fallback,'channel-initial')):img.remove();
+ img.src=src;return img;
+}
+export function renderChannel(page,data,following,{community,valid,changed,studio,edit,watch}){
+ const own=!!data.id&&following.ownedChannel===data.id;
+ const episodes=data.shows.flatMap(show=>show.episodes.map(e=>({...e,show})));
+ const live=episodes.filter(e=>e.live&&e.watch);
+ const upcoming=episodes.filter(e=>e.state==='scheduled').sort((a,b)=>a.starts-b.starts);
+ const recent=episodes.filter(e=>!e.active&&!e.live&&e.state!=='scheduled').sort((a,b)=>b.starts-a.starts);
+ const replays=recent.filter(e=>e.replay);
+ const featured=[...live,...upcoming,...recent].find(e=>e.cover||e.show.artwork);
+ const cover=el('div','','channel-banner');
+ const art=e=>e.cover?'/live/shows/'+e.id+'/cover':e.show.artwork?'/live/shows/'+e.show.id+'/artwork':null;
+ cover.setAttribute('aria-hidden','true');cover.textContent=data.name;
+ if(featured)cover.append(picture(art(featured)));
+ const header=el('div','','channel-identity'),avatar=el('div','','channel-face');
+ const initial=data.name.slice(0,1).toUpperCase();
+ if(data.profile?.avatar?.startsWith('https://pbs.twimg.com/'))avatar.append(picture(data.profile.avatar,initial));
+ else avatar.textContent=initial;
+ const info=el('div','','channel-bio'),count=el('span');
+ let followers=Number(data.followers)||0;
+ function update(delta=0){
+  followers=Math.max(0,followers+delta);
+  count.textContent=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(followers).toLowerCase()+(followers===1?' follower':' followers');
+ }
+ update();
+ const meta=el('div','','channel-byline');
+ if(data.profile?.handle)meta.append(el('span','@'+data.profile.handle));
+ meta.append(count);info.append(el('h1',data.name),meta);
+ const actions=el('div','','channel-actions');
+ const follow=(id,scope,selected)=>followButton({id,scope,selected,community,valid,changed:diff=>{if(scope==='channel')update(diff);changed()}});
+ if(own){
+  const editButton=button('Edit channel',()=>edit(editButton));
+  actions.append(editButton,studio);
+ }else actions.append(follow(data.id,'channel',!!following.channels?.some(c=>c.id===data.id)));
+ const share=button('Share channel',()=>shareChannel(share,data.id,data.name));
+ actions.append(share);
+ header.append(avatar,info,actions);
+ const mast=el('div','','channel-masthead'),profile=el('div');
+ profile.append(header);mast.append(cover,profile);page.replaceChildren(mast);
+ if(data.description)profile.append(el('p',data.description,'channel-description'));
+ const tabs=el('nav','','channel-switch'),body=el('div','','channel-body');
+ tabs.setAttribute('aria-label','Channel sections');page.append(tabs,body);
+ function tile(e,hero){
+  const target=e.live?e.watch:e.replay;
+  const row=el(target?'a':'article','',hero?'channel-feature':'channel-episode');
+  if(target){
+   row.href=target;
+   if(e.live)row.onclick=ev=>{if(!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey){ev.preventDefault();watch(row.hash.slice(1))}};
+   else {row.target='_blank';row.rel='noopener noreferrer'}
+  }
+  const image=el('div','','channel-art');
+  if(art(e))image.append(picture(art(e)));
+  const state=e.live?'Live now':e.state==='scheduled'?'Upcoming':e.active?'Starting':e.replay?'Replay':'Ended';
+  image.append(el('span',state,e.live?'channel-on':''));
+  const details=el('div','','channel-caption');
+  details.append(el('small',e.show.title+' \u00b7 S'+e.season+' E'+e.episode),el(hero?'h2':'strong',e.title),
+   el('small',e.live?'Watch live':new Date(e.starts).toLocaleString(undefined,{dateStyle:'medium',...(e.state==='scheduled'?{timeStyle:'short'}:{})})));
+  row.append(image,details);return row;
+ }
+ function section(title,items,show){
+  if(!items.length)return;
+  const heading=el('div','','channel-group');
+  heading.append(el('h2',title));
+  if(show&&!own&&!following.hosted?.includes(show.id))heading.append(follow(show.id,'show',following.ids.includes(show.id)));
+  const grid=el('div','','channel-videos');
+  for(const e of items)grid.append(tile(e,false));
+  body.append(heading,grid);
+ }
+ function select(tab){
+  for(const n of tabs.children)n.setAttribute('aria-pressed',String(n.textContent===tab));
+  body.replaceChildren();
+  if(tab==='Home'||tab==='Live'){
+   if(live.length)body.append(tile(live[0],true));
+   section('Upcoming',upcoming);
+   if(tab==='Home')section('Recent episodes',recent);
+  }else if(tab==='Shows'){
+   for(const show of data.shows)section(show.title,episodes.filter(e=>e.show===show),show);
+  }else section('Replays',replays);
+  if(!body.children.length)body.append(el('p',tab==='Live'?'No live or upcoming streams.':tab==='Replays'?'No replays yet.':'No episodes yet.'));
+ }
+ for(const title of ['Home','Shows','Live','Replays'])tabs.append(button(title,()=>select(title)));
+ select('Home');
+}
