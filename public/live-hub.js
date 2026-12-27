@@ -276,17 +276,33 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  heading.id='live-sections';
  const fold=el('button','live-fold');
  fold.type='button';fold.append(icon('right'));fold.setAttribute('aria-controls',heading.id);
- let folded=false;
- function toggleSections(value){
-  folded=value;heading.hidden=value;
+ let folded=false,slide;
+ function stopSlide(){
+  slide?.cancel();slide=null;heading.inert=false;
+ }
+ function toggleSections(value,animate=false){
+  const glide=animate&&matchMedia('(prefers-reduced-motion:no-preference)').matches;
+  const height=glide?heading.getBoundingClientRect().height:0;
+  const opacity=glide&&!heading.hidden?getComputedStyle(heading).opacity:0;
+  stopSlide();
+  folded=value;heading.hidden=value&&!glide;
   fold.setAttribute('aria-expanded',String(!value));
   fold.setAttribute('aria-label',(value?'Expand':'Collapse')+' Dinn LIVE');
+  if(!glide)return;
+  heading.inert=value;
+  const motion=heading.animate([
+   {height:height+'px',opacity,overflow:'hidden'},
+   {height:(value?0:heading.scrollHeight)+'px',opacity:value?0:1,overflow:'hidden'}
+  ],{duration:260,easing:'cubic-bezier(.22,.75,.22,1)'});
+  slide=motion;
+  motion.onfinish=()=>{if(slide===motion){heading.hidden=value;stopSlide()}};
  }
- fold.onclick=()=>toggleSections(!folded);
+ fold.onclick=()=>toggleSections(!folded,true);
  heading.setAttribute('role','group');
  heading.setAttribute('aria-label','Dinn LIVE');
  const sectionTitle=el('h2','live-section-title');
  function positionTabs(){
+  stopSlide();
   if(!active||last){fold.remove();heading.remove();folded=false;return}
   const parent=document.querySelector('#workspace:not(.rail-closed) .sidebar nav:not([hidden]) [data-view="live"]');
   if(parent&&matchMedia('(min-width:601px)').matches){
