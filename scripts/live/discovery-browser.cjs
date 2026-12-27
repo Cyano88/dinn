@@ -88,7 +88,18 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    });
    const submenu=page.locator('.sidebar [data-view="live"] + .live-fold + .stream-tabs');
    assert(await submenu.isVisible());
+   const arrow=page.locator('.live-fold svg');
+   const checkArrow=async expanded=>{
+    assert(await arrow.isVisible());
+    const box=await arrow.boundingBox(),live=await page.locator('.sidebar [data-view="live"]').boundingBox();
+    assert(Math.abs(box.y+box.height/2-live.y-live.height/2)<4);
+    assert(box.x>live.x+live.width/2&&box.x+box.width<=live.x+live.width);
+    assert.equal(await arrow.evaluate(el=>getComputedStyle(el).transform!=='none'),expanded);
+    await page.locator('.sidebar nav').screenshot({path:'output/phase12/rail-'+(expanded?'expanded':'collapsed')+'.png'});
+   };
+   await checkArrow(true);
    await page.getByRole('button',{name:'Collapse Dinn LIVE'}).click();
+   await checkArrow(false);
    assert(!await submenu.isVisible());
    assert(await page.locator('.stream-card').isVisible());
    await page.getByRole('button',{name:'Expand Dinn LIVE'}).click();

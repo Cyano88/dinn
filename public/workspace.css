@@ -987,7 +987,7 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .sidebar nav>.stream-tabs[hidden]{display:none}
 .sidebar nav>.live-fold{align-self:flex-end;display:grid;place-items:center;order:0;width:36px;height:36px;flex:none;margin:-43px 2px 3px 0;background:transparent;border:0;border-radius:9px;cursor:pointer;color:#344e3b;position:relative}
 .sidebar nav>.live-fold:hover{background:#dfeae1}
-.sidebar nav>.live-fold svg{width:16px;height:16px}
+.sidebar nav>.live-fold svg{display:block;width:18px;height:18px;stroke-width:2}
 .sidebar nav>.live-fold[aria-expanded=true] svg{transform:rotate(90deg)}
 
 .air-grid .series-stats{margin:6px 0 12px;font-size:12px}
