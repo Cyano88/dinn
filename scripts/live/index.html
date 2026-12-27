@@ -39,7 +39,7 @@
 <label>Category<select name="category"></select></label>
 <div id="connection">
 <span id="identity" role="status">Checking Twitch…</span>
-<button id="checkBroadcast" type="button" hidden>Check status</button>
+<button id="checkBroadcast" type="button" hidden>Retry connection</button>
 <button id="connect" type="button" hidden>Connect Twitch</button>
 <a id="local" href="http://localhost:4178/#studio" hidden>Open studio on localhost</a>
 </div>
@@ -51,7 +51,14 @@
 <label>Second choice<input name="second" maxlength="60"></label>
 </details>
 <label class="enable-poll" id="giftOption" hidden><input type="checkbox" name="giftSource" id="giftSource" value="stack"> Offer gifts from STACK fees</label>
-<label id="listingOption">Stream visibility<select id="listed"><option value="link">Link only</option><option value="public">Public</option></select><small id="visibilityNote">Anyone with your link can watch.</small></label>
+<fieldset id="listingOption" aria-describedby="visibilityNote">
+<legend>Who can watch?</legend>
+<div class="audienceChoice">
+<label><input type="radio" name="streamAudience" value="link" checked><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 14 4-4M8 10l-2 2a4.24 4.24 0 0 0 6 6l2-2M10 8l2-2a4.24 4.24 0 0 1 6 6l-2 2"/></svg>Link only</label>
+<label><input type="radio" name="streamAudience" value="public"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>Public</label>
+</div>
+<small id="visibilityNote" aria-live="polite">Anyone with the link can watch.</small>
+</fieldset>
 <div id="scheduleDetails" hidden>
 <label>Start time · <span id="zone"></span><input type="datetime-local" id="scheduleTime"></label>
 <div id="dateOnly"><label>Description (optional)<textarea rows="2" id="synopsis" maxlength="320"></textarea></label>

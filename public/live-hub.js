@@ -257,7 +257,8 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    }
    updated=Date.now();
    const next=JSON.stringify([rooms,data,offline,choices,Math.floor(updated/60000)]);
-   if(next!==signature){
+   if(next!==signature||grid.hasAttribute("data-stale")){
+    grid.removeAttribute("data-stale");
     if(signature)scroll=root.scrollTop;
     const focused=grid.contains(document.activeElement)?document.activeElement.href:null;
     reconcile(rooms);signature=next;
@@ -269,7 +270,13 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     root.scrollTop=scroll;scroll=0;
    }
   }catch{
-   if(run===version){signature='';grid.replaceChildren();notice('Couldn’t load streams.')}
+   if(run!==version)return;
+   if(signature&&grid.querySelector('.stream-card')&&Date.now()-updated<60000){
+    grid.setAttribute('data-stale','');
+    notice('Showing earlier streams. Live status unavailable.');
+   }else{
+    signature='';grid.removeAttribute('data-stale');grid.replaceChildren();notice('Couldn’t load streams.');
+   }
   }finally{
    clearTimeout(deadline);
    if(run===version){request=null;if(!document.hidden)timer=setTimeout(refresh,20000)}

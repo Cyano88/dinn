@@ -860,3 +860,35 @@ button.live-pending[aria-busy=true]::before{
 .watch-login .signin-description{font-size:14px;line-height:1.5;margin:10px 0 22px}
 .watch-login .dismiss-watch-login{position:absolute;top:6px;right:6px;width:44px;height:44px;display:grid;place-items:center;background:none;color:#405448;font:24px/1 sans-serif;border:0;border-radius:50%;padding:0}
 .watch-login .dismiss-watch-login:hover{background:#eff3ef;color:#17271d}
+
+#live-view [data-stale] .stream-cover :is(b,span){display:none}
+
+.signin-card #signin-title,.signin-card .signin-description,#welcome h2,#welcome p{text-wrap:balance}
+.gift-main[aria-busy=true]::after{content:"";display:inline-block;margin-left:8px;width:12px;height:12px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;vertical-align:middle;animation:giftReviewSpin .8s linear infinite}
+@keyframes giftReviewSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.gift-main[aria-busy=true]::after{animation:none}}
+
+#session-loading:not(.returning) .session-lines,#session-loading.returning :is(.loading-mark,.loading-caption){display:none}
+#session-loading:not(.returning) :is(.loading-caption,.loading-mark){visibility:hidden;animation:dinnWelcome .18s ease .18s forwards}
+#session-loading .loading-caption{margin:0;text-align:center}
+@keyframes dinnWelcome{from{opacity:0;visibility:visible}to{opacity:1;visibility:visible}}
+@media(prefers-reduced-motion:reduce){#session-loading:not(.returning) :is(.loading-caption,.loading-mark){visibility:visible;animation:none}}
+
+@media(max-width:650px){
+ #auth-gate .signin-card{padding:24px 20px}
+ #auth-gate .signin-symbol{width:44px;height:44px}
+ #auth-gate #signin-title{font-size:21px;line-height:1.32;margin:16px auto 10px}
+ #auth-gate .signin-description{font-size:13px;line-height:1.6;margin-bottom:18px}
+ #auth-gate .social-login{min-height:44px;padding-block:10px;font-size:13px}
+ #welcome h2{font-size:21px;line-height:1.28}
+ #welcome p{font-size:14px;line-height:1.5}
+ #live-view .stream-cover{border-radius:12px}
+ #live-view .stream-card>strong{font-size:15px}
+ #live-view .stream-state{padding:16px 12px;font-size:13px}
+ .gift-reveal{max-width:min(336px,calc(100vw - 32px));padding:18px}
+ .gift-reveal .gift-card-head{margin-bottom:10px}
+ .gift-reveal .gift-art{height:136px}
+ .gift-reveal .gift-paper{inset:23px}
+ .gift-reveal h2{font-size:27px;margin-top:14px}
+ .gift-reveal .gift-main{min-height:44px;font-size:13px;margin-top:12px}
+}

@@ -85,6 +85,18 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   res.write('data: '+JSON.stringify({...r.show,...audience,broadcast:r.broadcast,listed:r.listed,attendance:attendance(r),thumbnail:r.broadcast==='live'?r.readStatus?.snapshot?.()?.thumbnail??null:null,twitchViewers:r.broadcast==='live'?r.readStatus?.snapshot?.()?.viewers??null:null,example,counts:r.counts,selected:r.votes.get(voter)??-1,until:r.until})+'\n\n');
  }
  function notify(r){for(const [client,who] of r.listeners)update(r,client,who)}
+ function announce(r){
+  const watching=()=>rooms.get(r.key)===r&&r.until>now()&&r.broadcast==='live'&&r.readStatus?.snapshot?.()&&[...r.listeners.values()].includes(undefined);
+  if(!r.moments||!watching()||r.scanning||now()<r.nextScan)return;
+  r.scanning=true;r.nextScan=now()+60000;
+  void Promise.resolve().then(()=>r.moments()).then(events=>{
+   if(!watching())return;
+   for(const item of events){
+    const message='event: moment\ndata: '+JSON.stringify(item)+'\n\n';
+    for(const client of r.listeners.keys())client.write(message);
+   }
+  }).catch(()=>{}).finally(()=>{r.scanning=false});
+ }
  async function refreshRoom(r){
   if(!r.readStatus||r.checking||!r.listeners.size)return;
   r.checking=true;
@@ -93,6 +105,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
    const count=status==='live'?r.readStatus?.snapshot?.()?.viewers??null:null;
    if(status==='unverified')r.readStatus=null;
    if((r.broadcast!==status||r.lastCount!==count)&&rooms.has(r.key)){r.lastCount=count;r.broadcast=status;notify(r)}
+   if(status==='live')announce(r);
   }finally{r.checking=false}
  }
  async function handle(req,res,owner,bind,resolveProfile,host){
@@ -167,6 +180,11 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
      if(data.eventId&&!data.showId)return reply(400);
      const identity=await host.channel?.();
      if(identity)room.show.channelTitle=identity.name;
+     if(identity?.token&&identity.viewer_vault&&identity.launch_hash&&host.moments){
+      let monitor;
+      room.nextScan=0;
+      room.moments=async()=>{monitor??=await host.moments(identity);return monitor()};
+     }
      const saved=await host.save({id:data.showId,title,category:data.category});
      if(!saved)return reply(409,{error:'Choose an existing show or use a different show name.'});
      if(!host.valid()||!room.readStatus.snapshot()||rooms.size>=10)return reply(409);

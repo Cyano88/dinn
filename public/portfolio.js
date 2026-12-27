@@ -53,7 +53,7 @@ import {mountSwap} from './swap.js';
  async function activity(check=false,attempt=0){clearTimeout(pollTimer);try{await initialized;const c=context(),version=epoch,intentKey={chainId:c.wallet.chainId,account:c.wallet.account};let record=submitter.pending(intentKey);const host=$('#transfer-activity');host.replaceChildren();if(!record)return;host.append(text('h3','Latest transfer'),text('p',record.intent.amount+' to '+record.intent.recipient),text('p',record.state));if(record.hash)host.append(text('code',record.hash));if(record.warning)host.append(text('p',record.warning));
    if(record.state==='unknown'){host.append(text('p','The wallet result is unknown. Paste the transaction hash from your wallet activity to check it.'));const input=document.createElement('input');input.placeholder='0x...';input.setAttribute('aria-label','Transfer transaction hash');host.append(input,button('Check transfer',()=>{try{submitter.recover(intentKey,input.value.trim());activity(true);}catch(e){host.append(text('p',e.message));}}));return;}
    if(record.hash&&!['confirmed','reverted'].includes(record.state)){
-    host.append(button('Check status',()=>activity(true)));
+    host.append(button('Refresh activity',()=>activity(true)));
     if(check){const result=await api('/api/wallet/transfer/receipt',{hash:record.hash,intent:record.intent});if(version!==epoch)return;host.append(text('p',result.message));if(['confirmed','reverted'].includes(result.state)){submitter.settle(intentKey,result.state);await refresh();}else if(['pending','confirming'].includes(result.state)&&attempt<12)pollTimer=setTimeout(()=>activity(true,attempt+1),10000);}
    }
   }catch(e){$('#portfolio-status').textContent=e.message;}

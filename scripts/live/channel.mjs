@@ -130,12 +130,23 @@ export function mountChannel(root,prepare){
  const name=node('input'),category=node('select'),note=node('span','channelNote');
  note.setAttribute('role','status');
  Object.assign(name,{maxLength:42,required:true,placeholder:'Your channel name'});
- const label=node('label','','Channel name'),focus=node('label','','Specialty');
+ const label=node('label','','Channel name'),focus=node('label','','What do you stream?');
  shows.forEach(s=>category.add(new Option(s.category,String(s.id))));
  category.value='3';
  label.append(name);focus.append(category);
  const submit=node('button','primary','Save channel');
- const cancel=button('Cancel',()=>display());
+ const settings=document.getElementById('settings');
+ const jump=()=>{
+  settings.querySelector('input[name=title]')?.focus({preventScroll:true});
+  settings.scrollIntoView({block:'start'});
+ };
+ const cancel=button('Cancel',()=>{
+  if(channel){display();return}
+  generation++;
+  editor.hidden=true;note.textContent='';
+  top.replaceChildren(button('Create a channel',()=>display()));
+  jump();
+ });
  const about=node('input'),bio=node('label','','About your channel (optional)');
  Object.assign(about,{maxLength:160,placeholder:'What do you cover on stream?'});
  bio.append(about);bio.className='channelBio';
@@ -178,13 +189,13 @@ export function mountChannel(root,prepare){
    return;
   }
   if(!choices.length){
-   panel.replaceChildren(node('span','','No verified pair right now. You can still stream.'),button('Retry',recommend));
+   panel.replaceChildren(node('span','','Stock suggestions unavailable. You can still stream.'),button('Retry',recommend));
    return;
   }
   const preferred=choices.find(p=>new RegExp('\\b('+(descriptions[p.symbol]?.[2]||p.symbol)+')\\b','i').test(about.value));
   const item=choices.find(p=>p.address===selected)||preferred||choices[0];
   const info=node('div','pairInfo'),actions=node('div','pairActions');
-  info.append(node('span','',selected?'Selected pair':'Recommended pair'),
+  info.append(node('span','',selected?'Selected stock':'Suggested stock · Optional'),
    node('strong','',pairName(item)+' · '+item.symbol),
    node('span','',reasons[category.value]?.[item.symbol]||descriptions[item.symbol]?.[1]||'Matches your channel specialty'));
   const pick=button(selected?'Remove pair':'Use '+pairName(item),()=>{
@@ -222,16 +233,24 @@ export function mountChannel(root,prepare){
    if(id===generation)panel.replaceChildren(node('span','','Couldn’t check stock pairs.'),button('Retry',recommend));
   }
  }
- category.onchange=()=>{note.textContent=channel?'Changing specialty resets your pair.':'You can go live without a token. Saving won’t launch one.';void recommend()};
+ category.onchange=()=>{note.textContent=channel?'Changing category resets your stock choice.':'You can stream without launching a token.';void recommend()};
  about.oninput=()=>{if(choices.length&&!selected&&!expanded)renderOptions()};
- function display(){
+ function display(resume=false){
   generation++;
   top.replaceChildren();
-  editor.hidden=!!channel;cancel.hidden=!channel;
+  editor.hidden=!!channel;
+  feed.hidden=!channel;
+  cancel.textContent=channel?'Cancel':'Skip to stream setup';
+  submit.textContent=channel?'Save changes':'Save channel';
   note.textContent='';
   if(!channel){
+   if(resume===true){
+    editor.hidden=true;
+    top.append(button('Create a channel',()=>display()));
+    return;
+   }
    top.append(node('h2','','Create your channel'));
-   note.textContent='You can go live without a token. Saving won’t launch one.';
+   note.textContent='You can stream without launching a token.';
    void recommend();
    return;
   }
@@ -243,7 +262,7 @@ export function mountChannel(root,prepare){
   }
   if(channel.token)identity.append(node('span','','Channel token · '+channel.token.slice(0,6)+'…'+channel.token.slice(-4)));
   const change=button('Edit channel',()=>{
-   editor.hidden=false;change.hidden=true;
+   editor.hidden=false;feed.hidden=true;buttons.hidden=true;
    name.value=channel.name;category.value=String(channel.category);about.value=channel.description||'';
    category.disabled=!!channel.token;
    note.textContent=channel.token?'Your channel token and stock pair are permanent.':'You can change your pair until launch.';
@@ -267,10 +286,13 @@ export function mountChannel(root,prepare){
     }catch(e){note.textContent=e.message||'Reopen Studio to check your launch.'}
     finally{launch.disabled=change.disabled=false;launch.removeAttribute('aria-busy')}
    });
-   launch.className='primary';
+   if(pending)launch.className='primary';
    if(pending){change.hidden=true;queueMicrotask(()=>launch.click())}
    buttons.append(launch);
   }
+  const setup=button('Stream setup',jump);
+  setup.className='primary';
+  buttons.prepend(setup);
   buttons.append(change);
   top.append(identity,buttons);
   if(channel.token&&channel.viewer_vault){
@@ -283,16 +305,17 @@ export function mountChannel(root,prepare){
    async function loadRewards(){
     if(check.disabled||!panel.isConnected)return;
     check.disabled=true;check.setAttribute('aria-busy','true');
+    body.setAttribute('aria-busy','true');
     if(!body.children.length)body.replaceChildren(...Array.from({length:4},()=>node('span','channelSkeleton')));
     try{
      const data=await request('rewards');
      if(!panel.isConnected)return;
-     body.replaceChildren(...[['Wallet fees','walletDue'],['Viewer fees to collect','viewerDue'],['Ready to gift','available'],['Reserved for viewers','reserved']].map(([name,key])=>{
+     body.replaceChildren(...[['Your unclaimed fees','walletDue'],['Unclaimed for viewers','viewerDue'],['Ready to gift','available'],['Reserved for viewers','reserved']].map(([name,key])=>{
       const figure=node('div');figure.append(node('span','',name),node('strong','',data[key]+' '+data.symbol));return figure;
      }));
-     notice.textContent='50% of net creator fees go to viewer gifts. Base block '+data.block+'.';
-    }catch{body.replaceChildren();notice.textContent='Couldn’t verify balances. Try again.'}
-    finally{check.disabled=false;check.removeAttribute('aria-busy')}
+     notice.textContent='50% of net creator fees go to viewer gifts.';notice.title='Base block '+data.block;
+    }catch{if(body.querySelector('strong'))notice.textContent='Refresh failed. Showing earlier balances.';else{body.replaceChildren();notice.textContent='Couldn’t load balances. Try again.'}}
+    finally{body.removeAttribute('aria-busy');check.disabled=false;check.removeAttribute('aria-busy')}
    }
    panel.ontoggle=()=>{if(panel.open)void loadRewards()};
    panel.append(label,body,notice,check);
@@ -302,23 +325,25 @@ export function mountChannel(root,prepare){
  async function refresh(quiet=false){
   const id=++version;
   const heading=node('div','topicHeading');
-  heading.append(node('h2','','Trending in your category'));
+  heading.append(node('h2','','Trending in '+shows[channel.category].category));
   if(!quiet){
    const skeleton=node('div','topicGrid loadingTopics');
    for(let i=0;i<3;i++)skeleton.append(node('div','topic'));
    feed.querySelector('.marketWrap')?.stopTicker();
+   heading.append(node('div','channelSkeleton pickerSkeleton'),node('div','channelSkeleton stampSkeleton'));
    feed.replaceChildren(heading,node('div','railSkeleton'),skeleton);
    feed.setAttribute('aria-busy','true');
   }
   try{
    const {stories,markets,headlines,coverage,checkedAt}=await request('topics');
    if(id!==version)return;
+   heading.querySelectorAll('.channelSkeleton').forEach(el=>el.remove());
    const current=feed.querySelector('.marketWrap');
    if(quiet&&current){
     updatePrices(current,markets);
     if(!markets.length&&!stories.length&&!headlines?.length){
      const label=feed.querySelector('.sourceState');
-     if(label)label.textContent='Showing previous headlines · Retrying';
+     if(label)label.textContent='Showing earlier headlines. Retrying soon.';
      return;
     }
    }
@@ -351,17 +376,17 @@ export function mountChannel(root,prepare){
    const rail=markets.length||items.length?ticker(markets,items):null;
    if(!stories.length){
     grid.className='topicEmpty';
-    grid.append(node('span','',coverage==='offline'?'News unavailable. Dinn will retry automatically.':markets.length?'No recent stories match this specialty.':'No verified stock pair available for this category.'));
+    grid.append(node('span','',coverage==='offline'?'News unavailable. Dinn will retry automatically.':markets.length?'No recent stories in this category.':'No verified stock pair available for this category.'));
    }
    current?.stopTicker();
    feed.replaceChildren(heading,...(rail?[rail]:[]),grid);
   }catch{
    if(id!==version)return;
-   if(!quiet)feed.replaceChildren(heading);
+   if(!quiet){heading.querySelectorAll('.channelSkeleton').forEach(el=>el.remove());feed.replaceChildren(heading)}
    else if(feed.querySelector('.marketWrap')){
     updatePrices(feed.querySelector('.marketWrap'),[]);
     const label=feed.querySelector('.sourceState');
-    if(label)label.textContent='Showing previous headlines · Retrying';
+    if(label)label.textContent='Showing earlier headlines. Retrying soon.';
     signature='';
     return;
    }
@@ -373,7 +398,7 @@ export function mountChannel(root,prepare){
  editor.onsubmit=async e=>{
   e.preventDefault();
   if(!name.value.trim()){name.focus();return}
-  submit.disabled=cancel.disabled=true;note.textContent='Saving…';
+  submit.disabled=cancel.disabled=true;submit.setAttribute('aria-busy','true');note.textContent='';
   const payload={name:name.value.trim(),category:Number(category.value),description:about.value.trim(),pairAddress:selected};
   editor.inert=true;
   try{
@@ -384,14 +409,14 @@ export function mountChannel(root,prepare){
     note.textContent='Your channel or pair changed. Check the current selection before saving.';
     void recommend();
    }else note.textContent='Could not save your channel. Please try again.';
-  }finally{editor.inert=false;submit.disabled=cancel.disabled=false}
+  }finally{editor.inert=false;submit.removeAttribute('aria-busy');submit.disabled=cancel.disabled=false}
  };
  async function load(){
-  editor.hidden=true;top.replaceChildren(node('div','channelSkeleton'));
+  editor.hidden=true;root.setAttribute('aria-busy','true');top.replaceChildren(node('div','channelSkeleton'));
   try{
-   ({channel}=await request('channel'));display();
+   ({channel}=await request('channel'));display(!!(settings.elements.title.value.trim()||settings.dataset.eventId||new URLSearchParams(location.search).has('twitch')));
    if(channel)void refresh();
-  }catch{top.replaceChildren(node('span','','Channel unavailable.'),button('Retry',load))}
+  }catch{top.replaceChildren(node('span','','Channel unavailable.'),button('Retry',load))}finally{root.removeAttribute('aria-busy')}
  }
  void load();
  let pending=false,last=Date.now();

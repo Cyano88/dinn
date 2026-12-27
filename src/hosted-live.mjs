@@ -168,6 +168,7 @@ export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFo
    const host={
     owner:session.owner,
     channel:async()=> (await shows()).channel?.(session.owner),
+    moments:async channel=>(await import('./live-moments.mjs')).streamMoments(channel),
     canGift:()=>canGift(session.owner),
     startEvent:async data=>(await shows()).startEvent(session.owner,data),
     save:async data=>(await shows()).start(session.owner,data),

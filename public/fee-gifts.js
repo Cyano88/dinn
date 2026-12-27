@@ -178,13 +178,13 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
   }
   if(saved){
    line('Check your submitted transaction before continuing.');link(saved.hash);
-   button('Check status',()=>verify(saved),true);return verify(saved);
+   button('Refresh gift',()=>verify(saved),true);return verify(saved);
   }
   let review;
   try{review=await call(start?'gift-group-start':'gift-group-review',{digest});}
   catch(e){
    line(e.message);
-   button('Check status',()=>groupReview(digest));
+   button('Refresh gift',()=>groupReview(digest));
    button('Cancel review',async()=>{await call('gift-group-cancel',{digest});dialog.close();});
    return;
   }
@@ -194,7 +194,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
    if(review.done){line('Gifts funded on Base.');link(review.hash);refresh();return;}
    if(review.done===false)return groupReview(digest);
    line(review.reverted?'The transaction reverted.':'Checking the existing wallet request on Base.');
-   button(review.reverted?'Review again':'Check status',()=>groupReview(digest));
+   button(review.reverted?'Review again':'Refresh gift',()=>groupReview(digest));
    if(review.pending&&retries>0)timer=setTimeout(()=>{if(dialog.open&&current())run(()=>groupReview(digest,false,retries-1));},5000);
    return;
   }
@@ -222,7 +222,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
     return saved;
    });
    const {hash}=record;
-   check();cleared();link(hash);button('Check status',()=>verify(record),true);
+   check();cleared();link(hash);button('Refresh gift',()=>verify(record),true);
    await verify(record);
   },true);
   button(step<2?'Cancel review':'Stop remaining gifts',async()=>{await call('gift-group-cancel',{digest});dialog.close();});
@@ -411,13 +411,13 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
     }
     await render();
    };
-   button('Check status',recover);
+   button('Refresh gift',recover);
    return recover();
   }
   if(state==='claim-pending'||state==='send-pending'){
    line('Waiting for Base confirmation.');link(sendHash||claimHash);
    const checkReceipt=async()=>{gift=(await call('gift-check')).gift;await render();};
-   button('Check status',checkReceipt);timer=setTimeout(()=>run(checkReceipt),5000);return;
+   button('Refresh gift',checkReceipt);timer=setTimeout(()=>run(checkReceipt),5000);return;
   }
   if(state==='claimed'){
    const review=terms.send;
@@ -505,7 +505,7 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
   const viewer=key;let index=0;
   function header(){
    d.replaceChildren();const bar=make('div',null,'gift-card-head'),close=make('button','Close','gift-close');
-   close.onclick=()=>d.close();bar.append(make('span','Dinn'),close);d.append(bar);
+   close.onclick=()=>d.close();bar.style.justifyContent='flex-end';bar.append(close);d.append(bar);
    if(drop){
     const id=drop.id,displayNumber=drop.displayNumber??id;
     const entry=make('section',null,'santa-entry'+(items.length?' santa-entry-compact':''));
@@ -563,10 +563,10 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
      status.textContent='A gift for your future. Available '+new Date(at).toLocaleString()+'.';
      action.textContent='Done';action.onclick=()=>d.close();
     }else{
-     action.textContent=localStorage.getItem(storage)?'Check status':'Review collection';
+     action.textContent=localStorage.getItem(storage)?'Refresh gift':'Review gift';
      action.onclick=async()=>{
       if(!current())return;
-      clearTimeout(retry);action.disabled=true;
+      clearTimeout(retry);retry=null;action.disabled=true;action.setAttribute('aria-busy','true');
       try{
        let hash=localStorage.getItem(storage);
        if(!hash&&!review){
@@ -575,8 +575,8 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
         if(!current())return;
         if(found.done){draw(true,true);void refresh();return;}
         if(found.pending||found.reverted){
-         status.textContent=found.pending?'Waiting for Base confirmation.':'Collection reverted. Your gift remains reserved.';
-         action.textContent=found.pending?'Check status':'Review collection';
+         status.textContent=found.pending?'Waiting for Base confirmation.':'Your gift is still available. Try again.';
+         action.textContent=found.pending?'Refresh gift':'Review gift';
          if(found.pending&&++attempts<=3)retry=setTimeout(()=>{if(current()&&action.isConnected)void action.onclick();},5000);
          return;
         }
@@ -593,7 +593,7 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
          return submitted;
         });
        }
-       action.textContent='Check status';
+       action.textContent='Refresh gift';
        const result=await request({hash});
        if(result.pending){
         status.textContent='Waiting for Base confirmation.';
@@ -602,12 +602,12 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
        }
        localStorage.removeItem(storage);
        if(result.done&&current()){draw(true,true);void refresh();}
-       else if(result.reverted){review=null;action.textContent='Review collection';status.textContent='Collection reverted. Your gift remains reserved.';}
+       else if(result.reverted){review=null;action.textContent='Review gift';status.textContent='Your gift is still available. Try again.';}
       }catch(e){
        status.textContent=e.message;
-       review=null;action.textContent='Check status';
+       review=null;action.textContent='Refresh gift';
       }
-      finally{action.disabled=false;}
+      finally{action.disabled=!!retry;if(retry){action.textContent='Confirming gift…';status.textContent='';}else action.removeAttribute('aria-busy');}
      };
      if(item.recovering||localStorage.getItem(storage))void action.onclick();
     }

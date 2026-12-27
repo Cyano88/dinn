@@ -78,7 +78,7 @@ function updateDiscard(){
  const category=shows[fields.category.value];
  $('discardDraft').hidden=!(fields.title.value||fields.showId.value||fields.category.value!=='3'||
    (!fields.channel.readOnly&&fields.channel.value)||$('enablePoll').checked||$('giftSource').checked||
-   $('listed').value==='public'||$('synopsis').value||$('episodePhoto').value||form.classList.contains('scheduling')||
+   $('settings').elements.streamAudience.value==='public'||$('synopsis').value||$('episodePhoto').value||form.classList.contains('scheduling')||
    fields.prompt.value!==category.description||fields.first.value!==category.choices[0]||fields.second.value!==category.choices[1]);
 }
 $('discardDraft').onclick=()=>$('discardDialog').showModal();
@@ -116,8 +116,8 @@ function selectShow(){
  fields.title.value=selected?.title||'';
  if(selected)fields.category.value=String(selected.category);
  $('titleLabel').textContent=selected?'Episode title':'Show name';
- $('showHint').textContent=selected?'':'Saved in My shows when you go live.';
- $('listed').value='link';listing();
+ $('showHint').textContent='';
+ $('settings').elements.streamAudience.value='link';listing();
  $('giftSource').checked=false;$('giftSource').onchange();
  suggested();saveDraft();draft();
 }
@@ -149,7 +149,7 @@ async function loadShows(){
   }
   $('showSelector').hidden=!ownedShows.length;
   $('giftOption').hidden=!data.gifts;
-  if(!$('showId').value)$('showHint').textContent='Saved in My shows when you go live.';
+  $('showHint').textContent='';
   if(data.current){
    sessionStorage.removeItem('dinn-resume-show');
    fields.category.value=String(data.current.category);
@@ -285,21 +285,21 @@ async function request(action){
  return r.json();
 }
 function listing(){
- $('visibilityNote').textContent=$('listed').value==='public'?'Your stream appears in LIVE and Community.':'Only people with the link can find this stream on Dinn.';
+ $('visibilityNote').textContent=$('settings').elements.streamAudience.value==='public'?'Listed in Dinn LIVE and Community.':'Anyone with the link can watch.';
 }
-$('listed').onchange=listing;
+$('listingOption').onchange=listing;
 function readiness(s={}){
  const ready=!!(s.login&&s.roomStatus&&s.status==='live');
  form.dataset.ready=String(!hostedRoom||ready);
  $('startRoom').disabled=form.dataset.busy==='true'||form.dataset.ready!=='true';
- $('checkBroadcast').hidden=!hostedRoom||ready||(!s.login&&!s.failed);
+ $('checkBroadcast').hidden=!hostedRoom||!(s.failed||s.status==='unknown');
  const hint=$('streamHint');
- hint.textContent=!hostedRoom?'Local test. No Twitch broadcast will start.':s.checking?'':s.failed||s.status==='unknown'?'Could not verify your Twitch stream.':!s.login?'Connect Twitch to go live on Dinn.':ready?'Your Twitch broadcast is live. Share it on Dinn.':s.status==='offline'?'Start streaming on Twitch first. Dinn checks every 30 seconds.':'';
+ hint.textContent=!hostedRoom?'Local test. No Twitch broadcast will start.':s.checking?'':s.failed||s.status==='unknown'?'Could not verify your Twitch stream.':!s.login?'Connect Twitch to go live on Dinn.':ready?'':s.status==='offline'?'Start streaming on Twitch first. Dinn checks every 30 seconds.':'';
  hint.hidden=!hint.textContent;
 }
 readiness({checking:true});
 function showConnection(s){
- if(!form.dataset.eventId&&!form.classList.contains('scheduling')&&linked!==(s.login||'')){$('listed').value='link';listing()}
+ if(!form.dataset.eventId&&!form.classList.contains('scheduling')&&linked!==(s.login||'')){$('settings').elements.streamAudience.value='link';listing()}
  readiness(s);
  form.dataset.roomStatus=s.roomStatus?'verified':'manual';
  const login=s.login||'';
@@ -384,6 +384,7 @@ function route(){
 window.addEventListener('hashchange',route);route();
 if(result&&result!=='connected')$('status').textContent=result==='cancelled'?'Connection cancelled.':'Connection failed. Please try again.';
 
+if(hostedRoom){form.querySelector('h1').textContent='Stream setup';$('channelDesk').setAttribute('aria-busy','true')}
 if(hostedRoom)import('./channel.mjs').then(({mountChannel})=>mountChannel($('channelDesk'),(item,channelCategory)=>{
  const topic=fields.title;
  const headline=Array.from(item.title);
@@ -398,4 +399,4 @@ if(hostedRoom)import('./channel.mjs').then(({mountChannel})=>mountChannel($('cha
   fields.first.value='The news';fields.second.value='The market reaction';
  }
  saveDraft();draft();topic.focus({preventScroll:true});form.scrollIntoView({block:'start'});
-}));
+ })).catch(()=>{$('channelDesk').removeAttribute('aria-busy');$('channelDesk').hidden=true;$('showHint').textContent='Channel settings unavailable. You can still set up a stream.'});

@@ -16,7 +16,7 @@ function harness(bind,resolveChat,hosted=false,profile=null,creator=null,linked)
   const res=Object.assign(new EventEmitter(),{
    setHeader(k,v){if(k==='Set-Cookie')this.cookie=v.split(';')[0]},
    writeHead(status){this.status=status},
-   write(data){if(data.startsWith('event: chat'))this.chat=JSON.parse(data.split('data: ')[1]);if(data.startsWith('data: '))this.data=JSON.parse(data.slice(6))},
+   write(data){if(data.startsWith('event: moment'))this.moment=JSON.parse(data.split('data: ')[1]);if(data.startsWith('event: chat'))this.chat=JSON.parse(data.split('data: ')[1]);if(data.startsWith('data: '))this.data=JSON.parse(data.slice(6))},
    end(data){this.endData=data}
   });
   await service.handle(req,res,owner,bind,()=>profile,creator);
@@ -273,4 +273,23 @@ test('a category never grants gifts and a creator has one recoverable broadcast 
  assert.equal(guest.data.owner,undefined);
  await send(true,key+'/end',{});
  assert.equal(service.current('alice'),null);
+});
+
+test('host and viewer receive the same milestone once without extra reads on reconnect',async()=>{
+ let reads=0;
+ const read=async()=>'live';read.snapshot=()=>({viewers:2});
+ const creator={owner:'creator',valid:()=>true,channel:async()=>({name:'Host',token:'token',viewer_vault:'vault',launch_hash:'hash'}),
+  save:async d=>({...d,id:'show'}),moments:async()=>async()=>++reads===2?[{kind:'fee',symbol:'NVDAc',amount:'50'}]:[]};
+ const {send,advance,tick}=harness(()=>read,null,true,'profile',creator);
+ const info=JSON.parse((await send(true,'start',{...draft,listed:true})).endData);
+ const host=await send(true,info.key+'/events');
+ const path=info.link.split('#')[1]+'/events';
+ const watch=await send(false,path);
+ const settle=async()=>{tick();await new Promise(r=>setImmediate(r))};
+ await settle();assert.equal(reads,1);
+ advance(60000);await settle();assert.equal(reads,2);
+ assert.equal(watch.moment.amount,'50');assert.deepEqual(watch.moment,host.moment);
+ assert.equal((await send(false,path)).moment,undefined);
+ await settle();assert.equal(reads,2);
+ host.emit('close');advance(60000);await settle();assert.equal(reads,2);
 });

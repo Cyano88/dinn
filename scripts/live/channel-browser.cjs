@@ -1,4 +1,4 @@
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium,devices}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const fs=require('fs'),assert=require('node:assert/strict');
 (async()=>{
  const {liveRouter}=await import('../../src/hosted-live.mjs');
@@ -17,8 +17,9 @@ const fs=require('fs'),assert=require('node:assert/strict');
  const b=await chromium.launch({channel:'chrome',headless:true});
  try{
  for(const width of [390,1440]){
- const p=await b.newPage({viewport:{width,height:width===390?844:900}});
+ const p=await b.newPage({...(width===390?devices['Pixel 7']:{}),viewport:{width,height:width===390?844:900}});
  p.setDefaultTimeout(6500);
+ if(width===390)assert(await p.evaluate(()=>navigator.maxTouchPoints>0&&navigator.userAgent.includes('Mobile')));
  await p.addInitScript(()=>{
   const original=setInterval;
   window.setInterval=(fn,ms,...args)=>{
@@ -36,7 +37,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await p.route('**/*',async r=>{
   const u=new URL(r.request().url()),path=u.pathname;
   const json=data=>r.fulfill({json:data});
-  if(path==='/')return r.fulfill({contentType:'text/html',body:'<style>body{margin:0}iframe{width:100%;height:100%;border:0}</style><iframe src="/live/?dashboard=1#studio"></iframe><script>document.querySelector("iframe").researchStock=s=>window.chosen=s;document.querySelector("iframe").channelLaunch=c=>window.launch=c.id</script>'});
+  if(path==='/')return r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:100%;border:0}</style><iframe src="/live/?dashboard=1#studio"></iframe><script>document.querySelector("iframe").researchStock=s=>window.chosen=s;document.querySelector("iframe").channelLaunch=c=>window.launch=c.id</script>'});
   if(path.startsWith('/brand/stocks/')||path.startsWith('/fonts/'))return r.fulfill({path:'public'+path});
   if(path.endsWith('/status'))return json({configured:true,roomStatus:true,login:'studio_test',status:'live'});
   if(path.endsWith('/pairs')){
@@ -47,6 +48,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
    if(r.request().method()==='POST'){channel=r.request().postDataJSON();Object.assign(channel,{id:'studio-test',pair:'NVDAc',pair_address:channel.pairAddress})}
    return json({channel});
   }
+  if(path.endsWith('/rewards')&&mode==='reward-error')return r.fulfill({status:503});
   if(path.endsWith('/rewards'))return json({symbol:'NVDAc',walletDue:'0.052',viewerDue:'0.02',available:'0.012',reserved:'0.02',block:'123'});
   if(path.endsWith('/shows'))return json({shows:[]});
   if(path.endsWith('/schedule'))return json({events:[]});
@@ -73,9 +75,14 @@ const fs=require('fs'),assert=require('node:assert/strict');
   await p.waitForTimeout(180);
   const diff=await frame.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
   console.log(width,label,diff);assert.equal(diff,0);
-  await p.screenshot({path:output+'/'+width+'-'+label+'.png'});
+  await p.screenshot({scale:'css',path:output+'/'+width+'-'+label+'.png'});
  };
  await f.waitForSelector('.channelEdit:visible');await shot('empty');
+ assert.equal(await f.isVisible('#settings'),false);
+ await f.getByText('Skip to stream setup')[width===390?'tap':'click']();
+ assert(await f.isVisible('#settings'));
+ await f.getByText('Create a channel',{exact:true}).click();
+ assert.equal(await f.isVisible('#settings'),false);
  await f.fill('.channelEdit input[placeholder="Your channel name"]','Signal Studio');
  await f.selectOption('.channelEdit select','6');
  await f.getByText('Netflix · NFLXc',{exact:true}).waitFor();
@@ -89,6 +96,11 @@ const fs=require('fs'),assert=require('node:assert/strict');
  mode='slow';await f.click('.channelEdit button.primary');await f.waitForSelector('.loadingTopics');await shot('loading');
  await f.waitForSelector('.topicInner');await f.waitForFunction(()=>document.querySelectorAll('.topicFeed .stockMark img').length===14&&[...document.querySelectorAll('.topicFeed .stockMark img')].every(img=>img.naturalWidth>0));
  assert.equal(channel.pairAddress,'0x'+'1'.repeat(40));await shot('studio');
+ await f.getByText('Edit channel').click();
+ assert.equal(await f.isVisible('#settings'),false);
+ assert.equal(await f.isVisible('.topicFeed'),false);
+ await f.locator('.channelControls button').first().click();
+ assert(await f.isVisible('#settings'));
  assert.match(await f.locator('.marketGroup').first().innerText(),/NVDAc.*150\.00.*0\.60%.*0\.91.*Nvidia/s);
  if(width===1440){
   const topic=f.locator('article.topic').first();
@@ -122,6 +134,18 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await f.getByText('Set up stream',{exact:true}).first().click();
  assert.match(await f.inputValue('input[name=title]'),/^Nvidia/);
  await shot('draft');
+ const audience=f.locator('input[name=streamAudience]');
+ assert(await audience.first().isChecked());
+ await audience.last()[width===390?'tap':'click']();
+ assert(await audience.last().isChecked());
+ assert.match(await f.innerText('#visibilityNote'),/Community/);
+ await shot('public');
+ await f.locator('#enablePoll')[width===390?'tap':'click']();
+ assert(await f.isVisible('#pollEditor'));
+ await f.locator('#enablePoll')[width===390?'tap':'click']();
+ assert.equal(await f.isVisible('#pollEditor'),false);
+ await audience.first()[width===390?'tap':'click']();
+ assert(await audience.first().isChecked());
  mode='error';
  await f.evaluate(()=>window.testRefresh());
  assert.equal(await f.locator('.marketRail').count(),1);
@@ -142,19 +166,37 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await rewardsFrame.locator('.channelRewards summary').click();
  await rewardsFrame.getByText('0.012 NVDAc',{exact:true}).waitFor();
  await shot('viewer-rewards',rewardsFrame);
+ mode='reward-error';await rewardsFrame.locator('.channelRewards button').click();
+ await rewardsFrame.getByText(/Showing earlier balances/).waitFor();
+ assert(await rewardsFrame.getByText('0.012 NVDAc',{exact:true}).isVisible());
+ await shot('reward-failure',rewardsFrame);
  mode='error';await p.reload();let g=p.frames()[1];await g.waitForSelector('.topicError');await shot('error',g);
  mode='none';await g.click('.topicError button');await g.waitForSelector('.topicEmpty');await shot('none',g);
  mode='ok';await p.emulateMedia({reducedMotion:'reduce'});await p.reload();g=p.frames()[1];await g.waitForSelector('.marketLine');
  assert.equal(await g.locator('.marketLine').evaluate(el=>getComputedStyle(el).animationName),'none');await shot('reduced',g);
  await p.goto('https://dinnlabs.com/live/watch/?dashboard=1#'+'a'.repeat(36));
  await p.evaluate(()=>window.stream.onmessage({data:JSON.stringify({title:'Signal Studio',showName:'Signal Studio',category:'AI',channel:'studio_test',attendance:12,broadcast:'live',listed:true,choices:['News','Markets'],selected:-1,counts:[1,2],prompt:'What next?',until:Date.now()+600000,liveGifts:true,linked:[],keys:{}})}));
+ await p.evaluate(()=>window.stream.dispatchEvent(new MessageEvent('chat',{data:JSON.stringify({messages:[],me:null})})));
  await shot('active',p);
+ await p.emulateMedia({reducedMotion:'no-preference'});
+ const playerLayout=()=>p.evaluate(()=>['video','liveChat'].map(id=>document.getElementById(id).getBoundingClientRect().top));
+ const originalLayout=await playerLayout();
+ const alert=item=>p.evaluate(data=>window.stream.dispatchEvent(new MessageEvent('moment',{data:JSON.stringify(data)})),item);
+ await alert({kind:'fee',symbol:'NVDAc',amount:'50',usd:10000});
+ await shot('milestone',p);assert.deepEqual(await playerLayout(),originalLayout);
+ assert.match(await p.innerText('.streamMoment'),/50 NVDAc/);
+
+ await alert({kind:'buy',usd:1200,tx:'0x'+'1'.repeat(64)});
+ await p.waitForSelector('.streamMoment a',{timeout:9000});await shot('buy',p);assert.deepEqual(await playerLayout(),originalLayout);
+ assert.equal(await p.locator('.streamMoment a').getAttribute('href'),'https://basescan.org/tx/0x'+'1'.repeat(64));
+ assert.equal(await p.isVisible('#pollCount'),false);
+ await p.locator('#pollTab')[width===390?'tap':'click']();assert.equal(await p.innerText('#pollCount'),'3 votes');await p.click('#chatTab');
  await p.evaluate(()=>document.querySelector('#video').dispatchEvent(new CustomEvent('playback',{detail:{seconds:0,waiting:true}})));
  await p.waitForSelector('.streamHealth:visible');await shot('buffering',p);
  await p.evaluate(()=>{for(let i=0;i<150;i++)document.querySelector('#video').dispatchEvent(new CustomEvent('playback',{detail:{seconds:2}}))});
  await p.waitForSelector('#support:visible');await shot('gift',p);
- await p.click('#support button');await p.waitForSelector('#giftPanel:visible');
- await p.evaluate(()=>window.stream.onerror());await shot('reconnect',p);
+ await p.getByRole('button',{name:'View gifts',exact:true})[width===390?'tap':'click']();await p.waitForSelector('#giftPanel:visible');
+ await p.evaluate(()=>window.stream.onerror());await shot('reconnect',p);assert.equal(await p.isVisible('#roomInfo'),false);
  await p.waitForSelector('#giftReconnect:visible');assert.match(await p.locator('#roomInfo').textContent(),/Reconnect/);
  await p.close();
  }

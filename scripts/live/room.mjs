@@ -9,6 +9,9 @@ const hosted=hostedRoom;
 const support=!host&&hosted?mountSupport($('video'),$('support'),()=>{$('giftsTab').click();$('giftsTab').focus()}):null;
 const prefix=hosted?(host?'/live':'/live/watch'):'';
 let source,key,channel,expiryTimer,broadcast;
+const pollCount=document.createElement('p');
+pollCount.id='pollCount';
+$('pollPanel')?.append(pollCount);
 const chat=mountChat($('liveChat'),host,(action,data)=>post(key+'/'+action,data));
 function player(){
  const box=$('video');
@@ -94,6 +97,7 @@ function connected(){
  $('roomInfo').removeAttribute('aria-busy');$('roomInfo').removeAttribute('aria-label');
 }
 function ended(message){
+ clearMoments();
  support?.reset();
  clearInterval(expiryTimer);
  connected();
@@ -347,7 +351,39 @@ if(host){
  $('backChat').onclick=()=>{$('chatTab').click();$('chatTab').focus()};
 }
 
+// Temporarily replace just the audience count. Never cover or remount the player.
+const moment=document.createElement('span');
+moment.className='streamMoment';moment.hidden=true;moment.setAttribute('role','status');
+$('attendance').after(moment);
+let momentTimer;
+const queue=[];
+function clearMoments(){
+ clearTimeout(momentTimer);queue.length=0;moment.hidden=true;moment.replaceChildren();
+}
+function showNext(){
+ if(!queue.length){moment.hidden=true;moment.replaceChildren();return}
+ const item=queue.shift();
+ const usd=Number.isFinite(item.usd)&&item.usd>0?'≈ $'+item.usd.toLocaleString('en-US',{maximumFractionDigits:2}):'';
+ const text=document.createElement('span');
+ if(item.kind==='fee'){
+  text.textContent='Host fees available · '+item.amount+' '+item.symbol+(usd?' · '+usd:'');
+ }else{
+  text.textContent='Large buy · '+usd;
+ }
+ moment.replaceChildren(text);
+ if(item.kind==='buy'){
+  const link=document.createElement('a');
+  link.href='https://basescan.org/tx/'+item.tx;link.rel='noopener noreferrer';link.target='_blank';link.textContent='View trade';
+  moment.append(link);
+ }
+ moment.hidden=false;
+ momentTimer=setTimeout(showNext,6500);
+}
+moment.onfocusin=()=>clearTimeout(momentTimer);
+moment.onfocusout=()=>{clearTimeout(momentTimer);momentTimer=setTimeout(showNext,1500)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearMoments()});
 function subscribe(id){
+ clearMoments();
  support?.reset();
  stock='';viewers=[];picked.clear();lastExample=null;
  key=id;source?.close();
@@ -361,10 +397,18 @@ function subscribe(id){
  source=new EventSource(prefix+'/rooms/'+key+'/events');
  chat.reset();
  const stream=source;
+ stream.addEventListener('moment',e=>{
+  if(stream!==source||document.hidden||queue.length>=2||$('pollRoom').hidden)return;
+  const item=JSON.parse(e.data);
+  if(item.kind==='buy'?(!/^0x[a-f0-9]{64}$/i.test(item.tx)||!Number.isFinite(item.usd)||item.usd<1000):item.kind!=='fee')return;
+  queue.push(item);
+  if(moment.hidden)showNext();
+ });
  stream.addEventListener('chat',e=>{if(stream===source)chat.receive(JSON.parse(e.data))});
  stream.addEventListener('ended',()=>{if(source===stream)ended()});
  stream.onerror=()=>{
   if(source!==stream)return;
+  clearMoments();
   if(source.readyState===EventSource.CLOSED)return ended('Stream unavailable. Check the link or try again later.');
   if(host){recipients.clear();linkedSeats=[];$('connectedSeats').replaceChildren();$('liveRecipients').hidden=true;giftLink()}
   else{clearInterval(expiryTimer);$('viewerOptIn').hidden=true;$('giftReconnect').hidden=false}
@@ -401,7 +445,8 @@ function subscribe(id){
   else $('pollTab').hidden=!hasPoll;
   $('roomPrompt').textContent=s.prompt;
   const total=s.counts[0]+s.counts[1];
-  $('roomInfo').textContent=(hasPoll?total+' vote'+(total===1?'':'s')+' · ':'')+'Ends '+new Date(s.until).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  pollCount.textContent=hasPoll?total+' vote'+(total===1?'':'s'):'';
+  $('roomInfo').textContent=(hasPoll&&!pollCount.isConnected?pollCount.textContent+' · ':'')+'Ends '+new Date(s.until).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   s.choices.forEach((text,i)=>{
    const b=$('pick'+i);
    b.textContent=text+' · '+s.counts[i];
@@ -412,6 +457,7 @@ function subscribe(id){
   player();
   const state={live:'Live',offline:'Offline',unknown:'Status unavailable',checking:'Checking Twitch…',unverified:'Channel unverified'}[s.broadcast]||'Twitch';
   $('roomAccess').textContent=s.listed?(s.broadcast==='live'?'Public':'Unlisted'):'Link only';
+  if(s.broadcast!=='live')clearMoments();
   const present=s.attendance.toLocaleString('en-US')+' on Dinn';
   $('attendance').textContent=Number.isInteger(s.twitchViewers)?present+' · '+s.twitchViewers.toLocaleString('en-US')+' watching on Twitch':present;
   if(host){
@@ -459,12 +505,12 @@ if(host){
    data.revision=Number($('settings').dataset.revision);
   }
   data.poll=$('enablePoll').checked;
-  data.category=Number($('settings').elements.category.value);data.listed=$('listed').value==='public';
+  data.category=Number($('settings').elements.category.value);data.listed=$('settings').elements.streamAudience.value==='public';
   if($('settings').dataset.busy==='true'||$('settings').dataset.ready!=='true')return;
   $('roomInfo').textContent='';starting(true);
   try{
    open(await post('start',data));
-   $('listed').value='link';$('listed').dispatchEvent(new Event('change'));
+   $('settings').elements.streamAudience.value='link';$('listingOption').dispatchEvent(new Event('change'));
   }catch(e){
    starting(false);
    $('status').textContent=['Schedule changed','Connect Twitch','End your previous','Start streaming','Twitch could','Choose an existing','Could not save','Creator fees unavailable'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.';

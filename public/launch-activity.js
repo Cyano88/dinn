@@ -14,7 +14,7 @@ export function mountLaunchActivity({getAccount,getEpoch,getRecord,setRecord,api
  const identity=r=>JSON.stringify({hash:r?.hash,configuration:r?.configuration,quote:r?.quote});
  function hideActions(){token=null;$('launch-activity').className='';$('launch-next-actions').hidden=true;$('launched-contract').removeAttribute('href');$('launched-pons').removeAttribute('href');}
  function stop(){revision++;clearTimeout(timer);controller?.abort();controller=null;hideActions();}
- function schedule(){if(attempts>=12){$('launch-activity').textContent+=' Automatic checking paused. Use Check status to continue.';return;}timer=setTimeout(()=>refresh(false),interval);}
+ function schedule(){if(attempts>=12){$('launch-activity').textContent+=' Automatic checking paused. Use Refresh launch to continue.';return;}timer=setTimeout(()=>refresh(false),interval);}
  async function refresh(manual=true){clearTimeout(timer);controller?.abort();const rev=++revision,epoch=getEpoch(),account=getAccount(),r=getRecord();hideActions();if(!r||!account)return;
   const txHash=manual?$('recover-hash').value.trim():r.hash;
   if(!hash(txHash)){if(manual)$('launch-activity').textContent='Enter the transaction hash from your wallet. No transaction will be sent.';return;}

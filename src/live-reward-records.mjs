@@ -58,7 +58,7 @@ export function rewards({client,approved=approvedReserve,launch,cacheRead=shared
   assert(Number.isInteger(decimals)&&decimals>=0&&decimals<=36);
   return {symbol,decimals};
  }
- async function summary(row){
+ async function snapshot(row){
   const entry=deployment(row);
   return cacheRead('studio:'+row.viewer_vault,async()=>{
    const height=await block();
@@ -77,7 +77,7 @@ export function rewards({client,approved=approvedReserve,launch,cacheRead=shared
    const [held,reserved,unclaimed,host]=await Promise.all([balance(vault),read(row,height,'reserved'),due(vault),due(entry.creator)]);
    assert(held>=reserved);
    const amount=n=>formatUnits(n,decimals);
-   return {symbol,block:String(height),walletDue:amount(host),viewerDue:amount(unclaimed),available:amount(held-reserved),reserved:amount(reserved)};
+   return {poolId:info.poolId,decimals,symbol,block:String(height),walletDue:amount(host),viewerDue:amount(unclaimed),available:amount(held-reserved),reserved:amount(reserved)};
   });
  }
  // Only index confirmed vault events. Replaying a range is idempotent.
@@ -168,6 +168,10 @@ export function rewards({client,approved=approvedReserve,launch,cacheRead=shared
   const [gas,price]=await Promise.all([rpc().estimateGas({account:wallet,to:tx.to,data:tx.data}),rpc().getGasPrice()]);
   return {tx:{kind:'collect',to:tx.to,data:tx.data},fee:formatEther(gas*price)};
  }
- return {summary,inbox,collect,tick};
+ async function summary(row){
+  const {poolId,decimals,...balances}=await snapshot(row);
+  return balances;
+ }
+ return {summary,inbox,collect,tick,snapshot};
 }
 export const liveRewards=rewards();

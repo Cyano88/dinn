@@ -18,7 +18,7 @@ export function mountSchedule(form,loadShows,draft){
  let selected=query.get('episode');
  function reset(){
   delete form.dataset.eventId;delete form.dataset.revision;
-  fields.title.readOnly=$('listed').disabled=false;
+  fields.title.readOnly=$('listingOption').disabled=false;
  }
  function mode(later,event){
   reset();moving=event;
@@ -37,9 +37,9 @@ export function mountSchedule(form,loadShows,draft){
    $('showId').value=event.showId;
    $('showId').dispatchEvent(new Event('change'));
    fields.title.value=event.title;
-   $('listed').value=event.listed?'public':'link';
-   $('listed').dispatchEvent(new Event('change'));
-   fields.title.readOnly=$('listed').disabled=true;
+   $('settings').elements.streamAudience.value=event.listed?'public':'link';
+   $('listingOption').dispatchEvent(new Event('change'));
+   fields.title.readOnly=$('listingOption').disabled=true;
    form.dataset.eventId=event.id;form.dataset.revision=event.revision;
    draft();
    info.textContent=later?'Reschedule '+event.title:'Ready to start '+event.title+'. Check Twitch below.';
@@ -116,7 +116,7 @@ export function mountSchedule(form,loadShows,draft){
   try{
    const data=moving?{action:'move',id:moving.id,revision:moving.revision,starts}:
     {action:'create',starts,showId:$('showId').value,title:fields.title.value,category:Number(fields.category.value),
-    description:$('synopsis').value,listed:$('listed').value==='public'};
+    description:$('synopsis').value,listed:$('settings').elements.streamAudience.value==='public'};
    if(!moving)data.cover=await photo($('episodePhoto').files[0]);
    const result=await request(data);
    $('synopsis').value=$('episodePhoto').value='';

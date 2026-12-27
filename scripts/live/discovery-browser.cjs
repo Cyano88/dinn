@@ -1,0 +1,64 @@
+const {chromium,devices}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const fs=require('node:fs'),assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ try{
+ for(const width of [390,1440]){
+  const page=await browser.newPage({...(width===390?devices['Pixel 7']:{}),viewport:{width,height:width===390?844:900}});
+  page.setDefaultTimeout(4500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  let fail=false;
+  await page.route('**/*',async r=>{
+   const path=new URL(r.request().url()).pathname;
+   if(path==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('public/index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replaceAll('rel="modulepreload"','rel="ignore"')});
+   if(path==='/live/directory')return fail?r.fulfill({status:503}):r.fulfill({json:{rooms:[{title:'Signal Studio',link:'/live/watch/#'+'a'.repeat(36),category:'AI',attendance:12,channel:'studio_test'}]}});
+   if(path==='/live/program')return r.fulfill({json:{}});
+   if(path==='/auth/entry.js')return r.fulfill({contentType:'application/javascript',body:'export const getAccessToken=async()=>null'});
+   const file=path.startsWith('/scripts/live/')?path.slice(1):'public'+path;
+   if(fs.existsSync(file)&&fs.statSync(file).isFile())return r.fulfill({path:file,...(/\.m?js$/.test(file)?{contentType:'application/javascript'}:{})});
+   return r.fulfill({status:404});
+  });
+  await page.goto('https://dinnlabs.com/');
+  const shot=async name=>{
+   await page.evaluate(()=>document.fonts.ready);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+   await page.screenshot({scale:'css',path:'output/phase12/'+width+'-'+name+'.png'});
+  };
+  await page.addScriptTag({content:fs.readFileSync('public/workspace-loader.js','utf8').split("import('/app.js')")[0]});
+  await page.waitForTimeout(450);
+  assert(await page.isVisible('#session-loading .loading-mark'));
+  await shot('startup');
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('launchflow:auth',{detail:{state:'connected',authenticated:true}})));
+  assert.equal(await page.isVisible('#session-loading .loading-mark'),false);
+  await page.waitForTimeout(480);
+  await shot('returning');
+  await page.evaluate(()=>{
+   document.querySelector('#session-loading').hidden=true;
+   document.querySelector('#auth-gate').hidden=false;
+   document.querySelectorAll('.social-login').forEach(el=>el.disabled=false);
+  });
+  await shot('signin');
+  await page.evaluate(async()=>{
+   const {mountLive}=await import('/live-hub.js');
+   const root=document.querySelector('#live-view');
+   document.body.replaceChildren(root);root.hidden=false;
+   await mountLive(root,()=>{},async()=>({}),()=>null)(true);
+  });
+  await page.waitForSelector('.stream-card');
+  await shot('discover');
+  fail=true;
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForSelector('.stream-grid[data-stale]');
+  assert.equal(await page.isVisible('.stream-cover b'),false);
+  await shot('discover-stale');
+  fail=false;
+  await page.locator('.stream-state button')[width===390?'tap':'click']();
+  await page.waitForSelector('.stream-cover b');
+  assert.equal(await page.locator('.stream-state').innerText(),'');
+  assert.deepEqual(errors,[]);
+  console.log(width,'PASS sign in and Discover recovery');
+  await page.close();
+ }
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
