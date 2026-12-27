@@ -1,3 +1,4 @@
+import {liveInput,verifySplit} from '../campaigns/live-rewards/terms.mjs';
 import {attributedBaseData} from './base-builder-code.mjs';
 import {freshPool,usdValue,usdNote} from './usd-display.mjs';
 import {createLaunchClient} from '@bankr/launch-sdk';
@@ -72,7 +73,7 @@ function supplyChoices(knob){
  return [[1000000000n,'1B'],[10000000000n,'10B'],[100000000000n,'100B']].filter(([value])=>value>=min&&value<=max).map(([value,label])=>({label,value:value.toString(),maximum:value===max}));
 }
 
-export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,supply,expectedPair,quoteKind='stock',quoteAddress,assets,openingPurchase},{readMarket=marketSnapshot,readBalance=async(client,address,owner)=>readContract(client,{address,abi:erc20Abi,functionName:'balanceOf',args:[owner]}),publishMetadata,env=process.env,lookup=baseStockLookup,client}={}){
+export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,supply,expectedPair,quoteKind='stock',quoteAddress,assets,openingPurchase},{viewerVault,readMarket=marketSnapshot,readBalance=async(client,address,owner)=>readContract(client,{address,abi:erc20Abi,functionName:'balanceOf',args:[owner]}),publishMetadata,env=process.env,lookup=baseStockLookup,client}={}){
  if(!['stock','weth'].includes(quoteKind)||quoteKind==='stock'&&(typeof ticker!=='string'||!/^[A-Z][A-Z0-9.-]{0,12}$/.test(ticker))||quoteKind==='weth'&&(ticker!==undefined||expectedPair!==undefined)||typeof name!=='string'||!name.trim()||name.length>40||typeof symbol!=='string'||!/^[A-Z0-9]{1,12}$/.test(symbol))throw Error('Invalid creator brief');
  if(supply!==undefined&&(typeof supply!=='string'||!/^[1-9]\d{0,11}$/.test(supply)))throw Error('Invalid token supply.');
  const providedClient=client;
@@ -97,7 +98,8 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
   if(quoteAddress&&quoteAddress.toLowerCase()!==stock.address.toLowerCase())throw Error('The selected stock pair changed. Check it again before launching.');
  }
  const launchpadId=BigInt(pad);
- const input={launchpadId,launcher,feeRecipient:launcher,name,symbol,quote:stock.address};
+ const ordinary={launchpadId,launcher,feeRecipient:launcher,name,symbol,quote:stock.address};
+ const input=viewerVault?liveInput(ordinary,viewerVault):ordinary;
  const settings=client.contracts().settings;
  const [padQuote,quoteTerms,launchpad,usdcTerms]=await Promise.all([settings.padQuote(launchpadId,stock.address),settings.quote(stock.address),settings.pad(launchpadId),settings.quote(BASE_USDC)]);
  if(!padQuote.launches)return {status:'unsupported',message:'This launchpad does not currently allow '+stock.symbol+' as the pairing asset.'};
@@ -245,6 +247,10 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
   }
 
   plan=await client.plan(input);
+  if(viewerVault){
+   verifySplit(plan.params,launcher,viewerVault);
+   if(plan.params.vestingRecipient.toLowerCase()!==launcher.toLowerCase())throw Error('Vesting recipient changed.');
+  }
   if(openingPurchase===undefined)return {status:'purchase',startFdv,liquidity,message:'Target starting valuation: '+startFdv+' '+stock.symbol+await amountUsd(startFdv,stock.address)+' for the full supply.\n\n'+askBuy};
  }catch(e){
   if(startFdv===undefined&&e?.code==='INVALID_PARAMS'&&e.detail?.includes('set startFdv'))return {status:'valuation',message:'Your token would trade against '+stock.symbol+' on Base through Bankr. The starting value sets the opening price for your token. You can try a value here without spending funds.\n\n'+valuationQuestion(stock.symbol)};
@@ -281,7 +287,7 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
  if(split){
   const {buy,sell}=plan.economics;
   if(buy.steadyPips===sell.steadyPips&&buy.steadyPips===split.feePips){
-   feeSummary=' Once opening fees end, the pool fee is '+percent(split.feePips)+'% of each trade. Your fee wallet earns '+percent(split.creatorPips)+'% of the trade amount.';
+   feeSummary=' Once opening fees end, the pool fee is '+percent(split.feePips)+'% of each trade. The creator allocation receives '+percent(split.creatorPips)+'% of the trade amount.';
    for(const [side,schedule] of [['Buy',buy],['Sell',sell]]){
     if(schedule.startPips!==schedule.steadyPips)feeSummary+=' '+side+' fees start at '+percent(schedule.startPips)+'% and reach '+percent(schedule.steadyPips)+'% after '+schedule.decaySecs+' seconds.';
    }
@@ -300,5 +306,5 @@ export async function bankrLaunchPreview({ticker,name,symbol,launcher,startFdv,s
    }
   }
  }
- return {status:'simulated',execution,liquidity,chainId:8453,launchpadId:pad,quote:stock.address,quoteSymbol:stock.symbol,quoteKind,launcher,supply:supplyRaw.toString(),startFdv:startFdv||null,predictedToken:sim.token,poolId:sim.poolId,creatorFeeRecipient:launcher,dinnFeeRecipient:treasury,dinnShareBps,creatorSideShareBps:10000-dinnShareBps,message:'Launch on Base with Dinn, powered by Bankr.\n\nBankr simulated '+name+' ($'+symbol+') paired with '+stock.symbol+' on Base. Supply: '+new Intl.NumberFormat('en-US').format(Number(wholeSupply))+' tokens. '+(startFdv?'Your target opening valuation for all '+symbol+' tokens together is '+startFdv+' '+stock.symbol+await amountUsd(startFdv,stock.address)+'. This sets the opening price. Choosing this value adds no funds to the pool. ':'')+liquiditySummary+'\n\nYou’ll earn creator fees in '+stock.symbol+' when people buy or sell your token. After Bankr and any referral fee, Dinn receives 10% of the remaining trading fees. The other 90% goes to creator-side allocations. Creator fee wallet: '+launcher+'.'+(metadata?'\n\nLogo: '+(metadata.doc.image||'Skipped')+'\n\nWebsite: '+(metadata.doc.external_url||'Skipped')+'\n\n':'')+'\n\n'+buyText+feeSummary+(execution?' Approve this launch in your wallet?':' This is a preview; nothing was signed or sent.')};
+ return {status:'simulated',execution,liquidity,chainId:8453,launchpadId:pad,quote:stock.address,quoteSymbol:stock.symbol,quoteKind,launcher,supply:supplyRaw.toString(),startFdv:startFdv||null,predictedToken:sim.token,poolId:sim.poolId,creatorFeeRecipient:launcher,dinnFeeRecipient:treasury,dinnShareBps,creatorSideShareBps:10000-dinnShareBps,message:'Launch on Base with Dinn, powered by Bankr.\n\nBankr simulated '+name+' ($'+symbol+') paired with '+stock.symbol+' on Base. Supply: '+new Intl.NumberFormat('en-US').format(Number(wholeSupply))+' tokens. '+(startFdv?'Your target opening valuation for all '+symbol+' tokens together is '+startFdv+' '+stock.symbol+await amountUsd(startFdv,stock.address)+'. This sets the opening price. Choosing this value adds no funds to the pool. ':'')+liquiditySummary+'\n\nYou’ll earn creator fees in '+stock.symbol+' when people buy or sell your token. After Bankr and any referral fee, Dinn receives 10% of the remaining trading fees. The other 90% goes to creator-side allocations. Creator fee wallet: '+launcher+'.'+(viewerVault?' Viewer reserve: '+viewerVault+'.':'')+(metadata?'\n\nLogo: '+(metadata.doc.image||'Skipped')+'\n\nWebsite: '+(metadata.doc.external_url||'Skipped')+'\n\n':'')+'\n\n'+buyText+feeSummary+(execution?' Approve this launch in your wallet?':' This is a preview; nothing was signed or sent.')};
 }

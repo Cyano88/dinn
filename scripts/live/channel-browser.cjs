@@ -82,7 +82,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
   await topic.hover();await p.waitForTimeout(350);
   assert.notEqual(await topic.evaluate(el=>getComputedStyle(el).transform),'none');
  }
- await f.getByText('Launch channel token',{exact:true}).click();assert.equal(await p.evaluate(()=>window.launch),'studio-test');
+ await f.getByText('Plan channel token',{exact:true}).click();assert.equal(await p.evaluate(()=>window.launch),'studio-test');
  await f.locator('.topicMeta .stockMark img').first().evaluate(el=>el.dispatchEvent(new Event('error')));
  assert.equal(await f.locator('.topicMeta .stockMark').first().innerText(),'N');
  await f.selectOption('.researchPicker','AAPLc');

@@ -26,7 +26,7 @@ const categoryTerms=[
  /\b(AI|artificial intelligence|models?|chips?|gemini|gpu|copilot|robotics|data centers?)\b/i,
  /\b(matches|sports?|leagues?|nba|nfl|football|world cup|soccer|boxing|playoffs|wwe)\b/i,
  /\b(ev|car|cars|vehicle|robotaxi|autopilot|driving|model [ysx3])\b/i,
- /\b(thrillers?|series|premiere|murder|top 10|horror|season|finale|film|movies?|trailer|drama|shows?|streaming)\b/i,
+ /\b(prime video|hulu|thrillers?|series|premiere|murder|top 10|horror|season|finale|film|movies?|trailer|drama|shows?|streaming)\b/i,
  /\b(bitcoin|crypto|btc|ethereum|usdc|stablecoins?|blockchain)\b/i,
  /\b(rocket|space|spacex|orbit|starship|starlink|satellites?)\b/i
 ];
@@ -36,7 +36,7 @@ export function validStory(a){
  return !/\b(prediction:|should you buy|stocks? to buy|is it time to buy|buy or sell|best .* stocks? to buy)\b/i.test(title);
 }
 export function programStories(stories,category,{strict=false,now=Date.now()}={}){
- if(strict)stories=stories.filter(a=>a.week||(validStory(a)&&categoryTerms[category]?.test(a.title)));
+ if(strict)stories=stories.filter(a=>a.week||(validStory(a)&&(categoryTerms[category]?.test(a.title)||category===6&&a.kind==='entertainment-news')));
  const sources=new Map();
  for(const a of stories){
   const id=a.title.toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -53,10 +53,18 @@ export function programStories(stories,category,{strict=false,now=Date.now()}={}
  if(category===6){
   const chart=stories.find(a=>a.week);
   if(chart)first.push(chart);
-  const coverage=relevant.filter(a=>!a.week&&a.kind==='entertainment-news');
+  const coverage=stories.filter(a=>!a.week&&a.kind==='entertainment-news');
+  // Give distinct streaming services a slot before repeating a company.
+  const featured=new Set(first.map(a=>a.symbol));
+  for(const a of coverage){
+   if(first.length>=3)break;
+   if(featured.has(a.symbol))continue;
+   featured.add(a.symbol);first.push(a);
+  }
   const used=new Set();
   for(const a of [...coverage.filter(a=>a.image),...coverage]){
-   if(used.has(a.source))continue;
+   if(first.length>=3)break;
+   if(first.includes(a)||used.has(a.source))continue;
    used.add(a.source);first.push(a);
    if(first.length===3)break;
   }

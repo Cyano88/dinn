@@ -16,18 +16,23 @@ test('channel launch locks once at approval, verifies saved pair, recovers missi
   const execution={expiry:Date.now()+90000,deadlineMs:Date.now()+180000,callHash:hash,data:'private'};
   const preview=async()=>({execution,quote,launcher,predictedToken:token,poolId:hash,message:'Review.'});
   let reverted=false,enabled=true,valid=false,expired=false;
-  const svc=channelLaunchService({store,env:{},client:{},wallet:async()=>launcher,block:async()=>({number:123n}),
+  let vault=address('7'),receiptOK=true;
+  const reserve={require:async()=>vault,call:async review=>assert.equal(review.vault,vault),receipt:async()=>assert(receiptOK)};
+  const svc=channelLaunchService({store,reserve,env:{},client:{},wallet:async()=>launcher,block:async()=>({number:123n}),
    lookup:async()=>({stocks:[{address:quote,symbol:pair,bankrPairSupported:true}]}),route:async()=>enabled,
    discover:async review=>{assert.equal(review.block,'123');return expired?{state:'expired'}:{hash}},
    check:async review=>{assert.equal(review.hash,hash);if(reverted)return {state:"reverted"};return {state:'verified',token,hash,item:{launcher,token,pairToken:valid?quote:address('4')}}}});
   await assert.rejects(svc.prepare('two',input,preview));
   await assert.rejects(svc.prepare('one',{...input,quoteAddress:address('4')},preview));
   await assert.rejects(svc.prepare('one',{...input,launcher:address('5')},preview));
+  const closed=channelLaunchService({store,wallet:async()=>launcher,env:{}});
+  assert.equal((await closed.prepare('one',input,assert.fail)).status,'reserve-unavailable');
   const first=await svc.prepare('one',input,preview);
   assert.equal(first.execution,undefined);
   const review=await svc.prepare('one',input,preview);
   await assert.rejects(svc.issue('one',{channelId,key:first.channelReview}));
   const approve=()=>svc.issue('one',{channelId,key:review.channelReview});
+  vault=address('8');await assert.rejects(approve());vault=address('7');
   enabled=false;await assert.rejects(approve());enabled=true;
   const both=await Promise.allSettled([approve(),approve()]);
   assert.equal(both.filter(r=>r.status==='fulfilled').length,1);
@@ -41,6 +46,10 @@ test('channel launch locks once at approval, verifies saved pair, recovers missi
   expired=false;reverted=false;valid=true;
   const retry=await svc.prepare('one',input,preview);
   await svc.issue('one',{channelId,key:retry.channelReview});
+  receiptOK=false;
+  await assert.rejects(svc.recover('one',input,assert.fail));
+  assert.equal((await store.channel('one')).token,null);
+  receiptOK=true;
   await assert.rejects(svc.recover('one',input,async()=>{throw Error('storage down')}));
   assert.equal((await store.channel('one')).launch_pending,true);
   let calls=0;

@@ -12,6 +12,8 @@ export const showSchema=`
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS pair_address text;
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS launch_review jsonb;
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS launch_hash text;
+ ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS viewer_vault text;
+ CREATE UNIQUE INDEX IF NOT EXISTS dinn_live_unique_vault ON dinn_live_channels(lower(viewer_vault)) WHERE viewer_vault IS NOT NULL;
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS launch_pending boolean NOT NULL DEFAULT false;
  CREATE TABLE IF NOT EXISTS dinn_live_shows (
   id uuid PRIMARY KEY, owner text NOT NULL, title text NOT NULL,
@@ -62,15 +64,15 @@ export function showStore(database,now=Date.now){
   },
   async issueLaunch(owner,id,key){
    const sql=await db();
-   return (await sql.query(`UPDATE dinn_live_channels SET launch_pending=true WHERE owner=$1 AND id=$2
+   return (await sql.query(`UPDATE dinn_live_channels SET launch_pending=true,viewer_vault=launch_review->>'vault' WHERE owner=$1 AND id=$2
     AND NOT launch_pending AND token IS NULL AND launch_review->>'key'=$3
-    AND pair_address=launch_review->>'quote'
+    AND pair_address=launch_review->>'quote' AND launch_review->>'vault' ~ '^0x[0-9a-f]{40}$'
     AND (launch_review->'execution'->>'expiry')::bigint>extract(epoch from clock_timestamp())*1000
     RETURNING launch_review`,[owner,id,key])).rows[0]?.launch_review;
   },
   async settleLaunch(owner,id,key,token,hash=null){
    const sql=await db();
-   return (await sql.query(`UPDATE dinn_live_channels SET token=$4,launch_hash=$5,launch_review=NULL,launch_pending=false
+   return (await sql.query(`UPDATE dinn_live_channels SET token=$4,launch_hash=$5,viewer_vault=CASE WHEN $4::text IS NULL THEN NULL ELSE viewer_vault END,launch_review=NULL,launch_pending=false
     WHERE owner=$1 AND id=$2 AND launch_pending AND token IS NULL AND launch_review->>'key'=$3
     AND ($4::text IS NULL OR launch_review->>'token'=$4) RETURNING id`,[owner,id,key,token,hash])).rows.length===1;
   },

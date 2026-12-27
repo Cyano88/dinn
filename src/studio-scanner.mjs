@@ -57,7 +57,7 @@ export function scanner({db,read=studioNews,chart=netflixCharts,rank=rankBatch,n
     const partial=good<feeds.length||!good;
     const failures=partial?(old?.failures||0)+1:0;
     const delay=partial?Math.min(120000,30000*2**Math.min(2,failures-1)):120000;
-    const current=(result?.recentArticles||[]).filter(validStory).map(({title,url,publishedAt,source,kind,image})=>({symbol,title,url,publishedAt,source,kind,image}));
+    const current=(result?.recentArticles||[]).filter(validStory).map(({title,url,publishedAt,source,kind,image,platform})=>({symbol,title,url,publishedAt,source,kind,image,platform}));
     const seen=new Set();
     const recentArticles=[...current,...(partial?old?.recentArticles||[]:[])].filter(a=>{
      const time=Date.parse(a.publishedAt);

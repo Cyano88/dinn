@@ -7,7 +7,7 @@ import {studioNews} from './equity-context.mjs';
 export const pairs=[
  ['NFLXc','METAc'],['NVDAc','TTWOc','MSFTc','AMDc','GMEc'],['AAPLc','GOOGLc','MSFTc'],
  ['NVDAc','GOOGLc','MSFTc','AMDc','AMZNc','METAc','AVGOc','MRVLc','MUc','ORCLc','INTCc','PLTRc'],['AMZNc','NFLXc'],['TSLAc'],
- ['NFLXc','AMZNc','AAPLc'],['MSTRc','CRCLc'],['SPCXc']
+ ['NFLXc','AMZNc','DISc','AAPLc'],['MSTRc','CRCLc'],['SPCXc']
 ];
 
 
@@ -81,7 +81,7 @@ export function topicsService(options=baseStockOptions,read=studioNews,now=Date.
    const address=research.find(s=>s.symbol===symbol)?.address||tracked.find(s=>s.coinbase.symbol===symbol)?.address;
    return {symbol,failed:!result||!!result.failed,partial:!!result?.partial,checked:result?.checked,quote:(await batch).get(address)||null,
     articles:(result?.recentArticles||[]).filter(a=>a.title?.trim().length>=12&&!/^(?:access denied|just a moment|request blocked|sign in to|page not found|enable javascript|forbidden|please verify|attention required)\b/i.test(a.title.trim())&&a.url.startsWith('https://')&&Date.parse(a.publishedAt)<=now()&&Date.parse(a.publishedAt)>now()-4*86400000)
-     .map(({title,url,publishedAt,source,image,kind})=>({symbol,title,url,publishedAt,source,image,kind,priority:picks.get(url)?.priority,question:picks.get(url)?.question}))};
+     .map(({title,url,publishedAt,source,image,kind,platform})=>({symbol,title,url,publishedAt,source,image,kind,platform,priority:picks.get(url)?.priority,question:picks.get(url)?.question}))};
   }));
   if(symbols.length&&!rows.some(r=>r.quote||r.articles.length)&&!(await chart).length&&read===studioNews)throw Error('Coverage temporarily unavailable');
   const seen=new Set();
@@ -96,7 +96,7 @@ export function topicsService(options=baseStockOptions,read=studioNews,now=Date.
   return {coverage:rows.length&&rows.every(r=>r.failed)?'offline':rows.some(r=>r.failed||r.partial)?'partial':'ok',
    checkedAt:rows.length&&rows.every(r=>r.checked)?Math.min(...rows.map(r=>r.checked)):null,
    markets:rows.map(({symbol,quote})=>({symbol,quote,pairListed:supported.includes(symbol)})),stories:cards,
-   headlines:ranked.slice(0,8).map(({symbol,title,publishedAt,source})=>({symbol,title,publishedAt,source}))};
+   headlines:ranked.slice(0,8).map(({symbol,title,publishedAt,source,platform})=>({symbol,title,publishedAt,source,platform}))};
  }
  return Object.assign(topics,{markets});
 }

@@ -85,7 +85,7 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
    catch{return {status:400,body:{error:'Could not verify the operator, registration fee or current Base registry.'}};}
   }
   if(path.endsWith('/bankr-preview')){
-   try{const {bankrLaunchPreview}=await import('./bankr-launch-preview.mjs');const preview=async data=>await bankrLaunchPreview(data,{env,publishMetadata:async fields=>{pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});const {publishProjectMetadata}=await import('./bankr-project-metadata.mjs');return publishProjectMetadata(await pending,env,fields);}});return {status:200,body:channelService?await channelService.prepare(owner,data,preview):await preview(data)};}
+   try{const {bankrLaunchPreview}=await import('./bankr-launch-preview.mjs');const preview=async (data,viewerVault)=>await bankrLaunchPreview(data,{env,viewerVault,publishMetadata:async fields=>{pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});const {publishProjectMetadata}=await import('./bankr-project-metadata.mjs');return publishProjectMetadata(await pending,env,fields);}});return {status:200,body:channelService?await channelService.prepare(owner,data,preview):await preview(data)};}
    catch(e){if(e.channelError)return {status:409,body:{error:e.message}};return {status:503,body:{error:'Dinn could not verify the Bankr launch terms on Base. Try again shortly.'}};}
   }
   if(path.endsWith('/bankr-pairs')){

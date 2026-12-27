@@ -134,6 +134,10 @@ export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFo
     }
     const channel=await db.channel(owner,settings);
     if(settings&&!channel)return reject(409);
+    if(channel?.pair_address&&!channel.token&&local==='/studio/channel'){
+     const {approvedReserve}=await import('./channel-reserve.mjs');
+     channel.reserveReady=!!approvedReserve(channel.id,channel.pair_address);
+    }
     const result=local==='/studio/channel'?{channel}:channel?await topics(channel.category):{markets:[],stories:[]};
     res.writeHead(200,{'Content-Type':'application/json'});
     return res.end(JSON.stringify(result));

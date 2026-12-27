@@ -47,3 +47,19 @@ test('one scan across workers, persisted results survive failure, then recover',
   assert.equal(b.snapshot().rows.AAPLc.failed,false);assert.equal(count,3);
  }finally{await db.close()}
 });
+test('Prime Video and Hulu stories use the right issuer, date and verified publisher',async()=>{
+ const now=Date.parse('2026-12-27T10:00:00Z');
+ const stories=[];
+ for(const [symbol,tag,platform] of [['DISc','hulu','Hulu'],['AMZNc','prime-video','Prime Video']]){
+  const row=(domain,age,title)=>'<item><title>'+title+'</title><link>https://'+domain+'/'+tag+'</link><pubDate>'+new Date(now-age).toUTCString()+'</pubDate></item>';
+  const news=await studioNews(symbol,{now,fetchImpl:async url=>new Response('<rss>'+(url==='https://deadline.com/tag/'+tag+'/feed/'?
+   row('deadline.com',1500,'New '+tag+' drama premieres this weekend')+row('example.org',2000,'Unrelated trailer')+row('deadline.com',5*86400000,'Old series'):'')+'</rss>')});
+  assert.equal(news.recentArticles.length,1);
+  assert.equal(news.recentArticles[0].platform,platform);
+  stories.push({...news.recentArticles[0],symbol});
+ }
+ const chart={title:'Netflix weekly chart',symbol:'NFLXc',week:true};
+ const more={...stories[0],title:'Another drama with a different cast',source:'Variety'};
+ const cards=programStories([chart,...stories,more],6,{strict:true,now});
+ assert.equal(new Set(cards.slice(0,3).map(a=>a.symbol)).size,3);
+});

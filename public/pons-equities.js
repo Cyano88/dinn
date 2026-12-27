@@ -73,7 +73,7 @@ export const issuerIds={
 export const nonEquities=["SPY","QQQ","GLD","USO","SGOV","INDA","SLV","EWY","SOXX","GDX","cbBTC","USDG","TAO"];
 import {pairCandidates} from './pons-assets.js';
 
-const aliases={GOOGL:['Alphabet','Google'],SPCX:['SpaceX'],META:['Meta Platforms'],TSM:['Taiwan Semiconductor','TSMC'],RIVN:['Rivian'],F:['Ford Motor','Ford'],PLTR:['Palantir'],MSTR:['Strategy Inc','MicroStrategy'],QUBT:['Quantum Computing Inc'],SNAP:['Snap Inc','Snapchat']};
+const aliases={AMZN:['Amazon','Prime Video','Amazon MGM Studios'],DIS:['Disney','Hulu'],GOOGL:['Alphabet','Google'],SPCX:['SpaceX'],META:['Meta Platforms'],TSM:['Taiwan Semiconductor','TSMC'],RIVN:['Rivian'],F:['Ford Motor','Ford'],PLTR:['Palantir'],MSTR:['Strategy Inc','MicroStrategy'],QUBT:['Quantum Computing Inc'],SNAP:['Snap Inc','Snapchat']};
 const ambiguous=new Set(['P','V','F','BE','BA','NET','SHOP','SNOW','SNAP','BULL','COST','FIG','NU','MU','BB','COIN','META']);
 export const equityNames=Object.fromEntries(pairCandidates.filter(p=>Object.hasOwn(issuerIds,p.symbol)).map(p=>[p.symbol,aliases[p.symbol]||[p.name]]));
 export function mentionsStock(text,ticker){

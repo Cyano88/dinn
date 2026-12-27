@@ -27,7 +27,7 @@ export function filingsArticles(data,ticker,now){
  }
  return articles;
 }
-const issuerDomains={NFLX:'netflix.com',SPCX:'spacex.com',MSTR:'strategy.com',NVDA:'nvidia.com',TSLA:'tesla.com',GOOGL:'abc.xyz',AAPL:'apple.com',MSFT:'microsoft.com',AMZN:'aboutamazon.com',META:'meta.com'};
+const issuerDomains={DIS:'thewaltdisneycompany.com',NFLX:'netflix.com',SPCX:'spacex.com',MSTR:'strategy.com',NVDA:'nvidia.com',TSLA:'tesla.com',GOOGL:'abc.xyz',AAPL:'apple.com',MSFT:'microsoft.com',AMZN:'aboutamazon.com',META:'meta.com'};
 const companyFeeds={
  AAPL:['Apple newsroom','https://www.apple.com/newsroom/rss-feed.rss'],
  MSFT:['Microsoft blog','https://blogs.microsoft.com/feed/'],
@@ -44,8 +44,8 @@ const sectors=[
  ['NVDA AAPL GOOGL MSFT META AMZN TSLA','BBC','https://feeds.bbci.co.uk/news/technology/rss.xml'],
  ['NVDA AAPL GOOGL MSFT META AMZN TSLA','The Guardian','https://www.theguardian.com/technology/rss'],
  ['NVDA AAPL GOOGL MSFT META AMZN SPCX','Ars Technica','https://arstechnica.com/feed/'],
- ['NFLX AMZN AAPL GOOGL','Variety','https://variety.com/feed/'],
- ['NFLX AMZN AAPL','The Hollywood Reporter','https://www.hollywoodreporter.com/feed/'],
+ ['NFLX AMZN AAPL GOOGL DIS','Variety','https://variety.com/feed/'],
+ ['NFLX AMZN AAPL DIS','The Hollywood Reporter','https://www.hollywoodreporter.com/feed/'],
  ['SPCX','SpaceNews','https://spacenews.com/feed/'],
  ['TSLA RIVN F','Electrek','https://electrek.co/feed/'],
  ['MSFT NVDA META','GamesIndustry.biz','https://www.gamesindustry.biz/feed'],
@@ -61,8 +61,15 @@ export function issuerOutlet(url,ticker){
 }
 export function newsFeeds(ticker,company){
  const search=query=>'https://news.google.com/rss/search?q='+encodeURIComponent(query+' when:4d')+'&hl=en-US&gl=US&ceid=US:en';
+ const tag=ticker==='AMZN'?'prime-video':ticker==='DIS'?'hulu':null;
  const terms='("'+company+'" OR '+ticker+')';
  return [
+  ...(tag?[
+   ['Deadline','https://deadline.com/tag/'+tag+'/feed/','tag'],
+   ['Variety','https://variety.com/t/'+tag+'/feed/','tag'],
+   ['The Hollywood Reporter','https://www.hollywoodreporter.com/t/'+tag+'/feed/','tag']
+  ]:[]),
+  ...(ticker==='AMZN'?[['Amazon Entertainment','https://www.aboutamazon.com/rss/feed.rss?category=entertainment','issuer']]:[]),
   ...(ticker==='NFLX'?[
    ['Deadline','https://deadline.com/tag/netflix/feed/','tag'],
    ['Variety','https://variety.com/t/netflix/feed/','tag'],

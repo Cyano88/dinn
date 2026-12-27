@@ -1,0 +1,35 @@
+# Dinn LIVE community rewards
+
+Experimental. No mainnet deployment, signing service or public toggle.
+
+## What the split protects
+
+For each new LIVE launch, use a fresh immutable vault. Bankr records two recipients of the net creator allocation. The vault is first at 5,000 bps and receives rounding dust. The creator is second at 5,000 bps. Platform fees, auto-LP and other deductions are outside this allocation. Ordinary launches and STACK are unchanged.
+
+The vault cannot change its fee recipient, transfer its Bankr rights, grant an operator, or sweep funds. The creator calls distribute with a short-lived eligibility signature from a separate Dinn verifier. A nonzero bucket collects fees in the same transaction. A zero bucket distributes accumulated stock. The vault approves the existing CreatorGifts escrow for the exact total, funds up to 20 equal gifts and removes the allowance. An unsuccessful batch reverts in full. Dust and unallocated stock stay in the vault.
+
+The verifier must derive the audience from authenticated current LIVE participation, bind a unique nonce to the reviewed batch and vault, recheck eligibility before signing and reject the creator's linked profiles. A signature remains valid until its deadline even if a viewer leaves. Use trusted server time. The contract cannot identify alternate accounts or collusion. A creator can also decline to distribute. A reserve does not guarantee a viewer a gift. With immutable roles, losing the creator or verifier key can strand funds. Decide on recovery and inactive shows before production.
+
+## Reproduce without sending funds
+
+Run from the project root with project dependencies and campaigns/santa dependencies installed.
+
+- node campaigns/live-rewards/rehearse.mjs runs a Windows Anvil instance on loopback. It uses the installed SDK to construct recipient parameters, a model ledger and token, and the actual escrow source. This does not test the Bankr launch factory.
+- node campaigns/live-rewards/check-base.mjs checks the configured pad, GOOGLc support, takeover and the deployed escrow hash. Set BASE_RPC_URL and DINN_BANKR_BASE_LAUNCHPAD_ID in the process environment.
+- node campaigns/live-rewards/simulate.mjs needs BASE_RPC_URL with eth_simulateV1. It simulates creation and a GOOGLc deposit using an existing balance, then tests an immediate gift, remaining balance, allowance and replay. It never submits transactions. The synthetic deposit does not exercise a live Bankr fee bucket.
+
+## Release gates
+
+1. Independently audit the vault, escrow and signer. Establish a recovery policy. Verify the exact deployed runtime including immutable roles, ledger, escrow, stock and restricted claim policy. Keep a one-to-one vault-to-launch registry.
+2. Before launch, verify the effective pad supports two recipients, takeover is disabled and only the supported stock can accrue. Reject dual currency or native payouts because this vault can distribute only its immutable ERC-20. Verify the exact fee recipients and vesting recipient in the decoded launch transaction and receipt. Require clear creator acceptance of the permanent split.
+3. Simulate the entire factory launch, trade accrual and collectFees against the actual ledger. Confirm independent creator claims do not reduce the vault entitlement. Check stock-token transfer policies for each participant.
+4. Connect LIVE to the verified launch and its actual fee bucket. Existing liveMembers is scoped to STACK. Never reuse pending wallet-funded reviews. Key receipt reconciliation by chain, vault, batch and recipient. CreatorGifts emits the vault as creator, so resolve the original creator from the verified launch registry. Only show delivered after confirmed payment. Locked recipients collect from escrow after unlock.
+5. If any check fails, stop the LIVE launch. Do not fall back to a single recipient or transfer existing fee rights.
+
+## Gift everyone
+
+The 20-wallet direct-transfer path is separate from fundEveryone. The latter commits one sorted, unique wallet snapshot and its per-wallet amount. The signed nonce cannot be reused by either path. All funded, unclaimed amounts are reserved across distributions. Tiny division remainders remain free in the vault. There is no expiry or creator sweep of an unclaimed allocation. Anyone can relay a valid proof, but the tokens always go to the wallet in the proof. A future unlock is optional.
+
+Studio clears the selection if the eligible list changes. Existing STACK can preview a larger audience but has no vault. No legacy transfer is attempted for a large split. Creator streams have a safety limit of 1,200 simultaneous connections including the host. The 1,000-viewer exercise uses in-process event listeners and simulated identities. This is not a production load test.
+
+Before enabling funding, wire audienceService to the authenticated show, verified vault registry, signer and durable private storage keyed by vault and nonce. Never overwrite a saved manifest. Store and back up the normalized wallet list before releasing a signature. Recreate proofs using treeFor. Read the funded root from Base and serve proofs only for the requesting wallet. Record confirmations and expose collection in the gift inbox. Rehearse disaster recovery before accepting deposits. The SQL schema and insert-only adapter are in manifests.sql and manifests.mjs. The recovery test uses PGlite. No production migration has been run.

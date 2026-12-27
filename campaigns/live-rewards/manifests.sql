@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS dinn_live_manifests (
+  vault text NOT NULL CHECK (vault ~ '^0x[a-f0-9]{40}$'),
+  nonce text NOT NULL CHECK (nonce ~ '^0x[a-f0-9]{64}$'),
+  root text NOT NULL CHECK (root ~ '^0x[a-f0-9]{64}$'),
+  wallets jsonb NOT NULL CHECK (jsonb_typeof(wallets)='array' AND jsonb_array_length(wallets)>0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(vault,nonce)
+);
+REVOKE ALL ON dinn_live_manifests FROM PUBLIC;

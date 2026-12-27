@@ -1,3 +1,4 @@
+import {reservePolicy} from './channel-reserve.mjs';
 import {randomUUID} from 'node:crypto';
 import {createLaunchClient} from '@bankr/launch-sdk';
 import {getBlock,getBytecode,getLogs} from 'viem/actions';
@@ -36,7 +37,7 @@ export async function findMint(review,client){
  return {state:'pending',hash:logs[0]?.transactionHash};
 }
 
-export function channelLaunchService({store,wallet,env,client,lookup=baseStockLookup,route=checkRoute,check=checkBankrReceipt,discover=findMint,block=getBlock}){
+export function channelLaunchService({store,wallet,env,client,reserve=reservePolicy,lookup=baseStockLookup,route=checkRoute,check=checkBankrReceipt,discover=findMint,block=getBlock}){
  const sdk=()=>client??=createLaunchClient({chain:'base',rpcUrl:serverRpcUrl(8453,env)});
  async function verifyPair(address,symbol){
   const found=(await lookup({address})).stocks.find(s=>s.address===address&&s.symbol===symbol);
@@ -50,7 +51,9 @@ export function channelLaunchService({store,wallet,env,client,lookup=baseStockLo
   if(data.quoteKind!=='stock'||data.quoteAddress?.toLowerCase()!==channel.pair_address||
      data.ticker+'c'!==channel.pair)fail(changed);
   if(!data.launcher||await wallet(owner)!==data.launcher.toLowerCase())fail('Switch to your Dinn wallet to launch your channel token.');
-  const result=await preview({...data,expectedPair:channel.pair_address});
+  const vault=await reserve.require(channel.id,data.launcher,channel.pair_address,sdk,env);
+  if(!vault)return {status:'reserve-unavailable',message:'Your channel token is still a draft. Launching opens once the 50% viewer reserve is verified. You can stream without a token.'};
+  const result=await preview({...data,expectedPair:channel.pair_address},vault);
   if(!result.execution&&!result.approval)return result;
   await verifyPair(channel.pair_address,channel.pair);
   if(!result.execution)return result;
@@ -58,16 +61,19 @@ export function channelLaunchService({store,wallet,env,client,lookup=baseStockLo
   if(result.quote.toLowerCase()!==channel.pair_address||!Number.isSafeInteger(execution.deadlineMs)||
      execution.deadlineMs<execution.expiry)fail(changed);
   const head=await block(sdk().publicClient,{blockTag:'latest'});
-  const review={key:randomUUID(),execution,block:String(head.number),launcher:result.launcher.toLowerCase(),
+  const review={key:randomUUID(),vault,execution,block:String(head.number),launcher:result.launcher.toLowerCase(),
    quote:channel.pair_address,quoteSymbol:channel.pair,token:result.predictedToken.toLowerCase(),
    poolId:result.poolId,callHash:execution.callHash};
+  await reserve.call(review,env.DINN_BANKR_BASE_LAUNCHPAD_ID);
   if(!await store.stageLaunch(owner,channel.id,review.quote,review))fail(busy);
-  return {...display,channelReview:review.key,message:display.message.replace(' Approve this launch in your wallet?', '')+'\n\nThis will be your channel’s only token. Creator fees go to your wallet. The 50% viewer reserve is not active.\n\nApprove this launch in your wallet?'};
+  return {...display,channelReview:review.key,message:display.message.replace(' Approve this launch in your wallet?', '')+'\n\nThis will be your channel’s only token. After deductions, you keep 50% of creator fees. The other 50% goes to viewer gifts and cannot be withdrawn to your wallet.\n\nApprove this launch in your wallet?'};
  }
  async function issue(owner,{channelId,key}){
   const row=await store.launchReview(owner,channelId);
   if(row?.pending)fail(busy);
   if(!row?.review||row.review.key!==key||row.token||await wallet(owner)!==row.review.launcher)fail(changed);
+  if(!row.review.vault||await reserve.require(channelId,row.review.launcher,row.review.quote,sdk,env)!==row.review.vault)fail('The viewer reserve needs verification. Reopen Creator Studio.');
+  await reserve.call(row.review,env.DINN_BANKR_BASE_LAUNCHPAD_ID);
   await verifyPair(row.review.quote,row.review.quoteSymbol);
   const review=await store.issueLaunch(owner,channelId,key);
   if(!review)fail('Launch review expired or already used. Check Creator Studio before continuing.');
@@ -99,6 +105,7 @@ export function channelLaunchService({store,wallet,env,client,lookup=baseStockLo
   if(result.state==='verified'){
    if(result.token.toLowerCase()!==review.token||result.item?.token.toLowerCase()!==review.token||
       result.item.pairToken.toLowerCase()!==review.quote||result.item.launcher.toLowerCase()!==review.launcher)fail(changed);
+   if(review.vault)await reserve.receipt(sdk(),review,env.DINN_BANKR_BASE_LAUNCHPAD_ID);
    await publish(result.item);
    if(!await store.settleLaunch(owner,channelId,review.key,review.token,hash)){
     const latest=await store.launchReview(owner,channelId);

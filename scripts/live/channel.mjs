@@ -48,7 +48,7 @@ function ticker(markets,stories){
   slot.dataset.symbol=item.symbol;
   itemRow.append(stockMark(item.symbol),item.symbol,slot);
   if(item.title)itemRow.append(item.title);
-  if(item.publishedAt)itemRow.append(node('span','',item.source+' · '+date(item.publishedAt)));
+  if(item.publishedAt)itemRow.append(node('span','',(item.platform?item.platform+' · ':'')+item.source+' · '+date(item.publishedAt)));
   group.append(itemRow);
  }
  const copy=group.cloneNode(true);
@@ -84,7 +84,7 @@ function storyCard(item,prepare){
  }
  const title=node('h3','',item.title);
  const meta=node('div','topicMeta');
- const badge=node('strong','symbol',item.symbol);
+ const badge=node('strong','symbol',item.symbol+(item.platform?' · '+item.platform:''));
  badge.prepend(stockMark(item.symbol));
  meta.append(badge);
  const reveal=button('Explore topic',()=>flip(true));
@@ -141,6 +141,7 @@ export function mountChannel(root,prepare){
   GOOGLc:['Google','Gemini and Google’s AI tools','gemini|google|deepmind|android'],
   MSFTc:['Microsoft','Copilot and Azure AI','copilot|azure|microsoft|openai|xbox'],
   NFLXc:['Netflix','Streaming releases and original series','netflix|movies|films|series'],
+  DISc:['Disney','Hulu and Disney streaming releases','disney|hulu'],
   AMZNc:['Amazon','Prime Video and original productions','amazon|prime'],
   METAc:['Meta','Social discovery and online relationships','meta|instagram'],
   TTWOc:['Take-Two','Game releases and Rockstar titles','gta|rockstar'],
@@ -243,7 +244,7 @@ export function mountChannel(root,prepare){
   const frame=window.frameElement;
   if(!channel.token&&channel.pair_address&&frame?.channelLaunch){
    const pending=!!channel.launch_pending;
-   const launch=button(pending?'Check launch':'Launch channel token',async()=>{
+   const launch=button(pending?'Check launch':channel.reserveReady?'Launch channel token':'Plan channel token',async()=>{
     if(launch.disabled)return;
     launch.disabled=true;change.disabled=true;
     launch.setAttribute('aria-busy','true');

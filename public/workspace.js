@@ -164,7 +164,7 @@ async function launchFromStudio(channel,recover=false){
   await storage.setItem(key('stock-watch'),JSON.stringify({...watch,basePurchase:null,baseLaunchSupply:null,activeLaunchMode:'own',baseCreator:flow}));
   if(owner!==user||epoch!==run)return;
   baseAssets.reset();view('assistant');
-  recordSetupReply('Set up my channel token','Your channel token will pair with '+channel.pair+' on Base. You can launch once per channel. '+(flow.step==='name'?'What token name should I use?':'I’ll use “'+flow.name+'”. What ticker would you like? You can also say “change name”.'));
+  recordSetupReply('Set up my channel token','Your channel token will pair with '+channel.pair+' on Base. '+(channel.reserveReady?'You can launch once per channel. ':'You can prepare your token now. Launching opens once the 50% viewer reserve is verified. ')+(flow.step==='name'?'What token name should I use?':'I’ll use “'+flow.name+'”. What ticker would you like? You can also say “change name”.'));
  }finally{if(owner===user&&epoch===run)setupBusy=false}
 }
 function checkLaunchReceipt(record,args,owner){
