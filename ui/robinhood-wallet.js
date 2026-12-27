@@ -1,6 +1,6 @@
 import {changedStockTerms} from '../public/trade-replies.js';
 import {exceedsBalance,mountSwapChoices,stockSwapOrder} from './base-swap-picker.js';
-import {imageSource} from '../public/dinn-launches.js';
+import {assetLogo} from '../public/dinn-launches.js';
 import {usdNote,usdValue,estimatedEthFee,displayAmount,formatFeeAmount} from '../src/usd-display.mjs';
 import {routeFeeSummary} from '../public/route-fees.js';
 import {accountRecords} from '../public/account-records.js';
@@ -241,8 +241,8 @@ export function mountRobinhoodWallet({api,giftRequest,openFeeGift,shareGift,getS
    $('wallet-total-note').textContent=(partial?'Partial value':'Supported assets')+' on Base';
 
    known=r.assets;knownChain=chainId;operation.dispatchEvent(new Event('balances'));const fragment=doc.createDocumentFragment();
-   for(const a of r.assets.filter(item=>supportedAssetAddresses[chainId]?.has(item.address.toLowerCase())||item.holdingType)){const row=node('div');row.className='wallet-asset-row';const icon=node('img');icon.className='wallet-token-icon';icon.src='/brand/wallet/'+({eth:'eth',weth:'weth',usdc:'usdc',usdt:'usdt',usdg:'usdg'}[a.symbol.toLowerCase()]||'token')+'.svg';icon.alt='';icon.width=38;icon.height=38;
-    if(a.holdingType){const src=imageSource(a.logo);const fallback=()=>{const monogram=node('span',a.symbol.slice(0,2));monogram.className='wallet-token-monogram';icon.replaceWith(monogram);};icon.onerror=fallback;if(src)icon.src=src;else queueMicrotask(fallback);}
+   for(const a of r.assets.filter(item=>supportedAssetAddresses[chainId]?.has(item.address.toLowerCase())||item.holdingType)){const row=node('div');row.className='wallet-asset-row';const icon=node('img');icon.className='wallet-token-icon';if(!a.holdingType)icon.src='/brand/wallet/'+({eth:'eth',weth:'weth',usdc:'usdc',usdt:'usdt',usdg:'usdg'}[a.symbol.toLowerCase()]||'token')+'.svg';icon.alt='';icon.width=38;icon.height=38;
+    if(a.holdingType){icon.referrerPolicy='no-referrer';const src=assetLogo(a);const fallback=()=>{const monogram=node('span',a.symbol.slice(0,2));monogram.className='wallet-token-monogram';icon.replaceWith(monogram);};icon.onerror=fallback;if(src)icon.src=src;else queueMicrotask(fallback);}
     const identity=node('div');identity.className='wallet-asset-identity';identity.append(node('strong',a.symbol));const amount=node('div');amount.className='wallet-asset-amount';amount.append(node('strong',a.balance===null?'Unavailable':compact(a.balance)));if(a.balance!==null&&a.priceUsd!==null){const value=Number(a.balance)*Number(a.priceUsd);if(Number.isFinite(value)){amount.append(node('small',value.toLocaleString('en',{style:'currency',currency:'USD'})));}}else if(a.balance===null||Number(a.balance)>0){amount.append(node('small',a.balance===null?'Could not refresh':'USD value unavailable'));}row.append(icon,identity,amount);fragment.append(row);}
    assetsNode.replaceChildren(fragment);assetsNode.removeAttribute('aria-busy');const eth=r.assets.find(a=>same(a.address,ZERO));if($('wallet-balance'))$('wallet-balance').textContent=(eth?.balance==null?'...':compact(eth.balance))+' ETH';$('wallet-other-assets').hidden=true;$('wallet-launch-assets').replaceChildren();$('wallet-status').textContent='';
   }catch{if(run===balanceRun&&same(account,getAccount())){
@@ -273,7 +273,7 @@ export function mountRobinhoodWallet({api,giftRequest,openFeeGift,shareGift,getS
  const giftNote=gift?input('Gift note (optional)',form,'With love'):null;
  if(giftNote)giftNote.maxLength=180;
  function choices(){const chainId=sourceChainId;from.replaceChildren();for(const a of available()){const o=node('option',a.symbol);o.value=a.address;from.append(o);}if(customFrom){customFrom.parentElement.hidden=true;if(chainId===4663){const o=node('option','Enter token address');o.value='custom';from.append(o);}}if(out){out.replaceChildren();const output=kind==='bridge'||chainId===4663?robinhoodAssets():available();for(const a of output){const o=node('option',a.symbol);o.value=a.address;out.append(o);}if(kind==='swap')out.value=output[1].address;if(customOut){customOut.parentElement.hidden=true;if(chainId===4663){const o=node('option','Enter token address');o.value='custom';out.append(o);}}}}choices();
- const assetPicker=(baseSwap||kind==='send'&&sourceChainId===8453)?mountSwapChoices({doc,from,out,core:available(),load:getSwapAssets,balance:a=>{
+ const assetPicker=(baseSwap||kind==='send'&&sourceChainId===8453)?mountSwapChoices({doc,from,out,core:available(),held:available,load:getSwapAssets,balance:a=>{
   const snapshot=balanceCache&&same(balanceCache.account,account)&&balanceCache.snapshots[0]?.value;
   const row=snapshot?.assets.find(item=>same(item.address,a.address));
   if(row?.balance!=null)return compact(row.balance)+' '+a.symbol;

@@ -24,14 +24,14 @@ export async function fetchAllStocks(fetchImpl,signal){
  }
  throw new Error('Base stock registry has more pages than expected.');
 }
-export async function baseStockOptions({fetchImpl=fetch,signal=undefined}={}){
+export async function baseStockOptions({fetchImpl=fetch,signal=undefined,wallet=false}={}){
  const timeout=AbortSignal.timeout(timeoutMs),combined=signal?AbortSignal.any([signal,timeout]):timeout;
  const [stocksResult,quotesResult]=await Promise.allSettled([fetchAllStocks(fetchImpl,combined),fetchJson(BANKR_QUOTES,fetchImpl,combined)]);
  if(stocksResult.status==='rejected'&&quotesResult.status==='rejected')throw new Error('Base stock references could not be loaded. Try again shortly.');
  const stockRows=stocksResult.status==='fulfilled'&&Array.isArray(stocksResult.value)?stocksResult.value.map(cleanStock).filter(Boolean):[];
- const quoteRows=quotesResult.status==='fulfilled'&&quotesResult.value?.chain==='base'&&Array.isArray(quotesResult.value?.quoteTokens)?quotesResult.value.quoteTokens.filter(row=>row?.kind==='stock'&&row?.deployField==='pairedStockAddress'&&validAddress(row.address)):[];
+ const quoteRows=quotesResult.status==='fulfilled'&&quotesResult.value?.chain==='base'&&Array.isArray(quotesResult.value?.quoteTokens)?quotesResult.value.quoteTokens.filter(row=>row?.kind==='stock'&&(row?.deployField==='pairedStockAddress'||wallet&&row.deployField==='bankrV4.quoteAddress')&&validAddress(row.address)):[];
  const stockByAddress=new Map(stockRows.map(row=>[row.address,row]));
- const quotes=quoteRows.map(row=>{const stock=stockByAddress.get(row.address.toLowerCase());return {address:row.address.toLowerCase(),symbol:row.symbol,name:row.name,bankrPairSupported:true,deployField:'pairedStockAddress',liquidityAdvisory:typeof row.illiquid==='boolean'?{illiquid:row.illiquid,source:'Bankr quote-token API'}:null,coinbase:stock||null};});
+ const quotes=quoteRows.map(row=>{const stock=stockByAddress.get(row.address.toLowerCase());return {address:row.address.toLowerCase(),symbol:row.symbol,name:row.name,bankrPairSupported:true,deployField:row.deployField,liquidityAdvisory:typeof row.illiquid==='boolean'?{illiquid:row.illiquid,source:'Bankr quote-token API'}:null,coinbase:stock||null};});
  return {chainId:8453,network:'Base',checkedAt:new Date().toISOString(),sources:{coinbase:{url:COINBASE_STOCKS,status:stocksResult.status==='fulfilled'?'available':'unavailable',scope:'Token identity, supply, multiplier, reference NAV and first-mint date.'},bankr:{url:'https://api.bankr.bot/token-launches/quote-tokens?chain=base',status:quotesResult.status==='fulfilled'?'available':'unavailable',scope:'Current launch quote-token list and advisory stock-pair liquidity flag.'}},stocks:quotes,coinbaseRegistry:stockRows,coverage:{coinbaseStockCount:stockRows.length,bankrPairCount:quoteRows.length,matchedCount:quotes.filter(row=>row.coinbase).length,notes:['Reference NAV is not an executable market quote.','Bankr illiquidity is an advisory, not a safety or execution guarantee.','Only addresses currently listed by Bankr as Base stock quote tokens are marked launch-pairable.']}};
 }
 export async function baseStockLookup(input,{fetchImpl=fetch,signal=undefined}={}){

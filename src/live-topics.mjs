@@ -3,12 +3,8 @@ import {articleImage} from './live-images.mjs';
 import {baseStockOptions} from './base-stock-data.mjs';
 import {studioNews} from './equity-context.mjs';
 
-// Preserve the category IDs used by saved shows.
-export const pairs=[
- ['NFLXc','METAc'],['NVDAc','TTWOc','MSFTc','AMDc','GMEc'],['AAPLc','GOOGLc','MSFTc'],
- ['NVDAc','GOOGLc','MSFTc','AMDc','AMZNc','METAc','AVGOc','MRVLc','MUc','ORCLc','INTCc','PLTRc'],['AMZNc','NFLXc'],['TSLAc'],
- ['NFLXc','AMZNc','DISc','AAPLc'],['MSTRc','CRCLc'],['SPCXc']
-];
+import {pairs,supportedPair} from './stock-catalog.mjs';
+export {pairs};
 
 
 // One batch for all Studio categories. Never use a symbol-only or reverse-side match.
@@ -54,9 +50,7 @@ export function topicsService(options=baseStockOptions,read=studioNews,now=Date.
    if(!data.coinbaseRegistry?.length&&!data.stocks.some(s=>s.coinbase))throw Error('Pair list unavailable');
    return data;
   });
-  const supported=pairs[category].filter(symbol=>stocks.some(s=>(s.symbol===symbol||s.symbol===symbol.slice(0,-1))&&
-   s.bankrPairSupported&&s.coinbase?.symbol===symbol&&s.coinbase.address===s.address&&
-   !s.liquidityAdvisory?.illiquid&&!s.coinbase.pausedFeatures?.length));
+  const supported=pairs[category].filter(symbol=>stocks.some(s=>supportedPair(s,symbol)));
   const tracked=stocks.filter(s=>s.bankrPairSupported&&s.coinbase?.address===s.address&&pairs.flat().includes(s.coinbase?.symbol));
   const research=coinbaseRegistry.filter(s=>pairs.flat().includes(s.symbol));
   const assets=research.length?research:tracked;

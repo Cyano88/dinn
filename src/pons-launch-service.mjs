@@ -27,7 +27,7 @@ import {ponsTokenState} from './pons-token-state.mjs';
 import {usdProduct} from './agent-access.mjs';
 import {createPonsLaunchStore} from './pons-launch-store.mjs';
 
-import {registry as baseStocks} from './base-wallet-holdings.mjs';
+import {supportedPair} from './stock-catalog.mjs';
 import {walletClient} from './robinhood-wallet.mjs';
 import {activityPage,validActivityCursor} from './base-wallet-activity.mjs';
 const PATHS=new Set(['/api/dinn/launches/swap-sale','/api/dinn/launches/swap-assets','/api/dinn/launches/wallet-activity','/api/dinn/launches/list','/api/dinn/launches/register','/api/dinn/launches/fees']);
@@ -43,7 +43,7 @@ function publicMetrics(state){
  const outsideValueUsd=outsideValueQuote!==null&&pairUsd?usdProduct(outsideValueQuote,pairUsd.unitPriceUsd):null;
  return {launchCap:state.launchCap||null,outsideValueUsd,outsideValueQuote,status:state.status,phase:state.phase,pair:{symbol:state.pair?.symbol||null,address:state.pair?.address||null},curve,market:{...poolStats(state.market?.liquidityUsd,state.market?.change24h,state.market?.volume24hUsd,state.market?.chartPool),priceUsd:state.market?.priceUsd||null,marketCapUsd:state.market?.marketCapUsd||null,fdvUsd:state.market?.fdvUsd||null,source:state.market?.source||'Unavailable',checkedAt:state.market?.checkedAt||null},curvePriceUsd,curveFdvUsd,curveUsdSource:pairUsd?.source||pairUsd?.basis||null,blockNumber:state.blockNumber,checkedAt:state.checkedAt};
 }
-import {fetchAllStocks} from './base-stock-data.mjs';
+import {fetchAllStocks,baseStockOptions} from './base-stock-data.mjs';
 
 async function mapLimit(items,limit,fn){const out=new Array(items.length);let next=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(next<items.length){const index=next++;try{out[index]=await fn(items[index]);}catch{out[index]=null;}}}));return out;}
 
@@ -75,11 +75,27 @@ export function createPonsLaunchService({env=process.env,verify,lookupOwner,stor
   }
   await senderBackfill;return store.walletLaunches(account);
  }
+ let swapList;
+ function baseStocks(){
+  if(!swapList||now()>=swapList.until){
+   const entry={until:Infinity};
+   entry.pending=baseStockOptions({fetchImpl,wallet:true}).then(data=>{
+    if(data.sources.bankr.status!=='available'||!data.coinbaseRegistry.length)throw Error('Stock list unavailable');
+    const assets=data.stocks.filter(row=>supportedPair(row,row.coinbase?.symbol)).map(({coinbase:s})=>({
+     symbol:s.symbol,address:s.address,name:s.name,logo:'/brand/stocks/'+s.symbol+'.png'
+    }));
+    entry.until=now()+120000;
+    return assets;
+   }).catch(error=>{entry.until=now()+15000;throw error});
+   swapList=entry;
+  }
+  return swapList.pending;
+ }
  let pairIcons=new Map(),refreshIcons=null,nextIconCheck=0;
  async function stockPairIcons(){
   if(now()>=nextIconCheck){
    refreshIcons??=fetchAllStocks(fetchImpl,AbortSignal.timeout(3500)).then(rows=>{
-    pairIcons=new Map(rows.filter(r=>validAddress(r.contract_address)&&/^https:\/\/metadata\.coinbase\.com\/equity_icons\/[a-z0-9_-]+\.png$/i.test(r.icon_url)).map(r=>[r.contract_address.toLowerCase(),{pairLogo:r.icon_url,pairSymbol:r.symbol}]));
+    pairIcons=new Map(rows.filter(r=>validAddress(r.contract_address)&&/^https:\/\/(?:metadata\.coinbase\.com\/equity_icons|api\.coinbase\.com\/v1\/tokenized-stocks\/images)\/[a-z0-9_.-]+\.png$/i.test(r.icon_url)).map(r=>[r.contract_address.toLowerCase(),{pairLogo:r.icon_url,pairSymbol:r.symbol}]));
     nextIconCheck=now()+3600000;
    }).catch(()=>{nextIconCheck=now()+60000;}).finally(()=>{refreshIcons=null;});
    await refreshIcons;

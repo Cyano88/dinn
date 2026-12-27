@@ -6,7 +6,7 @@ export function exceedsBalance(amount,balance){
  return BigInt(whole+fraction.padEnd(precision,'0'))>BigInt(held+remainder.padEnd(precision,'0'));
 }
 
-import {imageSource} from '../public/dinn-launches.js';
+import {assetLogo} from '../public/dinn-launches.js';
 
 export function stockSwapOrder(pay,receive,amount){
  if(!pay||!receive)throw Error('Choose both swap assets.');
@@ -27,14 +27,14 @@ export function receiveChoices(pay,assets){
  });
 }
 
-export function mountSwapChoices({doc,from,out,core,load,balance}){
+export function mountSwapChoices({doc,from,out,core,load,balance,held}){
  const catalog=new Map(core.map(a=>[a.address.toLowerCase(),a]));
  function button(){const b=doc.createElement('button');b.type='button';return b;}
  function identity(asset){
   const fragment=doc.createDocumentFragment(),img=doc.createElement('img'),mark=doc.createElement('span');
-  const src=asset.kind||asset.holdingType?imageSource(asset.logo):'/brand/wallet/'+asset.symbol.toLowerCase()+'.svg';
+  const src=asset.kind||asset.holdingType?assetLogo(asset):'/brand/wallet/'+asset.symbol.toLowerCase()+'.svg';
   mark.className='swap-monogram';mark.textContent=asset.kind==='custom'?asset.address.slice(-2).toUpperCase():asset.symbol.slice(0,2);
-  if(src){img.alt='';img.src=src;img.loading='lazy';img.onerror=()=>img.replaceWith(mark);fragment.append(img);}else fragment.append(mark);
+  if(src){img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.onerror=()=>img.replaceWith(mark);img.src=src;fragment.append(img);}else fragment.append(mark);
   const symbol=doc.createElement('strong');symbol.textContent=asset.symbol;fragment.append(symbol);
   return fragment;
  }
@@ -81,5 +81,9 @@ export function mountSwapChoices({doc,from,out,core,load,balance}){
   const result=await load();for(const a of result.assets.sort((a,b)=>a.symbol.localeCompare(b.symbol))){const key=a.address.toLowerCase();catalog.set(key,{...catalog.get(key),...a});}
   refresh.forEach(fn=>fn());matchReceive();status.className='';status.removeAttribute('aria-label');if(!result.partial){status.textContent='';return;}
  }catch{}status.className='';status.removeAttribute('aria-label');status.replaceChildren('Some assets could not load. ');const retry=button();retry.textContent='Retry';retry.onclick=update;status.append(retry);}
- void update();return {refreshBalances:()=>refresh.forEach(fn=>fn()),asset:value=>catalog.get(value.toLowerCase())};
+ if(out)void update();
+ return {refreshBalances:()=>{
+  if(!out&&held)for(const a of held())catalog.set(a.address.toLowerCase(),a);
+  refresh.forEach(fn=>fn());
+ },asset:value=>catalog.get(value.toLowerCase())};
 }

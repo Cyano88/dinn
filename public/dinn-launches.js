@@ -1,5 +1,10 @@
+import {localStockIcon} from '../src/stock-catalog.mjs';
 import {icon as navigationIcon} from './rail.js';
 const address=value=>typeof value==='string'&&/^0x[0-9a-f]{40}$/i.test(value);
+export function assetLogo(asset){
+ const stock=asset.holdingType==='stock'||asset.kind==='stock';
+ return (stock&&localStockIcon(asset.symbol))||imageSource(asset.logo);
+}
 export function imageSource(value){
  if(typeof value!=='string'||!value||value.length>2048)return null;
  try{
@@ -184,7 +189,7 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
   if(pair){
    if(item.symbol)subtitle.append(doc.createTextNode(' / '));
    subtitle.append(doc.createTextNode(pair));
-   const src=native?'/brand/wallet/eth.svg':wrapped?'/brand/wallet/weth.svg':imageSource(item.pairLogo);
+   const src=native?'/brand/wallet/eth.svg':wrapped?'/brand/wallet/weth.svg':(localStockIcon(item.stockPair)||imageSource(item.pairLogo));
    if(src){const icon=node('img','launch-pair-icon');icon.alt='';icon.src=src;icon.onerror=()=>icon.remove();subtitle.append(icon);}
   }
   if(item.launchedAt)subtitle.append(doc.createTextNode(' \u00b7 '+ago(item.launchedAt)));
