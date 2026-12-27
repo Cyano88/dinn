@@ -540,7 +540,7 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
    if(open){const paper=make('div',null,'gift-paper');paper.append(make('strong',item.amount+' '+item.symbol));art.append(paper);
     if(!finished){const confetti=make('div',null,'gift-confetti');for(let n=0;n<12;n++)confetti.append(make('i'));art.append(confetti);}
    }
-   const heading=make('h2',finished?'Gift collected':'A gift for you');
+   const heading=make('h2',finished?'Gift collected':item.liveReward?'A LIVE gift for you':'A gift for you');
    d.append(art,heading,make('p',item.santa&&!item.incoming?'From Santa Dinn':item.creatorFees?'From '+sender+' \u00b7 Creator fees':'From '+sender,'gift-byline'));
    if(item.note)d.append(make('p',item.note,'gift-note'));
    const status=make('p',null,'gift-status');status.setAttribute('role','status');d.append(status);
@@ -557,7 +557,7 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
     const wallet=session().wallet;
     const storage='dinn.collect.'+wallet.toLowerCase()+'.'+item.batch;
     const current=()=>d.open&&viewer===accountKey()&&items[index]===item;
-    const request=extra=>giftRequest('gift-group-collect',{batch:item.batch,wallet,...extra});
+    const request=extra=>giftRequest(item.liveReward?'gift-channel-collect':'gift-group-collect',{batch:item.batch,wallet,...extra});
     let review,attempts=0,retry;
     if(Date.now()<at){
      status.textContent='A gift for your future. Available '+new Date(at).toLocaleString()+'.';

@@ -101,6 +101,16 @@ export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFo
     return res.end(JSON.stringify({options}));
    }catch{return reject(503)}
   }
+  if(!guest&&local==='/studio/rewards'&&!post){
+   try{
+    const channel=await (await shows()).channel(sessions.get(cookie).owner);
+    if(!channel?.token||!channel.viewer_vault)return reject(404);
+    const {liveRewards}=await import('./live-reward-records.mjs');
+    const summary=await liveRewards.summary(channel);
+    res.writeHead(200,{'Content-Type':'application/json'});
+    return res.end(JSON.stringify(summary));
+   }catch{return reject(503)}
+  }
   if(!guest&&['/studio/channel','/studio/topics'].includes(local)){
    const {owner}=sessions.get(cookie);
    try{

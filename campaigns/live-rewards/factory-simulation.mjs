@@ -63,6 +63,8 @@ try{
  assert.equal(tx.value,0n);
  await verifyCall({launcher:creator,vault,quote:stock,callHash:keccak256(tx.data),execution:{...tx,deadlineMs:Number(plan.params.deadline)*1000}},padId);
  const {compiled,runtime}=compileGifts({'LiveRewards.sol':{content:readFileSync(new URL('LiveRewards.sol',import.meta.url),'utf8').replaceAll('\r\n','\n')}});
+ const fixture=compileGifts({'SaleFixture.sol':{content:readFileSync(new URL('SaleFixture.sol',import.meta.url),'utf8')}}).compiled.contracts['SaleFixture.sol'].SaleFixture;
+ const sellerProxy=getContractAddress({from:deployer,nonce:1n});
  const art=compiled.contracts['LiveRewards.sol'].LiveRewards;
  const block=await c.getBlock();
  assert.equal(keccak256(await c.getCode({address:escrow,blockNumber:block.number})),runtime);
@@ -86,7 +88,11 @@ try{
  viewerBefore:balance(viewer),gift:call(vault,art.abi,'distribute',[drop,signature]),viewerAfter:balance(viewer),left:balance(vault),endDue:read('claimable',vault),
  fund:call(vault,art.abi,'fundEveryone',[message,await signer.signTypedData(typedData)]),reserve,
  firstClaim:claim(viewer),afterFirst:reserve,firstPaid:balance(viewer),repeat:claim(viewer),secondClaim:claim(second),
- secondPaid:balance(second),afterSecond:reserve,remainder:balance(vault),allowance:call(stock,erc20Abi,'allowance',[vault,escrow])};
+ secondPaid:balance(second),afterSecond:reserve,remainder:balance(vault),allowance:call(stock,erc20Abi,'allowance',[vault,escrow]),
+ deploySale:{from:deployer,input:'0x'+fixture.evm.bytecode.object},
+ approveSale:call(plan.predictedToken,erc20Abi,'approve',[sellerProxy,10n**27n]),saleBefore:balance(creator),
+ sale:call(sellerProxy,fixture.abi,'sell',[factory,plan.predictedToken,stock]),saleAfter:balance(creator),
+ afterSaleVault:read('claimable',vault),afterSaleHost:read('claimable',creator)};
  stage='simulation';
  const [result]=await c.request({method:'eth_simulateV1',params:[{blockStateCalls:[{calls:Object.values(calls)}],validation:false},toHex(block.number)]});
  const out={};
@@ -125,5 +131,40 @@ try{
  assert.equal(num('remainder'),value-5n);
  assert.equal(num('allowance'),0n);
  assert.deepEqual(due('endDue'),[0n,0n]);
+ stage='secondary sale';
+ assert(num('saleAfter')>num('saleBefore'));
+ assert.equal(due('afterSaleVault')[1-index],0n);
+ assert(due('afterSaleVault')[index]>0n);
+ assert.deepEqual(due('afterSaleVault'),due('afterSaleHost'));
+ console.log('Secondary sale, GOOGLc base units per side',String(due('afterSaleVault')[index]));
+ stage='inbox event replay';
+ const {PGlite}=await import('@electric-sql/pglite');
+ const {manifests}=await import('./manifests.mjs');
+ const {showSchema}=await import('../../src/live-shows.mjs');
+ const {rewards,rewardSchema}=await import('../../src/live-reward-records.mjs');
+ const db=new PGlite();
+ try{
+  await db.exec(showSchema+rewardSchema+' CREATE TABLE dinn_community_profiles(owner text,handle text);');
+  const logs=key=>result.calls[Object.keys(calls).indexOf(key)].logs;
+  const launchHash=logs('launch')[0].transactionHash;
+  console.log('simulation includes hashes',!!launchHash,!!logs('fund')[0].transactionHash);
+  await db.query("INSERT INTO dinn_live_channels(owner,name,category,id,token,pair,pair_address,viewer_vault,launch_hash) VALUES('test','Simulation',1,gen_random_uuid(),$1,'GOOGLc',$2,$3,$4)",[plan.predictedToken.toLowerCase(),stock,vault.toLowerCase(),launchHash]);
+  await manifests(db).save({vault,nonce:message.nonce,root:tree.root,wallets:tree.addresses});
+  // Replay the simulated logs in order. Use local heights only for the index cursor.
+  let height=1n;
+  const indexer=rewards({approved:()=>({address:vault,stock,fromBlock:1}),client:{
+   getChainId:async()=>8453,getBlock:async()=>({number:height}),
+   getLogs:async()=>logs(['fund','firstClaim','secondClaim'][Number(height)-1]),
+   readContract:async({functionName})=>functionName==='stock'?stock:c.readContract({address:stock,abi:erc20Abi,functionName,blockNumber:block.number})
+  }});
+  const count=async w=>(await indexer.inbox(db,w.toLowerCase())).length;
+  assert.equal(await count(viewer),0);
+  await indexer.tick(db);
+  assert.equal(await count(viewer),1);assert.equal(await count(second),1);assert.equal(await count(creator),0);
+  height++;await indexer.tick(db);
+  assert.equal(await count(viewer),0);assert.equal(await count(second),1);
+  height++;await indexer.tick(db);assert.equal(await count(second),0);
+  console.log('PASS simulated Base logs through local Studio inbox storage');
+ }finally{await db.close()}
  console.log('PASS Base simulation only, block',String(block.number),'launch, opening buy, creator claim, viewer gift, Gift Everyone, replay and accounting');
 }catch(e){console.error('Failed at',stage,e.name,typeof e.code==='string'&&/^[A-Z_]+$/.test(e.code)?e.code:'');process.exitCode=1}

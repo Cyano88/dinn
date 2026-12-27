@@ -47,6 +47,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
    if(r.request().method()==='POST'){channel=r.request().postDataJSON();Object.assign(channel,{id:'studio-test',pair:'NVDAc',pair_address:channel.pairAddress})}
    return json({channel});
   }
+  if(path.endsWith('/rewards'))return json({symbol:'NVDAc',walletDue:'0.052',viewerDue:'0.02',available:'0.012',reserved:'0.02',block:'123'});
   if(path.endsWith('/shows'))return json({shows:[]});
   if(path.endsWith('/schedule'))return json({events:[]});
   if(path.endsWith('/topics')){
@@ -136,6 +137,11 @@ const fs=require('fs'),assert=require('node:assert/strict');
  }));
  await narrow.locator('.marketRail').evaluate(el=>el.scrollIntoView({block:'center'}));
  await shot('short-ticker',narrow);
+ channel.token='0x'+'4'.repeat(40);channel.viewer_vault='0x'+'5'.repeat(40);
+ await p.reload();const rewardsFrame=p.frames()[1];
+ await rewardsFrame.locator('.channelRewards summary').click();
+ await rewardsFrame.getByText('0.012 NVDAc',{exact:true}).waitFor();
+ await shot('viewer-rewards',rewardsFrame);
  mode='error';await p.reload();let g=p.frames()[1];await g.waitForSelector('.topicError');await shot('error',g);
  mode='none';await g.click('.topicError button');await g.waitForSelector('.topicEmpty');await shot('none',g);
  mode='ok';await p.emulateMedia({reducedMotion:'reduce'});await p.reload();g=p.frames()[1];await g.waitForSelector('.marketLine');

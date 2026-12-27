@@ -40,7 +40,7 @@ export function showStore(database,now=Date.now){
   ...calendar(db,now),
   async channel(owner,settings){
    const sql=await db();
-   if(!settings)return (await sql.query('SELECT id,name,category,token,description,pair,pair_address,launch_pending FROM dinn_live_channels WHERE owner=$1',[owner])).rows[0]??null;
+   if(!settings)return (await sql.query('SELECT id,name,category,token,description,pair,pair_address,launch_pending,viewer_vault,launch_hash FROM dinn_live_channels WHERE owner=$1',[owner])).rows[0]??null;
    return (await sql.query(`INSERT INTO dinn_live_channels(owner,id,name,category,description,pair,pair_address)
     VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(owner) DO UPDATE SET
     name=excluded.name,description=excluded.description,category=excluded.category,
@@ -48,7 +48,7 @@ export function showStore(database,now=Date.now){
     WHERE NOT dinn_live_channels.launch_pending AND (dinn_live_channels.token IS NULL OR (dinn_live_channels.category=excluded.category
      AND dinn_live_channels.pair IS NOT DISTINCT FROM excluded.pair
      AND dinn_live_channels.pair_address IS NOT DISTINCT FROM excluded.pair_address))
-    RETURNING id,name,category,token,description,pair,pair_address,launch_pending`,
+    RETURNING id,name,category,token,description,pair,pair_address,launch_pending,viewer_vault,launch_hash`,
     [owner,randomUUID(),settings.name,settings.category,settings.description||'',settings.pair??null,settings.pair_address??null])).rows[0]??null;
   },
   async stageLaunch(owner,id,address,review){

@@ -564,3 +564,14 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
 
 .marketLine.quietTape{animation:none;transform:none}
 .tapeTitle{font-weight:600}
+
+.channelTop:has(.channelRewards){flex-wrap:wrap}
+.channelRewards{flex:1 0 100%;min-width:0;border-block:1px solid #e1e8e1;padding:10px 0}
+.channelRewards summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-height:44px;font-weight:600}
+.channelRewards summary::-webkit-details-marker{display:none}
+.channelRewards summary:after{content:'';width:8px;height:8px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);margin-right:8px}
+.channelRewards[open] summary:after{transform:rotate(225deg)}
+.rewardFigures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:12px;margin:8px 0 14px}
+.rewardFigures span,.channelRewards .channelNote{font-size:13px;color:#53685b}
+.rewardFigures strong{display:block;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.channelRewards button{margin:6px 0 6px 10px}

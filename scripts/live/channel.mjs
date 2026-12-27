@@ -273,6 +273,31 @@ export function mountChannel(root,prepare){
   }
   buttons.append(change);
   top.append(identity,buttons);
+  if(channel.token&&channel.viewer_vault){
+   const panel=node('details','channelRewards');
+   const label=node('summary','','Creator fees and viewer gifts');
+   const body=node('div','rewardFigures');
+   const check=button('Refresh',loadRewards);
+   const notice=node('span','channelNote');
+   notice.setAttribute('role','status');
+   async function loadRewards(){
+    if(check.disabled||!panel.isConnected)return;
+    check.disabled=true;check.setAttribute('aria-busy','true');
+    if(!body.children.length)body.replaceChildren(...Array.from({length:4},()=>node('span','channelSkeleton')));
+    try{
+     const data=await request('rewards');
+     if(!panel.isConnected)return;
+     body.replaceChildren(...[['Wallet fees','walletDue'],['Viewer fees to collect','viewerDue'],['Ready to gift','available'],['Reserved for viewers','reserved']].map(([name,key])=>{
+      const figure=node('div');figure.append(node('span','',name),node('strong','',data[key]+' '+data.symbol));return figure;
+     }));
+     notice.textContent='50% of net creator fees go to viewer gifts. Base block '+data.block+'.';
+    }catch{body.replaceChildren();notice.textContent='Couldn’t verify balances. Try again.'}
+    finally{check.disabled=false;check.removeAttribute('aria-busy')}
+   }
+   panel.ontoggle=()=>{if(panel.open)void loadRewards()};
+   panel.append(label,body,notice,check);
+   top.append(panel);
+  }
  }
  async function refresh(quiet=false){
   const id=++version;

@@ -1,3 +1,5 @@
+import {rewardSchema,liveRewards} from './live-reward-records.mjs';
+import {hasLiveReserves} from './channel-reserve.mjs';
 import {showStore} from './live-shows.mjs';
 import {chatEnabled,chatPass} from './live-chat.mjs';
 import {stack} from '../scripts/live/fee-reader.mjs';
@@ -37,6 +39,7 @@ export const communitySchema = `
  ${giftSchema}
  ${giftPlanSchema}
  ${groupSchema}
+ ${rewardSchema}
  ${santaChatSchema}
  ${payoutSchema}
 `;
@@ -68,6 +71,14 @@ const fields=`p.id,p.handle,p.name,p.avatar,
  (select count(*)::int from dinn_community_follows f where f.follower=p.id) as following,
  exists(select 1 from dinn_community_follows f where f.target=p.id and f.follower=$1) as followed`;
 export const creatorShows=showStore(database);
+export function startLiveRewards(){
+ if(!hasLiveReserves||!process.env.DATABASE_URL)return;
+ async function cycle(){
+  try{await liveRewards.tick(await database())}catch{console.warn('LIVE gift sync unavailable. Retrying.')}
+  setTimeout(cycle,30000).unref();
+ }
+ void cycle();
+}
 export async function canGiftStack(owner){
  if(!pilotEnabled(stack.account,stack.token))return false;
  return giftWallet(await identity().users()._get(owner))?.toLowerCase()===stack.account;
@@ -133,6 +144,11 @@ export async function communityRequest(action,data,req,{db=database,verify=async
   return santaPayoutRequest(action,data,{sql,owner,wallet,drop,priceFor:token=>walletUsdPrice(8453,token),resolveMember:id=>giftRecipient(sql,id,lookup),
    verifySignature:(typed,signature)=>client.verifyTypedData({...typed,address:wallet,signature})});
  }
+ if(action==='gift-channel-collect'){
+  const wallet=giftWallet(await lookup(owner))?.toLowerCase();
+  if(!hasLiveReserves||!wallet||wallet!==String(data.wallet).toLowerCase())throw fail(403,'Choose your Dinn wallet.');
+  return liveRewards.collect(sql,wallet,data);
+ }
  if(action.startsWith('gift-group-'))return groupRequest(action,data,{sql,owner,lookup});
  if(action==='gift-audience'){
   if(!pilotEnabled(data.wallet,data.token))throw pilotClosed();
@@ -144,6 +160,13 @@ export async function communityRequest(action,data,req,{db=database,verify=async
   if(action==='gift-create'&&data.ids!==undefined&&(!Array.isArray(data.ids)||data.ids[0]!==data.id||data.ids.length>20||!data.ids.every(id=>typeof id==='string'&&uuid.test(id))))throw fail(400,'Choose up to 20 Dinn members.');
   const reviewLive=keys=>communityRequest('gift-live-review',{wallet:data.wallet,token:data.token,keys},req,{db:async()=>sql,verify:async()=>owner,lookup});
   const result=await feeGift(action,data,{sql,owner,lookup,reviewLive});
+  if(action==='gift-inbox'&&hasLiveReserves){
+   const wallet=String(data.wallet).toLowerCase();
+   if(wallet===giftWallet(await lookup(owner))?.toLowerCase()){
+    const items=await liveRewards.inbox(sql,wallet).catch(()=>[]);
+    result.rows.unshift(...items);
+   }
+  }
   if(action==='gift-inbox'&&enabled()){
    const wallet=String(data.wallet).toLowerCase();
    const extra=await inbox(sql,wallet);

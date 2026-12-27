@@ -26,7 +26,11 @@ The simulation creates a vault, temporarily transfers the test budget to a separ
 
 Compare creatorShareOf for each beneficiary. If a creator is also a platform payee, its combined claimable balance can be larger than the viewer share. The 50% rule applies only to the net creator portion. No individual viewer is promised a payment.
 
-This covers the opening buy and steady creator bucket on GOOGLc. Secondary sells, decay buckets, other pairs, verifier operations, and funded production receipts need separate checks.
+The rehearsal sells half the simulated opening purchase through the pool manager and checks both fee entitlements again. SaleFixture.sol belongs only to the simulation. It also replays the simulated vault events in local PostgreSQL to check inbox visibility. This covers the steady creator bucket on GOOGLc. Decay buckets, other pairs, verifier operations, and funded production receipts need separate checks.
+
+## Studio and inbox
+
+Studio reads the linked vault and distinguishes wallet fees, uncollected viewer fees, stock available for new gifts and amounts already reserved. Each approved deployment needs a fromBlock equal to its deployment height. The worker indexes AudienceFunded and Collected up to the Base safe block in bounded ranges. A missing or mismatched private manifest stops that vault's cursor until repaired. Inbox refreshes use the local index. A viewer's collection request checks the authenticated wallet, onchain audience, amount, unlock and proof before preparing a transaction. No verifier or deployment is configured by this change.
 
 ## Release gates
 
