@@ -1051,3 +1051,7 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .air-grid article:has(.series-stats)>button{padding:9px 10px;font-size:13px;min-height:44px}
 .air-grid article:has(.series-stats)>button:first-of-type{background:#1c2b22;color:white}
 .air-grid article:has(.series-stats)>button:last-of-type{background:transparent}
+
+.wallet-amount-heading{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.wallet-amount-usd{font-size:12px;font-weight:500;color:#52645b;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.wallet-amount-usd:empty{display:none}

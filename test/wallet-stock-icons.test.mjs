@@ -37,3 +37,11 @@ test('wallet uses matched curated assets, supports Apple and preserves independe
  assert.equal(r.body.partial,false);
  assert(!(await baseStockOptions({fetchImpl})).stocks.some(a=>a.symbol==='AAPLc'));
 });
+
+test('launch art is bound to the Base contract and an explicit logo wins',()=>{
+ const stack={symbol:'STACK',address:'0x71662Ff274749699FF26113CCB8D32584fd767AD',kind:'launch'};
+ assert.equal(assetLogo(stack),'/brand/wallet/stack.svg');
+ assert.equal(assetLogo({...stack,address:'0x'+'1'.repeat(40)}),null);
+ assert.equal(assetLogo({...stack,logo:'https://dinnlabs.com/original.png'}),'https://dinnlabs.com/original.png');
+ assert.equal(assetLogo({address:'0x93077eca908bd79fa3d96e99d3eac501e0cda6aa',holdingType:'dinn-launch'}),'/media/logos/84136f29-9260-4a34-933d-4ca41799e15b.png');
+});

@@ -1,9 +1,17 @@
 import {localStockIcon} from '../src/stock-catalog.mjs';
 import {icon as navigationIcon} from './rail.js';
 const address=value=>typeof value==='string'&&/^0x[0-9a-f]{40}$/i.test(value);
+// Historical launch artwork is keyed by Base contract, never by an untrusted ticker.
+const launchIcons=new Map([
+ ['0x71662ff274749699ff26113ccb8d32584fd767ad','/brand/wallet/stack.svg'],
+ ['0x93077eca908bd79fa3d96e99d3eac501e0cda6aa','/media/logos/84136f29-9260-4a34-933d-4ca41799e15b.png']
+]);
+function launchImage(asset){
+ return imageSource(asset.logo)||launchIcons.get(String(asset.address||asset.token).toLowerCase())||null;
+}
 export function assetLogo(asset){
  const stock=asset.holdingType==='stock'||asset.kind==='stock';
- return (stock&&localStockIcon(asset.symbol))||imageSource(asset.logo);
+ return (stock&&localStockIcon(asset.symbol))||launchImage(asset);
 }
 export function imageSource(value){
  if(typeof value!=='string'||!value||value.length>2048)return null;
@@ -38,7 +46,7 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
   const viewport=ticker.querySelector('.ticker-window');
   const track=node('div','ticker-track'),lap=node('div','ticker-lap');
   for(const [index,entry] of entries.entries()){
-   const chip=node('span','ticker-token'),url=imageSource(entry.logo);
+   const chip=node('span','ticker-token'),url=launchImage(entry);
    chip.append(node('small','',String(index+1)));
    if(url){const img=node('img');img.alt='';img.src=url;img.onerror=()=>img.hidden=true;chip.append(img);}
    chip.append(node('strong','',entry.symbol||entry.name),node('span','ticker-change','+'+Number(entry.change24h).toLocaleString(undefined,{maximumFractionDigits:2})+'%'));
@@ -178,7 +186,7 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
   const base=Number(item.chainId)===8453||item.origin==='bankr'||item.origin==='dinn-bankr';
   const platform=base?'Bankr':'Pons',m=item.metrics||{},market=m.market||{};
   const row=node('article','dinn-launch-row'),identity=node('div','dinn-launch-identity'),title=node('div','dinn-launch-title'),logo=node('span','dinn-launch-logo',(item.symbol||'D')[0]);
-  const url=imageSource(item.logo);
+  const url=launchImage(item);
   if(url){const img=node('img');img.src=url;img.alt='';img.loading='lazy';img.onerror=()=>logo.textContent=(item.symbol||'D')[0];logo.replaceChildren(img);}
   const pairAddress=item.pairToken?.toLowerCase();
   const native=pairAddress==='0x'+'0'.repeat(40);

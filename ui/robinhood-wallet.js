@@ -189,10 +189,13 @@ export function mountRobinhoodWallet({api,giftRequest,openFeeGift,shareGift,getS
  function recoveryLabel(){if(record&&terminal.includes(record.state))return 'Last '+({bridge:'bridge',swap:'swap',send:'transfer',burn:'burn'}[record.review?.kind]||'transaction')+' details';return ({bridge:'View bridge progress',send:'View transfer',swap:'View swap',burn:'View burn'})[record?.review?.kind]||'View transaction';}
  function message(text,success=false){const p=node('p',text);p.setAttribute('role','status');if(success)p.className='operation-success';operation.append(p);}
  function button(text,fn,primary=false){const b=node('button',text);b.type='button';b.className=primary?'primary':'subtle';b.onclick=fn;operation.append(b);return b;}
- function walletUsd(amount,chain,address){
+ function cachedPrice(chain,address){
   const snapshot=balanceCache&&same(balanceCache.account,getAccount())&&Date.now()-balanceCache.time<120000
    ?balanceCache.snapshots.find(item=>item.status==='fulfilled'&&item.value.chainId===chain)?.value:null;
-  return usdNote(amount,snapshot?.assets.find(asset=>same(asset.address,address))?.priceUsd);
+  return snapshot?.assets.find(asset=>same(asset.address,address))?.priceUsd;
+ }
+ function walletUsd(amount,chain,address){
+  return usdNote(amount,cachedPrice(chain,address));
  }
  function details(review){const d=node('details');d.append(node('summary','Details'));const values=review.kind==='burn'?['Network: '+networks[review.chainId].name,'Wallet: '+review.account,'Token: '+review.asset.symbol+' ('+review.asset.address+')','Burn amount: '+review.amount+' '+review.asset.symbol,'Supply at review: '+review.supplyBefore+' '+review.asset.symbol,'Estimated network fee: '+review.networkFee+' ETH']:['From: '+networks[review.chainId].name,'Wallet: '+review.account,'Recipient: '+review.recipient,'Token: '+review.asset.address,...(review.outputAsset?['Receive on '+networks[review.destinationChainId].name+': '+review.outputAsset.address,'Minimum you receive: '+review.minimumAmount+' '+review.outputAsset.symbol,'Refunds may arrive on the source or destination network; fees may be deducted.']:[])];for(const value of values)d.append(node('p',value));operation.append(d);}
  function swapProgress(text){
@@ -270,6 +273,14 @@ export function mountRobinhoodWallet({api,giftRequest,openFeeGift,shareGift,getS
  const form=node('form');form.className='wallet-action-form';operation.append(form);
  const robinhoodAssets=()=>[...new Map([...assets[4663],...pairCandidates,...(knownChain===4663?known.filter(a=>a.raw&&BigInt(a.raw)>0n):[])].map(a=>[a.address.toLowerCase(),a])).values()];const baseSwap=kind==='swap'&&sourceChainId===8453;const available=()=>sourceChainId===8453&&kind==='send'?[...new Map([...swapAssets(8453),...known.filter(a=>a.holdingType&&a.raw&&BigInt(a.raw)>0n)].map(a=>[a.address.toLowerCase(),a])).values()]:baseSwap?swapAssets(8453):sourceChainId===4663?robinhoodAssets():assets[sourceChainId];const from=select(kind==='send'?'Asset to send':kind==='bridge'?'From Base':'You pay',available().map(a=>[a.address,a.symbol]),form);let customFrom;if(kind!=='bridge'){customFrom=input('Token address',form,'0x…');customFrom.parentElement.hidden=true;from.onchange=()=>customFrom.parentElement.hidden=from.value!=='custom';}
  const amount=input(kind==='send'?'Amount to send':kind==='bridge'?'Amount to bridge':'Amount to swap',form,'0.00');amount.inputMode='decimal';amount.required=true;let recipient,out,customOut;if(kind==='send'){recipient=input('Recipient wallet address',form,'0x…');recipient.required=true;if(gift){recipient.value=gift.wallet;recipient.readOnly=true;}form.insertBefore(recipient.parentElement,amount.parentElement);}else{out=select(kind==='bridge'?'Receive on Robinhood Chain':'You receive',[],form);if(kind==='swap'){customOut=input('Token address',form,'0x…');customOut.parentElement.hidden=true;out.onchange=()=>customOut.parentElement.hidden=out.value!=='custom';}}
+ const dollars=node('span');
+ if(sourceChainId===8453&&(kind==='send'||kind==='swap')){
+  const title=node('span'),label=amount.parentElement;
+  title.className='wallet-amount-heading';
+  amount.setAttribute('aria-label',label.firstChild.textContent);
+  dollars.className='wallet-amount-usd';dollars.setAttribute('role','status');
+  title.append(label.firstChild,dollars);label.prepend(title);
+ }
  const giftNote=gift?input('Gift note (optional)',form,'With love'):null;
  if(giftNote)giftNote.maxLength=180;
  function choices(){const chainId=sourceChainId;from.replaceChildren();for(const a of available()){const o=node('option',a.symbol);o.value=a.address;from.append(o);}if(customFrom){customFrom.parentElement.hidden=true;if(chainId===4663){const o=node('option','Enter token address');o.value='custom';from.append(o);}}if(out){out.replaceChildren();const output=kind==='bridge'||chainId===4663?robinhoodAssets():available();for(const a of output){const o=node('option',a.symbol);o.value=a.address;out.append(o);}if(kind==='swap')out.value=output[1].address;if(customOut){customOut.parentElement.hidden=true;if(chainId===4663){const o=node('option','Enter token address');o.value='custom';out.append(o);}}}}choices();
@@ -296,6 +307,11 @@ export function mountRobinhoodWallet({api,giftRequest,openFeeGift,shareGift,getS
   return 'You have '+compact(held)+' '+symbol+' on Base. Enter a smaller amount or add funds.';
  };
  function validateBalance(){
+  const value=amount.value.trim();
+  if(dollars.isConnected){
+   const usd=/^\d+(?:\.\d+)?$/.test(value)&&Number(value)>0?usdValue(value,cachedPrice(sourceChainId,from.value)):null;
+   dollars.textContent=usd?(usd.startsWith('$')?'≈ '+usd:usd):'';
+  }
   const warning=balanceWarning();
   reviewButton.disabled=reviewing||!!warning;
   amount.setAttribute('aria-invalid',String(!!warning));
