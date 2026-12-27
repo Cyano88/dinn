@@ -31,7 +31,7 @@ export function mountSchedule(form,loadShows,draft){
   $('goLater').setAttribute('aria-pressed',String(later));
   $('scheduleDetails').hidden=save.hidden=!later;
   $('dateOnly').hidden=!!event;
-  fields.channel.required=!later;
+  fields.channel.required=!later&&!fields.channel.closest("label").hidden;
   $('showHint').hidden=later;
   info.textContent='';
   if(later)$('scheduleTime').value=local(event?.starts||Date.now()+7200000);
@@ -137,7 +137,7 @@ export function mountSchedule(form,loadShows,draft){
  spin(save,[$('goNow'),$('goLater')]);
  form.addEventListener('submit',e=>{if(form.classList.contains('scheduling')){e.preventDefault();e.stopImmediatePropagation();save.click()}},true);
  form.addEventListener('show-opened',()=>{mode(false);void refresh()});
- if(query.has('show')&&Array.from($('showId').options).some(o=>o.value===query.get('show'))){
+ if(query.has('show')&&$('showId').value!==query.get('show')&&Array.from($('showId').options).some(o=>o.value===query.get('show'))){
   $('showId').value=query.get('show');$('showId').dispatchEvent(new Event('change'));
  }
  if(query.has('plan'))mode(true);

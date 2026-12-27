@@ -101,17 +101,25 @@ $('clearDraft').onclick=()=>{
  history.replaceState(history.state,'',url);
  fields.title.focus();
 };
+let pendingEpisode=null;
 function saveDraft(){
+ if(pendingEpisode)return;
  updateDiscard();
  if($('discardDraft').hidden){sessionStorage.removeItem(storageKey);return}
  const values=inputs.map(k=>fields[k].value);
+ if(hostedRoom&&fields.showId.value)values.push({show:fields.showId.value,season:fields.season.value});
  sessionStorage.setItem(storageKey,JSON.stringify(values));
 }
 suggested();
 const savedDraft=JSON.parse(sessionStorage.getItem(storageKey)||'null');
+if(hostedRoom&&Array.isArray(savedDraft)&&savedDraft.length===inputs.length+1){
+ const context=savedDraft.pop();
+ if(typeof context?.show==='string'&&context.show)pendingEpisode=context;
+}
 if(Array.isArray(savedDraft)&&savedDraft.length===6)savedDraft.push('');
 if(Array.isArray(savedDraft)&&savedDraft.length===inputs.length&&shows[savedDraft[1]]){
- inputs.forEach((k,i)=>fields[k].value=savedDraft[i]);
+ if(!pendingEpisode)inputs.forEach((k,i)=>fields[k].value=savedDraft[i]);
+ if(hostedRoom)fields.channel.value='';
 }
 let ownedShows=[];
 function seasonOptions(selected,requested){
@@ -175,26 +183,47 @@ async function loadShows(resume=true){
   $('giftOption').hidden=!data.gifts;
   $('showHint').textContent='';
   if(resume&&data.current){
+   if(pendingEpisode)sessionStorage.removeItem(storageKey);
+   pendingEpisode=null;
    sessionStorage.removeItem('dinn-resume-show');
    fields.category.value=String(data.current.category);
    form.dispatchEvent(new CustomEvent('resume-broadcast',{detail:data.current}));
    return;
   }
-  const restore=sessionStorage.getItem('dinn-resume-show');
+  const restore=pendingEpisode?.show||sessionStorage.getItem('dinn-resume-show');
+  const prior=pendingEpisode?.season||sessionStorage.getItem('dinn-resume-season');
+  const query=new URLSearchParams(location.search);
+  const explicit=query.has('episode')||query.has('plan')||(query.has('show')&&query.get('show')!==restore);
+  const episode=pendingEpisode;
+  pendingEpisode=null;
   sessionStorage.removeItem('dinn-resume-show');
-  if(restore&&ownedShows.some(s=>s.id===restore)&&!$('showId').value){
-   const episode=fields.title.value;$('showId').value=restore;selectShow();fields.title.value=episode;
-   const prior=sessionStorage.getItem('dinn-resume-season');
+  sessionStorage.removeItem('dinn-resume-season');
+  if(restore&&resume&&!explicit&&!fields.showId.value&&ownedShows.some(s=>s.id===restore)){
+   const title=episode?savedDraft[0]:fields.title.value;
+   fields.showId.value=restore;selectShow();fields.title.value=title;
+   if(episode)for(const key of ['prompt','first','second'])fields[key].value=savedDraft[inputs.indexOf(key)];
    if(prior&&Array.from(fields.season.options).some(o=>o.value===prior))fields.season.value=prior;
-   sessionStorage.removeItem('dinn-resume-season');draft();
-  }
- }catch{$('showHint').textContent='Could not load your shows. Reopen Studio to try again.'}
+   saveDraft();draft();
+  }else if(episode)sessionStorage.removeItem(storageKey);
+ }catch{
+  const retry=document.createElement('button');
+  retry.type='button';retry.textContent='Try again';
+  const initial=document.querySelector('main').hasAttribute('data-studio-boot')||form.hasAttribute('data-shows-unavailable');
+  if(initial)form.setAttribute('data-shows-unavailable','');
+  retry.onclick=async()=>{
+   retry.disabled=true;
+   if(initial)location.reload();
+   else await loadShows(false);
+  };
+  $('showHint').replaceChildren('Could not load your shows. ',retry);
+ }
 }
 window.addEventListener('DOMContentLoaded',async()=>{
  const main=document.querySelector('main');
  try{
   const schedule=hostedRoom?import('./schedule.mjs').catch(()=>null):null;
   const [module]=await Promise.all([schedule,loadShows(),initialStatus]);
+  if(form.hasAttribute('data-shows-unavailable'))return;
   if(module)module.mountSchedule(form,loadShows,draft);
   else if(hostedRoom)$('calendarMessage').textContent='Schedule unavailable. Reopen Studio to retry.';
  }finally{
@@ -300,7 +329,7 @@ if(result){
  history.replaceState(null,'',location.pathname+(window.top===window?'':'?dashboard=1')+'#studio');
  const saved=sessionStorage.getItem('dinn-show');
  sessionStorage.removeItem('dinn-show');
- if(saved){
+ if(saved&&!pendingEpisode){
   const [name,id]=JSON.parse(saved);
   fields.title.value=name;
   if(shows[id])fields.category.value=id;
@@ -321,7 +350,11 @@ function readiness(s={}){
  $('startRoom').disabled=form.dataset.busy==='true'||form.dataset.ready!=='true';
  $('checkBroadcast').hidden=!hostedRoom||!(s.failed||s.status==='unknown');
  const hint=$('streamHint');
- hint.textContent=!hostedRoom?'Local test. No Twitch broadcast will start.':s.checking?'':s.failed||s.status==='unknown'?'Could not verify your Twitch stream.':!s.login?'Connect Twitch to go live on Dinn.':ready?'':s.status==='offline'?'Start streaming on Twitch first. Dinn checks every 30 seconds.':'';
+ if(hostedRoom){
+  fields.channel.required=false;
+  form.querySelector('[value="player"]').hidden=!s.login||s.failed===true;
+ }
+ hint.textContent=!hostedRoom?'Local test. No Twitch broadcast will start.':s.checking?'':s.failed||s.status==='unknown'?'Could not verify your Twitch stream.':!s.login?'':ready?'':s.status==='offline'?'Start streaming on Twitch first. Dinn checks every 30 seconds.':'';
  hint.hidden=!hint.textContent;
 }
 readiness({checking:true});
@@ -330,13 +363,13 @@ function showConnection(s){
  readiness(s);
  form.dataset.roomStatus=s.roomStatus?'verified':'manual';
  const login=s.login||'';
- fields.channel.closest('label').hidden=!!login;
+ fields.channel.closest('label').hidden=hostedRoom||!!login;
  if(linked!==login){
   stop();streamState=s.status;linked=login;fields.channel.value=login;fields.channel.readOnly=!!login;saveDraft();
  }
  identity.dataset.live=String(s.status==='live');
  identity.textContent=login?'@'+login+' · '+({live:'Live',offline:'Offline',unknown:'Status unavailable'}[s.status]||'Status unavailable'):
-  s.configured?(connectionNote||'Twitch not connected'):'Twitch connection unavailable';
+  s.configured?(connectionNote||'Twitch'):'Twitch connection unavailable';
  if(login)connectionNote='';
  connect.hidden=!s.configured;
  connect.textContent=login?'Disconnect':connectionNote?'Reconnect Twitch':'Connect Twitch';
@@ -369,7 +402,7 @@ async function poll(initial=false){
  if(!document.hidden)timer=setTimeout(poll,30000);
 }
 connect.onclick=async()=>{
- const run=++version;clearTimeout(timer);connect.disabled=true;connect.setAttribute('aria-busy','true');readiness();
+ const run=++version;clearTimeout(timer);connect.disabled=true;connect.setAttribute('aria-busy','true');readiness({checking:true});
  try{
   if(linked){
    const s=await request('disconnect');
@@ -384,7 +417,7 @@ connect.onclick=async()=>{
     else location.assign(s.url);
    }
   }
- }catch{identity.textContent='Unable to update Twitch. Try again.';identity.dataset.live='false'}
+ }catch{identity.textContent='Could not update Twitch.';identity.dataset.live='false';readiness({failed:true});timer=setTimeout(poll,30000)}
  finally{connect.disabled=false;connect.removeAttribute('aria-busy')}
 };
 const checkBroadcast=$('checkBroadcast');
@@ -410,7 +443,7 @@ function route(){
  initialStatus=poll(true);window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);route();
-if(result&&result!=='connected')$('status').textContent=result==='cancelled'?'Connection cancelled.':'Connection failed. Please try again.';
+// Connection failures are shown once, next to the Twitch action.
 
 if(hostedRoom){form.querySelector('h1').textContent='Stream setup';$('channelDesk').setAttribute('aria-busy','true')}
 if(hostedRoom)import('./channel.mjs').then(({mountChannel})=>mountChannel($('channelDesk'),(item,channelCategory)=>{
