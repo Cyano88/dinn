@@ -97,6 +97,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    await page.locator('.sidebar').screenshot({path:'output/phase12/sidebar-glide.png'});
    const submenu=page.locator('.sidebar [data-view="live"] + .live-fold + .stream-tabs');
    assert(await submenu.isVisible());
+   assert.equal(await submenu.evaluate(el=>getComputedStyle(el).borderLeftWidth),'0px');
+   assert.equal(await page.locator('.sidebar [data-view="live"] svg path').count(),2);
    const arrow=page.locator('.live-fold svg');
    const checkArrow=async expanded=>{
     assert(await arrow.isVisible());

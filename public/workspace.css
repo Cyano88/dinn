@@ -990,7 +990,7 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 
 .archived-shows .archive-empty{display:block;padding:10px 0 18px;font-size:13px;color:#56635a}
 
-.sidebar nav>.stream-tabs{flex:none;display:grid;gap:2px;margin:0 0 4px 20px;padding-left:10px;border-left:1px solid #dce4de}
+.sidebar nav>.stream-tabs{flex:none;display:grid;gap:2px;margin:0 0 4px 31px}
 .sidebar nav>.stream-tabs button{display:flex;align-items:center;background:transparent;border:0;border-radius:9px;padding:8px 10px;min-height:36px;text-align:left;font:inherit;font-size:13px;font-weight:500;color:#55635b;cursor:pointer}
 .sidebar nav>.stream-tabs button[hidden]{display:none}
 .sidebar nav>.stream-tabs button:hover{background:#f1f4f1}
