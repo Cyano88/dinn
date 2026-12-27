@@ -41,11 +41,16 @@ function ticker(markets,stories){
  copy.setAttribute('aria-hidden','true');
  line.append(group,copy);rail.append(line);
  const wrap=node('div','marketWrap');
- const pause=button('Pause',()=>{
-  const stopped=wrap.classList.toggle('paused');
-  pause.textContent=stopped?'Resume':'Pause';
- });
- wrap.append(node('b','',markets.some(m=>m.quote)?'US stocks':'News'),rail,pause);
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ rail.setAttribute('aria-label','Market news and US stocks. Tap to pause or resume.');
+ rail.onclick=()=>{if(!reduced.matches){wrap.classList.toggle('paused');rail.blur()}};
+ wrap.append(node('b','',markets.some(m=>m.quote)?'US stocks':'News'),rail);
+ // Measure after fonts settle. Each copy travels one full width at a constant speed.
+ void document.fonts.ready.then(()=>requestAnimationFrame(()=>{
+  if(!line.isConnected)return;
+  const width=group.getBoundingClientRect().width;
+  if(width>0)line.style.animationDuration=(width/38)+'s';
+ }));
  return wrap;
 }
 
@@ -67,7 +72,7 @@ function storyCard(item,prepare){
  const meta=node('div','topicMeta');
  const badge=node('strong','symbol',item.symbol);
  badge.prepend(stockMark(item.symbol));
- meta.append(badge,source);
+ meta.append(badge);
  const reveal=button('Explore topic',()=>flip(true));
  const close=button('Back',()=>flip(false));
  const actions=node('div','topicActions');
@@ -77,7 +82,7 @@ function storyCard(item,prepare){
  });
  research.hidden=!frame?.researchStock;
  actions.append(research,button('Set up stream',()=>prepare(item)));
- face.append(cover,meta,title,reveal);
+ face.append(cover,meta,source,title,reveal);
  const question=node('strong','',item.week||item.kind==='entertainment-news'?'Would your audience watch this?':'What could this mean for '+item.symbol.slice(0,-1)+'?');
  back.append(close,node('p','storyContext',item.title),question,node('span','byline','Check the sources or use this headline as a show title.'),actions);
  back.inert=true;
@@ -110,7 +115,7 @@ export function mountChannel(root,prepare){
  const cancel=button('Cancel',()=>display());
  editor.append(label,focus,submit,cancel);
  root.append(top,editor,note,feed);
- let channel,version=0;
+ let channel,version=0,signature='';
  function display(){
   top.replaceChildren();
   editor.hidden=!!channel;cancel.hidden=!channel;
@@ -143,6 +148,9 @@ export function mountChannel(root,prepare){
    const {stories,markets,headlines}=await request('topics');
    if(id!==version)return;
    if(quiet&&(feed.matches(':focus-within,:hover')||feed.querySelector('.open,.paused')))return;
+   const key=JSON.stringify([markets,stories,headlines]);
+   if(quiet&&key===signature&&!feed.querySelector('.topicError'))return;
+   signature=key;
    const grid=node('div','topicGrid');
    grid.dataset.count=String(stories.length);
    for(const item of stories)grid.append(storyCard(item,topic=>prepare(topic,channel.category)));

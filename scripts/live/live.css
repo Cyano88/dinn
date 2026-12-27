@@ -411,16 +411,17 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
 .topicHeading h2{font-size:21px}
 .marketWrap{font-size:13px;margin-bottom:16px;border-block:1px solid #e1e8e1;gap:16px}
 .marketWrap>b{flex:none}
-.marketRail{overflow:hidden;flex:1;min-width:0}
+.marketRail{touch-action:pan-y;overflow:hidden;flex:1;min-width:0}
 .marketLine,.marketGroup,.marketGroup>span{display:flex;align-items:center;width:max-content}
-.marketLine{animation:newsTape 74s linear 1.5s infinite}
+.marketLine{animation:newsTape 100s linear 1s infinite;will-change:transform;transform:translate3d(0,0,0)}
 .marketGroup{min-width:1380px;justify-content:space-around}
 .marketGroup>span{white-space:nowrap;gap:9px;font-weight:600}
 .marketGroup>span span{color:#64766a;font-weight:500}
 .marketGroup>span:after{content:'·';margin:0 20px;color:#819187}
 .marketGroup .up{color:#18653b}.marketGroup .down{color:#a53626}
-.marketWrap:hover .marketLine,.marketWrap:focus-within .marketLine,.paused .marketLine{animation-play-state:paused}
-#channelDesk .marketWrap button{border:none;background:transparent;padding:0;width:56px}
+@media(hover:hover){.marketRail:hover .marketLine{animation-play-state:paused}}
+.marketRail:focus .marketLine,.paused .marketLine{animation-play-state:paused}
+
 @keyframes newsTape{to{transform:translate3d(-50%,0,0)}}
 .topicGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .topic{min-width:0;perspective:1100px;height:218px}
@@ -468,7 +469,7 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
  .marketLine,#support,.loadingTopics .topic,.channelSkeleton{animation:none}
  .topicInner{transition:none}
  .marketRail{overflow:auto}
- .marketGroup[aria-hidden],.marketWrap button{display:none}
+ .marketGroup[aria-hidden]{display:none}
 }
 
 .railSkeleton{height:46px;margin-bottom:16px;background:#edf2ed;border-radius:10px}
@@ -490,17 +491,24 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
 .symbol .stockMark{width:27px;height:27px}
 .marketGroup>span .stockMark{color:#23432f;font-weight:750}
 
-.topic{height:336px}
-.topicFace{overflow:hidden;gap:9px;padding:16px}
-.newsCover{display:grid;place-items:center;position:relative;flex:none;align-self:stretch;height:126px;margin:-16px -16px 3px;background:#e6ede8;overflow:hidden}
-.newsCover[data-stock=NVDAc]{background:#e8efd8}
-.newsCover[data-stock=GOOGLc],.newsCover[data-stock=MSFTc],.newsCover[data-stock=METAc]{background:#e2edf9}
-.newsCover[data-stock=NFLXc],.newsCover[data-stock=TSLAc]{background:#fae7e5}
-.newsCover[data-stock=AAPLc],.newsCover[data-stock=SPCXc]{background:#e7e9ec}
-.newsCover[data-stock=AMZNc],.newsCover[data-stock=MSTRc]{background:#fff0d7}
-.newsCover>.stockMark{height:64px;width:64px;font-size:26px}
-.newsCover>img{position:absolute;inset:0;object-fit:cover;width:100%;height:100%}
-.topic h3{font-size:16px;line-height:1.35}
+
+.topic{height:338px}
+.topicFace{overflow:hidden;padding:18px;gap:10px}
+.topicFace:not(.topicBack){isolation:isolate;border:0;color:#fff;background:#173629}
+.newsCover{display:grid;place-items:center;position:absolute;inset:0;z-index:-2;overflow:hidden;background:#204739}
+.newsCover[data-stock=NVDAc]{background:#375633}
+.newsCover[data-stock=GOOGLc],.newsCover[data-stock=MSFTc],.newsCover[data-stock=METAc]{background:#244760}
+.newsCover[data-stock=NFLXc],.newsCover[data-stock=TSLAc]{background:#66252c}
+.newsCover[data-stock=AAPLc],.newsCover[data-stock=SPCXc]{background:#303841}
+.newsCover[data-stock=AMZNc],.newsCover[data-stock=MSTRc]{background:#664424}
+.newsCover>.stockMark{position:absolute;top:11%;right:6%;width:122px;height:122px;font-size:50px;transform:rotate(-9deg);opacity:.72}
+.newsCover>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 32%}
+.topicFace:not(.topicBack)::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(5,13,10,.17),rgba(5,13,10,.14) 22%,rgba(5,13,10,.73) 55%,rgba(5,13,10,.94));pointer-events:none}
+.topicMeta .symbol{background:rgba(12,21,18,.76);color:white;border-radius:24px;padding:4px 11px 4px 4px;font-size:13px}
+.topicFace>.byline{margin-top:auto;color:#fff;max-width:100%;font-size:12px;line-height:1.5;text-shadow:0 1px 4px #101410}
+.topic h3{font-size:clamp(17px,1.4vw,20px);line-height:1.28;text-wrap:pretty;font-weight:700;letter-spacing:-.026em;text-shadow:0 1px 5px #1118}
+#channelDesk .topicFace:not(.topicBack)>button{margin:4px 0 0;background:#ffffff19;border-color:#ffffff80;color:#fff;min-height:42px;padding:9px 16px}
+#channelDesk .topicFace:not(.topicBack)>button:hover,#channelDesk .topicFace:not(.topicBack)>button:focus-visible{background:white;color:#1c3326}
 .topicBack{gap:14px}
 .storyContext{font-size:14px;line-height:1.4;max-height:98px;overflow:auto;overflow-wrap:anywhere;margin:0}
-@media(max-width:650px){.topic{height:332px}.topicFace{padding:14px}.newsCover{height:120px}.topic h3{font-size:15px}.topicBack{gap:10px}}
+@media(max-width:650px){.topic{height:328px}.topicFace{padding:16px;gap:8px}.topic h3{font-size:18px}.topicBack{gap:10px}}
