@@ -517,3 +517,10 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
 .topicBack .storyContext{color:#405649;min-height:0;max-height:none;scrollbar-width:thin}
 .storyContext{font-size:14px;line-height:1.4;overflow:auto;overflow-wrap:anywhere;margin:0}
 @media(max-width:650px){.topic{height:328px}.topicFace{padding:16px;gap:8px}.topic h3{font-size:18px}.topicBack{gap:8px}}
+
+.marketGroup>span .tickerQuote{font-variant-numeric:tabular-nums;color:#20352a;white-space:pre}
+.tickerQuote[hidden]{display:none}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ .topicGrid article.topic{transition:transform .28s cubic-bezier(.2,.85,.3,1.35)}
+ .topicGrid article.topic:not(.open):hover{transform:translate3d(0,-3px,0) scale(1.015);z-index:1}
+}

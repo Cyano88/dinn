@@ -72,3 +72,24 @@ test('entertainment mixes a dated Netflix chart with independent coverage and re
  const news=['Deadline','Variety'].map(source=>({source,title:'New thriller '+source,kind:'entertainment-news',symbol:'NFLXc'}));
  assert.deepEqual(programStories([...hits,...news],6).slice(0,3).map(s=>s.source),['Netflix Top 10','Deadline','Variety']);
 });
+
+import {tokenMoves} from '../../src/live-topics.mjs';
+test('Base tape uses deepest matching USDC pool and never substitutes the US close',async()=>{
+ const address='0x'+'a'.repeat(40),stock={address};
+ const pool={chainId:'base',baseToken:{address},quoteToken:{address:'0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'},
+  priceUsd:'100',priceChange:{h24:-2},liquidity:{usd:500},txns:{h24:{buys:2,sells:1}}};
+ const read=rows=>tokenMoves([stock],Date.now,async()=>Response.json(rows));
+ const bad=[{chainId:'other'},{priceChange:{}},{priceChange:{h24:-100}},{quoteToken:{address}},{baseToken:{address:'other'}},{pairCreatedAt:Date.now()},{txns:{}}];
+ assert.equal((await read(bad.map(x=>({...pool,...x})))).size,0);
+ const data=await read([{...pool,liquidity:{usd:20},priceUsd:'50'},pool]);
+ assert.equal(data.get(address).price,100);assert.equal(data.get(address).change,-2);
+});
+test('Studio shares one price batch across categories, keeps news separate and drops failed prices',async()=>{
+ let now=0,prices=0,news=0;
+ const stocks=[{symbol:'NVDAc',address:'a',coinbase:{symbol:'NVDAc',address:'a'},bankrPairSupported:true}];
+ const get=topicsService(async()=>({stocks}),async()=>{news++;return {quote:{priceUsd:50,changePercent:8},recentArticles:[]}},()=>now,
+ async()=>{if(++prices===2)throw Error('offline');return new Map([['a',{price:100,change:1,at:now}]])});
+ await Promise.all([get(1),get(3)]);assert.equal(prices,1);assert.equal(news,1);
+ now=60000;assert.equal((await get(3)).markets[0].quote,null);assert.equal(news,1);
+ now=300000;assert.equal((await get(1)).markets[0].quote.price,100);assert.equal(news,2);
+});

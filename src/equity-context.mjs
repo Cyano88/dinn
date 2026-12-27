@@ -34,7 +34,13 @@ export async function equityContext(symbol,{fetchImpl=fetch,env=process.env,now=
  }
  return pending.get(key);
 }
-async function readEvidence(ticker,{fetchImpl,env,now,headlinesOnly}){
+// Studio only needs linked articles. Share RSS caches without polling EDGAR or US quotes.
+export async function studioNews(symbol,{now=Date.now(),fetchImpl=fetch}={}){
+ const ticker=equityTicker(symbol);
+ if(!ticker)return null;
+ return readEvidence(ticker,{now,fetchImpl,headlinesOnly:true,feedsOnly:true,env:{}});
+}
+async function readEvidence(ticker,{fetchImpl,env,now,headlinesOnly,feedsOnly=false}){
  async function get(url,json=false) {
   const r=await fetchImpl(url,{signal:AbortSignal.timeout(8000),headers:{'user-agent':'Dinn Labs equity research (+https://dinnlabs.com)'}});
   if(!r.ok)throw Error('Source unavailable');
@@ -60,7 +66,7 @@ async function readEvidence(ticker,{fetchImpl,env,now,headlinesOnly}){
   feedReads.set(url,{expires:now+300000,request});
   return request;
  }
- const [chart,filings,...news]=await Promise.allSettled([get('https://query1.finance.yahoo.com/v8/finance/chart/'+ticker+'?range=1d&interval=5m',true),get(filingsUrl(ticker),true).then(data=>filingsArticles(data,ticker,now)),...feeds.map(([,url])=>rss(url))]);
+ const [chart,filings,...news]=await Promise.allSettled([feedsOnly?null:get('https://query1.finance.yahoo.com/v8/finance/chart/'+ticker+'?range=1d&interval=5m',true),feedsOnly?[]:get(filingsUrl(ticker),true).then(data=>filingsArticles(data,ticker,now)),...feeds.map(([,url])=>rss(url))]);
  const meta=chart.status==='fulfilled'?chart.value?.chart?.result?.[0]?.meta:null;
  const observed=meta?.regularMarketTime*1000;
  const quote=meta?.symbol===ticker&&meta.currency==='USD'&&meta.instrumentType==='EQUITY'&&Number.isFinite(meta.regularMarketPrice)&&meta.regularMarketPrice>0&&Number.isFinite(meta.chartPreviousClose)&&meta.chartPreviousClose>0&&observed<=now+60000&&now-observed<5*day?
@@ -101,6 +107,7 @@ async function readEvidence(ticker,{fetchImpl,env,now,headlinesOnly}){
 
   }
  }
+ if(feedsOnly)return {recentArticles:diverseArticles(articles,30)};
  if(filings.status==='fulfilled')articles.push(...filings.value);
  // A headline can contextualize only a move in the same session window.
  const inSession=articles.filter(a=>a.kind!=='regulatory-filing'&&a.kind!=='entertainment-news'&&quote&&Date.parse(a.publishedAt)<=observed&&observed-Date.parse(a.publishedAt)<day);

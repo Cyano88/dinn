@@ -61,8 +61,14 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await f.waitForSelector('.channelEdit:visible');await shot('empty');
  await f.fill('.channelEdit input','Signal Studio');
  mode='slow';await f.click('.channelEdit button.primary');await f.waitForSelector('.loadingTopics');await shot('loading');
- await f.waitForSelector('.topicInner');await f.waitForFunction(()=>document.querySelectorAll('.stockMark img').length===18&&[...document.querySelectorAll('.stockMark img')].every(img=>img.naturalWidth>0));
+ await f.waitForSelector('.topicInner');await f.waitForFunction(()=>document.querySelectorAll('.stockMark img').length===12&&[...document.querySelectorAll('.stockMark img')].every(img=>img.naturalWidth>0));
  await shot('studio');
+ assert.match(await f.locator('.marketGroup').first().innerText(),/NVDAc.*150\.00.*0\.60%.*0\.91.*Nvidia/s);
+ if(width===1440){
+  const topic=f.locator('article.topic').first();
+  await topic.hover();await p.waitForTimeout(350);
+  assert.notEqual(await topic.evaluate(el=>getComputedStyle(el).transform),'none');
+ }
  await f.locator('.topicMeta .stockMark img').first().evaluate(el=>el.dispatchEvent(new Event('error')));
  assert.equal(await f.locator('.topicMeta .stockMark').first().innerText(),'N');
  const tape=f.locator('.marketLine');
