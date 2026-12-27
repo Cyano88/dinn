@@ -11,7 +11,7 @@ test('category feed shares reads, rejects unverified stock pairs, stale news and
  async symbol=>{
   calls++;
   assert.equal(symbol,'GOOGLc');
-  const article={url:'https://example.org/news',title:'An update',publishedAt:new Date().toISOString()};
+  const article={url:'https://example.org/news',title:'A company update',publishedAt:new Date().toISOString()};
   return {recentArticles:[article,article,{...article,url:'https://example.org/b',title:'Old',publishedAt:'2020-01-01'}]};
  });
  const [a,b]=await Promise.all([read(3),read(3)]);
@@ -38,4 +38,13 @@ test('Bankr stock tickers without c match only the Coinbase token at the same ad
   {symbol:'OTHER',bankrPairSupported:true,address:'d',coinbase:{address:'d',symbol:'MSFTc'}}
  ]}),async()=>({recentArticles:[]}));
  assert.deepEqual((await read(3)).markets.map(row=>row.symbol),['NVDAc']);
+});
+
+test('Studio removes access pages and gives distinct issuers the first slots',async()=>{
+ const read=topicsService(async()=>({stocks:['NVDAc','MSFTc'].map(symbol=>({symbol,address:symbol,bankrPairSupported:true,coinbase:{symbol,address:symbol}}))}),async symbol=>({
+  recentArticles:['Access','Access denied to this page',symbol+' reports results',symbol+' reveals its plans'].map((title,i)=>({title,publishedAt:new Date(10000-i-(symbol==='MSFTc'?50:0)).toISOString(),url:'https://example.org/'+symbol+i}))
+ }),()=>10000);
+ const {stories}=await read(3);
+ assert.deepEqual(stories.map(s=>s.symbol),['NVDAc','MSFTc','NVDAc']);
+ assert.ok(stories.every(s=>!s.title.startsWith('Access')));
 });

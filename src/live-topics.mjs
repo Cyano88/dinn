@@ -34,12 +34,15 @@ export function topicsService(options=baseStockOptions,read=equityContext,now=Da
    const result=await shared(symbol,()=>read(symbol,{headlinesOnly:true})).catch(()=>null);
    const q=result?.quote;
    return {symbol,quote:q&&Number.isFinite(q.changePercent)?{price:q.priceUsd,change:q.changePercent,at:q.asOf}:null,
-    articles:(result?.recentArticles||[]).filter(a=>a.url.startsWith('https://')&&Date.parse(a.publishedAt)<=now()&&Date.parse(a.publishedAt)>now()-4*86400000)
+    articles:(result?.recentArticles||[]).filter(a=>a.title?.trim().length>=12&&!/^(?:access denied|just a moment|request blocked|sign in to|page not found|enable javascript|forbidden|please verify|attention required)\b/i.test(a.title.trim())&&a.url.startsWith('https://')&&Date.parse(a.publishedAt)<=now()&&Date.parse(a.publishedAt)>now()-4*86400000)
      .map(({title,url,publishedAt,source})=>({symbol,title,url,publishedAt,source}))};
   }));
   const seen=new Set();
   const stories=rows.flatMap(r=>r.articles).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt))
    .filter(a=>{if(seen.has(a.url)||seen.has(a.title))return false;seen.add(a.url);seen.add(a.title);return true});
-  return {markets:rows.map(({symbol,quote})=>({symbol,quote})),stories:stories.slice(0,3)};
+  const lead=new Map();
+  for(const article of stories)if(!lead.has(article.symbol))lead.set(article.symbol,article);
+  const ranked=[...new Set([...lead.values(),...stories])];
+  return {markets:rows.map(({symbol,quote})=>({symbol,quote})),stories:ranked.slice(0,3)};
  };
 }
