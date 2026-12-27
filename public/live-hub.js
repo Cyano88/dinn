@@ -13,7 +13,14 @@ function el(tag,cls,text){
 export function mountLive(root,navigate,community,getOwner,onResearch,onChannelLaunch,onFundEveryone,onVault){
  const incoming=new URL(location.href);
  let shared=incoming.searchParams.get('live')==='discover'&&incoming.searchParams.get('channel');
- const program=programUI(root,community,getOwner,navigate,prepare);
+ let mention;
+ const program=programUI(root,community,getOwner,(target,id)=>{
+  if(id&&active&&target===last&&frame){
+   const doc=frame.contentDocument;doc?.getElementById('chatTab')?.click();
+   doc?.getElementById('liveChat')?.dispatchEvent(new CustomEvent('dinn-mention',{detail:id}));return;
+  }
+  mention=id?{target,id}:null;navigate(target);
+ },prepare);
  const mine=el('button','','My channel');
  let mineOpen=false,selection=null,archiveTimer;
  mine.hidden=true;mine.onclick=()=>{if(!mineOpen){filter(false,true)}};
@@ -353,8 +360,9 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  status.setAttribute('role','status');
  bar.append(heading,studio);root.append(bar,program.filter,grid,status,program.sections,dashboard);
  studio.onclick=()=>navigate('studio');back.onclick=()=>navigate(null);
- const expand=el('button','stream-expand','Full screen');
+ const expand=el('button','stream-expand','Full screen');expand.setAttribute('aria-label','Full screen');
  function sizeLabel(){
+  expand.setAttribute('aria-label',document.fullscreenElement===root||root.classList.contains('expanded')?'Exit full screen':'Full screen');
   expand.textContent=document.fullscreenElement===root||root.classList.contains('expanded')?'Exit full screen':'Full screen';
  }
  document.addEventListener('fullscreenchange',sizeLabel);
@@ -498,18 +506,18 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   collapse();frame?.remove();frame=null;
   finishLoading();status.removeAttribute('aria-busy');
   clearTimeout(archiveTimer);
-  if(!visible){detachFold();folded=false;heading.remove();mine.hidden=studio.hidden=true;return}
+  if(!visible){root.classList.remove('watch-focus');detachFold();folded=false;heading.remove();mine.hidden=studio.hidden=true;return}
   clearTimeout(loader);
   grid.hidden=status.hidden=program.sections.hidden=!!target;
   if(target||!signature)program.filter.hidden=true;
   if(!signature)program.sections.replaceChildren();
   if(!target&&signature&&Date.now()-updated>30000){signature='';grid.replaceChildren();status.replaceChildren()}
   if(target){
-   back.lastChild.textContent='Back to Dinn LIVE';
+   back.lastChild.textContent='Back to Dinn LIVE';back.setAttribute('aria-label','Back to Dinn LIVE');
    bar.replaceChildren(back,...(target==='studio'?[]:[expand]));
   }
   positionTabs();
-  root.classList.toggle('watching',!!target);
+  root.classList.toggle('watching',!!target);root.classList.toggle('watch-focus',keyPattern.test(target||''));
   if(!target){
    if(owner&&shared&&/^[a-f0-9-]{36}$/.test(shared)){
     const id=shared;shared=null;void program.catalogue(id,true);
@@ -560,6 +568,15 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   const existing=keyPattern.test(target)&&takeGuestWatch(root,target);
   frame=existing||el('iframe','stream-frame');
   const current=frame,account=getOwner();
+  if(keyPattern.test(target)){
+   const url=new URL(location.href),id=mention?.target===target?mention.id:url.hash==='#'+target?url.searchParams.get('mention'):null;
+   if(keyPattern.test(id||''))current.mentionId=id;
+   mention=null;
+   current.streamLike=async liked=>{
+    if(!active||current!==frame||account!==getOwner()||!account)throw Error('Sign in to like this stream.');
+    return community('stream-like',{stream:target,liked});
+   };
+  }
   current.resumeChat=(stream,mode='chat')=>{
    if(!active||frame!==current||run!==version||account!==getOwner()||target!==stream||!keyPattern.test(stream))return false;
    try{

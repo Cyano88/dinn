@@ -293,3 +293,51 @@ test('host and viewer receive the same milestone once without extra reads on rec
  await settle();assert.equal(reads,2);
  host.emit('close');advance(60000);await settle();assert.equal(reads,2);
 });
+
+test('one like per account, reversible and scoped to the public room key',async()=>{
+ const {service,send,advance,expire}=harness();
+ const {key,link}=JSON.parse((await send(true,'start',draft)).endData);
+ const stream=link.split('#')[1];
+ assert.throws(()=>service.like(key,'alice',true));
+ assert.throws(()=>service.like(stream,null,true));
+ assert.deepEqual(service.like(stream,'alice',true),{liked:true,count:1});
+ assert.equal(service.like(stream,'alice',true).count,1);
+ assert.equal(service.like(stream,'bob',true).count,2);
+ advance(1000);
+ assert.deepEqual(service.like(stream,'alice',false),{liked:false,count:1});
+ expire();assert.throws(()=>service.like(stream,'alice',true));
+});
+test('chat pings are bounded, scoped, case insensitive and removed with messages',async()=>{
+ const {roomChat}=await import('./chat.mjs');
+ let time=1,person={id:'one',handle:'Ana'};
+ const room={until:50000,listed:true,key:'stream',show:{title:'Test'},listeners:new Map([[{write(){}},'v']])};
+ const chat=roomChat(room,()=>time,async()=>person,async()=>[{id:'two',handle:'Bo'},{id:'one',handle:'Ana'}]);
+ const call=(action,data,seat='v')=>chat.handle(seat,'chat-'+action,data,(status,body)=>({status,body}));
+ await call('link',{});await call('connect',{pass:'a'.repeat(48)});
+ assert.equal((await call('send',{text:'@here'})).status,403);
+ assert.equal((await call('send',{text:'@a @b @c @d @e @f'})).status,400);
+ assert.equal((await call('send',{text:'@ANA @bo @Bo @unknown'})).status,200);
+ assert.equal(chat.alerts('one').length,0);assert.equal(chat.alerts('two').length,1);
+ const [alert]=chat.alerts('two');assert.equal(alert.unread,true);
+ assert.equal(chat.alerts('two',[alert.stamp])[0].unread,false);
+ room.listeners.set({write(){}},undefined);
+ await chat.handle(undefined,'chat-moderate',{op:'remove',id:alert.message},()=>{});
+ assert.equal(chat.alerts('two').length,0);
+ room.listed=false;time+=3000;await call('send',{text:'@Bo secret'});
+ assert.equal(chat.alerts('two').length,0);
+});
+
+test('guest reactions use a fixed set and require a connected seat',async()=>{
+ const {send,advance}=harness();
+ const guest=JSON.parse((await send(true,'start',draft)).endData).link.split('#')[1];
+ const user=await send(false,guest+'/events');
+ const react=reaction=>send(false,guest+'/chat-react',{reaction},user.cookie);
+ assert.equal((await react('custom')).status,400);
+ assert.equal((await react('fire')).status,200);
+ assert.equal(user.chat.reaction,'fire');
+ assert.equal((await react('wave')).status,429);
+ advance(3050);
+ assert.equal((await react('cheer')).status,200);
+ user.emit('close');
+ assert.equal((await react('fire')).status,409);
+});

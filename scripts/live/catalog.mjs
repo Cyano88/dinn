@@ -129,7 +129,7 @@ export function mountPlayer(box,channel){
   for(const button of list.children){
    const active=button.dataset.quality===id;
    button.setAttribute('aria-pressed',String(active));
-   if(active){toggle.textContent=button.textContent;toggle.setAttribute('aria-label','Video quality, '+button.textContent)}
+   if(active){toggle.textContent='\u22ef';toggle.title='Video quality: '+button.textContent;toggle.setAttribute('aria-label','Video quality, '+button.textContent)}
   }
  }
  function choose(id){

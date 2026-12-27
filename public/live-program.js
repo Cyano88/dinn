@@ -16,11 +16,11 @@ export function programUI(root,community,getOwner,navigate,prepare){
  const sections=node('div','','air-list'),filter=node('select','','air-filter');
  filter.setAttribute('aria-label','Category');
  const bell=button('',open);
- bell.className='icon-button air-bell';bell.hidden=true;bell.setAttribute('aria-label','Show reminders');
+ bell.className='icon-button air-bell';bell.hidden=true;bell.setAttribute('aria-label','Live notifications');
  bell.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 1 0-12 0c0 5-2 6-3 8q9 3 18 0c-1-2-3-3-3-8M9 20a3 3 0 0 0 6 0"/></svg>';
  document.querySelector('#gift-inbox')?.before(bell);
  const dialog=node('dialog','','air-dialog');
- dialog.setAttribute('aria-label','Show reminders');document.body.append(dialog);
+ dialog.setAttribute('aria-label','Live notifications');document.body.append(dialog);
  let subscribed=false,hosted=new Set();
  let owner,alerts=[],saved=new Set(),seq=0;
  function sync(){
@@ -43,9 +43,14 @@ export function programUI(root,community,getOwner,navigate,prepare){
   }catch{/* Preserve the last successful read. */}
  }
  function open(){
-  dialog.replaceChildren(node('h2','Show reminders'));
+  dialog.replaceChildren(node('h2','Live notifications'));
   for(const a of alerts){
    const link=node('a',a.title);
+   if(a.kind==='mention'&&/^[a-f0-9]{36}$/.test(a.stream)&&/^[a-f0-9]{36}$/.test(a.message)){
+    link.href='/?live=watch&mention='+a.message+'#'+a.stream;
+    link.append(node('span',a.show));link.onclick=e=>{e.preventDefault();dialog.close();navigate(a.stream,a.message)};
+    dialog.append(link);continue;
+   }
    link.href=path(a.id);link.append(node('span',({soon:a.starts<=Date.now()?'Starting soon':'Starts '+time(a.starts),live:'Live now',cancelled:'Cancelled',moved:'Rescheduled for '+time(a.starts)})[a.kind]));
    dialog.append(link);
   }
@@ -58,7 +63,7 @@ export function programUI(root,community,getOwner,navigate,prepare){
   void poll();
  }
  document.addEventListener('visibilitychange',()=>void poll());
- setInterval(()=>{if(saved.size||subscribed)void poll()},30000);
+ setInterval(()=>{if(owner)void poll()},30000);
  async function catalogue(showId,byChannel=false){
   const user=getOwner();
   const panel=node('dialog','','air-dialog channel-catalogue');

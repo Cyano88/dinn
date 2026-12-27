@@ -90,7 +90,7 @@ export async function canGiftStack(owner){
  return giftWallet(await identity().users()._get(owner))?.toLowerCase()===stack.account;
 }
 export async function communityRequest(action,data,req,{db=database,verify=async token=>(await identity().utils().auth().verifyAccessToken(token)).user_id,lookup=id=>identity().users()._get(id)}={}){
- if(!action.startsWith('gift-')&&!['show-alerts','show-remind','show-follow','show-following','live-chat','list','profile','join','follow','launch-follow','launch-followers','launch-holders','launch-following'].includes(action))throw fail(404,'Unknown Community action.');
+ if(!action.startsWith('gift-')&&!['stream-like','show-alerts','show-remind','show-follow','show-following','live-chat','list','profile','join','follow','launch-follow','launch-followers','launch-holders','launch-following'].includes(action))throw fail(404,'Unknown Community action.');
  const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
  if(!token||token.length>12000)throw fail(401,'Sign in to open Community.');
  let owner;
@@ -104,12 +104,14 @@ export async function communityRequest(action,data,req,{db=database,verify=async
   await communityRequest('join',{},req,{db:async()=>sql,verify:async()=>owner,lookup});
  }
  if(action==='show-remind')return creatorShows.remind(owner,data);
+ if(action==='stream-like')return (await import('./hosted-live.mjs')).streamLike(data.stream,owner,data.liked);
  if(action==='show-alerts'){
-  const {liveEvent,activeEvent}=await import('./hosted-live.mjs');
+  const {liveEvent,activeEvent,liveMentions}=await import('./hosted-live.mjs');
   const alerts=await creatorShows.alerts(owner,liveEvent,Array.isArray(data.read)?data.read.slice(0,50):[],activeEvent);
   if(data.includeHosted===true){
    const {rows}=await sql.query('SELECT id FROM dinn_live_shows WHERE owner=$1 AND NOT archived',[owner]);
    alerts.hosted=rows.map(row=>row.id);
+   alerts.alerts=[...liveMentions(await liveProfileId(owner),Array.isArray(data.read)?data.read.slice(0,50):[]),...alerts.alerts];
   }
   return alerts;
  }
@@ -303,4 +305,12 @@ export async function routeSantaChat(context,research){
    if(binding?.wallet!==wallet||!await santaNotice(sql,owner)||!await liveSantaEntry(drop.id,wallet))return null;
    return {...drop,wallet};
   }});
+}
+
+export async function liveHandles(tags){
+ const {rows}=await (await database()).query('select id,handle from dinn_community_profiles where lower(handle)=ANY($1::text[])', [tags]);
+ return rows;
+}
+export async function liveHostHandle(owner){
+ return (await (await database()).query('select handle from dinn_community_profiles where owner=$1',[owner])).rows[0]?.handle;
 }

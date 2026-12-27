@@ -18,7 +18,7 @@ export function chatPasses(now=Date.now){
   const avatar=/^https:\/\/pbs\.twimg\.com\/profile_images\//.test(x.profile_picture_url||'')?x.profile_picture_url:null;
   prune();
   if(pending.has(key)||pending.size>=500)throw fail(409,'Reopen chat from LIVE.');
-  pending.set(key,{until:now()+90000,person:{id:profile.id,handle:x.username,avatar}});
+  pending.set(key,{until:now()+90000,person:{id:profile.id,handle:x.username,avatar,founder:(process.env.DINN_LIVE_FOUNDING_PROFILE_IDS||'').split(',').map(id=>id.trim()).includes(profile.id)}});
   return {handle:x.username,pass};
  }
  function take(key){

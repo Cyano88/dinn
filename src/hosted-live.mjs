@@ -29,7 +29,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
  const sessions=new Map();
  const twitch=twitchApi({env,request,now,site,base:'/live',links:()=>shows()});
  let members;
- const rooms=createRooms(site,now,async k=>chatPass.take(k),true,key=>members.linked(key));
+ const rooms=createRooms(site,now,async k=>chatPass.take(k),true,key=>members.linked(key),async tags=>(await import('./community.mjs')).liveHandles(tags));
  members=liveMembers(now,undefined,async(keys,owner)=>{
   const session=rooms.giftSession(keys,owner);
   if(!session)throw Object.assign(Error('Return to LIVE and check that the host and viewers are still connected.'),{status:409});
@@ -183,6 +183,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
    const profile=()=>profileFor(session.owner);
    const host={
     owner:session.owner,
+    handle:async()=>store?null:(await import('./community.mjs')).liveHostHandle(session.owner).catch(()=>null),
     channel:async()=> (await shows()).channel?.(session.owner),
     moments:async channel=>(await import('./live-moments.mjs')).streamMoments(channel),
     canGift:()=>canGift(session.owner),
@@ -197,7 +198,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
    if(session!==sessions.get(cookie)||session.until<=now())return reject(403);
    req.url='/rooms/start';return rooms.handle(req,res,true,(request,channel)=>twitch.roomStatus(request,channel,session.owner),profile,host);
   }
-  if(/^\/rooms\/[a-f0-9]{36}\/(events|join|vote|end|example|chat-(link|connect|send|leave|moderate|report))$/.test(local)||(!guest&&local==='/rooms/start')){
+  if(/^\/rooms\/[a-f0-9]{36}\/(events|join|vote|end|example|chat-(link|connect|send|leave|moderate|report|react))$/.test(local)||(!guest&&local==='/rooms/start')){
    req.url=local;
    return rooms.handle(req,res,!guest,null,null,guest?null:{owner:sessions.get(cookie).owner});
   }
@@ -247,6 +248,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
   res.writeHead(200,{'Content-Type':(asset?(file.endsWith('.css')?'text/css':'text/javascript'):'text/html')+'; charset=utf-8'});
   res.end(data);
  }
+ route.like=rooms.like;route.mentions=rooms.mentions;
  route.upgrade=relay.upgrade;
  route.activeEvent=id=>rooms.activeEvent(id);
  route.liveEvent=id=>rooms.liveEvent(id);
@@ -309,4 +311,10 @@ export function hostedLive(req,res){
 export function broadcastUpgrade(req,socket,head){
  if(!active||process.env.DINN_HOSTED_LIVE!=='1')return socket.destroy();
  active.upgrade(req,socket,head);
+}
+
+export const liveMentions=(id,read)=>active?.mentions(id,read)||[];
+export function streamLike(key,owner,value){
+ if(!active||!/^[a-f0-9]{36}$/.test(key))throw Object.assign(Error('Stream unavailable.'),{status:410});
+ return active.like(key,owner,value);
 }

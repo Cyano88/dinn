@@ -2,7 +2,7 @@ import {roomChat} from './chat.mjs';
 ﻿import {randomBytes,createHash} from 'node:crypto';
 import {channelName,shows,giftExample} from './catalog.mjs';
 const id=()=>randomBytes(18).toString('hex');
-export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,linked=()=>null){
+export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,linked=()=>null,lookup){
  const rooms=new Map(),starting=new Set();
  function finish(r){
   rooms.delete(r.key);
@@ -95,7 +95,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
    else audience.linked=audience.viewers.filter(n=>linked(audience.keys[n]));
   }
   const example=!voter||!r.targets||r.targets.includes(seat)?r.example:null;
-  res.write('data: '+JSON.stringify({...r.show,...audience,broadcast:r.broadcast,listed:r.listed,attendance:attendance(r),thumbnail:r.broadcast==='live'?r.readStatus?.snapshot?.()?.thumbnail??null:null,twitchViewers:r.broadcast==='live'?r.readStatus?.snapshot?.()?.viewers??null:null,example,counts:r.counts,selected:r.votes.get(voter)??-1,until:r.until})+'\n\n');
+  res.write('data: '+JSON.stringify({...r.show,...audience,likes:r.likes.size,broadcast:r.broadcast,listed:r.listed,attendance:attendance(r),thumbnail:r.broadcast==='live'?r.readStatus?.snapshot?.()?.thumbnail??null:null,twitchViewers:r.broadcast==='live'?r.readStatus?.snapshot?.()?.viewers??null:null,example,counts:r.counts,selected:r.votes.get(voter)??-1,until:r.until})+'\n\n');
  }
  function notify(r){for(const [client,who] of r.listeners)update(r,client,who)}
  function announce(r){
@@ -162,7 +162,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
    const key=id();
    const room={key,admin:id(),show:{title,prompt,choices,channel,category:show.category,stock:show.stock},
     counts:[0,0],votes:new Map(),codes:new Map(),seats:new Map(),next:1,listeners:new Map(),until:now()+3600000};
-   room.chat=roomChat(room,now,resolveChat);
+   room.likes=new Set();room.reactions=new Map();room.chat=roomChat(room,now,resolveChat,lookup);
    room.readStatus=bind?.(req,channel);
    if(hosted){
     if(!room.readStatus?.snapshot)return reply(403,{error:'Connect Twitch to go live on Dinn.'});
@@ -178,6 +178,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
     if(!hosted||!room.readStatus?.snapshot||!profile)return reply(403,{error:'Connect Twitch and your Dinn profile to list this stream.'});
     if([...rooms.values()].some(r=>r.listed&&r.profile===profile))return reply(409,{error:'End your previous public stream on Dinn first.'});
     room.profile=profile;
+    room.hostHandle=await host?.handle?.();
    }
    if(hosted&&host){
     if(!host.owner||!host.valid())return reply(403);
@@ -264,10 +265,10 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
    }
    res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
    const before=attendance(r);
-   r.listeners.set(res,voter);r.chat.seed(res,voter);
+   r.listeners.set(res,voter);r.chat.seed(res,voter);r.chat.presence(voter);
    res.on('close',()=>{
     const previous=attendance(r);
-    if(r.listeners.delete(res)&&rooms.has(r.key)&&attendance(r)!==previous)notify(r);
+    if(r.listeners.delete(res)&&rooms.has(r.key)){r.chat.presence(voter);if(attendance(r)!==previous)notify(r)}
    });
    if(attendance(r)!==before)notify(r);else update(r,res,voter);
    if((r.show.eventId||r.listed||r.creator)&&r.broadcast==='checking')void refreshRoom(r);
@@ -286,5 +287,17 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   }
   return reply(404);
  }
- return {handle,current,activeEvent,starting:owner=>starting.has(owner),liveEvent,tick,directory,audienceFor,activeSeats,giftSession,syncLinks};
+ function like(key,owner,value){
+  const r=rooms.get(key);
+  if(!r||!owner||r.until<=now())throw Object.assign(Error('Stream unavailable.'),{status:410});
+  if(typeof value==='boolean'&&r.likes.has(owner)!==value){
+   if(now()-(r.reactions.get(owner)??-Infinity)<800)throw Object.assign(Error('Try again shortly.'),{status:429});
+   r.reactions.set(owner,now());
+   if(value)r.likes.add(owner);else r.likes.delete(owner);
+   for(const client of r.listeners.keys())client.write('event: likes\ndata: '+JSON.stringify({count:r.likes.size,pop:value})+'\n\n');
+  }
+  return {liked:r.likes.has(owner),count:r.likes.size};
+ }
+ const mentions=(id,read)=>[...rooms.values()].flatMap(r=>r.chat.alerts(id,read)).sort((a,b)=>b.starts-a.starts).slice(0,25);
+ return {like,mentions,handle,current,activeEvent,starting:owner=>starting.has(owner),liveEvent,tick,directory,audienceFor,activeSeats,giftSession,syncLinks};
 }

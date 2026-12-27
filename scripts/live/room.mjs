@@ -32,7 +32,7 @@ function player(){
   return;
  }
  if(monitor){monitor.srcObject=null;monitor.remove()}
- if(!channel||box.clientWidth<400||(!hosted&&location.hostname!=='localhost')){
+ if(!channel||!box.clientWidth||(!hosted&&location.hostname!=='localhost')){
   if(box.firstChild){
    box.replaceChildren();
    box.dispatchEvent(new CustomEvent('playback',{detail:{seconds:0,waiting:false}}));
@@ -40,6 +40,13 @@ function player(){
   return;
  }
  syncPlayer(box,channel,broadcast);
+ const frame=box.querySelector('iframe');
+ if(frame){
+  const scale=Math.min(1,box.clientWidth/400);
+  frame.style.width=scale<1?'400px':'100%';
+  frame.style.transformOrigin='top left';frame.style.transform='scale('+scale+')';
+  frame.style.marginBottom=scale<1?(300*(scale-1))+'px':'';
+ }
 }
 let directoryTimer;
 async function alternatives(id){
@@ -58,6 +65,41 @@ async function alternatives(id){
   }
  }catch{if(id===key)next.hidden=true}
  if(id===key&&!document.hidden)directoryTimer=setTimeout(()=>alternatives(id),30000);
+}
+if(!host){
+ const heart=$('heart'),toggle=$('summaryToggle'),drawer=$('expandChat');
+ const setLiked=value=>{heart.setAttribute('aria-pressed',String(value));heart.setAttribute('aria-label',value?'Unlike stream':'Like stream')};
+ const like=async value=>{
+  const frame=window.frameElement,id=key;
+  if(!frame?.streamLike){
+   if(value!==undefined){
+    if(frame?.openChatSignIn)frame.openChatSignIn();
+    else $('likeNote').textContent='Sign in to Dinn to like this stream.';
+   }
+   return;
+  }
+  try{
+   const data=await frame.streamLike(value);
+   if(key!==id)return;
+   setLiked(data.liked);$('likeCount').textContent=data.count;
+  }catch(e){if(value!==undefined&&key===id)$('likeNote').textContent=e.message}
+ };
+ heart.onclick=async()=>{
+  if(heart.disabled)return;
+  heart.disabled=true;$('likeNote').textContent='';
+  try{await like(heart.getAttribute('aria-pressed')!=='true')}finally{heart.disabled=false}
+ };
+ heart.addEventListener('loadlikes',()=>{setLiked(false);$('likeNote').textContent='';void like()});
+ window.addEventListener('dinn:watch-ready',()=>like());
+ toggle.onclick=()=>{
+  const details=$('streamDetails');details.hidden=!details.hidden;
+  toggle.setAttribute('aria-expanded',String(!details.hidden));
+ };
+ drawer.onclick=()=>{
+  const open=document.body.classList.toggle('chat-expanded');
+  drawer.setAttribute('aria-expanded',String(open));drawer.setAttribute('aria-label',open?'Show video':'Expand chat');
+  if(open)$('chatTab').click();
+ };
 }
 if(!host){
  $('communityExit').hidden=!hosted;
@@ -379,7 +421,7 @@ if(host){
 // Temporarily replace just the audience count. Never cover or remount the player.
 const moment=document.createElement('span');
 moment.className='streamMoment';moment.hidden=true;moment.setAttribute('role','status');
-$('attendance').after(moment);
+(host?$('attendance'):$('summaryToggle')).after(moment);
 let momentTimer;
 const queue=[];
 function clearMoments(){
@@ -422,6 +464,19 @@ function subscribe(id){
  source=new EventSource(prefix+'/rooms/'+key+'/events');
  chat.reset();
  const stream=source;
+ if(!host){
+  $('heart').dispatchEvent(new Event('loadlikes'));
+  $('streamDetails').hidden=true;$('summaryToggle').setAttribute('aria-expanded','false');
+ }
+ stream.addEventListener('likes',event=>{
+  if(source!==stream||host)return;
+  const {count,pop}=JSON.parse(event.data);
+  $('likeCount').textContent=count;
+  const heart=$('heart');
+  if(!pop||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches||heart.querySelectorAll('i').length>=4)return;
+  const burst=document.createElement('i');burst.textContent='\u2665';burst.setAttribute('aria-hidden','true');heart.append(burst);
+  setTimeout(()=>burst.remove(),900);
+ });
  clearTimeout(openingTimer);
  if(host)openingTimer=setTimeout(()=>{
   if(source!==stream||!$('pollRoom').hidden)return;
@@ -489,7 +544,8 @@ function subscribe(id){
   $('roomPrompt').textContent=s.prompt;
   const total=s.counts[0]+s.counts[1];
   pollCount.textContent=hasPoll?total+' vote'+(total===1?'':'s'):'';
-  $('roomInfo').textContent=(hasPoll&&!pollCount.isConnected?pollCount.textContent+' · ':'')+'Ends '+new Date(s.until).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  $('roomInfo').textContent='';
+  $(host?'roomInfo':'endsAt').textContent=(hasPoll&&!pollCount.isConnected?pollCount.textContent+' · ':'')+'Ends '+new Date(s.until).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   s.choices.forEach((text,i)=>{
    const b=$('pick'+i);
    b.textContent=text+' · '+s.counts[i];
@@ -507,19 +563,15 @@ function subscribe(id){
    $('hostWatch').href='https://www.twitch.tv/'+channel;
    $('hostStatus').textContent='@'+channel+' · '+state+' · '+description;
   }else{
-   $('broadcast').textContent='@'+channel+' \u00b7 '+state;
+   $('broadcast').textContent='@'+channel;
+   $('likeCount').textContent=s.likes||0;
+   $('summaryToggle').textContent=state+' \u00b7 '+present;
+   $('summaryToggle').dataset.live=String(s.broadcast==='live');
    $('meta').textContent=description;
    const mobile=$('mobileWatch'),image=mobile.querySelector('img');
 
    mobile.href=$('twitch').href='https://www.twitch.tv/'+channel;
-   if(s.broadcast==='live'&&s.thumbnail){
-    if(image.getAttribute('src')!==s.thumbnail){
-     mobile.hidden=true;
-     image.onload=()=>{mobile.hidden=false};
-     image.onerror=()=>{mobile.hidden=true};
-     image.src=s.thumbnail;
-    }
-   }else{image.onload=null;image.removeAttribute('src');mobile.hidden=true}
+   mobile.hidden=true;
    $('broadcast').dataset.live=String(s.broadcast==='live');
    $('feedback').textContent=s.selected<0?'Choose one answer.':'Vote saved. You can change your answer.';
   }

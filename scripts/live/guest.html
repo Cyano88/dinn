@@ -7,15 +7,21 @@
 <article class="screen">
 <div id="video"></div>
 <a id="mobileWatch" target="_blank" rel="noopener noreferrer" hidden><img alt="" referrerpolicy="no-referrer"><span>Watch on Twitch</span></a>
+<div class="overlay-dock"><div id="overlayMessages" aria-hidden="true"></div><button type="button" id="overlayToggle" aria-label="Chat overlay" aria-pressed="true" title="Chat overlay on"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14q2 0 2 2v9q0 2-2 2h-7l-6 4v-4H5q-2 0-2-2V6q0-2 2-2Z M8 9h8 M8 12h5"/></svg></button></div>
 <div class="streamInfo">
-<div><small id="roomAccess"></small> <small id="meta"></small><h1 id="roomTitle"></h1><p id="broadcast" role="status"></p><p class="attendance" id="attendance"></p></div>
-<a id="twitch" target="_blank" rel="noopener noreferrer">Watch on Twitch</a>
+<div class="stream-heading">
+<h1 id="roomTitle"></h1>
+<div class="stream-summary"><span id="broadcast" role="status"></span>
+<button type="button" id="summaryToggle" aria-expanded="false" aria-controls="streamDetails"></button>
+<button type="button" id="heart" aria-pressed="false" aria-label="Like stream"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.6 12.5C-2 5.8 6.4-1 12 5.6 17.6-1 26 5.8 20.4 12.5Z"/></svg><span id="likeCount">0</span></button></div>
+<div id="streamDetails" hidden><small id="roomAccess"></small> <small id="meta"></small><p id="attendance" class="attendance"></p><span id="endsAt"></span> <a id="twitch" target="_blank" rel="noopener noreferrer">Watch on Twitch</a></div>
+<span id="likeNote" role="status"></span>
 </div>
-<p class="rotateHint">Rotate your phone to watch here.</p>
+</div>
 </article>
 <aside class="tools">
 <div id="support" hidden role="status"></div>
-<div class="switcher" role="tablist" aria-label="Stream">
+<button type="button" id="expandChat" aria-label="Expand chat" aria-expanded="false"></button><div class="switcher" role="tablist" aria-label="Stream">
 <button id="chatTab" role="tab" aria-controls="liveChat" aria-selected="true">Chat</button>
 <button id="pollTab" role="tab" aria-controls="pollPanel" aria-selected="false" tabindex="-1">Poll</button>
 <button id="giftsTab" role="tab" aria-controls="giftPanel" aria-selected="false" tabindex="-1">Gifts<span id="unread" hidden>New</span></button>
