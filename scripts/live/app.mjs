@@ -103,7 +103,7 @@ $('clearDraft').onclick=()=>{
 };
 let pendingEpisode=null;
 function saveDraft(){
- if(pendingEpisode)return;
+ if(pendingEpisode||form.dataset.eventId)return;
  updateDiscard();
  if($('discardDraft').hidden){sessionStorage.removeItem(storageKey);return}
  const values=inputs.map(k=>fields[k].value);
@@ -186,7 +186,7 @@ async function loadShows(resume=true){
   if(resume&&data.current){
    if(pendingEpisode)sessionStorage.removeItem(storageKey);
    pendingEpisode=null;
-   sessionStorage.removeItem('dinn-resume-show');
+   sessionStorage.removeItem('dinn-resume-show');sessionStorage.removeItem('dinn-selected-episode');
    fields.category.value=String(data.current.category);
    form.dispatchEvent(new CustomEvent('resume-broadcast',{detail:data.current}));
    return;
@@ -227,7 +227,7 @@ window.addEventListener('DOMContentLoaded',async()=>{
   if(form.hasAttribute('data-shows-unavailable'))return;
   if(module){
    module.mountArtwork(form,()=>ownedShows.find(s=>s.id===fields.showId.value),draft);
-   module.mountSchedule(form,loadShows,draft);
+   await module.mountSchedule(form,loadShows,draft);
   }
   else if(hostedRoom)$('calendarMessage').textContent='Schedule unavailable. Reopen Studio to retry.';
  }finally{
@@ -356,9 +356,9 @@ function readiness(s={}){
  const hint=$('streamHint');
  if(hostedRoom){
   fields.channel.required=false;
-  form.querySelector('[value="player"]').hidden=!s.login||s.failed===true;
+  form.querySelector('[value="player"]').hidden=!ready;
  }
- hint.textContent=!hostedRoom?'Local test. No Twitch broadcast will start.':s.checking?'':s.failed||s.status==='unknown'?'Could not verify your Twitch stream.':!s.login?'':ready?'':s.status==='offline'?'Start streaming on Twitch first. Dinn checks every 30 seconds.':'';
+ hint.textContent=!hostedRoom?'Local test. No Twitch broadcast will start.':s.checking?'':s.failed||s.status==='unknown'?'Could not verify your Twitch stream.':!s.login?'':ready?'':s.status==='offline'?'Start streaming on Twitch to enable Go live on Dinn.':'';
  hint.hidden=!hint.textContent;
 }
 readiness({checking:true});
@@ -372,10 +372,10 @@ function showConnection(s){
   stop();streamState=s.status;linked=login;fields.channel.value=login;fields.channel.readOnly=!!login;saveDraft();
  }
  identity.dataset.live=String(s.status==='live');
- identity.textContent=login?'@'+login+' · '+({live:'Live',offline:'Offline',unknown:'Status unavailable'}[s.status]||'Status unavailable'):
+ identity.textContent=login?'Twitch @'+login+' · '+({live:'Live',offline:'Offline',unknown:'Status unavailable'}[s.status]||'Status unavailable'):
   s.configured?(connectionNote||'Twitch'):'Twitch connection unavailable';
  if(login)connectionNote='';
- connect.hidden=!s.configured;
+ connect.hidden=!s.configured;connect.dataset.linked=String(!!login);
  connect.textContent=login?'Disconnect':connectionNote?'Reconnect Twitch':'Connect Twitch';
 }
 async function poll(initial=false){
@@ -383,7 +383,7 @@ async function poll(initial=false){
  const run=++version;
  if(($('studio').hidden&&$('viewer').hidden)||(document.hidden&&initial!==true)){
   if(!$('viewer').hidden)$('viewerInfo').textContent='@'+channel+' · Status unavailable';
-  if(linked&&form.dataset.ready==='true')readiness({login:linked});
+  if(linked&&form.dataset.ready==='true')readiness({login:linked,checking:true});
   return;
  }
  if(location.hostname!=='localhost'&&!hostedRoom){
@@ -451,6 +451,7 @@ window.addEventListener('hashchange',route);route();
 
 if(hostedRoom){form.querySelector('h1').textContent='Stream setup';$('channelDesk').setAttribute('aria-busy','true')}
 if(hostedRoom)import('./channel.mjs').then(({mountChannel})=>mountChannel($('channelDesk'),(item,channelCategory)=>{
+ if(form.dataset.eventId){$('calendarMessage').textContent='Select New episode to use this topic.';return}
  const topic=fields.title;
  const headline=Array.from(item.title);
  let value=headline.length>58?headline.slice(0,57).join('')+'…':item.title;

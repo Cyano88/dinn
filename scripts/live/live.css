@@ -836,3 +836,33 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 
 .art-field.art-selected img:not([hidden]){grid-column:1/-1;grid-row:2;width:min(100%,380px);justify-self:start}
 .art-field.art-selected>div{grid-column:1/-1}
+
+/* The scheduled episode replaces the new-episode fields while it is selected. */
+#settings[data-event-id]>:is(#scheduleModes,#showSelector,#seasonField,label:has([name=title]),label:has([name=category]),#listingOption,#discardDraft,#firstEpisode,#streamArtwork){display:none!important}
+#settings #episodes{margin:0 0 12px}
+#settings #episodes article{position:relative;padding:14px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;background:transparent}
+#settings #episodes article[hidden],#episodes [hidden]{display:none!important}
+#episodes article>:is(small,b,p){grid-column:1;line-height:1.45;margin:0}
+#episodes article small{font-size:12px;font-weight:600;color:#516458}
+#episodes article b{font-size:18px;letter-spacing:-.03em}
+#settings #episodes details{position:absolute;right:0;top:10px;background:transparent;border:0;margin:0;padding:0}
+#settings #episodes details[open]{position:static;grid-column:1/-1}
+#settings #episodes summary{position:absolute;right:0;top:8px;box-sizing:border-box;display:grid;place-items:center;width:42px;height:42px;white-space:nowrap;overflow-wrap:normal;padding:0;list-style:none;cursor:pointer;letter-spacing:2px}
+#settings #episodes details:not([open]) summary{top:0}
+#episodes summary:after,#episodes summary::-webkit-details-marker{display:none!important}
+#episodes small{padding-right:40px}
+#settings #episodes button{margin:4px 6px 0 0;font-size:12px;padding:8px 12px;min-height:36px;width:auto}
+#settings #episodes .leave-episode,#settings #episodes .choose-episode{grid-column:1;justify-self:start}
+#settings #episodes .choose-episode{background:#1c2b22;color:white}
+#settings #connection{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#settings #connection #identity{margin-right:auto;font-weight:600;font-size:14px;overflow-wrap:anywhere}
+#settings #connection #connect[data-linked=true]{background:transparent;color:#58675f;font-size:12px;padding:6px 2px}
+#settings #streamHint{font-size:13px;line-height:1.5;margin:0 0 14px;color:#506457}
+#settings .studioActions button:disabled{cursor:default}
+#settings #episodeReturn{margin-top:12px}
+#settings[data-event-id] #episodes article{border-bottom:0;padding-bottom:0}
+#settings #episodes b{padding-right:40px}
+#settings #episodes details[open]{padding-top:6px}
+#settings .studioActions:has([value=player][hidden]) #startRoom{grid-column:1/-1}
+#settings #connection #connect[data-linked=true]{border-color:transparent}
+#settings #connection #connect[data-linked=true]:hover{color:#152d1e;text-decoration:underline}

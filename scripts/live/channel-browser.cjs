@@ -47,6 +47,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
   }
   if(path==='/')return r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:100%;border:0}</style><iframe src="/live/?dashboard=1#studio"></iframe><script>document.querySelector("iframe").researchStock=s=>window.chosen=s;document.querySelector("iframe").channelLaunch=c=>window.launch=c.id</script>'});
   if(path.startsWith('/brand/stocks/')||path.startsWith('/fonts/'))return r.fulfill({path:'public'+path});
+  if(path.endsWith('/status')&&mode==='offline')return json({configured:true,roomStatus:true,login:'studio_test',status:'offline'});
   if(path.endsWith('/status')&&mode==='unlinked')return json({configured:true,roomStatus:false,login:null,status:'unverified'});
   if(path.endsWith('/status'))return json({configured:true,roomStatus:true,login:'studio_test',status:'live'});
   if(path.endsWith('/pairs')){
@@ -59,6 +60,12 @@ const fs=require('fs'),assert=require('node:assert/strict');
   }
   if(path.endsWith('/rewards')&&mode==='reward-error')return r.fulfill({status:503});
   if(path.endsWith('/rewards'))return json({symbol:'NVDAc',walletDue:'0.052',viewerDue:'0.02',available:'0.012',reserved:'0.02',block:'123'});
+  if(path==='/live/shows/weekly/artwork')return r.fulfill({contentType:'image/jpeg',body:await require('sharp')({create:{width:960,height:540,channels:3,background:'#295539'}}).jpeg().toBuffer()});
+  if(['offline','ready'].includes(mode)){
+   const event={id:'test-episode',showId:'weekly',showName:'Dinn Weekly',season:1,episode:1,title:'Meet the team',revision:2,starts:Date.now()-60000,listed:true};
+   if(path.endsWith('/shows'))return json({shows:[{id:'weekly',title:'Dinn Weekly',artwork:true,category:3,episodes:[event]}]});
+   if(path.endsWith('/schedule'))return json({events:[event]});
+  }
   if(path.endsWith('/shows')&&mode==='shows-error')return r.fulfill({status:503});
   if(path.endsWith('/shows'))return json({shows:mode==='series'?[{id:'balloon',title:'Pop the Balloon',category:0,episodes:[{season:1,episode:1},{season:1,episode:2}]}]:[]});
   if(path.endsWith('/schedule'))return json({events:[]});
@@ -236,6 +243,30 @@ const fs=require('fs'),assert=require('node:assert/strict');
  assert.equal(await unlinked.isDisabled('#startRoom'),true);
  assert.equal(await unlinked.inputValue('[name=title]'),'');
  await shot('unlinked',unlinked);
+ mode='offline';
+ await unlinked.evaluate(()=>location.replace('/live/?dashboard=1&episode=test-episode#studio'));
+ await unlinked.waitForSelector('#settings[data-event-id="test-episode"]');
+ assert.equal(await unlinked.isVisible('#seasonField'),false);
+ assert.equal(await unlinked.isDisabled('#startRoom'),true);
+ await unlinked.evaluate(()=>location.replace('/live/?dashboard=1&twitch=connected#studio'));
+ await unlinked.waitForLoadState('load');
+ await unlinked.waitForSelector('#settings[data-event-id="test-episode"]');
+ assert.equal(await unlinked.inputValue('[name=title]'),'Meet the team');
+ await shot('scheduled-offline',unlinked);
+ mode='ready';
+ await unlinked.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ await unlinked.waitForSelector('#startRoom:enabled');
+ await unlinked.click('#episodes summary');
+ await unlinked.getByText('Reschedule',{exact:true}).click();
+ await unlinked.click('#episodeReturn');
+ assert.equal(await unlinked.evaluate(()=>document.querySelector('#settings').dataset.eventId),'test-episode');
+ await unlinked.click('#episodes summary');
+ await unlinked.locator('#episodes').getByText('Cancel episode',{exact:true}).click();
+ await unlinked.click('#keepEpisode');
+ await unlinked.click('.leave-episode');
+ assert.equal(await unlinked.isVisible('#seasonField'),true);
+ assert.equal(await unlinked.inputValue('[name=title]'),'');
+ await unlinked.evaluate(()=>sessionStorage.clear());
  mode='series';
  channel.token='0x'+'4'.repeat(40);channel.viewer_vault='0x'+'5'.repeat(40);
  await p.reload();const rewardsFrame=p.frames()[1];

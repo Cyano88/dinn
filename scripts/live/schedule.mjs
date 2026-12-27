@@ -8,7 +8,18 @@ export function mountSchedule(form,loadShows,draft){
  $('zone').textContent=Intl.DateTimeFormat().resolvedOptions().timeZone;
  let moving,version=0;
  const query=new URLSearchParams(location.search);
- let selected=query.get('episode');
+ let selected=query.get('episode')||(!query.has('plan')&&!query.has('show')&&sessionStorage.getItem('dinn-selected-episode'));
+ let initial=true;
+ function paint(){
+  for(const row of list.children){
+   const chosen=row.dataset.id===moving?.id;
+   row.hidden=!!moving&&!chosen;
+   row.querySelector('details').open=false;
+   row.querySelector('.choose-episode').hidden=chosen;
+   row.querySelector('.leave-episode').hidden=!chosen;
+   row.querySelector('details').hidden=!chosen;
+  }
+ }
  function reset(){
   if(fields.season.disabled&&fields.season.selectedOptions[0]){
    const option=fields.season.selectedOptions[0];option.textContent=option.dataset.original||option.textContent;
@@ -19,6 +30,10 @@ export function mountSchedule(form,loadShows,draft){
  }
  function mode(later,event){
   reset();moving=event;
+  sessionStorage.removeItem('dinn-selected-episode');
+  if(event)sessionStorage.setItem('dinn-selected-episode',event.id);
+  paint();
+  $('episodeReturn').hidden=!(later&&event);
   form.classList.toggle('scheduling',later);
   $('goNow').setAttribute('aria-pressed',String(!later));
   $('goLater').setAttribute('aria-pressed',String(later));
@@ -43,14 +58,14 @@ export function mountSchedule(form,loadShows,draft){
    fields.title.readOnly=$('listingOption').disabled=true;
    $('streamArtwork').hidden=true;form.dataset.eventId=event.id;form.dataset.revision=event.revision;
    draft();
-   info.textContent=later?'Reschedule '+event.title:'Ready to start '+event.title+'. Check Twitch below.';
-   form.scrollIntoView({block:'start'});
+   if(later)info.textContent='Choose a new start time.';
+   if(!initial)form.scrollIntoView({block:'start'});
   }
  }
  $('showId').addEventListener('change',()=>{reset();if(moving&&$('showId').value!==moving.showId)mode(true);info.textContent=''});
  form.addEventListener('discard-draft',()=>{selected=null;mode(false)});
- $('goNow').onclick=()=>mode(false);
- $('goLater').onclick=()=>mode(true);
+ $('goNow').onclick=()=>{if(form.classList.contains('scheduling'))mode(false,moving)};
+ $('goLater').onclick=()=>{if(!form.classList.contains('scheduling'))mode(true,moving)};
  async function request(data){
   const res=await fetch('/live/studio/schedule',{method:data?'POST':'GET',body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(12000)});
   const value=await res.json();
@@ -60,6 +75,8 @@ export function mountSchedule(form,loadShows,draft){
  const button=(label,click)=>{
   const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=click;return b;
  };
+ const back=button('Back to episode',()=>mode(false,moving));
+ back.id='episodeReturn';back.hidden=true;save.after(back);
  const dialog=$('cancelEpisode'),remove=$('removeEpisode'),keep=$('keepEpisode');
  let target;
  keep.onclick=()=>dialog.close();
@@ -71,7 +88,7 @@ export function mountSchedule(form,loadShows,draft){
   $('cancelError').textContent='';
   try{
    await request({action:'cancel',id,revision});
-   if(form.dataset.eventId===id)mode(false);
+   if(form.dataset.eventId===id){mode(false);$('showId').dispatchEvent(new Event('change'))}
    dialog.close();
    info.textContent='Episode cancelled.';
    $('goNow').focus({preventScroll:true});
@@ -87,6 +104,9 @@ export function mountSchedule(form,loadShows,draft){
    list.replaceChildren();list.hidden=!events.length;
    for(const event of events){
     const item=document.createElement('article'),date=document.createElement('p'),link=document.createElement('b');
+    item.dataset.id=event.id;
+    const tag=document.createElement('small');
+    tag.textContent=event.showName+'  \u00b7  S'+String(event.season).padStart(2,'0')+' \u00b7 EP '+String(event.episode).padStart(2,'0');
     link.textContent=event.title;const url=location.origin+'/?live=discover&episode='+event.id;
     date.textContent=(event.listed?'Public':'Link only')+' · '+new Date(event.starts).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
     const cancel=button('Cancel',()=>{
@@ -103,10 +123,30 @@ export function mountSchedule(form,loadShows,draft){
      }catch(e){if(e.name!=='AbortError')info.textContent='Could not share. Try again.'}
     });
     spin(copy);
-    item.append(link,date,button('Prepare episode',()=>mode(false,event)),copy,button('Reschedule',()=>mode(true,event)),cancel);
+    const choose=button('Select episode',()=>mode(false,event));
+    choose.className='choose-episode';
+    const leave=button('New episode',()=>{
+     mode(false);$('showId').dispatchEvent(new Event('change'));fields.title.focus();
+    });
+    leave.className='leave-episode';
+    const options=document.createElement('details'),summary=document.createElement('summary');
+    summary.textContent='\u2022\u2022\u2022';summary.setAttribute('aria-label','Episode options');
+    cancel.textContent='Cancel episode';
+    options.append(summary,leave,copy,button('Reschedule',()=>{options.open=false;mode(true,event)}),cancel);
+    item.append(tag,link,date,choose,options);
     list.append(item);
-    if(selected===event.id){selected=null;mode(false,event)}
    }
+   if(initial){
+    const due=events.filter(e=>e.starts>=Date.now()-3600000&&e.starts<Date.now()+900000&&(!fields.showId.value||e.showId===fields.showId.value));
+    const match=selected?events.find(e=>e.id===selected):!query.has('plan')&&!query.has('show')&&!fields.title.value.trim()&&due.length===1?due[0]:null;
+    if(match)mode(false,match);
+    else if(selected){
+     sessionStorage.removeItem('dinn-selected-episode');
+     fields.title.value='';info.textContent='This episode is no longer scheduled.';
+    }
+    selected=null;initial=false;
+   }
+   paint();
   }catch{info.textContent='Schedule unavailable. Reopen Studio to try again.'}
  }
  save.onclick=async()=>{
@@ -121,10 +161,12 @@ export function mountSchedule(form,loadShows,draft){
    if(!moving)Object.assign(data,form.artwork.read());
    const result=await request(data);
    $('synopsis').value='';form.artwork.clear();
+   const moved=moving?.id;
    mode(false);
-   await Promise.all([loadShows(),refresh()]);
-   if(result.showId){$('showId').value=result.showId;$('showId').dispatchEvent(new Event('change'))}
-   info.textContent='Scheduled. Open the show to share it.';
+   if(moved){selected=moved;initial=true}
+   await loadShows(false);await refresh();
+   if(!moved&&result.showId){$('showId').value=result.showId;$('showId').dispatchEvent(new Event('change'))}
+   info.textContent=moved?'Start time updated.':'Episode scheduled.';
   }catch(e){info.textContent=e.message||'Check your connection and reopen Studio.'}
 
  };
@@ -135,5 +177,5 @@ export function mountSchedule(form,loadShows,draft){
   $('showId').value=query.get('show');$('showId').dispatchEvent(new Event('change'));
  }
  if(query.has('plan'))mode(true);
- void refresh();
+ return refresh();
 }
