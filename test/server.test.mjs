@@ -9,6 +9,12 @@ test('HTTP preview rejects mutation and preserves draft-only boundaries',async()
  try{
   await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>{throw new Error('Server exited before startup');}),new Promise((_,reject)=>{const t=setTimeout(()=>reject(new Error('Startup timeout')),15000);t.unref();})]);
   const root=`http://127.0.0.1:${port}`;
+  for(const symbol of ['AAPL','AMZN','GOOGL','META','MSFT','MSTR','NFLX','NVDA','SPCX','TSLA']){
+   const icon=await fetch(root+'/brand/stocks/'+symbol+'c.png');
+   assert.equal(icon.status,200,symbol);assert.equal(icon.headers.get('content-type'),'image/png');
+   assert.equal(Buffer.from(await icon.arrayBuffer()).toString('hex',0,8),'89504e470d0a1a0a');
+  }
+  assert.equal((await fetch(root+'/brand/stocks/OTHERc.png')).status,404);
   const status=await(await fetch(`${root}/api/status`)).json();assert.equal(status.broadcastEnabled,true);assert.equal(status.aiConfigured,false);assert.equal(status.authChainId,8453);assert.equal(status.onboardingOnly,false);assert.equal(status.walletTransfersEnabled,true);assert.equal(status.swapsEnabled,true);
   const auth=await(await fetch(root+'/api/auth/config')).json();assert.equal(auth.enabled,false);assert.equal(auth.appId,null);assert.equal(auth.rpcUrl,'https://mainnet.base.org/');assert.deepEqual(auth.loginMethods,['twitter','google']);
   assert.equal((await fetch(root+'/ui/auth.jsx')).status,404);
