@@ -13,7 +13,7 @@ import {createRooms} from '../scripts/live/rooms.mjs';
 import {twitchApi} from '../scripts/live/twitch.mjs';
 
 
-const assets=new Set(['artwork.mjs','channel-gifts.mjs','channel.mjs','support.mjs','player.html','player.mjs','pending.mjs','schedule.mjs','episode.mjs','episode.css','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
+const assets=new Set(['share-channel.mjs','artwork.mjs','channel-gifts.mjs','channel.mjs','support.mjs','player.html','player.mjs','pending.mjs','schedule.mjs','episode.mjs','episode.css','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
 async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
@@ -168,7 +168,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
     if(new URL(req.url,site).searchParams.has('catalogue'))await twitch.replays(db,list,rooms.activeEvent,owner).catch(()=>{});
     for(const show of list)for(const ep of show.episodes||[])ep.live=!!rooms.liveEvent(ep.id);
     const identity=await db.channel?.(owner);
-    const channel=identity?{name:identity.name,category:identity.category,pair:identity.pair,token:identity.token,earnings:!!identity.viewer_vault,description:identity.description}:null;
+    const channel=identity?{id:identity.id,name:identity.name,category:identity.category,pair:identity.pair,token:identity.token,earnings:!!identity.viewer_vault,description:identity.description}:null;
     const gifts=!identity?.token&&await canGift(owner).catch(()=>false);
     res.writeHead(200,{'Content-Type':'application/json'});
     return res.end(JSON.stringify({shows:list,channel,gifts:!!gifts,current:rooms.current(owner)}));

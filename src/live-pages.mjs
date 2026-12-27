@@ -1,4 +1,26 @@
 const escape=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+function channelPage(channel,site,path){
+ const url=site+path;
+ const brand='<a href="/?live=discover"><img width="24" height="24" src="/brand/dinn-mark-dark.svg" alt="">Dinn LIVE</a>';
+ const start='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/live/episode.css">';
+ if(!channel)return start+'<title>Dinn LIVE</title><body><main>'+brand+'<h1>No public shows yet</h1><p>This channel has no shows available here.</p><footer><a href="/?live=discover">Discover streams</a></footer></main></body></html>';
+ const name=escape(channel.name),description=escape(channel.description||'');
+ const all=channel.shows.flatMap(show=>show.episodes.map(e=>({...e,series:show.title})));
+ const live=all.filter(e=>e.live);
+ const upcoming=all.filter(e=>!e.live&&!e.active&&e.state==='scheduled'&&e.starts>Date.now()-900000).sort((a,b)=>a.starts-b.starts);
+ const replays=all.filter(e=>!e.active&&!e.live&&e.replay).sort((a,b)=>b.starts-a.starts);
+ const hero=[...live,...upcoming,...replays,...all].find(e=>e.cover);
+ const image=e=>e.cover?'<img loading="lazy" alt="" src="/live/shows/'+e.id+'/cover">':'';
+ const section=(title,items)=>items.length?'<section><h2>'+title+'</h2><div class="channel-grid">'+items.map(e=>
+  '<a href="/live/shows/'+e.id+'">'+image(e)+'<span>'+escape(e.series)+' &middot; S'+String(e.season).padStart(2,'0')+' &middot; EP '+String(e.episode).padStart(2,'0')+'</span><b>'+escape(e.title)+'</b>'+
+  (e.live?'<em>Live now</em>':e.state==='scheduled'?'<time datetime="'+new Date(e.starts).toISOString()+'">'+new Date(e.starts).toUTCString()+'</time>':'')+'</a>').join('')+'</div></section>':'';
+ const shows=channel.shows.map(s=>'<details><summary>'+escape(s.title)+' <span>'+s.episodes.length+' episode'+(s.episodes.length===1?'':'s')+'</span></summary>'+
+  s.episodes.map(e=>'<a href="/live/shows/'+e.id+'"><span>S'+String(e.season).padStart(2,'0')+' &middot; EP '+String(e.episode).padStart(2,'0')+'</span>'+escape(e.title)+'</a>').join('')+'</details>').join('');
+ return start+'<title>'+name+' &middot; Dinn LIVE</title><meta property="og:title" content="'+name+' on Dinn LIVE"><meta property="og:url" content="'+url+'"><meta property="og:description" content="'+description+'">'+
+  (hero?'<meta property="og:image" content="'+site+'/live/shows/'+hero.id+'/cover"><meta name="twitter:card" content="summary_large_image">':'')+
+  '<body><main class="public-channel">'+brand+'<header><div><h1>'+name+'</h1>'+(description?'<p>'+description+'</p>':'')+'</div><footer><a href="/?live=discover&amp;channel='+channel.id+'">Follow channel</a><button>Share channel</button></footer></header>'+
+  section('Live now',live)+section('Upcoming',upcoming)+section('Replays',replays)+'<section><h2>Shows</h2>'+shows+'</section></main><script type="module" src="/live/share-channel.mjs"></script></body></html>';
+}
 async function body(req){
  const chunks=[];let size=0;
  for await(const chunk of req){
@@ -11,7 +33,8 @@ async function body(req){
 const editing=new Set();
 export async function calendarRoute({req,res,path,site,post,shows,replays,session,now,rooms,reject,profileFor}){
  const route=path.match(/^\/live\/shows\/([a-f0-9-]{36})(?:\/(cover|status|catalogue|artwork))?$/);
- if(!route&&!['/live/program','/live/studio/schedule'].includes(path))return false;
+ const channelRoute=path.match(/^\/live\/channels\/([a-f0-9-]{36})(?:\/(catalogue))?$/);
+ if(!channelRoute&&!route&&!['/live/program','/live/studio/schedule'].includes(path))return false;
  const send=(value,code=200,type='application/json')=>{
   res.writeHead(code,{'Content-Type':type});
   res.end(type==='application/json'?JSON.stringify(value):value);
@@ -55,6 +78,17 @@ export async function calendarRoute({req,res,path,site,post,shows,replays,sessio
   }
   if(post){reject(405);return true}
   const store=await shows();
+  if(channelRoute){
+   const channel=await store.publicCatalogue(channelRoute[1],true);
+   if(channel){
+    if(replays)await replays(store,channel.shows,rooms.activeEvent,null,channel.shows[0].id).catch(()=>{});
+    for(const show of channel.shows)for(const ep of show.episodes){
+     ep.live=!!rooms.liveEvent?.(ep.id);ep.active=!!rooms.activeEvent?.(ep.id);
+    }
+   }
+   if(channelRoute[2])return send(channel||{},channel?200:404);
+   return send(channelPage(channel,site,path),channel?200:404,'text/html; charset=utf-8');
+  }
   if(!route){
    const {upcoming,recent}=await store.program();
    const live=rooms.directory();

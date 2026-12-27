@@ -27,3 +27,35 @@ button.live-pending[aria-busy=true]::before{
 main{box-sizing:border-box;width:min(604px,94vw)}
 @media(max-width:480px){footer a,footer button{font-size:14px;padding:12px;justify-content:center;flex:auto}}
 strong[hidden]+footer{margin-top:20px}
+
+.public-channel{width:min(940px,94vw);padding:clamp(18px,4vw,36px)}
+.public-channel header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:26px 0}
+.public-channel header div{min-width:0}
+.public-channel header p{margin:0}
+.public-channel footer{flex:none;max-width:100%}
+.public-channel footer input{max-width:100%;box-sizing:border-box}
+.public-channel h2{font-size:19px;margin:0 0 14px;letter-spacing:-.03em}
+.public-channel section{padding-top:22px;margin-top:22px;border-top:1px solid #e4ebe5}
+.channel-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:20px}
+.channel-grid a{display:flex;flex-direction:column;align-items:start;gap:4px;min-width:0}
+.channel-grid img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-bottom:6px}
+.public-channel span,.channel-grid time,.channel-grid em{font-size:13px;font-weight:500;color:#506457;font-style:normal}
+.channel-grid em{color:#a83128}
+.public-channel summary,.public-channel details a{display:flex;gap:12px;padding:12px 0;align-items:center;cursor:pointer}
+.public-channel summary{list-style:none;font-weight:700}
+.public-channel summary::-webkit-details-marker{display:none}
+.public-channel summary span{margin-left:auto;flex:none}
+.public-channel summary:after{content:'';width:7px;height:7px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);margin:0 4px 4px;flex:none}
+.public-channel details[open] summary:after{transform:rotate(225deg);margin-top:6px}
+.public-channel details a{border-top:1px solid #eef2ed;font-size:14px}
+.public-channel details a span{flex:none}
+.public-channel section a:hover{text-decoration:underline;text-underline-offset:3px}
+@media(max-width:740px){.public-channel header{display:block}.public-channel footer{margin-top:16px}.public-channel h1{font-size:26px}.public-channel footer>*{flex:auto;justify-content:center;font-size:14px;padding:12px 8px}}
+
+@media(min-width:741px){
+ .public-channel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
+ .public-channel>*{grid-column:1/-1}
+ .public-channel>section:has(.channel-grid>a:only-child){grid-column:auto}
+ .public-channel .channel-grid:has(>a:only-child){grid-template-columns:1fr}
+ .public-channel header{margin-bottom:0}
+}

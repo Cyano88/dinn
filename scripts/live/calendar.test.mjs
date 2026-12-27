@@ -86,6 +86,9 @@ test('one channel has several shows, seasonal numbering, private episodes and in
   assert.equal(await store.editShow('other',{id:showId,description:'Changed'}),false);
   assert(await store.editShow('host',{id:showId,description:'Weekly show'}));
   const publicPage=await store.publicCatalogue(showId);
+  assert.deepEqual(await store.publicCatalogue(channel.id,true),publicPage);
+  assert.equal(await store.publicCatalogue(privateShow.showId,true),null);
+  assert(!JSON.stringify(publicPage).includes('Secret'));
   assert.equal(publicPage.shows[0].synopsis,'Weekly show');
   assert.equal(publicPage.shows.length,1);
   assert.equal(publicPage.shows[0].title,'Pop the Balloon');

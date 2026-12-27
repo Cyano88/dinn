@@ -1,3 +1,4 @@
+import {shareChannel} from '../scripts/live/share-channel.mjs';
 import {showTile} from './show-library.js';
 import {spin} from '../scripts/live/pending.mjs';
 function node(tag,text,cls=''){
@@ -56,7 +57,7 @@ export function programUI(root,community,getOwner,navigate){
  }
  document.addEventListener('visibilitychange',()=>void poll());
  setInterval(()=>{if(saved.size||subscribed)void poll()},30000);
- async function catalogue(showId){
+ async function catalogue(showId,byChannel=false){
   const user=getOwner();
   const panel=node('dialog','','air-dialog channel-catalogue');
   panel.setAttribute('aria-label','Channel catalogue');
@@ -65,7 +66,7 @@ export function programUI(root,community,getOwner,navigate){
   panel.append(close,content);document.body.append(panel);panel.onclose=()=>panel.remove();panel.showModal();
   content.setAttribute('aria-busy','true');
   try{
-   const [res,following]=await Promise.all([fetch(path(showId)+'/catalogue',{cache:'no-store',signal:AbortSignal.timeout(9000)}),community('show-following',{})]);
+   const [res,following]=await Promise.all([fetch((byChannel?'/live/channels/'+showId:path(showId))+'/catalogue',{cache:'no-store',signal:AbortSignal.timeout(9000)}),community('show-following',{})]);
    if(!res.ok)throw Error();
    const data=await res.json();
    if(user!==getOwner()||!panel.open)return panel.close();
@@ -86,7 +87,10 @@ export function programUI(root,community,getOwner,navigate){
    }
    content.append(node('h2',data.name));
    if(data.description)content.append(node('p',data.description));
-   content.append(follow(data.id,'channel',following.channels?.some(c=>c.id===data.id)||false));
+   const followChannel=follow(data.id,'channel',following.channels?.some(c=>c.id===data.id)||false);
+   const share=button('Share channel',()=>shareChannel(share,data.id,data.name));
+   content.append(followChannel,share);
+   if(byChannel)followChannel.focus({preventScroll:true});
    for(const show of data.shows){
     const block=node('article','');
     showTile(block,show,{follow:follow(show.id,'show',following.ids.includes(show.id))});

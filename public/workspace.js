@@ -202,7 +202,7 @@ function savePage(name,community=null){
  if(!user)return;
  const url=new URL(location.href);
  if(name!=='community'||(typeof community==='object'?community?.selected:community)!==url.searchParams.get('member'))url.searchParams.delete('member');
- url.searchParams.delete('episode');url.searchParams.delete('community');url.searchParams.delete('live');url.searchParams.delete('reconnect');url.searchParams.delete('studioError');
+ url.searchParams.delete('channel');url.searchParams.delete('episode');url.searchParams.delete('community');url.searchParams.delete('live');url.searchParams.delete('reconnect');url.searchParams.delete('studioError');
  if(name!=='assistant'){
   url.searchParams.delete('research');
   if(url.hash.startsWith('#idea=')||(name==='live'&&url.hash==='#'+community))url.hash='';

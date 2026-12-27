@@ -1,3 +1,4 @@
+import {shareChannel} from '../scripts/live/share-channel.mjs';
 import {artworkField} from '../scripts/live/artwork.mjs';
 import {showTile} from './show-library.js';
 import {takeGuestWatch} from './guest-watch.js';
@@ -10,6 +11,8 @@ function el(tag,cls,text){
  const n=document.createElement(tag);n.className=cls;if(text)n.textContent=text;return n;
 }
 export function mountLive(root,navigate,community,getOwner,onResearch,onChannelLaunch,onFundEveryone,onVault){
+ const incoming=new URL(location.href);
+ let shared=incoming.searchParams.get('live')==='discover'&&incoming.searchParams.get('channel');
  const program=programUI(root,community,getOwner,navigate);
  const mine=el('button','','My channel');
  let mineOpen=false,selection=null,archiveTimer;
@@ -221,6 +224,11 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    const start=el('button','start-show',!info.channel?'Create channel':info.shows.length?'New show':'Create your first show');
    start.onclick=()=>prepare(start);
    const actions=el('div','show-actions');actions.append(start);if(info.channel)actions.append(plan);
+   if(info.channel?.id&&info.shows.some(show=>show.episodes?.some(ep=>ep.listed))){
+    const share=el('button','share-channel','Share channel');
+    share.onclick=()=>shareChannel(share,info.channel.id,info.channel.name);
+    actions.append(share);
+   }
    status.replaceChildren(el('strong','',info.channel?.name||'Set up your channel to host shows.'),actions);
   }catch{
    if(run!==version)return;
@@ -508,6 +516,9 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   positionTabs();
   root.classList.toggle('watching',!!target);
   if(!target){
+   if(owner&&shared&&/^[a-f0-9-]{36}$/.test(shared)){
+    const id=shared;shared=null;void program.catalogue(id,true);
+   }
    if(feesOpen){
     grid.hidden=status.hidden=program.sections.hidden=program.filter.hidden=true;
     dashboard.hidden=false;root.scrollTop=0;

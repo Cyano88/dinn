@@ -69,11 +69,11 @@ export function calendar(db,now=Date.now){
     AND (s.owner=$1 OR ($1 IS NULL AND e.listed AND s.owner=(SELECT owner FROM dinn_live_shows WHERE id=$2 AND NOT archived)))
     ORDER BY e.starts DESC LIMIT 100`,[owner,showId])).rows;
   },
-  async publicCatalogue(showId){
+  async publicCatalogue(showId,byChannel=false){
    if(!valid(showId))return null;
    const {rows}=await (await db()).query(`SELECT c.owner,c.id,c.name,c.description,c.pair FROM dinn_live_channels c
-    JOIN dinn_live_shows s ON s.owner=c.owner WHERE s.id=$1 AND NOT s.archived AND EXISTS
-    (SELECT 1 FROM dinn_live_events WHERE show_id=s.id AND listed AND state<>'cancelled')`,[showId]);
+    JOIN dinn_live_shows s ON s.owner=c.owner WHERE ${byChannel?'c.id':'s.id'}=$1 AND NOT s.archived AND EXISTS
+    (SELECT 1 FROM dinn_live_events WHERE show_id=s.id AND listed AND state<>'cancelled') LIMIT 1`,[showId]);
    if(!rows.length)return null;
    const {owner,...channel}=rows[0];
    const series=await this.catalogue(owner,true);
