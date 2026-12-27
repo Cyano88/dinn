@@ -1,5 +1,7 @@
 # Dinn LIVE community rewards
 
+[First creator deployment and recovery runbook](PILOT.md)
+
 Gift Everyone is disabled by default. No channel vault is approved in this release. The verifier authorizes a specific audience. Only the host's wallet can submit the Base transaction.
 
 ## Funding controls
