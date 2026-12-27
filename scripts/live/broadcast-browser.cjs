@@ -21,8 +21,9 @@ const WS=require('ws');
  let proc,exit,starts=0;
  const relay=broadcastRelay({site,now:Date.now,sessions:new Map([[id,{owner:'host',until:Date.now()+60000}]]),
   twitch:{broadcastKey:async()=>{starts++;return 'fake'},broadcastLive:async()=>true},
-  shows:async()=>({channel:async()=>true}),rooms:{current:()=>null},encoder:()=>{
-   proc=spawn('ffmpeg',encoderArgs(out),{stdio:['pipe','ignore','inherit'],windowsHide:true});
+  shows:async()=>({channel:async()=>true}),rooms:{current:()=>null},encoder:(_key,fullHD)=>{
+   console.log('Full HD input',fullHD);
+   proc=spawn('ffmpeg',encoderArgs(out,fullHD),{stdio:['pipe','ignore','inherit'],windowsHide:true});
    exit=once(proc,'exit');return proc;
   }});
  server.on('upgrade',relay.upgrade);
@@ -45,6 +46,7 @@ const WS=require('ws');
   });
   await page.waitForFunction(()=>document.getElementById('localPreview').videoWidth>0,null,{timeout:8000});
   assert.equal(starts,0);
+  if(process.env.TEST_720)await page.evaluate(()=>document.querySelector('#localPreview').srcObject.getVideoTracks()[0].applyConstraints({width:{exact:1280},height:{exact:720}}));
   await page.evaluate(()=>window.media.start({channel:'demo',showCover:'fixture',category:0,listed:false}));
   const dup=new WS(url,{headers:{cookie,origin:site}});
   assert.equal((await once(dup,'close'))[0],1013);
@@ -54,9 +56,14 @@ const WS=require('ws');
    window.media.stop();return tracks.every(t=>t.readyState==='ended');
   }),true);
   await exit;assert.equal(starts,1);
-  const streams=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name,width,height','-of','json',out])).streams;
+  const streams=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name,width,height,avg_frame_rate,sample_rate,start_time','-of','json',out])).streams;
   assert.deepEqual(streams.map(s=>s.codec_name).sort(),['aac','h264']);
-  assert.equal(streams.find(s=>s.codec_name==='h264').width,1280);
+  const video=streams.find(s=>s.codec_name==='h264'),audio=streams.find(s=>s.codec_name==='aac');
+  assert.equal(audio.sample_rate,'48000');
+  assert.equal(video.width,process.env.TEST_720?1280:1920);
+  assert.equal(video.height,process.env.TEST_720?720:1080);
+  assert.equal(video.avg_frame_rate,'30/1');
+  assert.ok(Math.abs(Number(video.start_time)-Number(audio.start_time))<0.1);
   console.log('Local broadcast passed',streams);
  }finally{relay.stop('host');await browser.close();server.close();fs.rmSync(out,{force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

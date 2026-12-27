@@ -113,9 +113,32 @@ export function mountPlayer(box,channel){
  const frame=document.createElement('iframe');
  frame.title=channel+' on Twitch';frame.allowFullscreen=true;
  frame.src=(hostedRoom?'/live':'')+'/player.html#'+channelName(channel);
- const controls=document.createElement('label'),select=document.createElement('select');
- controls.hidden=true;controls.className='qualityPicker';controls.append('Quality',select);
- box.append(frame,controls);
+ const controls=document.createElement('div'),toggle=document.createElement('button'),list=document.createElement('div');
+ controls.hidden=true;controls.className='qualityPicker';
+ toggle.type='button';toggle.className='qualityToggle';toggle.setAttribute('aria-expanded','false');
+ list.setAttribute('role','group');list.setAttribute('aria-label','Playback quality');list.hidden=true;
+ controls.append(toggle,list);box.append(frame,controls);
+ function expand(open){
+  toggle.setAttribute('aria-expanded',String(open));list.hidden=!open;
+ }
+ toggle.onclick=()=>expand(list.hidden);
+ controls.onkeydown=e=>{if(e.key==='Escape'){expand(false);toggle.focus()}};
+ controls.onfocusout=()=>setTimeout(()=>{if(!controls.contains(document.activeElement))expand(false)},0);
+ let selected='',requested='',timer;
+ function mark(id){
+  for(const button of list.children){
+   const active=button.dataset.quality===id;
+   button.setAttribute('aria-pressed',String(active));
+   if(active){toggle.textContent=button.textContent;toggle.setAttribute('aria-label','Video quality, '+button.textContent)}
+  }
+ }
+ function choose(id){
+  expand(false);toggle.focus({preventScroll:true});
+  requested=id;clearTimeout(timer);
+  toggle.textContent='Applying...';
+  frame.contentWindow.postMessage({type:'dinn-set-quality',id},location.origin);
+  timer=setTimeout(()=>{requested='';mark(selected)},4000);
+ }
  let signature='';
  function receive(event){
   if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
@@ -125,18 +148,22 @@ export function mountPlayer(box,channel){
   if(event.data?.type==='dinn-offline'){showOffline(box,channel);return}
   if(event.data?.type!=='dinn-quality')return;
   const {choices,current}=event.data;
-  if(!Array.isArray(choices)||choices.length<2){controls.hidden=true;return}
+  if(!Array.isArray(choices)||choices.length<2){controls.hidden=true;expand(false);return}
   const key=JSON.stringify(choices);
   if(signature!==key){
-   select.replaceChildren(...choices.map(q=>new Option(q.label,q.id)));signature=key;
+   list.replaceChildren(...choices.map(q=>{
+    const b=document.createElement('button');b.type='button';b.textContent=q.label;b.dataset.quality=q.id;
+    b.onclick=()=>choose(q.id);return b;
+   }));signature=key;
   }
-  select.value=current||choices.find(q=>q.label==='Auto')?.id||'';
-  controls.hidden=!select.value;
+  selected=current||choices.find(q=>q.label==='Auto')?.id||'';
+  controls.hidden=!selected;
+  if(requested&&requested!==selected)return;
+  requested='';clearTimeout(timer);mark(selected);
  }
- select.onchange=()=>frame.contentWindow.postMessage({type:'dinn-set-quality',id:select.value},location.origin);
  window.addEventListener('message',receive);
  const cleanup=new MutationObserver(()=>{
-  if(!box.contains(frame)){window.removeEventListener('message',receive);cleanup.disconnect()}
+  if(!box.contains(frame)){clearTimeout(timer);window.removeEventListener('message',receive);cleanup.disconnect()}
  });
  cleanup.observe(box,{childList:true});
 }

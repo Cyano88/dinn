@@ -2,20 +2,22 @@ import {spawn} from 'node:child_process';
 import {WebSocketServer} from 'ws';
 
 // One encoder per broadcaster. Only WebM media enters stdin. No user-provided URLs.
-export function encoderArgs(destination){
+export function encoderArgs(destination,fullHD=false){
+ const size=fullHD?'1920:1080':'1280:720',rate=fullHD?'4500k':'3000k';
  return ['-nostdin','-hide_banner','-loglevel','error','-max_alloc','67108864',
   '-protocol_whitelist','pipe','-f','webm','-probesize','128k','-analyzeduration','500000',
   '-threads','2','-i','pipe:0','-map','0:v:0','-map','0:a:0',
-  '-vf','scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30',
+  '-vf','scale='+size+':force_original_aspect_ratio=decrease:force_divisible_by=2,pad='+size+':(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30',
   '-c:v','libx264','-preset','veryfast','-tune','zerolatency','-threads','2','-pix_fmt','yuv420p',
-  '-g','60','-keyint_min','60','-sc_threshold','0','-b:v','2800k','-maxrate','2800k','-bufsize','5600k',
-  '-c:a','aac','-b:a','128k','-ar','48000','-ac','2','-f','flv','-flvflags','no_duration_filesize','-flush_packets','1',
+  '-g','60','-keyint_min','60','-sc_threshold','0','-b:v',rate,'-minrate',rate,'-maxrate',rate,'-bufsize',rate,
+  '-x264-params','nal-hrd=cbr:force-cfr=1','-af','aresample=async=1000:first_pts=0',
+  '-c:a','aac','-b:a','160k','-ar','48000','-ac','2','-f','flv','-flvflags','no_duration_filesize','-flush_packets','1',
   ...(destination.startsWith('rtmps:')?['-tls_verify','1','-rw_timeout','10000000']:[]),destination];
 }
 
-function encode(key){
+function encode(key,fullHD){
  const url='rtmps://ingest.global-contribute.live-video.net:443/app/'+key;
- return spawn('ffmpeg',encoderArgs(url),{stdio:['pipe','ignore','ignore'],windowsHide:true,
+ return spawn('ffmpeg',encoderArgs(url,fullHD),{stdio:['pipe','ignore','ignore'],windowsHide:true,
   env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,OPENBLAS_NUM_THREADS:'1'}});
 }
 export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,encoder=encode}){
@@ -61,7 +63,7 @@ export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,
     if(!proc||!binary||!valid())return stop('invalid');
     if(now()-windowAt>=5000){windowAt=now();bytes=0}
     bytes+=data.length;
-    if(bytes>5000000||proc.stdin.writableLength>3000000)return stop('slow');
+    if(bytes>6500000||proc.stdin.writableLength>3000000)return stop('slow');
     if(!started){
      // Chrome can flush just the first EBML byte in its initial Blob.
      data=Buffer.concat([header,data]);
@@ -83,7 +85,7 @@ export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,
     if(closed||!valid())return stop();
     const key=await twitch.broadcastKey(owner,login);
     if(closed||!valid()||rooms.current(owner))return stop();
-    proc=encoder(key);
+    proc=encoder(key,query.get('quality')==='1080');
     proc.once('error',()=>stop('encoder'));proc.once('exit',()=>stop('encoder'));
     proc.stdin.on('error',()=>stop('encoder'));
     ws.send('ready');

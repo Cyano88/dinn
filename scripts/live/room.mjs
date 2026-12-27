@@ -10,13 +10,28 @@ const hosted=hostedRoom;
 const reserve=host&&hosted?channelPanel($('feeSlot')):null;
 const support=!host&&hosted?mountSupport($('video'),$('support'),()=>{$('giftsTab').click();$('giftsTab').focus()}):null;
 const prefix=hosted?(host?'/live':'/live/watch'):'';
-let source,key,channel,expiryTimer,broadcast;
+let source,key,channel,expiryTimer,broadcast,openingTimer;
 const pollCount=document.createElement('p');
 pollCount.id='pollCount';
 $('pollPanel')?.append(pollCount);
 const chat=mountChat($('liveChat'),host,(action,data)=>post(key+'/'+action,data));
 function player(){
  const box=$('video');
+ // The host already has the outgoing MediaStream. Avoid decoding a delayed
+ // Twitch stream on the same device, including narrow mobile previews.
+ const local=host&&channel&&$('settings').broadcast?.active&&$('localPreview').srcObject;
+ const monitor=box.querySelector('video.host-monitor');
+ if(local){
+  if(monitor?.srcObject===local)return;
+  const feed=document.createElement('video');
+  feed.className='host-monitor';
+  feed.setAttribute('aria-label','Your outgoing video');
+  feed.muted=true;feed.autoplay=true;feed.playsInline=true;
+  feed.srcObject=local;box.replaceChildren(feed);
+  feed.play().catch(()=>{if(feed.isConnected)feed.controls=true});
+  return;
+ }
+ if(monitor){monitor.srcObject=null;monitor.remove()}
  if(!channel||box.clientWidth<400||(!hosted&&location.hostname!=='localhost')){
   if(box.firstChild){
    box.replaceChildren();
@@ -100,6 +115,7 @@ function starting(busy){
  button.textContent=busy?'Going live…':'Go live on Dinn';
 }
 function connected(){
+ clearTimeout(openingTimer);
  $('roomInfo').removeAttribute('aria-busy');$('roomInfo').removeAttribute('aria-label');
 }
 function ended(message){
@@ -406,6 +422,16 @@ function subscribe(id){
  source=new EventSource(prefix+'/rooms/'+key+'/events');
  chat.reset();
  const stream=source;
+ clearTimeout(openingTimer);
+ if(host)openingTimer=setTimeout(()=>{
+  if(source!==stream||!$('pollRoom').hidden)return;
+  connected();starting(false);$('startRoom').hidden=true;
+  $('roomInfo').textContent='Stream created. Waiting for live updates.';
+  $('roomInfo').append(stopWaiting);
+ },10000);
+ function endWaiting(){ $('endRoom').click() }
+ const stopWaiting=document.createElement('button');
+ stopWaiting.type='button';stopWaiting.textContent='End live';stopWaiting.onclick=endWaiting;
  stream.addEventListener('moment',e=>{
   if(stream!==source||document.hidden||queue.length>=2||$('pollRoom').hidden)return;
   const item=JSON.parse(e.data);
@@ -421,7 +447,8 @@ function subscribe(id){
   if(source.readyState===EventSource.CLOSED)return ended('Stream unavailable. Check the link or try again later.');
   if(host){recipients.clear();linkedSeats=[];$('connectedSeats').replaceChildren();$('liveRecipients').hidden=true;giftLink()}
   else{$('pollPanel').inert=true;$('liveChat').inert=true;clearInterval(expiryTimer);$('viewerOptIn').hidden=true;$('giftReconnect').hidden=false}
-  reserve?.reset();support?.update(null);connected();$('roomInfo').textContent='Reconnecting…';
+  reserve?.reset();support?.update(null);connected();$('roomInfo').textContent='Reconnecting\u2026';
+  if(host&&$('pollRoom').hidden){starting(false);$('startRoom').hidden=true;$('roomInfo').append(stopWaiting)}
  };
  stream.onmessage=e=>{
   if(source!==stream)return;
@@ -551,6 +578,7 @@ if(host){
   if(source){void post(key+'/end',{}).catch(()=>{});ended(e.detail)}
  });
  $('endRoom').onclick=()=>{
+  if($('pollRoom').hidden)document.body.append($('endDialog'));
   $('endDialog').querySelector('p').textContent=$('settings').broadcast?.active?'This ends your broadcast on Twitch and Dinn.':'Chat and voting will close. Your Twitch broadcast will continue.';
   $('endDialog').showModal();
  };

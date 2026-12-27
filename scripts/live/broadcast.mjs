@@ -40,11 +40,11 @@ export function mountBroadcast(form,refresh,authorize){
   opening=true;note.textContent='';draw();
   let monitor,input;
   try{
-   if(display)monitor=await media.getDisplayMedia({video:true,audio:false});
+   if(display)monitor=await media.getDisplayMedia({video:{width:{ideal:1920,max:1920},height:{ideal:1080,max:1080},frameRate:{ideal:30,max:30}},audio:false});
    if(run!==serial)return;
    input=await media.getUserMedia({
-    video:display?false:{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30},...(cam.value?{deviceId:{exact:cam.value}}:{})},
-    audio:{echoCancellation:true,...(mic.value?{deviceId:{exact:mic.value}}:{})}
+    video:display?false:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30},...(cam.value?{deviceId:{exact:cam.value}}:{})},
+    audio:{sampleRate:{ideal:48000},echoCancellation:true,noiseSuppression:true,autoGainControl:true,...(mic.value?{deviceId:{exact:mic.value}}:{})}
    });
    if(run!==serial)return;
    const devices=await media.enumerateDevices();
@@ -94,9 +94,11 @@ export function mountBroadcast(form,refresh,authorize){
    if(!stream)return;
    if(stream.getTracks().some(t=>t.readyState!=='live'))throw Error('Preview again before going live.');
    if(session||opening||!state.broadcast||state.status!=='offline')throw Error('Preview again before going live.');
-   note.textContent='Starting on Twitch. Keep Studio open.';
+   note.textContent='Connecting to Twitch. Keep Studio open.';
    return new Promise((resolve,reject)=>{
-    const params=new URLSearchParams({channel:data.channel,listed:Number(data.listed),show:data.showId||'',cover:data.showCover?1:0,category:data.category});
+    const {width,height}=stream.getVideoTracks()[0].getSettings();
+    const fullHD=width>=1920&&height>=1080;
+    const params=new URLSearchParams({quality:fullHD?'1080':'720',channel:data.channel,listed:Number(data.listed),show:data.showId||'',cover:data.showCover?1:0,category:data.category});
     if(data.eventId){params.set('event',data.eventId);params.set('revision',data.revision)}
     const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/live/broadcast?'+params);
     const current=session={ws,reject,timer:setTimeout(()=>failed('Twitch did not confirm the stream. Try again.'),75000)};
@@ -107,11 +109,11 @@ export function mountBroadcast(form,refresh,authorize){
     ws.onmessage=e=>{
      if(session!==current)return;
      if(e.data==='live'){
-      clearTimeout(current.timer);current.live=true;resolve();return;
+      clearTimeout(current.timer);current.live=true;note.textContent='Live on Twitch. Opening Dinn chat.';resolve();return;
      }
      if(e.data!=='ready'||current.rec)return;
      try{
-      const rec=current.rec=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:2200000,audioBitsPerSecond:128000});
+      const rec=current.rec=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:fullHD?5500000:3500000,audioBitsPerSecond:160000});
       rec.ondataavailable=({data})=>{
        if(session!==current||ws.readyState!==1||!data.size)return;
        if(ws.bufferedAmount>3000000)return failed('Connection too slow. Try again on a stronger network.');
@@ -119,6 +121,7 @@ export function mountBroadcast(form,refresh,authorize){
       };
       rec.onerror=()=>{if(session===current)failed('Broadcast interrupted. Check your devices.')};
       rec.start(500);
+      note.textContent='Sending video to Twitch. Waiting for live confirmation.';
      }catch{failed('Broadcast unavailable. Try Chrome on desktop.')}
     };
    });
