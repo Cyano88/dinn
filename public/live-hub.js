@@ -8,7 +8,7 @@ function el(tag,cls,text){
 }
 export function mountLive(root,navigate,community,getOwner,onResearch,onChannelLaunch){
  const program=programUI(root,community,getOwner,navigate);
- const mine=el('button','','My shows');
+ const mine=el('button','','My channel');
  let mineOpen=false,selection=null,archiveTimer;
  mine.hidden=true;mine.onclick=()=>{if(!mineOpen){filter(false,true)}};
  let opening=false,authorized=false;
@@ -53,7 +53,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   try{
    if(!await access(true)||run!==version)throw Error();
    const [info,schedule]=await Promise.all(['shows','schedule'].map(async name=>{
-    const res=await fetch('/live/studio/'+name,{signal:AbortSignal.timeout(9000)});
+    const res=await fetch('/live/studio/'+name+(name==='shows'?'?catalogue=1':''),{signal:AbortSignal.timeout(9000)});
     if(!res.ok)throw Error();return res.json();
    }));
    if(run!==version)return;
@@ -101,6 +101,65 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     spin(confirmAction,[keep]);
     root.append(dialog);dialog.showModal();
    }
+   function editShow(item){
+    const dialog=el('dialog','air-dialog show-review edit-series');
+    dialog.setAttribute('aria-label','Edit show');
+    const description=el('textarea',''),photo=el('input','');
+    description.value=item.synopsis||'';description.maxLength=320;description.rows=3;
+    photo.type='file';photo.accept='image/jpeg,image/webp,image/png';
+    const about=el('label','','Show description'),cover=el('label','','Show cover · 16:9');
+    about.append(description);cover.append(photo);
+    const error=el('p','');error.setAttribute('role','alert');
+    const cancel=el('button','','Cancel'),save=el('button','','Save changes');
+    cancel.onclick=()=>dialog.close();
+    dialog.onclose=()=>dialog.remove();
+    dialog.oncancel=e=>{if(save.disabled)e.preventDefault()};
+    save.onclick=async()=>{
+     try{
+      const data={id:item.id,action:'edit-show',description:description.value};
+      if(photo.files[0]){
+       const img=await createImageBitmap(photo.files[0]);
+       const canvas=document.createElement('canvas');canvas.width=960;canvas.height=540;
+       const k=Math.max(960/img.width,540/img.height);
+       canvas.getContext('2d').drawImage(img,(960-img.width*k)/2,(540-img.height*k)/2,img.width*k,img.height*k);img.close();
+       data.cover=canvas.toDataURL('image/jpeg',.84);
+      }
+      if(run!==version||owner!==getOwner()||!dialog.open)return;
+      const r=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)});
+      if(!r.ok||!(await r.json()).ok)throw Error();
+      dialog.close('saved');if(run===version)await myShows(run,true);
+     }catch{error.textContent='Could not save the show. Check the image and try again.'}
+    };
+    spin(save,[cancel]);dialog.append(el('h2','',item.title),about,cover,error,cancel,save);root.append(dialog);dialog.showModal();
+   }
+   function catalogue(item,tile){
+    const episodes=item.episodes||[],seasons=new Map();
+    for(const entry of episodes){
+     if(!seasons.has(entry.season))seasons.set(entry.season,[]);
+     seasons.get(entry.season).push(entry);
+    }
+    const cover=episodes.find(e=>e.cover);
+    if(item.artwork||cover){
+     const img=new Image();img.loading='lazy';img.alt='';img.src='/live/shows/'+(item.artwork?item.id+'/artwork':cover.id+'/cover');tile.prepend(img);
+    }
+    const count=(n,label)=>n+' '+label+(n===1?'':'s');
+    tile.append(el('span','series-stats',[count(seasons.size,'season'),count(episodes.length,'episode'),count(item.followers||0,'follower')].join(' · ')));
+    const description=item.synopsis;
+    if(description)tile.append(el('p','series-description',description));
+    for(const [number,entries] of seasons){
+     const season=el('details','series-season');
+     season.append(el('summary','','Season '+number));
+     for(const e of entries){
+      const line=el('div','series-entry');
+      const time=new Date(e.starts).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+      const label=info.current?.showId===item.id&&info.current?.eventId===e.id?'Live':e.state==='scheduled'?(e.starts<Date.now()-900000?'Start time passed':'Scheduled'):'Aired';
+      line.append(el('b','','E'+e.episode+' · '+e.title),el('span','',label+' · '+time+(e.listed?'':' · Link only')));
+      if(e.replay){const replay=el('a','','Watch replay');replay.href=e.replay;replay.target='_blank';replay.rel='noopener';line.append(replay)}
+      season.append(line);
+     }
+     tile.append(season);
+    }
+   }
    const group=(title,items,episode,archived=false)=>{
     if(!items.length)return;
     const row=el('div','air-grid');
@@ -110,7 +169,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
       name.href='/live/shows/'+item.id;
       tile.append(el('strong','',new Date(item.starts).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})));
      }
-     const action=el('button','',episode?'Manage episode':'Set up stream');
+     const action=el('button','',episode?'Manage episode':'New episode');
      action.onclick=()=>prepare(action,episode?'episode':'show',item.id);
      tile.append(name);
      if(episode)tile.append(el('span','',item.listed?'Public':'Link only'));
@@ -120,8 +179,11 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
       time.title='Deletes '+new Date(item.expiresAt).toLocaleString();
       tile.append(time);
      }
-     else tile.append(document.createElement('br'));
+     else catalogue(item,tile);
      if(!archived)tile.append(action);
+     if(!episode&&!archived){
+      const edit=el('button','','Edit show');edit.onclick=()=>editShow(item);tile.append(edit);
+     }
      if(!episode){
       const remove=el('button','',archived?'Restore':'Archive');
       remove.onclick=()=>changeVisibility(item,archived);tile.append(remove);
@@ -140,7 +202,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
      program.sections.append(details);
     }else program.sections.append(el('h2','',title),row);
    };
-   group('Your schedule',schedule.events,true);group('Your shows',info.shows,false);
+   group('Upcoming',schedule.events,true);group('Shows',info.shows,false);
    const archived=schedule.archived||[];
    group('Archived shows',archived,false,true);
 
@@ -170,10 +232,14 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    }
    countdown();
    const plan=el('button','plan-show','Schedule a show');plan.onclick=()=>prepare(plan,'plan','new');
-   const start=el('button','start-show','Create your first show');
+   const start=el('button','start-show',!info.channel?'Create channel':info.shows.length?'New show':'Create your first show');
    start.onclick=()=>prepare(start);
-   const actions=el('div','show-actions');if(!info.shows.length)actions.append(start);actions.append(plan);
-   status.replaceChildren(el('strong','',info.shows.length?'Plan your next episode':'Host a live show and share gifts with viewers.'),actions);
+   const actions=el('div','show-actions');actions.append(start);if(info.channel)actions.append(plan);
+   if(info.channel?.earnings){
+    const fees=el('button','plan-show','Creator earnings');
+    fees.onclick=()=>prepare(fees,'earnings','open');actions.append(fees);
+   }
+   status.replaceChildren(el('strong','',info.channel?.name||'Set up your channel to host shows.'),actions);
   }catch{
    if(run!==version)return;
    const retry=el('button','','Try again');retry.onclick=()=>myShows(run);
@@ -187,17 +253,28 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  const bar=el('div','stream-bar'), heading=el('div','stream-tabs');
  const discover=el('button','','Discover'),following=el('button','','Following');
  heading.append(discover,following,mine);
+ heading.id='live-sections';
+ const fold=el('button','live-fold');
+ fold.type='button';fold.append(icon('right'));fold.setAttribute('aria-controls',heading.id);
+ let folded=false;
+ function toggleSections(value){
+  folded=value;heading.hidden=value;
+  fold.setAttribute('aria-expanded',String(!value));
+  fold.setAttribute('aria-label',(value?'Expand':'Collapse')+' Dinn LIVE');
+ }
+ fold.onclick=()=>toggleSections(!folded);
  heading.setAttribute('role','group');
  heading.setAttribute('aria-label','Dinn LIVE');
  const sectionTitle=el('h2','live-section-title');
  function positionTabs(){
-  if(!active||last){heading.remove();return}
+  if(!active||last){fold.remove();heading.remove();folded=false;return}
   const parent=document.querySelector('#workspace:not(.rail-closed) .sidebar nav:not([hidden]) [data-view="live"]');
   if(parent&&matchMedia('(min-width:601px)').matches){
-   sectionTitle.textContent=mineOpen?'My shows':onlyFollowing?'Following':'Discover';
-   if(parent.nextElementSibling!==heading)parent.after(heading);
+   sectionTitle.textContent=mineOpen?'My channel':onlyFollowing?'Following':'Discover';
+   if(parent.nextElementSibling!==fold||fold.nextElementSibling!==heading)parent.after(fold,heading);
+   toggleSections(folded);
    if(sectionTitle.parentNode!==bar)bar.replaceChildren(sectionTitle,studio);
-  }else if(heading.parentNode!==bar)bar.replaceChildren(heading,studio);
+  }else {fold.remove();heading.hidden=false;if(heading.parentNode!==bar)bar.replaceChildren(heading,studio)}
  }
  show.positionTabs=positionTabs;
  document.addEventListener('dinn:rail-change',positionTabs);
@@ -225,13 +302,16 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     button.setAttribute('aria-label',(selected?'Unfollow ':'Follow ')+item.showName);
    }
    label();bar.insertBefore(button,expand);
+   const openChannel=el('button','stream-channel','Channel');
+   openChannel.onclick=()=>program.catalogue(item.showId);
+   bar.insertBefore(openChannel,button);
    button.onclick=async()=>{
     if(run!==version)return;
     button.disabled=true;
     try{
      const result=await community('show-follow',{id:item.showId,follow:!selected});
      if(run!==version)return;
-     selected=result.following;label();signature='';
+     selected=result.following;label();signature='';void program.refreshAlerts();
     }catch(e){
      button.textContent=e.message||'Try again';
      setTimeout(label,2400);
@@ -339,7 +419,8 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    if(onlyFollowing){
     const followed=await community('show-following',{});
     if(run!==version)return;
-    const ids=new Set(followed.ids);
+    data.channels=followed.channels||[];
+    const ids=new Set([...followed.ids,...data.channels.flatMap(c=>c.shows)]);
     rooms=rooms.filter(item=>ids.has(item.showId));
     offline=(followed.shows||[]).filter(e=>!rooms.some(r=>r.showId===e.id));
     for(const k of ['upcoming','recent'])data[k]=data[k].filter(e=>ids.has(e.showId));
@@ -391,7 +472,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   collapse();frame?.remove();frame=null;
   finishLoading();status.removeAttribute('aria-busy');
   clearTimeout(archiveTimer);
-  if(!visible){heading.remove();scroll=0;mine.hidden=studio.hidden=true;return}
+  if(!visible){fold.remove();folded=false;heading.remove();scroll=0;mine.hidden=studio.hidden=true;return}
   clearTimeout(loader);
   grid.hidden=status.hidden=program.sections.hidden=!!target;
   if(target||!signature)program.filter.hidden=true;

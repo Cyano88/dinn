@@ -136,17 +136,7 @@ export function mountChannel(root,prepare){
  label.append(name);focus.append(category);
  const submit=node('button','primary','Save channel');
  const settings=document.getElementById('settings');
- const jump=()=>{
-  settings.querySelector('input[name=title]')?.focus({preventScroll:true});
-  settings.scrollIntoView({block:'start'});
- };
- const cancel=button('Cancel',()=>{
-  if(channel){display();return}
-  generation++;
-  editor.hidden=true;note.textContent='';
-  top.replaceChildren(button('Create a channel',()=>display()));
-  jump();
- });
+ const cancel=button('Cancel',()=>display());
  const about=node('input'),bio=node('label','','About (optional)');
  Object.assign(about,{maxLength:160,placeholder:'What do you stream?'});
  bio.append(about);bio.className='channelBio';
@@ -254,21 +244,17 @@ export function mountChannel(root,prepare){
  }
  category.onchange=()=>{note.textContent=channel?.pair&&Number(category.value)!==channel.category?'Changing category clears your previous stock choice.':'';void recommend()};
  about.oninput=()=>{if(choices.length&&!selected&&!expanded)renderOptions()};
- function display(resume=false){
+ function display(){
   generation++;
   top.replaceChildren();
   editor.hidden=!!channel;
   feed.hidden=!channel;
   if(channel)topics.textContent='Trending in '+shows[channel.category].category;
-  cancel.textContent=channel?'Cancel':'Skip to stream setup';
+  cancel.hidden=!channel;cancel.textContent='Cancel';
+  if(channel&&!settings.elements.showId.value&&!settings.elements.title.value)settings.elements.category.value=String(channel.category);
   submit.textContent=channel?'Save changes':'Save channel';
   note.textContent='';
   if(!channel){
-   if(resume===true){
-    editor.hidden=true;
-    top.append(button('Create a channel',()=>display()));
-    return;
-   }
    top.append(node('h2','','Create your channel'));
    note.textContent='';
    void recommend();
@@ -277,7 +263,7 @@ export function mountChannel(root,prepare){
   const identity=node('div','channelName');
   const title=node('div','channelTitle'),meta=node('div','channelMeta');
   title.append(node('h2','',channel.name));
-  meta.append(node('span','',shows[channel.category].category));
+  title.append(node('span','channelGenre',shows[channel.category].category));
   identity.append(title,meta);
   if(channel.pair){
    const saved=node('span','savedPair',channel.pair);
@@ -345,6 +331,7 @@ export function mountChannel(root,prepare){
    panel.ontoggle=()=>{if(panel.open)void loadRewards()};
    panel.append(label,body,notice,check);
    top.append(panel);
+   if(new URLSearchParams(location.search).get('earnings')==='open')panel.open=true;
   }
  }
  async function refresh(quiet=false){
@@ -439,7 +426,7 @@ export function mountChannel(root,prepare){
  async function load(){
   editor.hidden=true;root.setAttribute('aria-busy','true');top.replaceChildren(node('div','channelSkeleton'));
   try{
-   ({channel}=await request('channel'));display(!!(settings.elements.title.value.trim()||settings.dataset.eventId||new URLSearchParams(location.search).has('twitch')));
+   ({channel}=await request('channel'));display();
    if(channel)void refresh();
   }catch{top.replaceChildren(node('span','','Channel unavailable.'),button('Retry',load))}finally{root.removeAttribute('aria-busy')}
  }

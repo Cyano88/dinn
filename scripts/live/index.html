@@ -33,8 +33,10 @@
 <div class="studio-title"><h1>Creator Studio</h1><a class="studio-link" href="#browse"><svg class="direction-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z"/></svg>Show templates</a></div>
 <div id="scheduleModes" hidden><button type="button" aria-pressed="true" id="goNow">Go live now</button><button type="button" aria-pressed="false" id="goLater">Schedule for later</button></div>
 <div id="episodes" hidden></div><p role="status" id="calendarMessage"></p>
-<label id="showSelector" hidden>My shows<select name="showId" id="showId"><option value="">Start a new show</option></select></label>
+<label id="showSelector" hidden>Show<select name="showId" id="showId"><option value="">Start a new show</option></select></label>
+<label id="seasonField" hidden>Season<select name="season"></select></label>
 <label><span id="titleLabel">Show name</span><input name="title" required maxlength="58" placeholder="Name your show"></label>
+<label id="firstEpisode" hidden>Episode title (optional)<input name="pilot" maxlength="58" placeholder="Use the show name"></label>
 <p id="showHint" role="status"></p>
 <label>Category<select name="category"></select></label>
 <div id="connection">
@@ -130,7 +132,7 @@
 </main>
 <dialog id="discardDialog" aria-labelledby="discardTitle" aria-describedby="discardText">
 <h2 id="discardTitle">Discard draft?</h2>
-<p id="discardText">This clears your unsaved changes. Saved shows and scheduled episodes stay in My shows.</p>
+<p id="discardText">This clears your unsaved changes. Saved shows and scheduled episodes stay in My channel.</p>
 <div><button type="button" id="keepDraft" autofocus>Keep editing</button><button type="button" id="clearDraft">Discard draft</button></div>
 </dialog>
 <dialog id="cancelEpisode" aria-labelledby="cancelEpisodeTitle" aria-describedby="cancelEpisodeDetail">

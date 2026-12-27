@@ -23,7 +23,7 @@ export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFo
  const topics=topicsService(undefined,undefined,Date.now,undefined,scanner);
  const suggestions=suggestPairs??pairService(topics.markets,{env,now});
  const sessions=new Map();
- const twitch=twitchApi({env,request,now,site,base:'/live'});
+ const twitch=twitchApi({env,request,now,site,base:'/live',links:()=>shows()});
  let members;
  const rooms=createRooms(site,now,async k=>chatPass.take(k),true,key=>members.linked(key));
  members=liveMembers(now,undefined,async(keys,owner)=>{
@@ -67,7 +67,7 @@ export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFo
    res.setHeader('Set-Cookie','dinn_studio='+id+'; Secure; HttpOnly; SameSite=Lax; Path=/live; Max-Age=3600');
    return reject(204);
   }
-  if(await calendarRoute({req,res,path,site,post,shows,session:sessions.get(cookie),now,rooms,reject,profileFor}))return;
+  if(await calendarRoute({req,res,path,site,post,shows,replays:twitch.replays,session:sessions.get(cookie),now,rooms,reject,profileFor}))return;
   if(path==='/live/directory'&&!post){
    res.writeHead(200,{'Content-Type':'application/json'});
    return res.end(JSON.stringify({rooms:rooms.directory()}));
@@ -156,14 +156,20 @@ export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFo
   if(!guest&&local==='/studio/shows'&&!post){
    const {owner}=sessions.get(cookie);
    try{
-    const list=await (await shows()).list(owner);
+    const db=await shows();
+    const list=await (db.catalogue?db.catalogue(owner):db.list(owner));
+    if(new URL(req.url,site).searchParams.has('catalogue'))await twitch.replays(db,list,rooms.activeEvent,owner).catch(()=>{});
+    const identity=await db.channel?.(owner);
+    const channel=identity?{name:identity.name,category:identity.category,pair:identity.pair,token:identity.token,earnings:!!identity.viewer_vault,description:identity.description}:null;
     const gifts=await canGift(owner).catch(()=>false);
     res.writeHead(200,{'Content-Type':'application/json'});
-    return res.end(JSON.stringify({shows:list,gifts:!!gifts,current:rooms.current(owner)}));
+    return res.end(JSON.stringify({shows:list,channel,gifts:!!gifts,current:rooms.current(owner)}));
    }catch{return reject(503)}
   }
   if(!guest&&local==='/twitch/rooms/start'){
    const session=sessions.get(cookie);
+   const storeForHost=await shows();
+   if(storeForHost.channel&&!await storeForHost.channel(session.owner))return reject(409);
    const profile=()=>profileFor(session.owner);
    const host={
     owner:session.owner,
@@ -175,7 +181,7 @@ export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFo
     valid:()=>session===sessions.get(cookie)&&session.until>now()
    };
    if(session!==sessions.get(cookie)||session.until<=now())return reject(403);
-   req.url='/rooms/start';return rooms.handle(req,res,true,twitch.roomStatus,profile,host);
+   req.url='/rooms/start';return rooms.handle(req,res,true,(request,channel)=>twitch.roomStatus(request,channel,session.owner),profile,host);
   }
   if(/^\/rooms\/[a-f0-9]{36}\/(events|join|vote|end|example|chat-(link|connect|send|leave|moderate|report))$/.test(local)||(!guest&&local==='/rooms/start')){
    req.url=local;
@@ -183,7 +189,7 @@ export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFo
   }
   if(!guest&&local.startsWith('/twitch/')){
    req.url=req.url.slice(prefix.length);
-   return twitch(req,res);
+   return twitch(req,res,sessions.get(cookie).owner);
   }
   if(!guest&&local==='/studio/stack-fees'&&!post){
    if(!await canGift(sessions.get(cookie).owner).catch(()=>false))return reject(403);

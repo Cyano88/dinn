@@ -61,7 +61,7 @@ document.addEventListener('keydown',event=>{
 for(const s of shows)fields.category.add(new Option(s.category,s.id));
 fields.category.value='3';
 const storageKey='dinn-studio-draft-v2';
-const inputs=['title','category','channel','prompt','first','second'];
+const inputs=['title','category','channel','prompt','first','second','pilot'];
 function useCategoryDefaults(){
  const old=JSON.parse(sessionStorage.getItem(storageKey)||'null');
  const prev=old&&shows[old[1]];
@@ -80,7 +80,7 @@ function suggested(){
 }
 function updateDiscard(){
  const category=shows[fields.category.value];
- $('discardDraft').hidden=!(fields.title.value||fields.showId.value||fields.category.value!=='3'||
+ $('discardDraft').hidden=!(fields.title.value||fields.pilot.value||fields.showId.value||fields.category.value!=='3'||
    (!fields.channel.readOnly&&fields.channel.value)||$('enablePoll').checked||$('giftSource').checked||
    $('settings').elements.streamAudience.value==='public'||$('synopsis').value||$('episodePhoto').value||form.classList.contains('scheduling')||
    fields.prompt.value!==category.description||fields.first.value!==category.choices[0]||fields.second.value!==category.choices[1]);
@@ -109,15 +109,33 @@ function saveDraft(){
 }
 suggested();
 const savedDraft=JSON.parse(sessionStorage.getItem(storageKey)||'null');
+if(Array.isArray(savedDraft)&&savedDraft.length===6)savedDraft.push('');
 if(Array.isArray(savedDraft)&&savedDraft.length===inputs.length&&shows[savedDraft[1]]){
  inputs.forEach((k,i)=>fields[k].value=savedDraft[i]);
 }
 let ownedShows=[];
+function seasonOptions(selected,requested){
+ const episodes=selected?.episodes||[];
+ $('firstEpisode').hidden=!hostedRoom||!!selected;
+ $('seasonField').hidden=!selected;
+ fields.season.replaceChildren();
+ if(!selected)return;
+ const seasons=[...new Set(episodes.map(e=>e.season))].sort((a,b)=>a-b);
+ const last=seasons.at(-1)||1;
+ if(!seasons.length)seasons.push(1);
+ for(const n of seasons){
+  const number=1+Math.max(0,...episodes.filter(e=>e.season===n).map(e=>e.episode));
+  fields.season.add(new Option('Season '+n+' · Episode '+number,String(n)));
+ }
+ if(episodes.length&&last<999)fields.season.add(new Option('New season '+(last+1)+' · Episode 1',String(last+1)));
+ fields.season.value=String(requested||last);
+}
 function selectShow(){
  stop();$('roomInfo').textContent='';
  const selected=ownedShows.find(item=>item.id===$('showId').value);
+ seasonOptions(selected);fields.pilot.value='';
  fields.category.disabled=!!selected;
- fields.title.value=selected?.title||'';
+ fields.title.value='';fields.title.placeholder=selected?'Name this episode':'Name your show';
  if(selected)fields.category.value=String(selected.category);
  $('titleLabel').textContent=selected?'Episode title':'Show name';
  $('showHint').textContent='';
@@ -137,10 +155,11 @@ form.addEventListener('show-opened',({detail})=>{
   $('showId').add(new Option(detail.showName,detail.showId));
  }
  $('showSelector').hidden=false;$('showId').value=detail.showId;
- fields.category.value=String(detail.category);fields.title.value=detail.showName;draft();
+ fields.category.value=String(detail.category);fields.title.value='';fields.pilot.value='';draft();
+ void loadShows(false);
  fields.category.disabled=true;$('titleLabel').textContent='Episode title';$('showHint').textContent='';
 });
-async function loadShows(){
+async function loadShows(resume=true){
  if(!hostedRoom){$('earnings').hidden=false;return}
  $('sampleTools').hidden=true;
  try{
@@ -148,13 +167,14 @@ async function loadShows(){
   if(!r.ok)throw Error();
   const data=await r.json();
   for(const item of data.shows){
-   if(ownedShows.some(s=>s.id===item.id))continue;
+   const known=ownedShows.find(s=>s.id===item.id);if(known){Object.assign(known,item);continue;}
    ownedShows.push(item);$('showId').add(new Option(item.title,item.id));
   }
   $('showSelector').hidden=!ownedShows.length;
+  seasonOptions(ownedShows.find(s=>s.id===fields.showId.value));
   $('giftOption').hidden=!data.gifts;
   $('showHint').textContent='';
-  if(data.current){
+  if(resume&&data.current){
    sessionStorage.removeItem('dinn-resume-show');
    fields.category.value=String(data.current.category);
    form.dispatchEvent(new CustomEvent('resume-broadcast',{detail:data.current}));
@@ -163,7 +183,10 @@ async function loadShows(){
   const restore=sessionStorage.getItem('dinn-resume-show');
   sessionStorage.removeItem('dinn-resume-show');
   if(restore&&ownedShows.some(s=>s.id===restore)&&!$('showId').value){
-   const episode=fields.title.value;$('showId').value=restore;selectShow();fields.title.value=episode;draft();
+   const episode=fields.title.value;$('showId').value=restore;selectShow();fields.title.value=episode;
+   const prior=sessionStorage.getItem('dinn-resume-season');
+   if(prior&&Array.from(fields.season.options).some(o=>o.value===prior))fields.season.value=prior;
+   sessionStorage.removeItem('dinn-resume-season');draft();
   }
  }catch{$('showHint').textContent='Could not load your shows. Reopen Studio to try again.'}
 }
@@ -353,6 +376,7 @@ connect.onclick=async()=>{
    if(run===version)showConnection(s);
   }else{
    sessionStorage.setItem('dinn-resume-show',$('showId').value);
+   sessionStorage.setItem('dinn-resume-season',fields.season.value);
    sessionStorage.setItem('dinn-show',JSON.stringify([fields.title.value,fields.category.value]));
    const s=await request('start');
    if(run===version){

@@ -983,3 +983,39 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .sidebar nav>.stream-tabs button:hover{background:#f1f4f1}
 .sidebar nav>.stream-tabs button[aria-pressed=true]{background:#eaf1eb;color:#173822;font-weight:650}
 .stream-bar .live-section-title{font-size:22px;letter-spacing:-.035em}
+
+.sidebar nav>.stream-tabs[hidden]{display:none}
+.sidebar nav>.live-fold{align-self:flex-end;display:grid;place-items:center;order:0;width:36px;height:36px;flex:none;margin:-43px 2px 3px 0;background:transparent;border:0;border-radius:9px;cursor:pointer;color:#344e3b;position:relative}
+.sidebar nav>.live-fold:hover{background:#dfeae1}
+.sidebar nav>.live-fold svg{width:16px;height:16px}
+.sidebar nav>.live-fold[aria-expanded=true] svg{transform:rotate(90deg)}
+
+.air-grid .series-stats{margin:6px 0 12px;font-size:12px}
+.series-description{font-size:13px;color:#516057;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.series-season{border-top:1px solid #e6ebe7}
+.series-season summary{display:flex;justify-content:space-between;align-items:center;cursor:pointer;min-height:44px;font-size:14px;font-weight:600;list-style:none}
+.series-season summary::-webkit-details-marker{display:none}
+.series-season summary::after{content:'';border:solid currentColor;border-width:0 1.5px 1.5px 0;width:7px;height:7px;transform:rotate(45deg);margin-right:5px}
+.series-season[open] summary::after{transform:rotate(225deg)}
+.series-entry{padding:4px 0 12px;font-size:13px}
+.series-entry span{font-size:12px;margin-top:4px}
+
+.channel-catalogue{width:min(510px,92vw);max-height:82dvh}
+.channel-catalogue>button{float:right;margin:0 0 8px 12px}
+.catalogue-content[aria-busy=true]{min-height:142px;background:#f1f4f1;border-radius:12px}
+.catalogue-content article{clear:both;margin-top:16px}
+.catalogue-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.catalogue-title h3{margin:0;font-size:16px;overflow-wrap:anywhere}
+.catalogue-title button{margin:0;flex:none}
+.catalogue-content article>span{margin-bottom:12px}
+.catalogue-content .series-entry{font-size:14px}
+.stream-bar .stream-channel{background:transparent;color:#264b32}
+@media(max-width:600px){.stream-bar .stream-follow{margin:0}.stream-bar .stream-channel{padding:8px 4px}}
+
+.edit-series label{display:grid;gap:6px;margin-top:16px;font-weight:600;font-size:14px}
+.edit-series :is(input,textarea){display:block;width:100%;min-width:0;font:inherit;border:1px solid #d5ddd6;padding:10px;border-radius:12px}
+.edit-series button:last-child{background:#1c2b22;color:#fff}
+.channel-catalogue img{display:block;width:100%;aspect-ratio:16/9;border-radius:12px}
+.air-grid article:has(.series-stats)>button{padding:9px 10px;font-size:13px;min-height:44px}
+.air-grid article:has(.series-stats)>button:first-of-type{background:#1c2b22;color:white}
+.air-grid article:has(.series-stats)>button:last-of-type{background:transparent}

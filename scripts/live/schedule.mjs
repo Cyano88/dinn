@@ -17,6 +17,10 @@ export function mountSchedule(form,loadShows,draft){
  const query=new URLSearchParams(location.search);
  let selected=query.get('episode');
  function reset(){
+  if(fields.season.disabled&&fields.season.selectedOptions[0]){
+   const option=fields.season.selectedOptions[0];option.textContent=option.dataset.original||option.textContent;
+  }
+  fields.season.disabled=false;
   delete form.dataset.eventId;delete form.dataset.revision;
   fields.title.readOnly=$('listingOption').disabled=false;
  }
@@ -37,6 +41,9 @@ export function mountSchedule(form,loadShows,draft){
    $('showId').value=event.showId;
    $('showId').dispatchEvent(new Event('change'));
    fields.title.value=event.title;
+   fields.season.value=String(event.season||1);fields.season.disabled=true;
+   if(fields.season.selectedOptions[0])fields.season.selectedOptions[0].dataset.original=fields.season.selectedOptions[0].textContent;
+   if(fields.season.selectedOptions[0])fields.season.selectedOptions[0].textContent='Season '+event.season+' · Episode '+event.episode;
    $('settings').elements.streamAudience.value=event.listed?'public':'link';
    $('listingOption').dispatchEvent(new Event('change'));
    fields.title.readOnly=$('listingOption').disabled=true;
@@ -74,7 +81,7 @@ export function mountSchedule(form,loadShows,draft){
    dialog.close();
    info.textContent='Episode cancelled.';
    $('goNow').focus({preventScroll:true});
-   await refresh();
+   await Promise.all([refresh(),loadShows()]);
   }catch(e){$('cancelError').textContent=e.message||'Could not cancel. Try again.'}
  };
  spin(remove,[keep]);
@@ -102,7 +109,7 @@ export function mountSchedule(form,loadShows,draft){
      }catch(e){if(e.name!=='AbortError')info.textContent='Open the show title to share its link.'}
     });
     spin(copy);
-    item.append(link,date,button('Set up stream',()=>mode(false,event)),copy,button('Reschedule',()=>mode(true,event)),cancel);
+    item.append(link,date,button('Prepare episode',()=>mode(false,event)),copy,button('Reschedule',()=>mode(true,event)),cancel);
     list.append(item);
     if(selected===event.id){selected=null;mode(false,event)}
    }
@@ -115,7 +122,7 @@ export function mountSchedule(form,loadShows,draft){
 
   try{
    const data=moving?{action:'move',id:moving.id,revision:moving.revision,starts}:
-    {action:'create',starts,showId:$('showId').value,title:fields.title.value,category:Number(fields.category.value),
+    {action:'create',starts,showId:$('showId').value,showName:fields.title.value,season:Number(fields.season.value||1),title:!fields.showId.value&&fields.pilot.value.trim()||fields.title.value,category:Number(fields.category.value),
     description:$('synopsis').value,listed:$('settings').elements.streamAudience.value==='public'};
    if(!moving)data.cover=await photo($('episodePhoto').files[0]);
    const result=await request(data);

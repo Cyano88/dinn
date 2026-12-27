@@ -9,8 +9,8 @@ async function body(req){
  try{return JSON.parse(Buffer.concat(chunks))}catch{return null}
 }
 const editing=new Set();
-export async function calendarRoute({req,res,path,site,post,shows,session,now,rooms,reject,profileFor}){
- const route=path.match(/^\/live\/shows\/([a-f0-9-]{36})(?:\/(cover|status))?$/);
+export async function calendarRoute({req,res,path,site,post,shows,replays,session,now,rooms,reject,profileFor}){
+ const route=path.match(/^\/live\/shows\/([a-f0-9-]{36})(?:\/(cover|status|catalogue|artwork))?$/);
  if(!route&&!['/live/program','/live/studio/schedule'].includes(path))return false;
  const send=(value,code=200,type='application/json')=>{
   res.writeHead(code,{'Content-Type':type});
@@ -24,17 +24,22 @@ export async function calendarRoute({req,res,path,site,post,shows,session,now,ro
    if(!post)return send({events:await store.mine(session.owner),archived:await store.archivedShows(session.owner),serverNow:now()});
    const data=await body(req);
    if(!data||typeof data!=='object'||data.token||data.launch)return send({error:'Check your show details.'},400);
+   if(data.action==='create'&&store.channel&&!await store.channel(session.owner))return send({error:'Create your channel first.'},409);
    if(data.listed&&!await profileFor(session.owner))return send({error:'Link your X profile to schedule a public show.'},403);
    if(session.until<=now())return send({error:'Reopen Creator Studio to reconnect.'},403);
    const owner=session.owner;
    if(editing.has(owner))return send({error:'Another update is in progress. Try again.'},409);
    editing.add(owner);
    try{
+    if(data.action==='edit-show'){
+     const ok=await store.editShow(owner,data);
+     return ok?send({ok}):send({error:'This show is unavailable.'},409);
+    }
     if(['archive','restore','discard'].includes(data.action)){
      if(rooms.starting(owner)||rooms.current(owner)?.showId===data.id)return send({error:'End the stream before removing this show.'},409);
      if(data.action==='discard'){
       const ok=await store.discard(owner,data.id);
-      return ok?send({ok}):send({error:'This show cannot be deleted. Refresh My shows.'},409);
+      return ok?send({ok}):send({error:'This show cannot be deleted. Refresh My channel.'},409);
      }
      const ok=await store.archive(owner,data.id,data.action==='archive');
      return ok?send({ok}):send({error:data.action==='restore'?'This show is no longer available to restore.':'Cancel upcoming episodes first.'},409);
@@ -51,6 +56,17 @@ export async function calendarRoute({req,res,path,site,post,shows,session,now,ro
    return send({upcoming,recent:recent.filter(e=>!rooms.activeEvent(e.id)),profiles});
   }
   const [,id,kind]=route;
+  if(kind==='catalogue'){
+   const channel=await store.publicCatalogue(id);
+   if(!channel){reject();return true}
+   if(replays)await replays(store,channel.shows,rooms.activeEvent,null,id).catch(()=>{});
+   return send(channel);
+  }
+  if(kind==='artwork'){
+   const bytes=await store.artwork(id,session?.until>now()?session.owner:null);
+   if(!bytes){reject();return true}
+   return send(Buffer.from(bytes),200,'image/jpeg');
+  }
   if(kind==='cover'){
    const data=await store.cover(id);
    if(!data){reject();return true}

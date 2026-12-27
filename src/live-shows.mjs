@@ -3,6 +3,9 @@ import {randomUUID} from 'node:crypto';
 
 // A show outlives any one broadcast. Never persist stream keys or private invite links.
 export const showSchema=`
+ CREATE TABLE IF NOT EXISTS dinn_twitch_links (
+  owner text PRIMARY KEY, twitch_id text UNIQUE NOT NULL, sealed text NOT NULL
+ );
  CREATE TABLE IF NOT EXISTS dinn_live_channels (
   owner text PRIMARY KEY, id uuid UNIQUE NOT NULL, name text NOT NULL,
   category integer NOT NULL, token text UNIQUE CHECK(token ~ '^0x[0-9a-f]{40}$')
@@ -25,6 +28,9 @@ export const showSchema=`
  CREATE INDEX IF NOT EXISTS dinn_live_archive_deadline ON dinn_live_shows(expires_at) WHERE archived;
  CREATE UNIQUE INDEX IF NOT EXISTS dinn_live_show_title
  ON dinn_live_shows(owner,lower(title));
+ CREATE TABLE IF NOT EXISTS dinn_live_channel_follows (
+  follower text NOT NULL, channel_id uuid REFERENCES dinn_live_channels(id), PRIMARY KEY(follower,channel_id)
+ );
  CREATE TABLE IF NOT EXISTS dinn_show_follows (follower text NOT NULL, show_id uuid NOT NULL REFERENCES dinn_live_shows(id), PRIMARY KEY(follower,show_id));`;
 
 // A show's episodes and social links are ephemeral. Channel and payout records are independent.
@@ -51,6 +57,18 @@ export function showStore(database,now=Date.now){
  }
  return {
   ...calendar(db,now),
+  async twitchLink(owner){
+   return (await (await db()).query('SELECT twitch_id AS id,sealed FROM dinn_twitch_links WHERE owner=$1',[owner])).rows[0];
+  },
+  async linkTwitch(owner,id,sealed,previous=null){
+   const sql=await db();
+   const result=previous?await sql.query('UPDATE dinn_twitch_links SET sealed=$3 WHERE owner=$1 AND twitch_id=$2 AND sealed=$4 RETURNING owner',[owner,id,sealed,previous]):
+    await sql.query('INSERT INTO dinn_twitch_links(owner,twitch_id,sealed) VALUES($1,$2,$3) ON CONFLICT(owner) DO UPDATE SET sealed=excluded.sealed WHERE dinn_twitch_links.twitch_id=excluded.twitch_id RETURNING owner',[owner,id,sealed]);
+   return !!result.rows.length;
+  },
+  async unlinkTwitch(owner,previous=null){
+   await (await db()).query('DELETE FROM dinn_twitch_links WHERE owner=$1 AND ($2::text IS NULL OR sealed=$2)',[owner,previous]);
+  },
   async channel(owner,settings){
    const sql=await db();
    if(!settings)return (await sql.query('SELECT id,name,category,token,description,pair,pair_address,launch_pending,viewer_vault,launch_hash FROM dinn_live_channels WHERE owner=$1',[owner])).rows[0]??null;

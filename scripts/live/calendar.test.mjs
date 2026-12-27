@@ -63,3 +63,43 @@ test('schedule routes gate writes, escape public metadata and keep unlisted show
  assert.match(html,/&lt;script&gt;/);
  assert.equal(JSON.parse((await call('/live/shows/'+id+'/status')).body).watch,null);
 });
+test('one channel has several shows, seasonal numbering, private episodes and independent follows',async()=>{
+ const db=new PGlite();
+ try{
+  const store=showStore(async()=>({query:(q,args)=>args?db.query(q,args):db.exec(q)}));
+  await db.exec('CREATE TABLE dinn_community_profiles(owner text,handle text,avatar text)');
+  const channel=await store.channel('host',{name:'Channel',category:0});
+  const base={action:'create',starts:Date.now()+3600000,category:0,listed:true,title:'Meet everyone',showName:'Pop the Balloon'};
+  const {showId}=await store.schedule('host',base);
+  await store.schedule('host',{...base,showId,title:'Final'});
+  await store.startEvent('host',{showId,title:'Reunion',season:2,listed:true,streamId:'451',broadcaster:'20'});
+  await store.schedule('host',{...base,season:2,showId,title:'Private',listed:false});
+  await assert.rejects(store.schedule('host',{...base,showId,season:4}));
+  const privateShow=await store.schedule('host',{...base,showName:'Secret',listed:false});
+  assert.equal(await store.publicCatalogue(privateShow.showId),null);
+  assert.deepEqual(await store.catalogue('other'),[]);
+  const all=await store.catalogue('host');
+  assert.equal(all.length,2);
+  assert.equal(all.find(s=>s.id===showId).episodes.length,4);
+  assert.equal(await store.editShow('other',{id:showId,description:'Changed'}),false);
+  assert(await store.editShow('host',{id:showId,description:'Weekly show'}));
+  const publicPage=await store.publicCatalogue(showId);
+  assert.equal(publicPage.shows[0].synopsis,'Weekly show');
+  assert.equal(publicPage.shows.length,1);
+  assert.equal(publicPage.shows[0].title,'Pop the Balloon');
+  assert.deepEqual(publicPage.shows[0].episodes.map(e=>[e.season,e.episode]),[[2,1],[1,2],[1,1]]);
+  assert(!JSON.stringify(publicPage).includes('Private'));
+  assert.equal(await store.followChannel('host',channel.id,true),false);
+  assert(await store.followChannel('viewer',channel.id,true));
+  assert.deepEqual((await store.followedChannels('viewer'))[0].shows,[showId]);
+  assert.equal((await store.recordings(null,showId))[0].stream_id,'451');
+  assert.equal((await store.recordings('other',null)).length,0);
+  const soon=await store.schedule('host',{...base,showId,starts:Date.now()+120000,title:'Next episode',season:2});
+  const alerts=()=>store.alerts('viewer',()=>false);
+  assert.deepEqual((await alerts()).alerts.map(a=>a.id),[soon.id]);
+  await store.remind('viewer',{id:soon.id,enabled:false});
+  assert.equal((await alerts()).alerts.length,0);
+  await store.followChannel('viewer',channel.id,false);
+  assert.deepEqual(await store.followedChannels('viewer'),[]);
+ }finally{await db.close()}
+});

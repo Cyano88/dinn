@@ -155,6 +155,8 @@ test('creator and viewer: reminder survives startup, disconnection and reconnect
   const start=await call('/live/twitch/start',{cookie,body:{}});
   const state=new URL(JSON.parse(start.body).url).searchParams.get('state');
   const linked=await call('/live/twitch/callback?code=demo&state='+state,{cookie:cookie+'; '+start.cookie});
+  assert.equal((await call('/live/studio/schedule',{cookie,body:{action:'create',title:'Test',starts:now+600000,category:0,listed:false}})).status,409);
+  await store.channel('host',{name:'Test channel',category:0});
   const alerts=()=>store.alerts('viewer',call.router.liveEvent,[],call.router.activeEvent);
   const read=async path=>JSON.parse((await call(path)).body);
   for(const listed of [false,true]){
@@ -245,4 +247,65 @@ test('studio suggests only verified options and protects saved pairs after token
   assert.equal((await save({description:'GPU tests'})).status,200);
   assert.equal((await store.channel('owner')).id,first.id);
  }finally{await db.close()}
+});
+
+test('hosted Twitch survives new browsers and restart, rotates expired grants and honours disconnect',async()=>{
+ const db=new PGlite();
+ try{
+  const store=showStore(async()=>({query:(q,args)=>args?db.query(q,args):db.exec(q)}));
+  const {twitchApi}=await import('./twitch.mjs');
+  let expired=false,renewed=0;
+  const instance=()=>twitchApi({site,base:'/live',links:async()=>store,env:{TWITCH_CLIENT_ID:'demo',TWITCH_CLIENT_SECRET:'secret'},request:async(url,opt)=>{
+   if(url.endsWith('/token')){
+    if(opt.body.get('grant_type')==='refresh_token'){
+     renewed++;assert.equal(opt.body.get('refresh_token'),'refresh-one');
+     return Response.json({access_token:'second',refresh_token:'refresh-two'});
+    }
+    return Response.json({access_token:'first',refresh_token:'refresh-one'});
+   }
+   if(url.endsWith('/validate')){
+    if(expired&&opt.headers.Authorization==='OAuth first')return new Response('',{status:401});
+    return Response.json({login:'tester',client_id:'demo',user_id:'42',expires_in:1200});
+   }
+   return Response.json({data:[]});
+  }});
+  let api=instance();
+  async function call(path,owner='alice',cookie=''){
+   const result={};
+   await api({url:'/twitch/'+path,method:['start','disconnect'].includes(path)?'POST':'GET',headers:{host:'dinnlabs.com',origin:site,cookie}},{
+    setHeader(k,v){if(k==='Set-Cookie')result.cookie=v.split(';')[0]},
+    writeHead(code,headers){result.code=code;result.location=headers.Location},
+    end(body){if(body)result.body=JSON.parse(body)}
+   },owner);
+   return result;
+  }
+  const start=await call('start');
+  const callback='callback?code=x&state='+new URL(start.body.url).searchParams.get('state');
+  assert.match((await call(callback,'bob',start.cookie)).location,/expired/);
+  assert.match((await call(callback,'alice',start.cookie)).location,/connected/);
+  assert(!JSON.stringify(await store.twitchLink('alice')).includes('refresh-one'));
+  api=instance();
+  assert.equal((await call('status','bob')).body.login,undefined);
+  assert.equal((await call('status')).body.login,'tester');
+  expired=true;api=instance();
+  const results=await Promise.all([call('status'),call('status')]);
+  assert(results.every(r=>r.body.login==='tester'));assert.equal(renewed,1);
+  await call('disconnect');api=instance();
+  assert.equal((await call('status')).body.login,undefined);
+ }finally{await db.close()}
+});
+
+test('replays require the matching public Twitch archive and never replace an active stream',async()=>{
+ const {twitchApi}=await import('./twitch.mjs');
+ const api=twitchApi({env:{TWITCH_CLIENT_ID:'demo',TWITCH_CLIENT_SECRET:'test'},request:async url=>{
+  if(url.endsWith('/token'))return Response.json({access_token:'demo',expires_in:3600});
+  return Response.json({data:[{id:'100',user_id:'20',stream_id:'1',type:'archive',viewable:'public'},
+   {id:'101',user_id:'20',stream_id:'2',type:'archive',viewable:'private'}]});
+ }});
+ const store={recordings:async()=>['1','2','3'].map(id=>({id,stream_id:id,broadcaster_id:'20'}))};
+ const episodes=['1','2','3'].map(id=>({id,state:'started'}));
+ await api.replays(store,[{episodes}],()=>true,'owner');
+ assert(episodes.every(e=>!e.replay));
+ await api.replays(store,[{episodes}],()=>false,'owner');
+ assert.deepEqual(episodes.map(e=>e.replay),['https://www.twitch.tv/videos/100',undefined,undefined]);
 });

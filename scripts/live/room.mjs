@@ -500,6 +500,8 @@ if(host){
  if(saved){try{open(JSON.parse(saved))}catch{ended()}}
  $('settings').addEventListener('room-start',async()=>{
   const data=Object.fromEntries(new FormData($('settings')));
+  if(!data.showId&&data.pilot?.trim()){data.showName=data.title;data.title=data.pilot.trim()}
+  delete data.pilot;
   if($('settings').dataset.eventId){
    data.eventId=$('settings').dataset.eventId;
    data.revision=Number($('settings').dataset.revision);

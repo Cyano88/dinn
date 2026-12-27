@@ -17,7 +17,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    if(path==='/live/directory')return fail?r.fulfill({status:503}):r.fulfill({json:{rooms:[{title:'Signal Studio',link:'/live/watch/#'+'a'.repeat(36),category:'AI',attendance:12,channel:'studio_test'}]}});
    if(path==='/live/')return r.fulfill({contentType:'text/html',body:'<main data-studio-boot><section id="channelDesk" aria-busy="true"></section></main>'});
    if(path==='/live/studio/shows')await holdShows;
-   if(path==='/live/studio/shows')return r.fulfill({json:{shows:[]}});
+   if(path==='/live/studio/shows')return r.fulfill({json:{channel:{name:'Signal Studio'},shows:[{id:'show1',title:'Pop the Balloon',followers:7,episodes:[2,1].map(season=>({season,episode:1,id:'e'+season,title:'Reunion',starts:Date.now(),listed:true,state:'started'}))}]}});
    if(path==='/live/studio/schedule'){
     if(r.request().method()==='POST'){
      assert.deepEqual(r.request().postDataJSON(),{action:'discard',id:'archive-test'+deleted});
@@ -26,7 +26,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
     return r.fulfill({json:{events:[],archived:entries.slice(deleted)}});
    }
    if(path==='/live/access')return r.fulfill({json:{allowed:true}});
-   if(path==='/live/program')return r.fulfill({json:{}});
+   if(path==='/live/program')return r.fulfill({json:{recent:[{id:'e',listed:true,showId:'abc',title:'Finale',state:'started',starts:Date.now()}]}});
+   if(path==='/live/shows/abc/catalogue')return r.fulfill({json:{id:'channel',name:'Signal Studio',shows:[{id:'abc',title:'Balloon',followers:4,episodes:[{season:1,episode:1,title:'Finale',id:'e',starts:Date.now()}]}]}});
    if(path==='/auth/entry.js')return r.fulfill({contentType:'application/javascript',body:'export const getAccessToken=async()=>1'});
    const file=path.startsWith('/scripts/live/')?path.slice(1):'public'+path;
    if(fs.existsSync(file)&&fs.statSync(file).isFile())return r.fulfill({path:file,...(/\.m?js$/.test(file)?{contentType:'application/javascript'}:{})});
@@ -60,7 +61,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    window.sidebar=document.querySelector('.sidebar');
    document.body.replaceChildren(root);root.hidden=false;
    root.style.height='100dvh';
-   window.show=mountLive(root,key=>window.route=key,async()=>({}),()=>null);
+   window.show=mountLive(root,key=>window.route=key,async(action,data)=>action==='show-follow'?{following:data.follow}:{ids:[],channels:[]},()=>null);
    await window.show(true);
   });
   await page.waitForSelector('.stream-card');
@@ -68,6 +69,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   assert(await camera.locator('svg').isVisible());
   assert.equal(await camera.getAttribute('title'),'Go live');
   await shot('discover');
+  await page.getByText('View channel',{exact:true}).click();
+  await page.locator('.channel-catalogue summary').click();
+  for(const scope of ['channel','show']){
+   await page.getByRole('button',{name:'Follow '+scope,exact:true}).click();
+   await page.getByRole('button',{name:'Unfollow '+scope,exact:true}).waitFor();
+  }
+  await shot('viewer-channel');
+  await page.locator('.channel-catalogue').getByText('Close').click();
   if(width===1440){
    await page.evaluate(async()=>{
     const {mountRail}=await import('/rail.js');
@@ -77,8 +86,12 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
     mountRail(window.sidebar.querySelector('nav'));
     window.show.positionTabs();
    });
-   const submenu=page.locator('.sidebar [data-view="live"] + .stream-tabs');
+   const submenu=page.locator('.sidebar [data-view="live"] + .live-fold + .stream-tabs');
    assert(await submenu.isVisible());
+   await page.getByRole('button',{name:'Collapse Dinn LIVE'}).click();
+   assert(!await submenu.isVisible());
+   assert(await page.locator('.stream-card').isVisible());
+   await page.getByRole('button',{name:'Expand Dinn LIVE'}).click();
    assert.equal(await page.locator('.stream-bar .stream-tabs').count(),0);
    await submenu.getByText('Following',{exact:true}).click();
    await page.waitForSelector('.live-section-title');
@@ -103,7 +116,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.locator('.stream-state button')[width===390?'tap':'click']();
   await page.waitForSelector('.stream-cover b');
   assert.equal(await page.locator('.stream-state').innerText(),'');
-  await page.getByText('My shows',{exact:true}).click();
+  await page.getByText('My channel',{exact:true}).click();
   await page.waitForSelector('.shows-loading');
   await shot('shows-loading');
   const before=await page.locator('.stream-state').boundingBox();
@@ -115,6 +128,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   assert.match(await page.locator('.archive-countdown').first().innerText(),/^Deletes in 48h/);
   assert.equal((await page.locator('.archived-shows button').first().boundingBox()).y,(await page.locator('.delete-show').first().boundingBox()).y);
   await shot('archive');
+  await page.locator('.series-season summary').first().click();
+  assert.equal(await page.locator('.series-season').count(),2);
+  assert(await page.locator('.series-entry').first().isVisible());
+  await shot('catalogue');
   await page.locator('.delete-show').first().click();
   await page.locator('dialog').getByText('Cancel').click();
   assert(!deleted);

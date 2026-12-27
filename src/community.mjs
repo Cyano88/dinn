@@ -102,14 +102,14 @@ export async function communityRequest(action,data,req,{db=database,verify=async
   const {liveEvent,activeEvent}=await import('./hosted-live.mjs');
   return creatorShows.alerts(owner,liveEvent,Array.isArray(data.read)?data.read.slice(0,50):[],activeEvent);
  }
- if(action==='show-following'){const shows=await creatorShows.followed(owner);return {ids:shows.map(s=>s.id),shows}}
+ if(action==='show-following'){const shows=await creatorShows.followed(owner);return {ids:shows.map(s=>s.id),shows,channels:await creatorShows.followedChannels(owner)}}
  if(action==='show-follow'){
   if(typeof data.id!=='string'||!uuid.test(data.id)||typeof data.follow!=='boolean')throw fail(400,'Choose a show.');
   if(data.follow){
    const {publicShow}=await import('./hosted-live.mjs');
-   if(!publicShow(data.id))throw fail(409,'This show is no longer live.');
+   if(data.scope!=='channel'&&!publicShow(data.id)&&!await creatorShows.publicCatalogue(data.id))throw fail(409,'This show is unavailable.');
   }
-  const following=await creatorShows.follow(owner,data.id,data.follow);
+  const following=data.scope==='channel'?await creatorShows.followChannel(owner,data.id,data.follow):await creatorShows.follow(owner,data.id,data.follow);
   if(data.follow&&!following)throw fail(409,'You already manage this show.');
   return {following};
  }

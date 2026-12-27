@@ -23,7 +23,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   if(!owner)return null;
   for(const r of rooms.values()){
    if(r.owner===owner&&r.until>now())return {key:r.admin,link:viewerOrigin+'/live/watch/#'+r.key,
-    showId:r.show.showId,showName:r.show.showName,category:r.category};
+    eventId:r.show.eventId,showId:r.show.showId,showName:r.show.showName,category:r.category};
   }
   return null;
  }
@@ -185,11 +185,15 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
       room.nextScan=0;
       room.moments=async()=>{monitor??=await host.moments(identity);return monitor()};
      }
-     const saved=await host.save({id:data.showId,title,category:data.category});
+     const season=Number(data.season||1);
+     const showName=clean(data.showName||title,58);
+     if(!showName||!Number.isInteger(season)||season<1||season>999||(!data.showId&&season!==1))return reply(400);
+     const saved=await host.save({id:data.showId,title:showName,category:data.category});
      if(!saved)return reply(409,{error:'Choose an existing show or use a different show name.'});
      if(!host.valid()||!room.readStatus.snapshot()||rooms.size>=10)return reply(409);
      if(host.startEvent){
-      const event=await host.startEvent({id:data.eventId,showId:saved.id,title,listed:room.listed,revision:data.revision});
+      const {streamId,broadcaster}=room.readStatus.snapshot();
+      const event=await host.startEvent({id:data.eventId,showId:saved.id,title,season,listed:room.listed,revision:data.revision,streamId,broadcaster});
       if(!event)return reply(409,{error:'Schedule changed. Reopen Studio before going live.'});
       room.show.eventId=event.id;
      }

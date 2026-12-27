@@ -8,6 +8,17 @@ export const calendarSchema=`
   listed boolean NOT NULL,cover bytea,revision integer NOT NULL DEFAULT 1,
   state text NOT NULL DEFAULT 'scheduled',updated bigint NOT NULL
  );
+ ALTER TABLE dinn_live_shows ADD COLUMN IF NOT EXISTS synopsis text NOT NULL DEFAULT '';
+ ALTER TABLE dinn_live_shows ADD COLUMN IF NOT EXISTS artwork bytea;
+ ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS stream_id text;
+ ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS broadcaster_id text;
+ ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS season integer NOT NULL DEFAULT 1;
+ ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS episode integer;
+ WITH numbered AS (
+  SELECT id,row_number() OVER(PARTITION BY show_id,season ORDER BY starts,id) AS num
+  FROM dinn_live_events WHERE state<>'cancelled'
+ ) UPDATE dinn_live_events e SET episode=n.num FROM numbered n WHERE e.id=n.id AND e.episode IS NULL;
+ CREATE UNIQUE INDEX IF NOT EXISTS dinn_live_episode_number ON dinn_live_events(show_id,season,episode) WHERE state<>'cancelled';
  CREATE INDEX IF NOT EXISTS dinn_live_event_time ON dinn_live_events(state,starts);
  CREATE INDEX IF NOT EXISTS dinn_live_event_show ON dinn_live_events(show_id);
  CREATE TABLE IF NOT EXISTS dinn_live_reminders(
@@ -18,7 +29,7 @@ const idPattern=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const valid=id=>typeof id==='string'&&idPattern.test(id);
 const grace=900000;
 const bad=message=>{throw Object.assign(Error(message),{status:400})};
-const fields=`e.id,e.title,e.description,e.starts,e.listed,e.state,e.revision,
+const fields=`e.id,e.season,e.episode,e.title,e.description,e.starts,e.listed,e.state,e.revision,
  e.cover IS NOT NULL AS cover,s.id AS "showId",s.title AS "showName",s.category,
  p.handle,p.avatar`;
 const join=` FROM dinn_live_events e JOIN dinn_live_shows s ON s.id=e.show_id
@@ -38,6 +49,63 @@ async function image(value){
 }
 export function calendar(db,now=Date.now){
  return {
+  async editShow(owner,{id,description,cover}){
+   if(!valid(id)||typeof description!=='string'||description.length>320)bad('Check the show description.');
+   const artwork=await image(cover);
+   const {rows}=await (await db()).query(`UPDATE dinn_live_shows SET synopsis=$3,artwork=coalesce($4,artwork)
+    WHERE id=$1 AND owner=$2 AND NOT archived RETURNING id`,[id,owner,description.trim(),artwork]);
+   return rows.length===1;
+  },
+  async artwork(id,owner){
+   if(!valid(id))return null;
+   return (await (await db()).query(`SELECT artwork FROM dinn_live_shows WHERE id=$1 AND NOT archived AND (owner=$2 OR
+     EXISTS (SELECT 1 FROM dinn_live_events WHERE show_id=$1 AND listed AND state<>'cancelled'))`,[id,owner])).rows[0]?.artwork;
+  },
+  async recordings(owner,showId){
+   if(!owner&&!valid(showId))return [];
+   const sql=await db();
+   return (await sql.query(`SELECT e.id,e.stream_id,e.broadcaster_id FROM dinn_live_events e
+    JOIN dinn_live_shows s ON s.id=e.show_id WHERE NOT s.archived AND e.stream_id IS NOT NULL AND e.state='started'
+    AND (s.owner=$1 OR ($1 IS NULL AND e.listed AND s.owner=(SELECT owner FROM dinn_live_shows WHERE id=$2 AND NOT archived)))
+    ORDER BY e.starts DESC LIMIT 100`,[owner,showId])).rows;
+  },
+  async publicCatalogue(showId){
+   if(!valid(showId))return null;
+   const {rows}=await (await db()).query(`SELECT c.owner,c.id,c.name,c.description,c.pair FROM dinn_live_channels c
+    JOIN dinn_live_shows s ON s.owner=c.owner WHERE s.id=$1 AND NOT s.archived AND EXISTS
+    (SELECT 1 FROM dinn_live_events WHERE show_id=s.id AND listed AND state<>'cancelled')`,[showId]);
+   if(!rows.length)return null;
+   const {owner,...channel}=rows[0];
+   const series=await this.catalogue(owner,true);
+   return {...channel,shows:series.filter(s=>s.episodes.length)};
+  },
+  async followChannel(viewer,id,follow){
+   if(!valid(id))return false;
+   const sql=await db();
+   if(!follow){await sql.query('DELETE FROM dinn_live_channel_follows WHERE follower=$1 AND channel_id=$2',[viewer,id]);return false}
+   const result=await sql.query(`INSERT INTO dinn_live_channel_follows(follower,channel_id)
+    SELECT $1,c.id FROM dinn_live_channels c WHERE c.id=$2 AND c.owner<>$1
+    AND EXISTS(SELECT 1 FROM dinn_live_shows s JOIN dinn_live_events e ON e.show_id=s.id
+     WHERE s.owner=c.owner AND NOT s.archived AND e.listed AND e.state<>'cancelled')
+    ON CONFLICT(follower,channel_id) DO UPDATE SET follower=EXCLUDED.follower RETURNING channel_id`,[viewer,id]);
+   return !!result.rows.length;
+  },
+  async followedChannels(viewer){
+   return (await (await db()).query(`SELECT c.id,c.name AS title,
+    ARRAY(SELECT s.id FROM dinn_live_shows s WHERE s.owner=c.owner AND NOT s.archived
+     AND EXISTS(SELECT 1 FROM dinn_live_events e WHERE e.show_id=s.id AND e.listed AND e.state<>'cancelled')) AS shows
+    FROM dinn_live_channel_follows f JOIN dinn_live_channels c ON c.id=f.channel_id WHERE f.follower=$1 ORDER BY c.name`,[viewer])).rows;
+  },
+  async catalogue(owner,publicOnly=false){
+   const sql=await db();
+   const {rows}=await sql.query(`SELECT s.id,s.title,s.category,s.synopsis,s.artwork IS NOT NULL AS artwork,
+    (SELECT count(*)::int FROM dinn_show_follows f WHERE f.show_id=s.id) AS followers,
+    coalesce((SELECT json_agg(json_build_object('id',e.id,'title',e.title,'season',e.season,'episode',e.episode,
+     'starts',e.starts,'listed',e.listed,'state',e.state,'cover',e.cover IS NOT NULL,'description',e.description)
+     ORDER BY e.season DESC,e.episode DESC) FROM dinn_live_events e WHERE e.show_id=s.id AND (NOT $2::boolean OR e.listed) AND e.state<>'cancelled'),'[]') AS episodes
+    FROM dinn_live_shows s WHERE s.owner=$1 AND NOT archived ORDER BY s.last_live DESC,s.id`,[owner,publicOnly]);
+   return rows.map(s=>({...s,categoryName:shows[s.category]?.category||'Other'}));
+  },
   async schedule(owner,data){
    const {action,id,revision,starts}=data;
    const sql=await db(),at=now();
@@ -51,19 +119,22 @@ export function calendar(db,now=Date.now){
     if(!result.rows.length)bad('This schedule changed. Reopen Studio to refresh.');
     return result.rows[0];
    }
-   const {showId,category,listed}=data;
+   const {showId,category,listed,season=1}=data;
+   if(!Number.isInteger(season)||season<1||season>999||(!showId&&season!==1))bad('Choose a valid season.');
    const title=typeof data.title==='string'?data.title.trim():'';
    const description=typeof data.description==='string'?data.description.trim():'';
    if(action!=='create'||!title||title.length>58||description.length>320||typeof listed!=='boolean'||
       !Number.isInteger(category)||!shows[category]||(showId&&!valid(showId)))bad('Check the show details.');
+   const showName=showId?title:typeof data.showName==='string'?data.showName.trim():title;
+   if(!showName||showName.length>58)bad('Check your show name.');
    const cover=await image(data.cover);
    if(starts<=now())bad('Choose a future date and time.');
-   const q=showId?'SELECT id FROM dinn_live_shows WHERE id=$1 AND owner=$2 AND category=$3 AND NOT archived':
+   const q=showId?'SELECT id FROM dinn_live_shows WHERE id=$1 AND owner=$2 AND category=$3 AND NOT archived AND $11::int<=COALESCE((SELECT max(season) FROM dinn_live_events WHERE show_id=$1 AND state<>\'cancelled\'),0)+1':
     'INSERT INTO dinn_live_shows(id,owner,category,title) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id';
    const result=await sql.query(`WITH target AS (${q})
-     INSERT INTO dinn_live_events(id,show_id,title,description,starts,listed,cover,updated)
-     SELECT $5,id,$4,$6,$7,$8,$9,$10 FROM target RETURNING id,show_id AS "showId"`,
-     [showId||randomUUID(),owner,category,title,randomUUID(),description,starts,listed,cover,at]);
+     INSERT INTO dinn_live_events(id,show_id,title,description,starts,listed,cover,updated,season,episode)
+     SELECT $5,id,coalesce($12::text,$4::text),$6,$7,$8,$9,$10,$11,COALESCE((SELECT max(episode) FROM dinn_live_events WHERE show_id=target.id AND season=$11 AND state<>'cancelled'),0)+1 FROM target ON CONFLICT DO NOTHING RETURNING id,show_id AS "showId"`,
+     [showId||randomUUID(),owner,category,showName,randomUUID(),description,starts,listed,cover,at,season,title]);
    if(!result.rows.length)bad('Choose your existing show or enter a new name.');
    return result.rows[0];
   },
@@ -95,36 +166,45 @@ export function calendar(db,now=Date.now){
    if(!valid(id))return null;
    return (await (await db()).query('SELECT cover FROM dinn_live_events WHERE id=$1',[id])).rows[0]?.cover;
   },
-  async startEvent(owner,{id,showId,title,listed,revision}){
-   if(!valid(showId))return null;
+  async startEvent(owner,{id,showId,title,listed,revision,season=1,streamId=null,broadcaster=null}){
+   if(!valid(showId)||!Number.isInteger(season)||season<1||season>999)return null;
    const sql=await db();
    if(!id){
-    return (await sql.query(`INSERT INTO dinn_live_events(id,show_id,title,description,starts,listed,updated,state)
-     SELECT $1,id,$2,'',$3,$4,$3,'started' FROM dinn_live_shows WHERE id=$5 AND owner=$6 AND NOT archived RETURNING id`,
-     [randomUUID(),title,now(),listed,showId,owner])).rows[0]??null;
+    return (await sql.query(`INSERT INTO dinn_live_events(id,show_id,title,description,starts,listed,updated,state,season,episode,stream_id,broadcaster_id)
+     SELECT $1,id,$2,'',$3,$4, $3,'started',$7,COALESCE((SELECT max(episode) FROM dinn_live_events WHERE show_id=$5 AND season=$7 AND state<>'cancelled'),0)+1,$8,$9
+     FROM dinn_live_shows WHERE id=$5 AND owner=$6 AND NOT archived
+     AND $7<=COALESCE((SELECT max(season) FROM dinn_live_events WHERE show_id=$5 AND state<>'cancelled'),0)+1 ON CONFLICT DO NOTHING RETURNING id`,
+     [randomUUID(),title,now(),listed,showId,owner,season,streamId,broadcaster])).rows[0]??null;
    }
    if(!valid(id)||!Number.isInteger(revision))return null;
-   return (await sql.query(`UPDATE dinn_live_events e SET state='started',updated=$1
+   return (await sql.query(`UPDATE dinn_live_events e SET state='started',updated=$1,stream_id=$8,broadcaster_id=$9
     FROM dinn_live_shows s WHERE e.show_id=s.id AND s.id=$2 AND s.owner=$3 AND NOT s.archived AND e.id=$4
     AND e.title=$5 AND e.listed=$6 AND e.revision=$7 AND e.state='scheduled' RETURNING e.id`,
-    [now(),showId,owner,id,title,listed,revision])).rows[0]??null;
+    [now(),showId,owner,id,title,listed,revision,streamId,broadcaster])).rows[0]??null;
   },
   async remind(viewer,{id,enabled}){
    if(!valid(id)||typeof enabled!=='boolean')bad('Choose a show.');
    const sql=await db();
-   if(!enabled)await sql.query('DELETE FROM dinn_live_reminders WHERE viewer=$1 AND event_id=$2',[viewer,id]);
+   if(!enabled)await sql.query(`INSERT INTO dinn_live_reminders(viewer,event_id,enrolled)
+    SELECT $1,id,-1 FROM dinn_live_events WHERE id=$2 AND state='scheduled'
+    ON CONFLICT(viewer,event_id) DO UPDATE SET enrolled=-1`,[viewer,id]);
    else{
     const result=await sql.query(`INSERT INTO dinn_live_reminders(viewer,event_id,enrolled)
      SELECT $1,id,revision FROM dinn_live_events WHERE id=$2 AND state='scheduled' AND starts>$3
-     ON CONFLICT(viewer,event_id) DO UPDATE SET viewer=EXCLUDED.viewer RETURNING event_id`,[viewer,id,now()-grace]);
+     ON CONFLICT(viewer,event_id) DO UPDATE SET enrolled=EXCLUDED.enrolled RETURNING event_id`,[viewer,id,now()-grace]);
     if(!result.rows.length)bad('This episode is no longer scheduled.');
    }
    return {enabled};
   },
   async alerts(viewer,live,read=[],active=()=>false){
    const sql=await db();
-   const rows=(await sql.query('SELECT '+fields+',r.enrolled,r.seen'+join+`JOIN dinn_live_reminders r ON r.event_id=e.id
-    WHERE r.viewer=$1 AND (e.starts>$2 OR e.updated>$2) ORDER BY e.starts`,[viewer,now()-7*86400000])).rows;
+   const rows=(await sql.query('SELECT '+fields+',coalesce(nullif(r.enrolled,0),e.revision) AS enrolled,r.seen'+join+`
+    LEFT JOIN dinn_live_reminders r ON r.event_id=e.id AND r.viewer=$1
+    WHERE NOT s.archived AND (e.starts>$2 OR e.updated>$2) AND (r.enrolled>0 OR
+     (coalesce(r.enrolled,0)=0 AND e.listed AND e.state<>'cancelled' AND (
+      EXISTS(SELECT 1 FROM dinn_show_follows WHERE follower=$1 AND show_id=s.id)
+      OR EXISTS(SELECT 1 FROM dinn_live_channel_follows f JOIN dinn_live_channels c ON c.id=f.channel_id WHERE f.follower=$1 AND c.owner=s.owner)
+     ))) ORDER BY e.starts`,[viewer,now()-7*86400000])).rows;
    const alerts=[],ids=[];
    for(const row of rows){
     const e=clean(row),left=e.starts-now();
@@ -135,12 +215,13 @@ export function calendar(db,now=Date.now){
     if(!ids.includes(e.id))ids.push(e.id);
     const stamp=e.id+'-'+e.revision+'-'+kind;
     if(e.seen!==stamp&&read.includes(stamp)){
-     await sql.query('UPDATE dinn_live_reminders SET seen=$1 WHERE viewer=$2 AND event_id=$3',[stamp,viewer,e.id]);
+     await sql.query('INSERT INTO dinn_live_reminders(seen,viewer,event_id,enrolled) VALUES($1,$2,$3,0) ON CONFLICT(viewer,event_id) DO UPDATE SET seen=EXCLUDED.seen',[stamp,viewer,e.id]);
      e.seen=stamp;
     }
     alerts.push({id:e.id,title:e.title,starts:e.starts,kind,stamp,unread:e.seen!==stamp});
    }
-   return {ids,alerts};
+   const subscribed=(await sql.query('SELECT EXISTS(SELECT 1 FROM dinn_live_channel_follows WHERE follower=$1 UNION ALL SELECT 1 FROM dinn_show_follows WHERE follower=$1) AS enabled',[viewer])).rows[0].enabled;
+   return {ids,alerts,subscribed};
   }
  };
 }

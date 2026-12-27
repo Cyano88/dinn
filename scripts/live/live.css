@@ -790,3 +790,11 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
  .topicsToggle[aria-expanded=false]+.topicFeed,.topicFeed .topicHeading h2{display:none}
  #studio .topicFeed .topicHeading{margin-top:0}
 }
+
+#studio .channelTitle .channelGenre{display:inline-flex;align-items:center;white-space:nowrap;background:#eaf1eb;color:#355541;padding:4px 9px;border-radius:999px;font-size:12px;font-weight:600}
+#studio .channelTitle{flex-wrap:wrap;gap:8px}
+#studio .channelMeta:empty{display:none}
+#studio .channelMeta .savedPair{display:inline-flex;align-items:center;gap:5px}
+
+#studio .channelTitle .channelGenre{margin-left:2px}
+#studio .channelEdit .channelControls:has(button:first-child[hidden]) button.primary{margin-left:auto}
