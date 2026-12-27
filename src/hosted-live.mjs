@@ -16,11 +16,11 @@ async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
 }
-export function liveRouter({suggestPairs,verify=liveOperatorId,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
+export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
  const configured=new URL(env.DINN_PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://dinnlabs.com');
  if(configured.protocol!=='https:'||configured.username||configured.password)throw Error('LIVE requires an HTTPS public URL.');
  const site=configured.origin;
- const topics=topicsService();
+ const topics=topicsService(undefined,undefined,Date.now,undefined,scanner);
  const suggestions=suggestPairs??pairService(topics.markets,{env,now});
  const sessions=new Map();
  const twitch=twitchApi({env,request,now,site,base:'/live'});
@@ -221,7 +221,8 @@ export function liveRouter({suggestPairs,verify=liveOperatorId,profileFor=public
  };
  return route;
 }
-let active;
+let active,scanner;
+export function useScanner(service){scanner=service}
 export const activeEvent=id=>active?.activeEvent(id)===true;
 export const liveEvent=id=>active?.liveEvent(id)||null;
 export const publicShow=id=>active?.publicShow(id)===true;
@@ -230,6 +231,6 @@ export function hostedGiftRequest(...args){
  return active.review(...args);
 }
 export function hostedLive(req,res){
- active??=liveRouter();
+ active??=liveRouter({scanner});
  return active(req,res);
 }

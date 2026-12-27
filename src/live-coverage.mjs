@@ -21,16 +21,31 @@ export async function netflixCharts(now,request=fetch){
 
 const categoryTerms=[
  /\b(dating|romance|relationship|wedding|reality|couples?|love|marriage)\b/i,
- /\b(game|gaming|games|xbox|playstation|geforce|esports|steam|minecraft|halo|fortnite)\b/i,
- /\b(android|pixel|iphone|macbook|windows|device|laptop)\b/i,
+ /\b(game|gaming|games|xbox|playstation|geforce|esports|gta|rockstar|nintendo|gamers?|console|game pass|geforce|rtx|gta|forza|gaming|dlss|steam|minecraft|halo|fortnite)\b/i,
+ /\b(android|pixel|iphone|macbook|windows|devices?|laptops?|ipad|ios|macos|airpods|apple watch|smartphones?|siri|apple intelligence|surface)\b/i,
  /\b(AI|artificial intelligence|models?|chips?|gemini|gpu|copilot|robotics|data centers?)\b/i,
  /\b(matches|sports?|leagues?|nba|nfl|football|world cup|soccer|boxing|playoffs|wwe)\b/i,
  /\b(ev|car|cars|vehicle|robotaxi|autopilot|driving|model [ysx3])\b/i,
  /\b(thrillers?|series|premiere|murder|top 10|horror|season|finale|film|movies?|trailer|drama|shows?|streaming)\b/i,
- /\b(bitcoin|crypto|btc|ethereum)\b/i,
+ /\b(bitcoin|crypto|btc|ethereum|usdc|stablecoins?|blockchain)\b/i,
  /\b(rocket|space|spacex|orbit|starship|starlink|satellites?)\b/i
 ];
-export function programStories(stories,category){
+export function validStory(a){
+ const title=a.title?.trim()||'';
+ if(!title||/\b(best deals|shopping deals|discount|coupon|save \$|lowest price|price drop|buy now|gift guide|stock to buy)\b/i.test(title)||/^(?:watch |new & used|design your |access denied|just a moment|page not found|sign in|forbidden|attention required)|\b(forums?|interactive (?:stock )?chart|free download|download and install|support center|stock quote|price, news, quote|option chain|stock price, news|app store)\b|微软应用商店|官方下载|[A-Z]{1,6}\d{6}[CP]\d{8}|(?:\b[A-Z.]{1,6},\s*){3}/i.test(title))return false;
+ return !/\b(prediction:|should you buy|stocks? to buy|is it time to buy|buy or sell|best .* stocks? to buy)\b/i.test(title);
+}
+export function programStories(stories,category,{strict=false,now=Date.now()}={}){
+ if(strict)stories=stories.filter(a=>a.week||(validStory(a)&&categoryTerms[category]?.test(a.title)));
+ const sources=new Map();
+ for(const a of stories){
+  const id=a.title.toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(!sources.has(id))sources.set(id,new Set());
+  if(a.source)sources.get(id).add(a.source);
+ }
+ const weight=a=>Math.min(12,Math.max(0,sources.get(a.title.toLowerCase().replace(/[^a-z0-9]/g,'')).size-1)*6)+Math.max(0,96-(now-Date.parse(a.publishedAt))/3600000)+(a.kind==='issuer-announcement'?8:0)+(a.priority||0);
+ if(strict)stories.sort((a,b)=>weight(b)-weight(a));
+
  const relevant=stories.filter(a=>categoryTerms[category]?.test(a.title));
  const lead=new Map();
  for(const a of [...relevant,...stories])if(!lead.has(a.symbol))lead.set(a.symbol,a);
@@ -46,10 +61,12 @@ export function programStories(stories,category){
    if(first.length===3)break;
   }
  }
- const seen=new Set();
+ const seen=new Set(),topics=[];
  return [...first,...lead.values(),...relevant,...stories].filter(a=>{
   const key=a.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ');
   if(seen.has(key))return false;
-  seen.add(key);return true;
+  const words=new Set(key.split(' ').filter(w=>w.length>3));
+  if(strict&&words.size>=5&&topics.some(other=>[...words].filter(w=>other.has(w)).length>=.75*Math.max(words.size,other.size)))return false;
+  topics.push(words);seen.add(key);return true;
  });
 }

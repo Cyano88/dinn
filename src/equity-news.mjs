@@ -1,4 +1,6 @@
 ﻿const publishers={
+ 'macrumors.com':'MacRumors','9to5mac.com':'9to5Mac','windowscentral.com':'Windows Central',
+ 'news.xbox.com':'Xbox Wire','pcgamer.com':'PC Gamer','androidauthority.com':'Android Authority',
  'fool.com':'The Motley Fool',
  'deadline.com':'Deadline','whats-on-netflix.com':"What's on Netflix",'indiewire.com':'IndieWire',
  'sportspro.com':'SportsPro','space.com':'Space.com','gamesradar.com':'GamesRadar+',

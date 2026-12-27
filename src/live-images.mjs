@@ -1,5 +1,8 @@
 // Only approved image hosts. Never fetch arbitrary article or image URLs on the server.
 const images={
+ '9to5mac.com':['9to5mac.com','i0.wp.com'],'www.macrumors.com':['images.macrumors.com'],
+ 'news.xbox.com':['news.xbox.com','xboxwire.thesourcemediaassets.com'],
+ 'www.pcgamer.com':['cdn.mos.cms.futurecdn.net'],'www.windowscentral.com':['cdn.mos.cms.futurecdn.net'],
  'deadline.com':['deadline.com'], 'variety.com':['variety.com'],
  'www.whats-on-netflix.com':['www.whats-on-netflix.com'],
  'www.hollywoodreporter.com':['www.hollywoodreporter.com'],

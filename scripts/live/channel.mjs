@@ -97,7 +97,7 @@ function storyCard(item,prepare){
  research.hidden=!frame?.researchStock;
  actions.append(research,button('Set up stream',()=>prepare(item)));
  face.append(cover,meta,source,title,reveal);
- const question=node('strong','',item.week||item.kind==='entertainment-news'?'Would your audience watch this?':'What could this mean for '+item.symbol.slice(0,-1)+'?');
+ const question=node('strong','',item.question||(item.week||item.kind==='entertainment-news'?'Would your audience watch this?':'What could this mean for '+item.symbol.slice(0,-1)+'?'));
  back.append(close,node('p','storyContext',item.title),question,node('span','byline','Check the sources or use this headline as a show title.'),actions);
  back.inert=true;
  function flip(active){
@@ -252,22 +252,39 @@ export function mountChannel(root,prepare){
    feed.setAttribute('aria-busy','true');
   }
   try{
-   const {stories,markets,headlines}=await request('topics');
+   const {stories,markets,headlines,coverage,checkedAt}=await request('topics');
    if(id!==version)return;
    const current=feed.querySelector('.marketWrap');
    if(quiet&&current)updatePrices(current,markets);
    if(quiet&&(feed.matches(':focus-within,:hover')||feed.querySelector('.open,.paused')))return;
-   const key=JSON.stringify([markets.map(m=>m.symbol),stories,headlines]);
+   const status=coverage==='offline'?'Sources unavailable':coverage==='partial'?'Some sources unavailable':'';
+   const stamp=checkedAt?'Last checked '+new Date(checkedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
+   const detail=[status,stamp].filter(Boolean).join(' · ');
+   const currentStatus=feed.querySelector('.sourceState');
+   if(currentStatus)currentStatus.textContent=detail;
+   const key=JSON.stringify([markets.map(m=>[m.symbol,m.pairListed]),stories,headlines,coverage]);
    if(quiet&&key===signature&&!feed.querySelector('.topicError'))return;
    signature=key;
    const grid=node('div','topicGrid');
    grid.dataset.count=String(stories.length);
    for(const item of stories)grid.append(storyCard(item,topic=>prepare(topic,channel.category)));
-   heading.append(node('span','','Latest coverage · '+shows[channel.category].category));
+   const frame=window.frameElement;
+   if(markets.length&&frame?.researchStock){
+    const picker=node('select','researchPicker');
+    picker.setAttribute('aria-label','Research a stock in Dinn Chat');
+    picker.add(new Option('Research a stock',''));
+    for(const {symbol,pairListed} of markets){
+     const company=descriptions[symbol]?.[0];
+     picker.add(new Option((company?company+' · ':'')+symbol+(pairListed===false?' (research only)':''),symbol));
+    }
+    picker.onchange=()=>{const symbol=picker.value;picker.value='';if(symbol)frame.researchStock(symbol)};
+    heading.append(picker);
+   }
+   heading.append(node('small','sourceState',detail));
    const rail=markets.some(m=>m.quote)||stories.length?ticker(markets,headlines||stories):null;
    if(!stories.length){
     grid.className='topicEmpty';
-    grid.append(node('span','',markets.length?'No recent coverage. Start with your own topic.':'No verified stock pair available for this category.'));
+    grid.append(node('span','',coverage==='offline'?'News unavailable. Dinn will retry automatically.':markets.length?'No recent stories match this specialty.':'No verified stock pair available for this category.'));
    }
    feed.replaceChildren(heading,...(rail?[rail]:[]),grid);
   }catch{

@@ -1,4 +1,5 @@
-import {hostedLive} from './src/hosted-live.mjs';
+import {startScanner} from './src/studio-scanner.mjs';
+import {hostedLive,useScanner} from './src/hosted-live.mjs';
 import {chatEnabled,chatPass} from './src/live-chat.mjs';
 import {walletSwapEstimate} from './src/robinhood-routes.mjs';
 import {policyLinks,publishedPolicies} from './src/policy-release.mjs';
@@ -368,7 +369,7 @@ if(isHosted && process.env.DATABASE_URL){
  setInterval(refresh,10*60_000).unref();
 }
 const stopSantaSync=startSantaInboxSync();
-server.listen(port,host,()=>{console.log(`Dinn preview: http://${host}:${port}`);void startNearWorker();});
+server.listen(port,host,()=>{console.log(`Dinn preview: http://${host}:${port}`);void startNearWorker();useScanner(startScanner());});
 for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{
  stopSantaSync();
  clearInterval(nearWorkerTimer);

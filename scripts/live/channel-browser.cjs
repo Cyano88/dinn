@@ -41,9 +41,9 @@ const fs=require('fs'),assert=require('node:assert/strict');
   if(path.endsWith('/topics')){
    if(mode==='error')return r.fulfill({status:503});
    if(mode==='slow')await new Promise(resolve=>setTimeout(resolve,1500));
-   const markets=['NVDAc','GOOGLc','MSFTc'].map((symbol,i)=>({symbol,quote:{price:150+i,change:i-0.6,at:Date.now()}}));
+   const markets=['NVDAc','GOOGLc','MSFTc','AAPLc'].map((symbol,i)=>({symbol,pairListed:symbol!=='AAPLc',quote:{price:150+i,change:i-0.6,at:Date.now()}}));
    const stories=['Nvidia previews a new generation of chips for AI developers and explains how the launch will change the way they build their next generation of products','How Google is bringing its latest model to mobile devices','Microsoft outlines plans for cloud infrastructure'].map((title,i)=>({title,symbol:markets[i].symbol,url:'https://example.org/',source:'Test newsroom',image:i===1?'/missing-photo.jpg':undefined,publishedAt:Date.now()}));
-   return json(mode==='none'?{stories:[],markets:[]}:{stories,markets});
+   return json(mode==='none'?{stories:[],markets:[]}:{stories,markets,checkedAt:Date.now(),coverage:'partial'});
   }
   if(path==='/live/player.html')return r.fulfill({contentType:'text/html',body:'<body style="background:#18201c;color:white">Playback fixture</body>'});
   if(path==='/live/directory')return json({rooms:[]});
@@ -74,7 +74,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await f.locator('.otherPairs button').first().click();await shot('pair');
  assert.equal(await f.locator('.pairInfo strong').innerText(),'NVIDIA · NVDAc');
  mode='slow';await f.click('.channelEdit button.primary');await f.waitForSelector('.loadingTopics');await shot('loading');
- await f.waitForSelector('.topicInner');await f.waitForFunction(()=>document.querySelectorAll('.topicFeed .stockMark img').length===12&&[...document.querySelectorAll('.topicFeed .stockMark img')].every(img=>img.naturalWidth>0));
+ await f.waitForSelector('.topicInner');await f.waitForFunction(()=>document.querySelectorAll('.topicFeed .stockMark img').length===14&&[...document.querySelectorAll('.topicFeed .stockMark img')].every(img=>img.naturalWidth>0));
  assert.equal(channel.pairAddress,'0x'+'1'.repeat(40));await shot('studio');
  assert.match(await f.locator('.marketGroup').first().innerText(),/NVDAc.*150\.00.*0\.60%.*0\.91.*Nvidia/s);
  if(width===1440){
@@ -84,6 +84,9 @@ const fs=require('fs'),assert=require('node:assert/strict');
  }
  await f.locator('.topicMeta .stockMark img').first().evaluate(el=>el.dispatchEvent(new Event('error')));
  assert.equal(await f.locator('.topicMeta .stockMark').first().innerText(),'N');
+ await f.selectOption('.researchPicker','AAPLc');
+ assert.equal(await p.evaluate(()=>window.chosen),'AAPLc');
+ assert.match(await f.locator('.sourceState').innerText(),/Some sources unavailable/);
  const tape=f.locator('.marketLine');
  await f.locator('.marketRail').focus();
  assert.equal(await tape.evaluate(el=>getComputedStyle(el).animationPlayState),'paused');

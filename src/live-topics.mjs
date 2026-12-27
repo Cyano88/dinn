@@ -33,7 +33,7 @@ export async function tokenMoves(stocks,now=Date.now,request=fetch){
  return moves;
 }
 
-export function topicsService(options=baseStockOptions,read=studioNews,now=Date.now,prices=tokenMoves){
+export function topicsService(options=baseStockOptions,read=studioNews,now=Date.now,prices=tokenMoves,scanner=null){
  const cache=new Map();
  function shared(key,load,ttl=300000){
   const entry=cache.get(key);
@@ -49,40 +49,53 @@ export function topicsService(options=baseStockOptions,read=studioNews,now=Date.
  }
  async function markets(category){
   if(!Number.isInteger(category)||!pairs[category])throw Error('Unknown category');
-  const stocks=await shared('registry',async()=>{
+  const {stocks,coinbaseRegistry=[]}=await shared('registry',async()=>{
    const data=await options({signal:AbortSignal.timeout(9000)});
-   if(!data.stocks.some(s=>s.coinbase))throw Error('Pair list unavailable');
-   return data.stocks;
+   if(!data.coinbaseRegistry?.length&&!data.stocks.some(s=>s.coinbase))throw Error('Pair list unavailable');
+   return data;
   });
   const supported=pairs[category].filter(symbol=>stocks.some(s=>(s.symbol===symbol||s.symbol===symbol.slice(0,-1))&&
    s.bankrPairSupported&&s.coinbase?.symbol===symbol&&s.coinbase.address===s.address&&
    !s.liquidityAdvisory?.illiquid&&!s.coinbase.pausedFeatures?.length));
   const tracked=stocks.filter(s=>s.bankrPairSupported&&s.coinbase?.address===s.address&&pairs.flat().includes(s.coinbase?.symbol));
-  const batch=shared('markets:'+tracked.map(s=>s.address).sort().join(','),()=>prices(tracked,now),58000).catch(()=>new Map());
-  return {supported,tracked,batch};
+  const research=coinbaseRegistry.filter(s=>pairs.flat().includes(s.symbol));
+  const assets=research.length?research:tracked;
+  const batch=shared('markets:'+assets.map(s=>s.address).sort().join(','),()=>prices(assets,now),58000).catch(()=>new Map());
+  return {supported,tracked,batch,research};
  }
  async function topics(category){
-  const {supported,tracked,batch}=await markets(category);
-  const chart=category===6&&supported.includes('NFLXc')&&read===studioNews?
-   shared('chart',()=>netflixCharts(now())).catch(()=>[]):[];
-  const rows=await Promise.all(supported.map(async symbol=>{
-   const result=await shared(symbol,()=>read(symbol,{headlinesOnly:true})).catch(()=>null);
-   const address=tracked.find(s=>s.coinbase.symbol===symbol)?.address;
-   return {symbol,quote:(await batch).get(address)||null,
+  const {supported,tracked,batch,research}=await markets(category);
+  const symbols=research.length?pairs[category].filter(symbol=>research.some(s=>s.symbol===symbol)):supported;
+  const snapshot=scanner?.snapshot();
+  const picks=new Map(snapshot?.picks?.map(p=>[p.url,p]));
+  const time=now();
+
+  const chart=category===6&&symbols.includes('NFLXc')&&read===studioNews?
+   (snapshot?snapshot.chart.filter(a=>time-Date.parse(a.publishedAt)<=11*86400000):shared('chart',()=>netflixCharts(time),21600000).catch(()=>[])):[];
+  const rows=await Promise.all(symbols.map(async symbol=>{
+   const result=snapshot?.rows[symbol]??await shared(symbol,async()=>{
+    const result=await read(symbol,{headlinesOnly:true});
+    if(result?.feeds&&!result.feeds.some(f=>f.ok))throw Error('No sources');
+    return result;
+   },read===studioNews?120000:300000).catch(()=>null);
+   const address=research.find(s=>s.symbol===symbol)?.address||tracked.find(s=>s.coinbase.symbol===symbol)?.address;
+   return {symbol,failed:!result||!!result.failed,partial:!!result?.partial,checked:result?.checked,quote:(await batch).get(address)||null,
     articles:(result?.recentArticles||[]).filter(a=>a.title?.trim().length>=12&&!/^(?:access denied|just a moment|request blocked|sign in to|page not found|enable javascript|forbidden|please verify|attention required)\b/i.test(a.title.trim())&&a.url.startsWith('https://')&&Date.parse(a.publishedAt)<=now()&&Date.parse(a.publishedAt)>now()-4*86400000)
-     .map(({title,url,publishedAt,source,image,kind})=>({symbol,title,url,publishedAt,source,image,kind}))};
+     .map(({title,url,publishedAt,source,image,kind})=>({symbol,title,url,publishedAt,source,image,kind,priority:picks.get(url)?.priority,question:picks.get(url)?.question}))};
   }));
-  if(supported.length&&!rows.some(r=>r.quote||r.articles.length)&&!(await chart).length&&read===studioNews)throw Error('Coverage temporarily unavailable');
+  if(symbols.length&&!rows.some(r=>r.quote||r.articles.length)&&!(await chart).length&&read===studioNews)throw Error('Coverage temporarily unavailable');
   const seen=new Set();
   const stories=rows.flatMap(r=>r.articles).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt))
-   .filter(a=>{if(seen.has(a.url)||seen.has(a.title))return false;seen.add(a.url);seen.add(a.title);return true});
-  const ranked=programStories([...await chart,...stories],category);
+   .filter(a=>{if(seen.has(a.url))return false;seen.add(a.url);return true});
+  const ranked=programStories([...await chart,...stories],category,{strict:read===studioNews,now:time});
   const cards=await Promise.all(ranked.slice(0,3).map(async item=>{
    if(item.image||item.week||read!==studioNews)return item;
    const image=await shared(item.url,()=>articleImage(item.url)).catch(()=>null);
    return {...item,image};
   }));
-  return {markets:rows.map(({symbol,quote})=>({symbol,quote})),stories:cards,
+  return {coverage:rows.length&&rows.every(r=>r.failed)?'offline':rows.some(r=>r.failed||r.partial)?'partial':'ok',
+   checkedAt:rows.length&&rows.every(r=>r.checked)?Math.min(...rows.map(r=>r.checked)):null,
+   markets:rows.map(({symbol,quote})=>({symbol,quote,pairListed:supported.includes(symbol)})),stories:cards,
    headlines:ranked.slice(0,8).map(({symbol,title,publishedAt,source})=>({symbol,title,publishedAt,source}))};
  }
  return Object.assign(topics,{markets});

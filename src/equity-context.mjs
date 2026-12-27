@@ -49,24 +49,35 @@ async function readEvidence(ticker,{fetchImpl,env,now,headlinesOnly,feedsOnly=fa
  const feeds=[['Market coverage','https://feeds.finance.yahoo.com/rss/2.0/headline?s='+ticker+'&region=US&lang=en-US']];
  if(ticker==='NVDA')feeds.unshift(['NVIDIA newsroom','https://nvidianews.nvidia.com/releases.xml']);
  feeds.push(...newsFeeds(ticker,equities[ticker][0]));
+ const specialist={
+  AAPL:[['MacRumors','https://feeds.macrumors.com/MacRumors-Front'],['9to5Mac','https://9to5mac.com/feed/']],
+  MSFT:[['Windows Central','https://www.windowscentral.com/feeds.xml'],['Xbox Wire','https://news.xbox.com/en-us/feed/']],
+  GOOGL:[['Android Authority','https://www.androidauthority.com/feed/']]
+ };
+ if(feedsOnly){
+  feeds.push(...(specialist[ticker]||[]));
+  if(['TTWO','NVDA','AMD','MSFT'].includes(ticker))feeds.push(['PC Gamer','https://www.pcgamer.com/rss/']);
+ }
+ const product={AAPL:/\b(iphone|macbook|ios|apple|airpods|ipad|macos|siri)\b/i,MSFT:/\b(xbox|windows|surface|game pass|minecraft|forza|halo)\b/i,
+  GOOGL:/\b(android|pixel|gemini|youtube)\b/i,NVDA:/\b(geforce|rtx|dlss)\b/i,AMD:/\b(radeon|ryzen)\b/i,TTWO:/\b(rockstar games|gta|grand theft auto|red dead redemption)\b/i};
  async function loadRss(url){
   const body=await get(url);
   if(!/<(?:rss|item|feed|entry)(?:\s|>)/i.test(body))throw Error('Invalid feed');
   return body;
  }
- function rss(url){
+ function rss(url,fast){
   if(fetchImpl!==fetch)return loadRss(url);
   const cached=feedReads.get(url);
   if(cached&&now<cached.expires)return cached.request;
   const request=loadRss(url).catch(error=>{
    const entry=feedReads.get(url);
-   if(entry?.request===request)entry.expires=Date.now()+15000;
+   if(entry?.request===request)entry.expires=Date.now()+30000;
    throw error;
   });
-  feedReads.set(url,{expires:now+300000,request});
+  feedReads.set(url,{expires:now+(fast?120000:300000),request});
   return request;
  }
- const [chart,filings,...news]=await Promise.allSettled([feedsOnly?null:get('https://query1.finance.yahoo.com/v8/finance/chart/'+ticker+'?range=1d&interval=5m',true),feedsOnly?[]:get(filingsUrl(ticker),true).then(data=>filingsArticles(data,ticker,now)),...feeds.map(([,url])=>rss(url))]);
+ const [chart,filings,...news]=await Promise.allSettled([feedsOnly?null:get('https://query1.finance.yahoo.com/v8/finance/chart/'+ticker+'?range=1d&interval=5m',true),feedsOnly?[]:get(filingsUrl(ticker),true).then(data=>filingsArticles(data,ticker,now)),...feeds.map(([name,url])=>rss(url,['Market coverage','Google News'].includes(name)))]);
  const meta=chart.status==='fulfilled'?chart.value?.chart?.result?.[0]?.meta:null;
  const observed=meta?.regularMarketTime*1000;
  const quote=meta?.symbol===ticker&&meta.currency==='USD'&&meta.instrumentType==='EQUITY'&&Number.isFinite(meta.regularMarketPrice)&&meta.regularMarketPrice>0&&Number.isFinite(meta.chartPreviousClose)&&meta.chartPreviousClose>0&&observed<=now+60000&&now-observed<5*day?
@@ -92,7 +103,10 @@ async function readEvidence(ticker,{fetchImpl,env,now,headlinesOnly,feedsOnly=fa
    if((feed==='Issuer search'||direct)&&!issuer)continue;
    if(/\b(?:put|call)\s*\([A-Z]{1,6}\d{6}[CP]\d+\)/i.test(title))continue;
    const tagged=feeds[i][2]==='tag'&&outlet(url)===feed;
-   if((indexed||!issuer)&&!tagged&&!mentionsStock(title,ticker))continue;
+   const matchedProduct=feedsOnly&&!indexed&&outlet(url)===feed&&product[ticker]?.test(title);
+   if((indexed||!issuer)&&!tagged&&!matchedProduct&&!mentionsStock(title,ticker))continue;
+   // Indexed issuer domains also contain shops, support pages and forums.
+   if(feedsOnly&&indexed&&issuer&&!/\b(launch(?:es|ed)?|announce[sd]?|releases?|reveals?|updates?|unveils?|introduces?|trailer|premiere|scores|wins|new features|earnings|results|partnership|expands|coming to|season \d+)\b/i.test(title))continue;
    if(atom&&!url.startsWith('https://www.apple.com/newsroom/'))continue;
    let publisher=feed,excerpt='';
    if(indexed){
@@ -107,7 +121,7 @@ async function readEvidence(ticker,{fetchImpl,env,now,headlinesOnly,feedsOnly=fa
 
   }
  }
- if(feedsOnly)return {recentArticles:diverseArticles(articles,30)};
+ if(feedsOnly)return {recentArticles:diverseArticles(articles,30),feeds:feeds.map(([name,url],i)=>({name,host:new URL(url).hostname,ok:news[i].status==='fulfilled'}))};
  if(filings.status==='fulfilled')articles.push(...filings.value);
  // A headline can contextualize only a move in the same session window.
  const inSession=articles.filter(a=>a.kind!=='regulatory-filing'&&a.kind!=='entertainment-news'&&quote&&Date.parse(a.publishedAt)<=observed&&observed-Date.parse(a.publishedAt)<day);

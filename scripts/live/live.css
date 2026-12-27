@@ -547,3 +547,10 @@ body,button,input,select{font-family:Jakarta,DM,sans-serif;font-variant-numeric:
  #channelDesk .pairActions button{padding:8px 10px}
  .channelControls button{flex:1}
 }
+
+.topicHeading{flex-wrap:wrap;gap:8px 12px}
+.topicHeading h2{margin-right:auto}
+.topicHeading .researchPicker{width:auto;max-width:100%;padding:9px 12px;border-radius:12px;font-weight:600;cursor:pointer}
+.topicHeading .sourceState{width:100%;text-transform:none;letter-spacing:0;color:#53685b;font-size:12px}
+.sourceState:empty{display:none}
+@media(max-width:650px){.topicHeading .researchPicker{min-height:44px;font-size:13px}}
