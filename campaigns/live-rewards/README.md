@@ -18,6 +18,16 @@ Run from the project root with project dependencies and campaigns/santa dependen
 - node campaigns/live-rewards/check-base.mjs checks the configured pad, GOOGLc support, takeover and the deployed escrow hash. Set BASE_RPC_URL and DINN_BANKR_BASE_LAUNCHPAD_ID in the process environment.
 - node campaigns/live-rewards/simulate.mjs needs BASE_RPC_URL with eth_simulateV1. It simulates creation and a GOOGLc deposit using an existing balance, then tests an immediate gift, remaining balance, allowance and replay. It never submits transactions. The synthetic deposit does not exercise a live Bankr fee bucket.
 
+## Rehearse the actual Bankr path on Base
+
+Run `node campaigns/live-rewards/factory-simulation.mjs` from the project root. It needs BASE_RPC_URL with eth_simulateV1, DINN_BANKR_BASE_LAUNCHPAD_ID and DINN_BANKR_BASE_FEE_RECIPIENT. The configured treasury must have at least 0.001 GOOGLc at the simulated block. No private key or funded transaction is needed. Only disposable test identities sign the simulated gift instructions.
+
+The simulation creates a vault, temporarily transfers the test budget to a separate creator, launches a stock pair, and executes an opening buy. It reads the actual Bankr ledger, checks the creator and reserve shares, claims the creator portion and checks that viewer funds are untouched. It then sends a direct gift and funds two audience claims, including a repeat attempt. All state is discarded by the RPC.
+
+Compare creatorShareOf for each beneficiary. If a creator is also a platform payee, its combined claimable balance can be larger than the viewer share. The 50% rule applies only to the net creator portion. No individual viewer is promised a payment.
+
+This covers the opening buy and steady creator bucket on GOOGLc. Secondary sells, decay buckets, other pairs, verifier operations, and funded production receipts need separate checks.
+
 ## Release gates
 
 1. Independently audit the vault, escrow and signer. Establish a recovery policy. Verify the exact deployed runtime including immutable roles, ledger, escrow, stock and restricted claim policy. Keep a one-to-one vault-to-launch registry.
