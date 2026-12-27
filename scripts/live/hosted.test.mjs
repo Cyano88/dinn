@@ -309,3 +309,53 @@ test('replays require the matching public Twitch archive and never replace an ac
  await api.replays(store,[{episodes}],()=>false,'owner');
  assert.deepEqual(episodes.map(e=>e.replay),['https://www.twitch.tv/videos/100',undefined,undefined]);
 });
+
+test('channel gifts are bound to the live host, verified stock and currently linked viewers',async()=>{
+ const {channelGifts}=await import('../../src/live-channel-gifts.mjs');
+ const wallet=n=>'0x'+String(n).repeat(40);
+ const wallets={host:wallet(1),alice:wallet(2),bob:wallet(3)};
+ const entry={creator:wallet(1),address:wallet(4),stock:wallet(5)};
+ const row={id:'channel',token:wallet(6),launch_hash:'0x'+'a'.repeat(64),viewer_vault:entry.address,pair_address:entry.stock,pair:'NFLXc',name:'Channel',category:0};
+ let time=Date.now(),available='0.00000005',onRead=()=>{};
+ const gifting=channelGifts({approved:id=>id===row.id?entry:null,wallet:async owner=>wallets[owner],
+  snapshot:async()=>{onRead();return {available,walletDue:'99',reserved:'77',viewerDue:'88',symbol:'NFLXc',block:'12',decimals:8}}});
+ const store={channel:async()=>row,startEvent:async()=>({id:'event'}),start:async()=>({id:'show',title:'Live'}),list:async()=>[]};
+ const call=harness({},'dinnlabs.com',true,{gifting,store,canGift:async()=>true,now:()=>time,verify:async()=> 'host'});
+ const {cookie}=await call('/live/access',{token:'operator',body:{}});
+ const start=await call('/live/twitch/start',{cookie,body:{}});
+ const state=new URL(JSON.parse(start.body).url).searchParams.get('state');
+ const linked=await call('/live/twitch/callback?code=demo&state='+state,{cookie:cookie+'; '+start.cookie});
+ const open=extra=>call('/live/twitch/rooms/start',{cookie:cookie+'; '+linked.cookie,body:{title:'Test',poll:false,category:0,channel:'tester',...extra}});
+ assert.equal((await open({giftSource:'stack'})).status,403);
+ const result=await open({});
+ assert.equal(result.status,201);
+ const {key,link}=JSON.parse(result.body);
+ const host=await call('/live/rooms/'+key+'/events',{cookie});
+ const path='/live/watch/rooms/'+link.split('#')[1];
+ const last=res=>JSON.parse(res.stream.trim().split('data: ').at(-1));
+ const context=owner=>({owner,sql:{query:async(q,[id])=>({rows:[{id,owner:id,x_id:id,handle:id}]})},
+  lookup:async id=>({linked_accounts:[{type:'twitter_oauth',username:id,subject:id},{type:'wallet',chain_type:'ethereum',wallet_client_type:'privy',address:wallets[id]}]})});
+ const join=async owner=>{
+  const v=await call(path+'/events');
+  assert.equal(last(v).channelGift,'NFLXc');
+  assert(!v.stream.includes(entry.creator));
+  await call(path+'/join',{cookie:v.cookie,body:{join:true}});
+  await call.router.review('gift-live-join',{code:last(v).code},context(owner));
+  return v;
+ };
+ const a=await join('alice'),b=await join('bob');
+ const keys=Object.values(last(host).keys);
+ const plan=(owner='host',input=keys)=>call.router.review('gift-live-plan',{keys:input,token:wallet(9),amount:'99'},context(owner));
+ const split=await plan();
+ assert.equal(split.each,'0.00000002');assert.equal(split.remaining,'0.00000001');
+ assert.deepEqual(split.handles,['alice','bob']);assert.equal(split.mode,'review');
+ await assert.rejects(plan('alice'));
+ await assert.rejects(plan('host',[keys[0],keys[0]]));
+ wallets.host=wallet(8);await assert.rejects(plan());wallets.host=wallet(1);
+ wallets.alice=wallet(3);await assert.rejects(plan());wallets.alice=wallet(2);
+ row.token=wallet(9);await assert.rejects(plan());row.token=wallet(6);
+ available='0.00000001';await assert.rejects(plan(),/Too little/);
+ available='1';onRead=()=>b.disconnect();await assert.rejects(plan());
+ onRead=()=>{};time+=600001;await assert.rejects(plan('host',[keys[0]]));
+ a.disconnect();host.disconnect();
+});

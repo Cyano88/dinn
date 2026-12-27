@@ -130,7 +130,7 @@ export async function communityRequest(action,data,req,{db=database,verify=async
  }
  if(action.startsWith('gift-live-')){
   if(process.env.DINN_HOSTED_LIVE==='1'){
-   if(!pilotEnabled(stack.account,stack.token))throw pilotClosed();
+   if(!hasLiveReserves&&!pilotEnabled(stack.account,stack.token))throw pilotClosed();
    const {hostedGiftRequest}=await import('./hosted-live.mjs');
    return hostedGiftRequest(action,data,{sql,owner,lookup});
   }

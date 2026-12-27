@@ -802,3 +802,17 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 #studio #settings[data-shows-unavailable]>:not(#showHint){display:none!important}
 #studio #showHint:has(button){display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 #studio #showHint button{margin:0;min-height:44px}
+
+.channel-gifts dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;font-size:14px}
+.channel-gifts dd{margin:0;text-align:right;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.channel-gifts .gift-seats{display:flex;flex-wrap:wrap;gap:6px;max-height:160px;overflow:auto}
+.channel-gifts .gift-seats button{font-size:13px;margin:0;padding:8px 12px}
+.channel-gifts button[aria-pressed=true]{background:#dfede1;color:#1c3326;border:1px solid currentColor}
+.channel-gifts button[aria-pressed=true]::before{content:'✓ '}
+.channel-gifts p{font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.channel-gifts p:empty{display:none}
+.channel-gifts .gift-plan-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.channel-gifts .gift-plan-actions button{margin:0}
+.channel-gifts [role=status]:not(:empty){padding-top:10px;border-top:1px solid #cadbce}
+.channel-gifts dl[aria-busy=true] dt:empty{height:18px;grid-column:1/-1;border-radius:5px;background:#dfeae1}
+@media(min-width:760px){.channel-gifts dl{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);column-gap:16px}}

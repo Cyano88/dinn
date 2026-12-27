@@ -57,14 +57,15 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
  function giftsOpen(r){
   return !!r.creator&&r.until>now()&&r.broadcast==='live'&&!!r.readStatus?.snapshot?.()&&[...r.listeners.values()].includes(undefined);
  }
- function activeSeats(keys,owner){
+ function giftSession(keys,owner){
   for(const r of rooms.values()){
    if(!giftsOpen(r)||(owner!==undefined&&owner!==r.creator))continue;
    const connected=new Set(online(r).map(n=>seatKey(r,n)));
-   if(keys.length&&keys.every(k=>connected.has(k)))return true;
+   if(keys.length&&keys.every(k=>connected.has(k)))return r.giftBinding;
   }
   return false;
  }
+ function activeSeats(keys,owner){return !!giftSession(keys,owner)}
  function syncLinks(){
   for(const r of rooms.values()){
    if(!r.creator)continue;
@@ -78,6 +79,10 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   if(!voter)audience.keys=Object.fromEntries(audience.viewers.map(n=>[n,createHash('sha256').update(r.codes.get(n)).digest('hex')]));
   if(giftsOpen(r)){
    audience.liveGifts=true;
+   if(r.giftBinding?.vault){
+    audience.channelGift=r.giftBinding.symbol;
+    if(!voter)audience.giftChannelId=r.giftBinding.id;
+   }
    if(voter){if(seat){audience.linkedUntil=linked(seatKey(r,seat));audience.serverTime=now()}}
    else audience.linked=audience.viewers.filter(n=>linked(audience.keys[n]));
   }
@@ -172,13 +177,18 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
      return reply(409,{error:'End your previous stream on Dinn first.'});
     starting.add(host.owner);
     try{
+     const identity=await host.channel?.();
      if(data.giftSource==='stack'){
-      if(!await host.canGift())return reply(403,{error:'Creator fees unavailable for this wallet.'});
+      if(identity?.token||!await host.canGift())return reply(403,{error:'Creator fees unavailable for this wallet.'});
       room.creator=host.owner;
+      room.giftBinding={owner:host.owner};
      }else if(data.giftSource)return reply(400);
      if(data.token||data.launch||data.showId&&typeof data.showId!=='string')return reply(400);
      if(data.eventId&&!data.showId)return reply(400);
-     const identity=await host.channel?.();
+     if(identity?.token&&host.channelGifts){
+      const binding=await host.channelGifts(identity).catch(()=>null);
+      if(binding){room.creator=host.owner;room.giftBinding=binding}
+     }
      if(identity)room.show.channelTitle=identity.name;
      if(identity?.token&&identity.viewer_vault&&identity.launch_hash&&host.moments){
       let monitor;
@@ -268,5 +278,5 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   }
   return reply(404);
  }
- return {handle,current,activeEvent,starting:owner=>starting.has(owner),liveEvent,tick,directory,activeSeats,syncLinks};
+ return {handle,current,activeEvent,starting:owner=>starting.has(owner),liveEvent,tick,directory,activeSeats,giftSession,syncLinks};
 }

@@ -1,3 +1,4 @@
+import {channelPanel} from './channel-gifts.mjs';
 import {mountSupport} from './support.mjs';
 import {pending,spin} from './pending.mjs';
 import {hostedRoom,viewerSplit,syncViewerSelection} from './catalog.mjs';
@@ -6,6 +7,7 @@ import {syncPlayer,giftExample} from './catalog.mjs';
 const $=id=>document.getElementById(id);
 const host=!!$('settings');
 const hosted=hostedRoom;
+const reserve=host&&hosted?channelPanel($('feeSlot')):null;
 const support=!host&&hosted?mountSupport($('video'),$('support'),()=>{$('giftsTab').click();$('giftsTab').focus()}):null;
 const prefix=hosted?(host?'/live':'/live/watch'):'';
 let source,key,channel,expiryTimer,broadcast;
@@ -102,7 +104,7 @@ function connected(){
 }
 function ended(message){
  clearMoments();
- support?.reset();
+ support?.reset();reserve?.reset();
  clearInterval(expiryTimer);
  connected();
  source?.close();source=null;chat.reset();
@@ -235,7 +237,7 @@ function calculate(){
 }
 function displayExample(s){
  if(host){
-  linkedViewers(s);if(hosted)return;
+  if(!s.channelGift)linkedViewers(s);if(hosted)return;
   locked=!!s.example;$('mode').disabled=locked;
   const changed=String(viewers)!==String(s.viewers);
   viewers=s.viewers;
@@ -287,6 +289,7 @@ function displayExample(s){
    link.textContent=window.frameElement?.openChatSignIn?'Sign in to continue':'Share my profile';
    if(seat&&!s.linkedUntil)$('viewerStatus').textContent='Share your X handle and Base wallet with the creator for 10 minutes. Gifts are optional.';
   }else if(!seat)link.removeAttribute('href');else link.href=localDinn+'#live-join='+s.code;
+  if(s.channelGift)$('viewerStatus').textContent=s.linkedUntil?'Linked for gift planning only. No funds will be sent.':'Share your profile for 10 minutes to help the host plan '+s.channelGift+' gifts. No funds will be sent.';
   $('join').textContent=s.liveGifts?'Leave gift list':seat?'Leave sample':'Try sample gift';
   if(!s.liveGifts)$('joinNote').textContent=seat?'Joined as Viewer '+seat+'.':'Join anonymously to take part.';
   const g=hosted?null:s.example;
@@ -417,7 +420,7 @@ function subscribe(id){
   if(source.readyState===EventSource.CLOSED)return ended('Stream unavailable. Check the link or try again later.');
   if(host){recipients.clear();linkedSeats=[];$('connectedSeats').replaceChildren();$('liveRecipients').hidden=true;giftLink()}
   else{$('pollPanel').inert=true;$('liveChat').inert=true;clearInterval(expiryTimer);$('viewerOptIn').hidden=true;$('giftReconnect').hidden=false}
-  support?.update(null);connected();$('roomInfo').textContent='Reconnecting…';
+  reserve?.reset();support?.update(null);connected();$('roomInfo').textContent='Reconnecting…';
  };
  stream.onmessage=e=>{
   if(source!==stream)return;
@@ -434,7 +437,10 @@ function subscribe(id){
   }
   if(!host){$('pollPanel').inert=false;$('liveChat').inert=false}
   if(hosted){
-   if(host)$('earnings').hidden=!s.liveGifts;
+   if(host){
+    $('earnings').hidden=!s.liveGifts||!!s.channelGift;
+    reserve.update(s);
+   }
    else{
     const giftsOpening=$('giftsTab').hidden&&s.liveGifts;
     $('giftsTab').hidden=!s.liveGifts;
@@ -442,7 +448,7 @@ function subscribe(id){
     if(!s.liveGifts&&!$('giftPanel').hidden)$('chatTab').click();
    }
   }
-  support?.update(s);
+  support?.update(s.channelGift?{...s,liveGifts:false}:s);
   displayExample(s);
   $('roomTitle').textContent=s.title;
   const description=[s.channelTitle,s.showName!==s.title?s.showName:null,s.category].filter(Boolean).join(' · ');

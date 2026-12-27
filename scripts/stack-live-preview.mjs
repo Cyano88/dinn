@@ -22,6 +22,7 @@ export function createPreview({resolveChat}={}){
     ['/fonts/plus-jakarta-sans-latin-wght-normal.woff2',['font/woff2','../public/fonts/plus-jakarta-sans-latin-wght-normal.woff2']],
     ['/pending.mjs',['text/javascript','live/pending.mjs']],
     ['/chat-ui.mjs',['text/javascript','live/chat-ui.mjs']],
+    ['/channel-gifts.mjs',['text/javascript','live/channel-gifts.mjs']],
     ['/room.mjs',['text/javascript','live/room.mjs']],
     ['/earnings.mjs',['text/javascript','live/earnings.mjs']],
     ['/app.mjs',['text/javascript','live/app.mjs']],
@@ -52,7 +53,7 @@ export function createPreview({resolveChat}={}){
       return rooms.handle(req,res,true,twitch.roomStatus);
     }
     if(req.url.startsWith('/rooms/'))return rooms.handle(req,res,owner);
-    if(!owner&&!['/','/support.mjs','/fonts/plus-jakarta-sans-latin-wght-normal.woff2','/player.mjs','/player.html','/pending.mjs','/chat-ui.mjs','/catalog.mjs','/room.mjs','/live.css','/dm.woff2','/mark.svg'].includes(req.url)){
+    if(!owner&&!['/','/support.mjs','/fonts/plus-jakarta-sans-latin-wght-normal.woff2','/player.mjs','/player.html','/pending.mjs','/chat-ui.mjs','/catalog.mjs','/channel-gifts.mjs','/room.mjs','/live.css','/dm.woff2','/mark.svg'].includes(req.url)){
       res.writeHead(404);res.end();return;
     }
     if(req.url.startsWith('/studio/stack-fees?')){

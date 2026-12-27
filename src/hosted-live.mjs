@@ -1,3 +1,4 @@
+import {channelGifts} from './live-channel-gifts.mjs';
 import {pairService} from './live-pairs.mjs';
 import {imageCsp} from './live-images.mjs';
 import {pairs,topicsService} from './live-topics.mjs';
@@ -11,12 +12,12 @@ import {createRooms} from '../scripts/live/rooms.mjs';
 import {twitchApi} from '../scripts/live/twitch.mjs';
 
 
-const assets=new Set(['channel.mjs','support.mjs','player.html','player.mjs','pending.mjs','schedule.mjs','episode.mjs','episode.css','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
+const assets=new Set(['channel-gifts.mjs','channel.mjs','support.mjs','player.html','player.mjs','pending.mjs','schedule.mjs','episode.mjs','episode.css','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
 async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
 }
-export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
+export function liveRouter({gifting=channelGifts(),scanner,suggestPairs,verify=liveOperatorId,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
  const configured=new URL(env.DINN_PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://dinnlabs.com');
  if(configured.protocol!=='https:'||configured.username||configured.password)throw Error('LIVE requires an HTTPS public URL.');
  const site=configured.origin;
@@ -27,7 +28,9 @@ export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFo
  let members;
  const rooms=createRooms(site,now,async k=>chatPass.take(k),true,key=>members.linked(key));
  members=liveMembers(now,undefined,async(keys,owner)=>{
-  if(!rooms.activeSeats(keys,owner))throw Object.assign(Error('Return to LIVE and check that the host and viewers are still connected.'),{status:409});
+  const session=rooms.giftSession(keys,owner);
+  if(!session)throw Object.assign(Error('Return to LIVE and check that the host and viewers are still connected.'),{status:409});
+  return session;
  });
  let reader;
  const shows=async()=>store??(await import('./community.mjs')).creatorShows;
@@ -105,10 +108,11 @@ export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFo
    try{
     const channel=await (await shows()).channel(sessions.get(cookie).owner);
     if(!channel?.token||!channel.viewer_vault)return reject(404);
+    if(!await gifting.resolve(sessions.get(cookie).owner,channel))return reject(403);
     const {liveRewards}=await import('./live-reward-records.mjs');
     const summary=await liveRewards.summary(channel);
     res.writeHead(200,{'Content-Type':'application/json'});
-    return res.end(JSON.stringify(summary));
+    return res.end(JSON.stringify({...summary,channelId:channel.id}));
    }catch{return reject(503)}
   }
   if(!guest&&['/studio/channel','/studio/topics'].includes(local)){
@@ -161,7 +165,7 @@ export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFo
     if(new URL(req.url,site).searchParams.has('catalogue'))await twitch.replays(db,list,rooms.activeEvent,owner).catch(()=>{});
     const identity=await db.channel?.(owner);
     const channel=identity?{name:identity.name,category:identity.category,pair:identity.pair,token:identity.token,earnings:!!identity.viewer_vault,description:identity.description}:null;
-    const gifts=await canGift(owner).catch(()=>false);
+    const gifts=!identity?.token&&await canGift(owner).catch(()=>false);
     res.writeHead(200,{'Content-Type':'application/json'});
     return res.end(JSON.stringify({shows:list,channel,gifts:!!gifts,current:rooms.current(owner)}));
    }catch{return reject(503)}
@@ -176,6 +180,7 @@ export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFo
     channel:async()=> (await shows()).channel?.(session.owner),
     moments:async channel=>(await import('./live-moments.mjs')).streamMoments(channel),
     canGift:()=>canGift(session.owner),
+    channelGifts:identity=>gifting.resolve(session.owner,identity),
     startEvent:async data=>(await shows()).startEvent(session.owner,data),
     save:async data=>(await shows()).start(session.owner,data),
     valid:()=>session===sessions.get(cookie)&&session.until>now()
@@ -238,6 +243,16 @@ export function liveRouter({scanner,suggestPairs,verify=liveOperatorId,profileFo
  route.review=async(action,data,context)=>{
   const result=await members(action,data,context);
   if(action==='gift-live-join')rooms.syncLinks();
+  if(action==='gift-live-plan'){
+   const session=rooms.giftSession(data.keys,context.owner);
+   const changed=()=>Object.assign(Error('The audience changed. Select viewers again.'),{status:409});
+   if(!session?.vault||result.missing)throw changed();
+   const row=await (await shows()).channel(context.owner);
+   const plan=await gifting.review(context.owner,row,session,result.people);
+   if(rooms.giftSession(data.keys,context.owner)!==session||
+      data.keys.some((key,i)=>members.linked(key)!==result.until[i]))throw changed();
+   return {...plan,validForMs:Math.max(0,Math.min(15000,Math.min(...result.until)-now()))};
+  }
   return result;
  };
  return route;

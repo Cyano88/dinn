@@ -595,6 +595,13 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    if(!valid())throw Error('Your account changed. Rejoin chat.');
    return {pass:result.pass};
   };
+  if(target==='studio')frame.reviewChannelGifts=async keys=>{
+   const valid=()=>active&&current===frame&&run===version&&account&&account===getOwner();
+   if(!valid())throw Error('Reopen Creator Studio.');
+   const plan=await community('gift-live-plan',{keys});
+   if(!valid())throw Error('Your account changed. Reopen Creator Studio.');
+   return plan;
+  };
   if(target==='studio'&&onChannelLaunch)frame.channelLaunch=(channel,recover)=>{
    if(!active||current!==frame||run!==version||account!==getOwner())throw Error('Reopen Creator Studio.');
    return onChannelLaunch(channel,recover);
