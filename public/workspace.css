@@ -720,7 +720,7 @@ button.santa-stock-choice:focus-visible{outline:2px solid #436949;outline-offset
 #live-view{padding:clamp(14px,3vw,40px);max-width:1600px;margin:0 auto}
 #live-view.watching{display:flex;flex-direction:column;padding:0;max-width:none}
 #live-view[hidden]{display:none}
-.stream-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
+.stream-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px;min-height:44px}
 .stream-bar h2{font-size:24px;letter-spacing:-.04em;margin:0}
 .stream-bar button,.stream-state button{border:0;border-radius:12px;font:inherit;font-size:14px;font-weight:600;background:#1c2b22;color:white;padding:11px 16px}
 .stream-bar .stream-back,.stream-state button{background:none;color:#26553a}

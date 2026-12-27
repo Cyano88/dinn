@@ -489,7 +489,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    const next=JSON.stringify([rooms,data,offline,choices,Math.floor(updated/60000)]);
    if(next!==signature||grid.hasAttribute("data-stale")){
     grid.removeAttribute("data-stale");
-    if(signature)scroll=root.scrollTop;
+    if(signature&&scroll===null)scroll=root.scrollTop;
     const focused=grid.contains(document.activeElement)?document.activeElement.href:null;
     reconcile(rooms);signature=next;
     grid.classList.toggle('solo',rooms.length===1);
@@ -497,7 +497,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     if(focused)Array.from(grid.children).find(a=>a.href===focused)?.focus({preventScroll:true});
     if(!rooms.length)notice(filter?'No live streams in this category.':onlyFollowing?'No shows you follow are live right now.':'No one is live right now.');
     else status.replaceChildren();
-    root.scrollTop=scroll;scroll=0;
+    root.scrollTop=scroll??0;scroll=null;
    }
   }catch{
    if(run!==version)return;
@@ -526,7 +526,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   collapse();frame?.remove();frame=null;
   finishLoading();status.removeAttribute('aria-busy');
   clearTimeout(archiveTimer);
-  if(!visible){detachFold();folded=false;heading.remove();scroll=0;mine.hidden=studio.hidden=true;return}
+  if(!visible){detachFold();folded=false;heading.remove();mine.hidden=studio.hidden=true;return}
   clearTimeout(loader);
   grid.hidden=status.hidden=program.sections.hidden=!!target;
   if(target||!signature)program.filter.hidden=true;
@@ -539,14 +539,14 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   positionTabs();
   root.classList.toggle('watching',!!target);
   if(!target){
-   if(mineOpen){mine.hidden=studio.hidden=false;await myShows(run);return}
+   if(mineOpen){mine.hidden=studio.hidden=false;await myShows(run);if(run===version&&scroll!==null){root.scrollTop=scroll;scroll=null}return}
    program.filter.hidden=!signature||program.filter.options.length<3;
    if(!signature){
     grid.replaceChildren();status.replaceChildren();
     loader=setTimeout(()=>{
      if(run===version&&!signature&&request)for(let i=0;i<3;i++)grid.append(shimmer('ghost-stream','stream-cover headline byline'));
     },180);
-   }else requestAnimationFrame(()=>{if(run===version)root.scrollTop=scroll});
+   }else requestAnimationFrame(()=>{if(run===version&&scroll!==null){root.scrollTop=scroll;scroll=null}});
    void refresh();
    const allowed=await access(false).catch(()=>false);
    if(run===version)mine.hidden=studio.hidden=!allowed;
