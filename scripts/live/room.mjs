@@ -16,7 +16,11 @@ const chat=mountChat($('liveChat'),host,(action,data)=>post(key+'/'+action,data)
 function player(){
  const box=$('video');
  if(!channel||box.clientWidth<400||(!hosted&&location.hostname!=='localhost')){
-  box.replaceChildren();return;
+  if(box.firstChild){
+   box.replaceChildren();
+   box.dispatchEvent(new CustomEvent('playback',{detail:{seconds:0,waiting:false}}));
+  }
+  return;
  }
  syncPlayer(box,channel,broadcast);
 }
@@ -339,8 +343,9 @@ if(host){
  }
  $('participate').onclick=$('join').onclick=async()=>{
   $('participate').disabled=$('join').disabled=true;
+  const stream=source;
   try{await post(key+'/join',{join:!seat})}
-  catch{$('joinNote').textContent='Could not update your selection. Try again.'}
+  catch{if(stream===source)$('joinNote').textContent='Could not update your selection. Try again.'}
   finally{$('participate').disabled=$('join').disabled=false}
  };
  $('unbox').onclick=()=>{
@@ -388,7 +393,7 @@ function subscribe(id){
  stock='';viewers=[];picked.clear();lastExample=null;
  key=id;source?.close();
  if(!host){
-  $('nextRoom').hidden=true;$('unread').hidden=true;$('example').hidden=true;
+  $('joinNote').textContent='';$('nextRoom').hidden=true;$('unread').hidden=true;$('example').hidden=true;
   const preview=$('mobileWatch');preview.hidden=true;preview.querySelector('img').onload=null;preview.querySelector('img').removeAttribute('src');
   void alternatives(id);
  }
@@ -411,7 +416,7 @@ function subscribe(id){
   clearMoments();
   if(source.readyState===EventSource.CLOSED)return ended('Stream unavailable. Check the link or try again later.');
   if(host){recipients.clear();linkedSeats=[];$('connectedSeats').replaceChildren();$('liveRecipients').hidden=true;giftLink()}
-  else{clearInterval(expiryTimer);$('viewerOptIn').hidden=true;$('giftReconnect').hidden=false}
+  else{$('pollPanel').inert=true;$('liveChat').inert=true;clearInterval(expiryTimer);$('viewerOptIn').hidden=true;$('giftReconnect').hidden=false}
   support?.update(null);connected();$('roomInfo').textContent='Reconnecting…';
  };
  stream.onmessage=e=>{
@@ -427,6 +432,7 @@ function subscribe(id){
     if(!$('studio').hidden){$('copyRoom').focus({preventScroll:true});window.scrollTo(0,0)}
    }
   }
+  if(!host){$('pollPanel').inert=false;$('liveChat').inert=false}
   if(hosted){
    if(host)$('earnings').hidden=!s.liveGifts;
    else{
@@ -442,7 +448,10 @@ function subscribe(id){
   const description=[s.channelTitle,s.showName!==s.title?s.showName:null,s.category].filter(Boolean).join(' · ');
   const hasPoll=s.choices.length>0;
   if(host)$('roomPrompt').closest('details').hidden=!hasPoll;
-  else $('pollTab').hidden=!hasPoll;
+  else{
+   $('pollTab').hidden=!hasPoll;
+   if(!hasPoll&&!$('pollPanel').hidden)$('chatTab').click();
+  }
   $('roomPrompt').textContent=s.prompt;
   const total=s.counts[0]+s.counts[1];
   pollCount.textContent=hasPoll?total+' vote'+(total===1?'':'s'):'';

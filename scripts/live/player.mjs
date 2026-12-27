@@ -18,17 +18,29 @@ function send(choices=[],current=''){
  const signature=JSON.stringify(data);
  if(previous!==signature){previous=signature;parent.postMessage(data,location.origin)}
 }
-let lastTime=null,playing=false,stalls=0;
+let playing=false,lastSample=null,stalledSince=null;
+function resetPlayback(){
+ lastSample=stalledSince=null;
+ parent.postMessage({type:'dinn-playback',seconds:0,waiting:false},location.origin);
+}
+function sample(){
+ const now=performance.now();
+ if(!playing||player.isPaused())return resetPlayback();
+ const {bufferSize,fps,playbackRate}=player.getPlaybackStats()||{};
+ // Twitch timestamps are VOD-only. Missing telemetry is not a stall.
+ const stalled=bufferSize===0&&(fps===0||playbackRate===0);
+ if(stalled)stalledSince??=now;
+ else stalledSince=null;
+ const advancing=!stalled&&(Number.isFinite(fps)?fps>0:bufferSize>0&&playbackRate>0);
+ const elapsed=lastSample===null?0:(now-lastSample)/1000;
+ lastSample=advancing?now:null;
+ const seconds=advancing&&elapsed<=4?elapsed:0;
+ parent.postMessage({type:'dinn-playback',seconds,waiting:stalledSince!==null&&now-stalledSince>=4000},location.origin);
+}
+document.addEventListener('visibilitychange',resetPlayback);
 function read(){
- try{
-  const time=player.getCurrentTime();
-  const seconds=playing&&lastTime!==null?time-lastTime:0;
-  lastTime=time;
-  stalls=playing&&seconds===0?stalls+1:0;
-  parent.postMessage({type:'dinn-playback',seconds,waiting:stalls>=3},location.origin);
- }catch{}
-
  if(document.hidden)return;
+ try{sample()}catch{resetPlayback()}
  try{
   const choices=qualityOptions(player.getQualities());
   const value=player.getQuality();
@@ -41,18 +53,18 @@ script.onload=()=>{
  try{
   const Player=window.Twitch.Player;
   player=new Player(target,{channel,parent:[location.hostname],width:'100%',height:'100%',autoplay:false,muted:true});
-  player.addEventListener(Player.PLAYING,()=>{playing=true;lastTime=null});
-  player.addEventListener(Player.PAUSE,()=>{playing=false;lastTime=null});
+  player.addEventListener(Player.PLAYING,()=>{playing=true;resetPlayback()});
+  player.addEventListener(Player.PAUSE,()=>{playing=false;resetPlayback()});
   for(const event of [Player.READY,Player.PLAYING,Player.ONLINE])player.addEventListener(event,()=>{
    read();clearInterval(interval);interval=setInterval(read,2000);
   });
-  player.addEventListener(Player.OFFLINE,()=>{clearInterval(interval);send();parent.postMessage({type:'dinn-offline'},location.origin)});
+  player.addEventListener(Player.OFFLINE,()=>{playing=false;clearInterval(interval);resetPlayback();send();parent.postMessage({type:'dinn-offline'},location.origin)});
   window.addEventListener('message',e=>{
    if(e.origin!==location.origin||e.source!==parent||e.data?.type!=='dinn-set-quality')return;
    const id=e.data.id;
    previous='';
    try{if(qualityOptions(player.getQualities()).some(q=>q.id===id))player.setQuality(id)}
-   finally{setTimeout(read,600)}
+   catch{previous=''}finally{setTimeout(read,600)}
   });
   settled=true;
  }catch{fallback()}

@@ -33,7 +33,7 @@ export function mountSupport(box,slot,open){
   if(state?.broadcast!=='live'||!state.liveGifts||state.linkedUntil)hide();
  }
  box.addEventListener('playback',e=>{
-  if(state?.broadcast!=='live'||document.hidden)return;
+  if(state?.broadcast!=='live'||document.hidden){status.textContent='';return}
   status.textContent=e.detail.waiting?'Buffering…':'';
   if(!clock.advance(e.detail.seconds,state.liveGifts&&!state.linkedUntil)||!slot.hidden)return;
   const text=document.createElement('div');
