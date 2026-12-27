@@ -22,3 +22,8 @@ button.live-pending[aria-busy=true]::before{
 }
 @keyframes live-ring{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:no-preference){button.live-pending[aria-busy=true]::before{animation:live-ring .75s linear infinite}}
+
+.series{font-weight:650;font-size:14px;color:#356049;letter-spacing:.015em}
+main{box-sizing:border-box;width:min(604px,94vw)}
+@media(max-width:480px){footer a,footer button{font-size:14px;padding:12px;justify-content:center;flex:auto}}
+strong[hidden]+footer{margin-top:20px}

@@ -145,3 +145,26 @@ test('thumbnail generation shares the account allowance and returns a 16:9 still
   await assert.rejects(run(),/Daily image limit/);
  }finally{await db.close()}
 });
+
+test('shared episodes show public replays only after a stream ends',async()=>{
+ const id='c535678b-86ea-44f3-ae53-a807abd7baf6';
+ const event={id,showId:'series',state:'started',listed:true};
+ let active=false,watch=null,calls=0;
+ const status=async(change=false)=>{
+  const res={writeHead(){},end(body){this.value=JSON.parse(body)}};
+  await calendarRoute({path:'/live/shows/'+id+'/status',res,shows:async()=>({event:async()=>event}),
+   rooms:{activeEvent:()=>active,liveEvent:()=>watch},replays:async(_,series,isActive,owner,showId)=>{
+    calls++;assert.equal(owner,null);assert.equal(showId,event.showId);
+    series[0].episodes[0].replay='https://www.twitch.tv/videos/100';
+    if(change)active=true;
+   }});
+  return res.value;
+ };
+ assert.equal((await status()).replay,'https://www.twitch.tv/videos/100');
+ assert.equal((await status(true)).replay,null);
+ assert.equal((await status()).replay,null);
+ active=false;watch='/live/watch/#test';assert.equal((await status()).replay,null);
+ watch=null;event.listed=false;assert.equal((await status()).replay,null);
+ event.listed=true;event.state='cancelled';assert.equal((await status()).replay,null);
+ assert.equal(calls,2);
+});

@@ -81,15 +81,23 @@ export async function calendarRoute({req,res,path,site,post,shows,replays,sessio
   }
   const event=await store.event(id);
   if(!event){reject();return true}
-  if(kind==='status')return send({event,watch:rooms.liveEvent(id),active:rooms.activeEvent?.(id)===true});
+  if(kind==='status'){
+   const episode={id,state:event.state};
+   if(event.listed&&event.state==='started'&&replays&&!rooms.activeEvent?.(id)&&!rooms.liveEvent(id)){
+    await replays(store,[{episodes:[episode]}],key=>!!rooms.activeEvent?.(key),null,event.showId).catch(()=>{});
+   }
+   const watch=rooms.liveEvent(id),active=!!rooms.activeEvent?.(id);
+   return send({event,watch,active,replay:!watch&&!active?episode.replay||null:null});
+  }
   const title=escape(event.title),url=site+path;
   const desc=escape(event.description||event.categoryName);
+  const series=[event.showName!==event.title&&event.showName,event.episode&&'S'+String(event.season).padStart(2,'0')+' \u00b7 EP '+String(event.episode).padStart(2,'0')].filter(Boolean).map(escape).join('  \u00b7  ');
   return send('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
    '<title>'+title+' · Dinn LIVE</title><meta property="og:title" content="'+title+' · Dinn LIVE"><meta property="og:description" content="'+desc+'">'+
    '<meta property="og:url" content="'+url+'">'+(event.cover?'<meta property="og:image" content="'+url+'/cover"><meta name="twitter:card" content="summary_large_image">':'')+
    '<link rel="stylesheet" href="/live/episode.css"><body><main><a href="/?live=discover"><img width="24" src="/brand/dinn-mark-dark.svg" alt=""> Dinn LIVE</a>'+
    (event.cover?'<img class="cover" src="'+path+'/cover" alt="">':'')+'<p>'+escape(event.handle?'@'+event.handle+' · ':'')+escape(event.categoryName)+'</p>'+
-   '<h1>'+title+'</h1><p>'+desc+'</p><time></time><strong role="status"></strong><footer><a id="action" hidden></a><button>Share show</button></footer></main>'+
+   (series?'<div class="series">'+series+'</div>':'')+'<h1>'+title+'</h1>'+(event.description?'<p>'+desc+'</p>':'')+'<time></time><strong role="status"></strong><footer><a id="action" hidden></a><button>Share episode</button></footer></main>'+
    '<script type="module" src="/live/episode.mjs"></script></body></html>',200,'text/html; charset=utf-8');
  }catch(e){
   return e.status===400?send({error:e.message},400):send({error:'Schedule unavailable. Try again shortly.'},503);
