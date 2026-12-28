@@ -467,7 +467,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   if(!a){
    a=el('a','stream-card');a.href=r.link;
    const cover=el('div','stream-cover');
-   cover.append(el('b','','LIVE'),el('span',''));
+   cover.append(el('b','broadcast-live','Live'),el('span',''));
    a.append(cover,el('strong',''),el('span',''));
    a.onclick=e=>{
     if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
@@ -475,6 +475,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    };
   }
   const [thumb,title,meta]=a.children;
+  thumb.dataset.channel=r.channelTitle||'@'+(r.handle||r.channel);
   const url=r.thumbnail?.startsWith('https://static-cdn.jtvnw.net/')?r.thumbnail+'?preview='+Math.floor(Date.now()/60000):'';
   if(thumb.dataset.url!==url){
    thumb.dataset.url=url;

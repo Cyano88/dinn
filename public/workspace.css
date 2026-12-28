@@ -1325,3 +1325,27 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 @media(min-width:760px){.air-list .show-library .episode-row{grid-template-columns:200px minmax(0,1fr)}}
 
 .live-channel-page:has(+.air-list:not([hidden])>.show-library) .channel-masthead{display:none}
+
+/* LIVE discovery */
+.air-grid article.broadcast-card{border:0;padding:0;min-width:0}
+.broadcast-card.interactive{cursor:pointer}
+.broadcast-art{isolation:isolate;position:relative;overflow:hidden;border-radius:15px;aspect-ratio:16/9;background:#21392e;color:white;margin-bottom:11px}
+.broadcast-fallback{position:absolute;inset:0;display:grid;place-items:center;padding:12%;font-size:20px;font-weight:700;line-height:1.2;text-align:center;background:radial-gradient(circle at 100% 100%,#658775,transparent 75%)}
+.broadcast-art>img{position:absolute;inset:0;height:100%;object-fit:cover;margin:0;border-radius:0;transition:transform .28s ease}
+.broadcast-art :is(strong,small),.stream-cover b.broadcast-live{position:absolute;top:10px;left:10px;background:rgba(12,20,17,.86);color:white;font-size:12px;font-weight:650;line-height:1.25;padding:5px 9px;border-radius:7px;max-width:calc(100% - 20px)}
+.broadcast-art small{inset:auto 10px 10px auto;font-variant-numeric:tabular-nums}
+.broadcast-art .broadcast-live,.stream-cover b.broadcast-live{display:inline-flex;align-items:center;gap:6px;text-transform:uppercase;letter-spacing:.04em}
+.broadcast-live:before{content:"";width:8px;height:8px;border-radius:50%;background:#ff414b}
+.broadcast-card>:is(b,a){display:block;font-size:16px;line-height:1.35;letter-spacing:-.02em;color:#172a20}
+.broadcast-card .broadcast-byline{display:flex;align-items:center;gap:7px;font-size:13px;margin-top:5px}
+.broadcast-byline img{width:24px;height:24px;border-radius:50%;object-fit:cover;margin:0}
+@keyframes live-breathe{50%{opacity:.65;transform:scale(.84)}}
+@media(prefers-reduced-motion:no-preference){
+ .broadcast-live:before{animation:live-breathe 1.8s ease-in-out infinite}
+ .broadcast-card.interactive:is(:hover,:focus-within) .broadcast-art>img{transform:scale(1.035)}
+}
+
+.broadcast-art .broadcast-state{left:auto;right:10px}
+.stream-card .stream-cover{background:#193428}
+.stream-card .stream-cover:before{content:attr(data-channel);position:absolute;inset:0;display:grid;place-items:center;padding:12%;background:radial-gradient(circle at 100% 100%,#658775,transparent 75%);font-size:20px;font-weight:700;color:#fff;text-align:center;overflow-wrap:anywhere}
+.stream-card .stream-cover img{position:relative}

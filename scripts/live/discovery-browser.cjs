@@ -30,7 +30,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    }
    if(path==='/live/access'&&r.request().method()==='POST'&&outages>0){outages--;return r.fulfill({status:502})}
    if(path==='/live/access')return r.fulfill({json:{allowed:true}});
-   if(path==='/live/program')return r.fulfill({json:{recent:[{id:'e',listed:true,showId:'abc',title:'Finale',state:'started',starts:Date.now()}]}});
+   if(path==='/live/shows/e/cover'&&process.env.COVER_FIXTURE)return r.fulfill({contentType:'image/jpeg',body:fs.readFileSync(process.env.COVER_FIXTURE)});
+   if(path==='/live/program')return r.fulfill({json:{recent:[{id:'e',season:1,episode:1,cover:!!process.env.COVER_FIXTURE,handle:'studio_test',categoryName:'AI',listed:true,showId:'abc',title:'Finale',state:'started',starts:Date.now()}]}});
    if(path==='/live/shows/abc/catalogue')return r.fulfill({json:{id:'channel',name:'Signal Studio',shows:[{id:'abc',title:'Balloon',followers:4,episodes:[{season:1,episode:1,title:'Finale',id:'e',starts:Date.now()}]}]}});
    if(path==='/auth/entry.js')return r.fulfill({contentType:'application/javascript',body:'export const getAccessToken=async()=>1'});
    const file=path.startsWith('/scripts/live/')?path.slice(1):'public'+path;
@@ -58,6 +59,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    document.querySelector('#auth-gate').hidden=false;
    document.querySelectorAll('.social-login').forEach(el=>el.disabled=false);
   });
+  assert.equal(await page.locator('[data-view=integrate],#integrate-view').count(),0);
   await shot('signin');
   await page.evaluate(async()=>{
    const {mountLive}=await import('/live-hub.js');
@@ -69,6 +71,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    await window.show(true);
   });
   await page.waitForSelector('.stream-card');
+  assert.equal(await page.locator('.stream-cover .broadcast-live').evaluate(n=>getComputedStyle(n,'::before').backgroundColor),'rgb(255, 65, 75)');
+  assert.equal(await page.locator('.broadcast-card .broadcast-state').innerText(),'Ended');
+  assert.equal(await page.locator('.broadcast-card .broadcast-live').count(),0);
+  await shot('broadcasts');
   const camera=page.getByRole('button',{name:'Go live',exact:true});
   assert(await camera.locator('svg').isVisible());
   assert.equal(await camera.getAttribute('title'),'Go live');

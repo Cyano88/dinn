@@ -66,12 +66,29 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
   const item=node('article',''),link=node(watch||replay?'a':'b',e.title);
   if(watch||replay)link.href=watch||replay;
   if(replay){link.target='_blank';link.rel='noopener noreferrer'}
+  item.className='broadcast-card';
+  const art=node('div','','broadcast-art');
+  const cover=node('div',e.showName||e.categoryName||e.title,'broadcast-fallback');
+  art.append(cover);
   if(e.cover){
-   const img=new Image();img.loading='lazy';img.alt='';img.src=path(e.id)+'/cover';item.append(img);
+   const img=new Image();img.loading='lazy';img.alt='';img.onerror=()=>img.remove();img.src=path(e.id)+'/cover';art.append(img);
   }
   const minutes=Math.ceil((e.starts-Date.now())/60000);
   const when=watch?'Live now':replay?'Watch replay':active?'Connecting to the stream…':recent?'Ended':e.state==='cancelled'?'Cancelled':e.state==='started'?'Ended':minutes<=-15?'Start time passed':minutes<=0?'Starting soon':minutes<=60?'In '+minutes+' min':time(e.starts);
-  item.append(node('strong',when),link,node('span',[e.handle&&'@'+e.handle,e.categoryName].filter(Boolean).join(' · ')));
+  art.append(node('strong',watch?'Live':when,watch?'broadcast-live':'broadcast-state'));
+  if(e.season&&e.episode)art.append(node('small','S'+e.season+' \u00b7 E'+e.episode));
+  const byline=node('span',[e.handle&&'@'+e.handle,e.categoryName].filter(Boolean).join(' \u00b7 '),'broadcast-byline');
+  if(e.avatar?.startsWith('https://pbs.twimg.com/')){
+   const avatar=new Image();avatar.alt='';avatar.loading='lazy';avatar.onerror=()=>avatar.remove();avatar.src=e.avatar;byline.prepend(avatar);
+  }
+  item.append(art,link,byline);
+  if(watch||replay||e.listed&&e.showId){
+   item.classList.add('interactive');
+   item.onclick=ev=>{
+    if(ev.target.closest('a,button,.episode-actions'))return;
+    if(watch||replay)link.click();else catalogue(e.showId);
+   };
+  }
   const actions=node('div','','episode-actions');
   item.append(actions);
   if(e.listed&&e.showId)actions.append(button('View channel',()=>catalogue(e.showId)));
