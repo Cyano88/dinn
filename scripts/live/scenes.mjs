@@ -117,7 +117,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
   }
   $('scenePosition').hidden=layout!=='both';
   $('sceneTab').hidden=!sources.screen?.gain;
-  $('sceneTab').textContent=tabOn?'Mute tab audio':'Include tab audio';
+  $('sceneTab').textContent=layout==='guest'?(tabOn?'Mute guest':'Include guest audio'):tabOn?'Mute tab audio':'Include tab audio';
   if(hold||!audioPreferences.micOn||!level){level=0;displayLevel(hold||!audioPreferences.micOn?-1:0)}
   $('sceneMic').hidden=!!hold;
   $('sceneMic').textContent=audioPreferences.micOn?'Mute mic':'Unmute mic';
@@ -166,6 +166,11 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
   revision++;
   release(key);
   if(key==='screen')tabOn=false;
+  if(key==='screen'&&layout==='guest'&&sources.camera&&sources.mic){
+   layout='camera';
+   $('sceneError').textContent='Guest tab closed. Camera only.';
+   sync();paint();return;
+  }
   if(!ready())pause(armed?'break':'intro');
   else sync();
  }
@@ -178,13 +183,16 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
   if(kind!=='camera')wanted.unshift('screen');
   try{
    for(const key of wanted){
-    if(sources[key]&&replace!==key)continue;
+    const newTab=key==='screen'&&!replace&&(kind==='guest'||layout==='guest');
+    if(sources[key]&&replace!==key&&!newTab)continue;
     const size={width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}};
     const stream=key==='screen'?await media.getDisplayMedia({video:size,audio:true,selfBrowserSurface:'exclude',systemAudio:'exclude'}):
      await media.getUserMedia(key==='camera'?{video:{...size,...device('cameraDevice')}}:
       {audio:{sampleRate:{ideal:48000},echoCancellation:true,noiseSuppression:true,autoGainControl:true,...device('micDevice')}});
     pending[key]={stream};
     if(closed||ticket!==revision)return false;
+    if(key==='screen'&&kind==='guest'&&(stream.getVideoTracks()[0]?.getSettings().displaySurface!=='browser'||!stream.getAudioTracks().length))
+     throw new DOMException('Select a tab with audio','GuestTabError');
     if(key!=='mic'){
      const video=pending[key].video=document.createElement('video');
      video.muted=video.playsInline=true;video.srcObject=stream;
@@ -207,6 +215,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
       if(sources.screen===s){s.gain?.disconnect();s.gain=null;tabOn=false;sync()}
      }else ended(key,s);
     };
+    if(key==='screen')tabOn=false;
     release(key);sources[key]=s;delete pending[key];
    }
    if(kind==='camera'){release('screen');tabOn=false}
@@ -235,6 +244,11 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
    return;
   }
   ctx.fillStyle='#101412';ctx.fillRect(0,0,1920,1080);
+  if(layout==='guest'){
+   fit(sources.camera?.video,0,0,956,1080);
+   fit(sources.screen?.video,964,0,956,1080);
+   return;
+  }
   fit(sources[layout==='camera'?'camera':'screen']?.video,0,0,1920,1080);
   if(layout==='both'){
    const x=position%2?1456:32,y=position>1?805:32;

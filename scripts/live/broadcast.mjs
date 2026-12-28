@@ -7,18 +7,26 @@ export function mountBroadcast(form,refresh,authorize){
  const audioPreferences={micOn:true};
  let stream,serial=0,mixer,state={},opening=false,session;
  const controls=$('sceneControls');
+ const guest=controls.querySelector('[data-layout="guest"]');
+ function guide(open){
+  $('guestGuide').hidden=!open;
+  guest.setAttribute('aria-expanded',String(open));
+ }
  function draw(){
   const active=!!stream;
   const preview=$('previewState');
   if(preview){
    preview.hidden=!active;
-   preview.textContent=session?'Broadcasting':mixer?.layout==='screen'?'Screen preview':'Camera preview';
+   preview.textContent=session?'Broadcasting':mixer?.layout==='guest'?'Guest preview':mixer?.layout==='screen'?'Screen preview':'Camera preview';
   }
   video.hidden=close.hidden=$('deviceChoice').hidden=!active;
   close.textContent=session?'Stop broadcast':'Close preview';
   cam.closest('label').hidden=mixer?.layout==='screen';
   controls.hidden=!active;
   for(const button of controls.querySelectorAll('[data-layout]'))button.disabled=opening;
+  guest.hidden=!media?.getDisplayMedia||!!session;
+  $('chooseGuest').disabled=opening;
+  if(!active||session)guide(false);
   $('shareScreen').hidden=!media?.getDisplayMedia||active;
   $('previewCamera').hidden=active;
   $('authorizeBroadcast').hidden=state.broadcast!==false||!supported||!!session;
@@ -61,6 +69,7 @@ export function mountBroadcast(form,refresh,authorize){
    if(!await mixer.prepare(layout,replace)||run!==serial)return;
    stream=mixer.stream;
    video.srcObject=stream;video.muted=true;
+   if(!session&&layout==='guest')guide(false);
    if(!session)note.textContent='Only you can see this. Going live is public on Twitch, even for link-only shows.';
    const devices=await media.enumerateDevices().catch(()=>[]);
    if(run!==serial)return;
@@ -70,14 +79,18 @@ export function mountBroadcast(form,refresh,authorize){
    }
   }catch(e){
    if(run!==serial)return;
-   const message=e.name==='NotAllowedError'?'Sharing cancelled or permission denied.':'Could not open this source. Check your devices.';
+   const message=e.name==='GuestTabError'?'Choose a browser tab and enable tab audio.':e.name==='NotAllowedError'?'Sharing cancelled or permission denied.':'Could not open this source. Check your devices.';
    if(!stream)stop(message);
    else $('sceneError').textContent=message;
   }finally{
    if(run===serial){opening=false;draw();if(!session)refresh()}
   }
  }
- for(const b of controls.querySelectorAll('[data-layout]'))b.onclick=()=>preview(b.dataset.layout);
+ for(const b of controls.querySelectorAll('[data-layout]'))b.onclick=()=>{
+  if(b===guest)return guide($('guestGuide').hidden);
+  guide(false);return preview(b.dataset.layout);
+ };
+ $('chooseGuest').onclick=()=>preview('guest');
  $('previewCamera').onclick=()=>preview('camera');
  $('shareScreen').onclick=()=>preview('screen');
  cam.onchange=()=>preview(mixer.layout,'camera');
