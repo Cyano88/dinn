@@ -1,20 +1,23 @@
+import {createScenes} from './scenes.mjs';
 export function mountBroadcast(form,refresh,authorize){
  const $=id=>document.getElementById(id);
  const tools=$('broadcastTools'),video=$('localPreview'),cam=$('cameraDevice'),mic=$('micDevice'),note=$('mediaNote'),close=$('stopPreview');
  const media=navigator.mediaDevices,mimeType='video/webm;codecs=vp8,opus';
  const supported=!!media?.getUserMedia&&window.MediaRecorder?.isTypeSupported(mimeType);
- let stream,serial=0,screen=false,state={},opening=false,session;
- const clear=s=>s?.getTracks().forEach(t=>t.stop());
+ let stream,serial=0,mixer,state={},opening=false,session;
+ const controls=$('sceneControls');
  function draw(){
   const active=!!stream;
   const preview=$('previewState');
   if(preview){
    preview.hidden=!active;
-   preview.textContent=session?'Broadcasting':screen?'Screen preview':'Camera preview';
+   preview.textContent=session?'Broadcasting':mixer?.layout==='screen'?'Screen preview':'Camera preview';
   }
   video.hidden=close.hidden=$('deviceChoice').hidden=!active;
   close.textContent=session?'Stop broadcast':'Close preview';
-  cam.closest('label').hidden=screen;
+  cam.closest('label').hidden=mixer?.layout==='screen';
+  controls.hidden=!active;
+  for(const button of controls.querySelectorAll('[data-layout]'))button.disabled=opening;
   $('shareScreen').hidden=!media?.getDisplayMedia||active;
   $('previewCamera').hidden=active;
   $('authorizeBroadcast').hidden=state.broadcast!==false||!supported||!!session;
@@ -27,11 +30,19 @@ export function mountBroadcast(form,refresh,authorize){
   const old=session;session=null;
   if(old){
    clearTimeout(old.timer);
-   if(old.rec?.state==='recording')old.rec.stop();
-   old.ws.close();
+   if(!message&&old.live&&old.rec?.state==='recording'&&old.ws.readyState===1){
+    // Flush the last WebM cluster before closing the relay.
+    const timeout=setTimeout(()=>old.ws.close(),1500);
+    old.rec.ondataavailable=({data})=>{if(data.size&&old.ws.readyState===1)old.ws.send(data)};
+    old.rec.onstop=()=>{clearTimeout(timeout);old.ws.close(1000,'finished')};
+    old.rec.stop();
+   }else{
+    if(old.rec?.state==='recording')old.rec.stop();
+    old.ws.close();
+   }
    old.reject(Error(message||'Broadcast cancelled.'));
   }
-  clear(stream);stream=null;video.srcObject=null;
+  mixer?.close();mixer=null;stream=null;video.srcObject=null;
   note.textContent=message;draw();refresh();
  }
  function failed(message){
@@ -39,42 +50,36 @@ export function mountBroadcast(form,refresh,authorize){
   stop(message);
   if(running)form.dispatchEvent(new CustomEvent('broadcast-lost',{detail:message}));
  }
- async function preview(display){
-  if(opening||session)return;
+ async function preview(layout,replace){
+  if(opening||session&&!session.live)return;
   const run=++serial;
-  opening=true;note.textContent='';draw();
-  let monitor,input;
+  opening=true;$('sceneError').textContent='';draw();
   try{
-   if(display)monitor=await media.getDisplayMedia({video:{width:{ideal:1920,max:1920},height:{ideal:1080,max:1080},frameRate:{ideal:30,max:30}},audio:false});
-   if(run!==serial)return;
-   input=await media.getUserMedia({
-    video:display?false:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30},...(cam.value?{deviceId:{exact:cam.value}}:{})},
-    audio:{sampleRate:{ideal:48000},echoCancellation:true,noiseSuppression:true,autoGainControl:true,...(mic.value?{deviceId:{exact:mic.value}}:{})}
-   });
-   if(run!==serial)return;
-   const devices=await media.enumerateDevices();
-   if(run!==serial)return;
-   clear(stream);
-   stream=new MediaStream([...(monitor?.getVideoTracks()||input.getVideoTracks()),...input.getAudioTracks()]);
-   input=monitor=null;screen=display;
-   for(const t of stream.getTracks())t.onended=()=>{if(stream?.getTracks().includes(t))failed('Sharing stopped. Preview again to restart.')};
-   for(const [select,kind,track] of [[cam,'videoinput',stream.getVideoTracks()[0]],[mic,'audioinput',stream.getAudioTracks()[0]]]){
-    select.replaceChildren(...devices.filter(d=>d.kind===kind).map((d,i)=>new Option(d.label||'Device '+(i+1),d.deviceId)));
-    select.value=track.getSettings().deviceId||'';
-   }
+   mixer??=createScenes(form,draw);
+   if(!await mixer.prepare(layout,replace)||run!==serial)return;
+   stream=mixer.stream;
    video.srcObject=stream;video.muted=true;
-   note.textContent='Only you can see this. Going live is public on Twitch, even for link-only shows.';
+   if(!session)note.textContent='Only you can see this. Going live is public on Twitch, even for link-only shows.';
+   const devices=await media.enumerateDevices().catch(()=>[]);
+   if(run!==serial)return;
+   for(const [select,kind,key] of [[cam,'videoinput','camera'],[mic,'audioinput','mic']]){
+    select.replaceChildren(...devices.filter(d=>d.kind===kind).map((d,i)=>new Option(d.label||'Device '+(i+1),d.deviceId)));
+    select.value=mixer.device(key)||'';
+   }
   }catch(e){
-   if(run===serial)stop(e.name==='NotAllowedError'?'Allow access to preview your camera or screen and microphone.':'Could not open this device. Check your camera and microphone.');
+   if(run!==serial)return;
+   const message=e.name==='NotAllowedError'?'Sharing cancelled or permission denied.':'Could not open this source. Check your devices.';
+   if(!stream)stop(message);
+   else $('sceneError').textContent=message;
   }finally{
-   clear(monitor);clear(input);
-   if(run===serial){opening=false;draw();refresh()}
+   if(run===serial){opening=false;draw();if(!session)refresh()}
   }
  }
- $('previewCamera').onclick=()=>preview(false);
- $('shareScreen').onclick=()=>preview(true);
- cam.onchange=()=>preview(false);
- mic.onchange=()=>preview(screen);
+ for(const b of controls.querySelectorAll('[data-layout]'))b.onclick=()=>preview(b.dataset.layout);
+ $('previewCamera').onclick=()=>preview('camera');
+ $('shareScreen').onclick=()=>preview('screen');
+ cam.onchange=()=>preview(mixer.layout,'camera');
+ mic.onchange=()=>preview(mixer.layout,'mic');
  close.onclick=()=>session?.live?$('endRoom').click():stop();
  $('authorizeBroadcast').onclick=()=>{stop();return authorize()};
  form.addEventListener('keydown',e=>{
@@ -93,12 +98,12 @@ export function mountBroadcast(form,refresh,authorize){
    if(lost&&session)failed('Twitch account changed. Broadcast stopped.');
    else if((lost||s.status==='live'&&!session)&&(stream||opening))stop();
    draw();
-   return !tools.hidden&&!!stream&&!opening&&s.broadcast;
+   return !tools.hidden&&!!stream&&mixer.ready()&&!opening&&s.broadcast;
   },
   async start(data){
    if(!stream)return;
    if(stream.getTracks().some(t=>t.readyState!=='live'))throw Error('Preview again before going live.');
-   if(session||opening||!state.broadcast||state.status!=='offline')throw Error('Preview again before going live.');
+   if(session||opening||!mixer.ready()||!state.broadcast||state.status!=='offline')throw Error('Preview again before going live.');
    note.textContent='Connecting to Twitch. Keep Studio open.';
    return new Promise((resolve,reject)=>{
     const {width,height}=stream.getVideoTracks()[0].getSettings();
@@ -115,7 +120,7 @@ export function mountBroadcast(form,refresh,authorize){
     ws.onmessage=e=>{
      if(session!==current)return;
      if(e.data==='live'){
-      clearTimeout(current.timer);current.live=true;note.textContent='Live on Twitch. Opening Dinn chat.';resolve();return;
+      clearTimeout(current.timer);current.live=true;mixer.arm();note.textContent='Live on Twitch. Opening Dinn chat.';resolve();return;
      }
      if(e.data!=='ready'||current.rec)return;
      try{

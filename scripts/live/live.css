@@ -1095,3 +1095,13 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 }
 
 .topicEmpty{grid-column:1/-1;text-align:center;width:100%}
+
+#sceneControls:not([hidden]),#sceneControls [role=group]{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+#sceneControls:not([hidden]){margin:10px 0}
+#sceneControls button{border:0;border-radius:20px;background:#eef3ef;color:#1c2b22;font-weight:600;font-size:12px;min-height:40px;padding:8px 12px;cursor:pointer}
+#sceneControls button[aria-pressed=true],#sceneControls #sceneHold{background:#1c2b22;color:white}
+#sceneControls button:disabled{opacity:.55;cursor:default}
+#sceneControls small:not(:empty){flex-basis:100%;font-size:12px;color:#496053}
+#sceneControls small:empty{display:none}
+#sceneControls #sceneError{color:#92351b}
+@media(max-width:520px){#sceneControls button{padding:7px 9px;min-height:44px}}

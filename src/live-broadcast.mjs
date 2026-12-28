@@ -41,7 +41,11 @@ export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,
     if(closed)return;
     closed=true;clearInterval(clock);streams.delete(owner);
     if(waiting)rooms.interrupt?.(owner);
-    if(proc){proc.stdin.destroy();proc.kill('SIGKILL')}
+    if(proc&&reason==='finished'){
+     proc.stdin.end();
+     const timeout=setTimeout(()=>proc.kill('SIGKILL'),2000);
+     proc.once('exit',()=>clearTimeout(timeout));
+    }else if(proc){proc.stdin.destroy();proc.kill('SIGKILL')}
     if(ws.readyState===1)ws.close(4000,reason);
    };
    const clock=setInterval(async()=>{
@@ -59,7 +63,7 @@ export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,
     finally{checking=false}
    },1000);
    streams.set(owner,stop);
-   ws.on('close',()=>stop());ws.on('error',()=>stop());
+   ws.on('close',(code,reason)=>stop(code===1000&&reason.toString()==='finished'?'finished':'stopped'));ws.on('error',()=>stop());
    ws.on('message',(data,binary)=>{
     if(!proc||!binary||!valid())return stop('invalid');
     if(now()-windowAt>=5000){windowAt=now();bytes=0}

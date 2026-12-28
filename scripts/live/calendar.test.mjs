@@ -192,6 +192,13 @@ test('thumbnail generation shares the account allowance and returns a 16:9 still
   const meta=await sharp(Buffer.from(image.split(',')[1],'base64')).metadata();
   assert.deepEqual([meta.width,meta.height,meta.format],[960,540,'jpeg']);
   await assert.rejects(run(),/Daily image limit/);
+  const scene=await createThumbnail('b',{title:'Dinn Weekly',scene:true},{env,db,generate:async(input,options)=>{
+   assert.match(input.prompt,/stage set/);
+   return generate(input,options);
+  }});
+  const set=await sharp(Buffer.from(scene.image.split(',')[1],'base64')).metadata();
+  assert.deepEqual([set.width,set.height],[960,960]);
+  await assert.rejects(createThumbnail('b',{title:'Dinn Weekly'},{env,db,generate}),/Daily image limit/);
  }finally{await db.close()}
 });
 

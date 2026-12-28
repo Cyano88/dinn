@@ -60,6 +60,20 @@
 <button type="button" id="stopPreview" hidden>Close preview</button>
 </div>
 <video id="localPreview" autoplay muted playsinline hidden></video>
+<div id="sceneControls" hidden>
+<div role="group" aria-label="Broadcast layout">
+<button type="button" data-layout="camera">Camera</button>
+<button type="button" data-layout="screen">Screen</button>
+<button type="button" data-layout="both">Screen + camera</button>
+</div>
+<button type="button" id="scenePosition">Move camera</button>
+<button type="button" id="sceneTab">Include tab audio</button>
+<button type="button" id="sceneMic">Mute mic</button>
+<button type="button" id="sceneHold">Take a break</button>
+<button type="button" id="sceneGenerate">Generate set with Dinn</button>
+<button type="button" id="sceneClear">Reset set</button>
+<small id="sceneStatus" role="status"></small><small id="sceneError" role="alert"></small>
+</div>
 <div id="deviceChoice" hidden>
 <label>Camera<select id="cameraDevice"></select></label>
 <label>Microphone<select id="micDevice"></select></label>

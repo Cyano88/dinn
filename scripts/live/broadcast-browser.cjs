@@ -8,8 +8,8 @@ const WS=require('ws');
 (async()=>{
  const {broadcastRelay,encoderArgs}=await import('../../src/live-broadcast.mjs');
  const server=createServer((req,res)=>{
-  if(req.url==='/broadcast.mjs'){
-   res.setHeader('content-type','text/javascript');res.end(fs.readFileSync('scripts/live/broadcast.mjs'));return;
+  if(['/broadcast.mjs','/scene-clock.mjs','/scenes.mjs','/intermission.mjs'].includes(req.url)){
+   res.setHeader('content-type','text/javascript');res.end(fs.readFileSync('scripts/live'+req.url));return;
   }
   res.setHeader('content-type','text/html');
   res.end(fs.readFileSync('scripts/live/index.html','utf8').replace(/<script[\s\S]*?<\/script>/g,''));
@@ -35,11 +35,12 @@ const WS=require('ws');
    const bad=new WS(url,{headers});bad.on('error',()=>{});await new Promise(resolve=>bad.on('close',resolve));
   }
   assert.equal(starts,0);
-  const page=await browser.newPage();
+  const page=await browser.newPage();page.setDefaultTimeout(6000);page.on('pageerror',console.error);
   await page.context().addCookies([{name:'dinn_studio',value:id,url:site}]);
   await page.goto(site);
   await page.evaluate(async()=>{
    const {mountBroadcast}=await import('/broadcast.mjs');
+   document.querySelector('#studio').hidden=false;
    window.media=mountBroadcast(document.querySelector('form#settings'),()=>{},()=>{});
    media.sync({login:'demo',status:'offline',roomStatus:true,broadcast:true});
    document.getElementById('previewCamera').click();
@@ -47,10 +48,52 @@ const WS=require('ws');
   await page.waitForFunction(()=>document.getElementById('localPreview').videoWidth>0,null,{timeout:8000});
   assert.equal(starts,0);
   if(process.env.TEST_720)await page.evaluate(()=>document.querySelector('#localPreview').srcObject.getVideoTracks()[0].applyConstraints({width:{exact:1280},height:{exact:720}}));
+  await page.fill('[name=title]','Dinn Weekly');
+  await page.click('#sceneHold');
+  await page.route('**/live/studio/schedule',route=>route.fulfill({json:{fallback:'title'}}));
+  await page.click('#sceneGenerate');
+  await page.waitForFunction(()=>document.querySelector('#sceneStatus').textContent.includes('unavailable'));
+  await page.waitForTimeout(250);
+  await page.locator('#localPreview').evaluate(v=>v.style.width='720px');
+  await page.locator('#localPreview').screenshot({path:'output/intro.png'});
   await page.evaluate(()=>window.media.start({channel:'demo',showCover:'fixture',category:0,listed:false}));
+  await page.evaluate(()=>document.querySelector('#pollRoom').hidden=false);
+  await page.waitForSelector('#sceneHold:visible');
+  assert.equal(await page.textContent('#sceneHold'),'Start presenting');
+  await page.click('#sceneHold');
   const dup=new WS(url,{headers:{cookie,origin:site}});
   assert.equal((await once(dup,'close'))[0],1013);
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(850);
+  await page.evaluate(()=>{
+   const m=navigator.mediaDevices;
+   document.querySelector('#pollRoom').hidden=false;
+   window.feed=document.querySelector('#localPreview').srcObject;
+   window.originalTracks=feed.getTracks();
+   m.getDisplayMedia=async()=>{throw new DOMException('cancel','NotAllowedError')};
+  });
+  const layout=kind=>page.locator('[data-layout="'+kind+'"]').click();
+  await layout('screen');
+  await page.waitForSelector('#sceneError:not(:empty)');
+  assert.equal(await page.getAttribute('[data-layout=camera]','aria-pressed'),'true');
+  await page.evaluate(()=>{navigator.mediaDevices.getDisplayMedia=async()=>window.display=await navigator.mediaDevices.getUserMedia({video:true,audio:true})});
+  await layout('both');
+  await page.waitForSelector('[data-layout=both][aria-pressed=true]');
+  await page.click('#scenePosition');
+  await page.click('#sceneTab');
+  await page.waitForTimeout(600);
+  await page.click('#sceneHold');
+  assert.equal(await page.evaluate(()=>display.getAudioTracks()[0].enabled),false);
+  await page.waitForTimeout(600);
+  await page.click('#sceneHold');
+  await layout('screen');
+  await page.evaluate(()=>{const t=display.getVideoTracks()[0];t.stop();t.dispatchEvent(new Event('ended'))});
+  assert.equal(await page.isDisabled('#sceneHold'),true);
+  await layout('camera');
+  await page.waitForSelector('#sceneHold:enabled');
+  await page.click('#sceneHold');
+  assert.equal(await page.evaluate(()=>feed.getTracks().every((t,i)=>t===originalTracks[i]&&t.readyState==='live')),true);
+  await page.waitForTimeout(600);
+  console.log('Cancelled picker, camera inset, tab audio, break, screen end and explicit camera resume passed');
   assert.equal(await page.evaluate(()=>{
    const tracks=document.getElementById('localPreview').srcObject.getTracks();
    window.media.stop();return tracks.every(t=>t.readyState==='ended');
