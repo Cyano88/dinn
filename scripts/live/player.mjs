@@ -1,4 +1,4 @@
-import {channelName,playerUrl,qualityOptions} from './catalog.mjs';
+import {channelName,playerUrl} from './catalog.mjs';
 // Isolate SDK listeners in a disposable player document. Only the public channel
 // goes into Twitch's embed referrer, never the Dinn viewer link.
 const vod=new URLSearchParams(location.search).get('vod');
@@ -7,7 +7,7 @@ const channel=vod?'':channelName(location.hash.slice(1));
 const target=document.getElementById('twitchPlayer');
 const script=document.createElement('script');
 const autoplay=new URLSearchParams(location.search).get("watch")==="1";
-let player,interval,settled=false,previous='';
+let player,interval,settled=false;
 function fallback(){
  if(settled)return;
  settled=true;
@@ -16,11 +16,6 @@ function fallback(){
  frame.allow='autoplay';
  frame.src=playerUrl(channel,location.hostname,autoplay);
  target.replaceChildren(frame);
-}
-function send(choices=[],current=''){
- const data={type:'dinn-quality',choices,current};
- const signature=JSON.stringify(data);
- if(previous!==signature){previous=signature;parent.postMessage(data,location.origin)}
 }
 let playing=false,lastSample=null,stalledSince=null;
 function resetPlayback(){
@@ -45,12 +40,7 @@ document.addEventListener('visibilitychange',resetPlayback);
 function read(){
  if(document.hidden)return;
  try{sample()}catch{resetPlayback()}
- try{
-  const choices=qualityOptions(player.getQualities());
-  const value=player.getQuality();
-  const selected=typeof value==='string'?value:value?.group;
-  send(choices,choices.some(q=>q.id===selected)?selected:'');
- }catch{send()}
+
 }
 script.onload=()=>{
  if(settled)return;
@@ -62,14 +52,7 @@ script.onload=()=>{
   for(const event of [Player.READY,Player.PLAYING,Player.ONLINE])player.addEventListener(event,()=>{
    read();clearInterval(interval);interval=setInterval(read,2000);
   });
-  player.addEventListener(Player.OFFLINE,()=>{playing=false;clearInterval(interval);resetPlayback();send();parent.postMessage({type:'dinn-offline'},location.origin)});
-  window.addEventListener('message',e=>{
-   if(e.origin!==location.origin||e.source!==parent||e.data?.type!=='dinn-set-quality')return;
-   const id=e.data.id;
-   previous='';
-   try{if(qualityOptions(player.getQualities()).some(q=>q.id===id))player.setQuality(id)}
-   catch{previous=''}finally{setTimeout(read,600)}
-  });
+  player.addEventListener(Player.OFFLINE,()=>{playing=false;clearInterval(interval);resetPlayback();parent.postMessage({type:'dinn-offline'},location.origin)});
   settled=true;
  }catch{fallback()}
 };

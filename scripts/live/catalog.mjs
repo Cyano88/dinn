@@ -67,21 +67,6 @@ export function viewerSplit(available,budget,count){
  return {minimumMet:meetsLiveMinimum(total,each,count),each:fmt(each),sent:fmt(sent),keep:fmt(total-sent),remainder:fmt(pool-sent)};
 }
 
-export function qualityOptions(list){
- const result=new Map();
- if(!Array.isArray(list))return [];
- for(const q of list){
-  const id=typeof q==='string'?q:q?.group;
-  if(typeof id!=='string'||!(/^(auto|chunked|source|[0-9]{2,4}p[0-9]{0,3})$/i.test(id)))continue;
-  const name=typeof q?.name==='string'?q.name.trim():'';
-  const source=/^(chunked|source)$/i.test(id);
-  const label=id.toLowerCase()==='auto'?'Auto':source?
-   (/^\d{2,4}p\d{0,3}/i.test(name)?name.split(' ')[0]+' (Source)':'Source'):
-   (/^\d{2,4}p\d{0,3}$/i.test(name)?name:id);
-  result.set(id,{id,label});
- }
- return [...result.values()].sort((a,b)=>Number(b.label==='Auto')-Number(a.label==='Auto'));
-}
 // Only confirmed offline channels replace the entire embed. Never cover a playing stream.
 export function syncPlayer(box,channel,state){
  const offline=box.querySelector('.stream-offline');
@@ -115,57 +100,17 @@ export function mountPlayer(box,channel){
  const viewer=box.id==='video'&&document.body.classList.contains('audience');
  if(viewer)frame.allow='autoplay';
  frame.src=(hostedRoom?'/live':'')+'/player.html'+(viewer?'?watch=1':'')+'#'+channelName(channel);
- const controls=document.createElement('div'),toggle=document.createElement('button'),list=document.createElement('div');
- controls.hidden=true;controls.className='qualityPicker';
- toggle.type='button';toggle.className='qualityToggle';toggle.setAttribute('aria-expanded','false');
- list.setAttribute('role','group');list.setAttribute('aria-label','Playback quality');list.hidden=true;
- controls.append(toggle,list);box.append(frame,controls);
- function expand(open){
-  toggle.setAttribute('aria-expanded',String(open));list.hidden=!open;
- }
- toggle.onclick=()=>expand(list.hidden);
- controls.onkeydown=e=>{if(e.key==='Escape'){expand(false);toggle.focus()}};
- controls.onfocusout=()=>setTimeout(()=>{if(!controls.contains(document.activeElement))expand(false)},0);
- let selected='',requested='',timer;
- function mark(id){
-  for(const button of list.children){
-   const active=button.dataset.quality===id;
-   button.setAttribute('aria-pressed',String(active));
-   if(active){toggle.textContent='\u22ef';toggle.title='Video quality: '+button.textContent;toggle.setAttribute('aria-label','Video quality, '+button.textContent)}
-  }
- }
- function choose(id){
-  expand(false);toggle.focus({preventScroll:true});
-  requested=id;clearTimeout(timer);
-  toggle.textContent='Applying...';
-  frame.contentWindow.postMessage({type:'dinn-set-quality',id},location.origin);
-  timer=setTimeout(()=>{requested='';mark(selected)},4000);
- }
- let signature='';
+ box.append(frame);
  function receive(event){
   if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
   if(event.data?.type==='dinn-playback'&&Number.isFinite(event.data.seconds)){
    box.dispatchEvent(new CustomEvent('playback',{detail:event.data}));return;
   }
   if(event.data?.type==='dinn-offline'){showOffline(box,channel);return}
-  if(event.data?.type!=='dinn-quality')return;
-  const {choices,current}=event.data;
-  if(!Array.isArray(choices)||choices.length<2){controls.hidden=true;expand(false);return}
-  const key=JSON.stringify(choices);
-  if(signature!==key){
-   list.replaceChildren(...choices.map(q=>{
-    const b=document.createElement('button');b.type='button';b.textContent=q.label;b.dataset.quality=q.id;
-    b.onclick=()=>choose(q.id);return b;
-   }));signature=key;
-  }
-  selected=current||choices.find(q=>q.label==='Auto')?.id||'';
-  controls.hidden=!selected;
-  if(requested&&requested!==selected)return;
-  requested='';clearTimeout(timer);mark(selected);
  }
  window.addEventListener('message',receive);
  const cleanup=new MutationObserver(()=>{
-  if(!box.contains(frame)){clearTimeout(timer);window.removeEventListener('message',receive);cleanup.disconnect()}
+  if(!box.contains(frame)){window.removeEventListener('message',receive);cleanup.disconnect()}
  });
  cleanup.observe(box,{childList:true});
 }

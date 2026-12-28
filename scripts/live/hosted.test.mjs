@@ -156,9 +156,13 @@ test('dashboard can embed public streams and authorized studio only',async()=>{
  }
  assert.equal((await call('/live/player.html')).status,200);
 });
-test('quality follows the stream and deduplicates available resolutions',async()=>{
- const {qualityOptions}=await import('./catalog.mjs');
- assert.deepEqual(qualityOptions(['720p60','auto','720p60',null,'audio_only',{group:'chunked',name:'1080p60 (source)'}]).map(x=>x.label),['Auto','720p60','1080p60 (Source)']);
+test('Twitch owns playback quality and the Dinn bridge only reports playback state',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ for(const file of ['catalog.mjs','player.mjs']){
+  const code=await readFile(new URL(file,import.meta.url),'utf8');
+  assert.doesNotMatch(code,/qualityPicker|dinn-set-quality|dinn-quality|setQuality\(/);
+  assert.match(code,/dinn-playback/);
+ }
 });
 
 test('creator and viewer: reminder survives startup, disconnection and reconnect for listed and link-only episodes',async()=>{
