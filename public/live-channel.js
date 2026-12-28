@@ -32,7 +32,7 @@ function picture(src,fallback){
  img.onerror=()=>fallback?img.replaceWith(el('span',fallback,'channel-initial')):img.remove();
  img.src=src;return img;
 }
-export function renderChannel(page,data,following,{community,valid,changed,studio,edit,watch,manage}){
+export function renderChannel(page,data,following,{community,valid,changed,studio,edit,watch,manage,initialTab,onTab}){
  const own=!!manage||!!data.id&&following.ownedChannel===data.id;
  const episodes=data.shows.flatMap(show=>show.episodes.map(e=>({...e,show})));
  const live=episodes.filter(e=>e.live&&e.watch);
@@ -108,6 +108,7 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
   body.append(heading,grid);
  }
  function select(tab){
+  onTab?.(tab);
   for(const n of tabs.children)n.setAttribute('aria-pressed',String(n.textContent===tab));
   body.replaceChildren();
   if(manage){
@@ -126,5 +127,5 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
   else if(!body.children.length)body.append(el('p',tab==='Live'?'No live or upcoming streams.':tab==='Replays'?'No replays yet.':'No episodes yet.'));
  }
  for(const title of ['Home','Shows','Live','Replays'])tabs.append(button(title,()=>select(title)));
- select(manage?.tab||'Home');
+ select(manage?.tab||(['Shows','Live','Replays'].includes(initialTab)?initialTab:'Home'));
 }

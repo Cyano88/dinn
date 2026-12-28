@@ -23,14 +23,18 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   return r.fulfill({status:404});
  });
  await page.goto('https://dinnlabs.com/');
- await page.evaluate(async()=>{
+ const boot=()=>page.evaluate(async()=>{
   const {mountLive}=await import('/live-hub.js');
   const root=document.querySelector('#live-view'),shell=document.querySelector('#workspace'),side=document.querySelector('.sidebar');
   if(innerWidth>600){shell.replaceChildren(side,root);shell.hidden=false;shell.inert=false;shell.removeAttribute("aria-hidden");shell.className="workspace";document.body.replaceChildren(shell)}
   else document.body.replaceChildren(root);
   root.hidden=false;root.style.height='100dvh';
-  await mountLive(root,()=>{},async()=>({ids:[],channels:[]}),()=>null)(true);
+  if(!history.state?.dinnPage)history.replaceState({dinnPage:{name:'live',owner:'fixture'}},'',location.href);
+  const show=mountLive(root,()=>{},async()=>({ids:[],channels:[],shows:[]}),()=>'fixture');
+  await show(false);
+  await show(true,history.state.dinnPage.community);
  });
+ await boot();
  await page.getByRole('button',{name:'My channel',exact:true}).last().click();
  await page.locator('.channel-masthead').waitFor();
  assert.equal(await page.locator('.channel-follow').count(),0);
@@ -87,6 +91,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.getByRole('button',{name:'Reset',exact:true}).click();
  await page.locator('.art-field input').setInputFiles({name:'still.jpg',mimeType:'image/jpeg',buffer:art});
  await page.getByRole('button',{name:'Reset',exact:true}).waitFor();
+ await page.reload();await boot();
+ await page.locator('.channel-switch [aria-pressed=true]').filter({hasText:'Shows'}).waitFor();
+ for(const title of ['Following',width<=600?'Earnings':'Creator earnings','Discover']){
+  await page.getByRole('button',{name:title,exact:true}).last().click();
+  await page.reload();await boot();
+  await page.getByRole('button',{name:title,pressed:true,exact:true}).last().waitFor();
+ }
  assert.deepEqual(errors,[]);console.log(width,'pass');await page.close();
  }
  }finally{await browser.close()}

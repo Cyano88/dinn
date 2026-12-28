@@ -13,6 +13,15 @@ function el(tag,cls,text){
 export function mountLive(root,navigate,community,getOwner,onResearch,onChannelLaunch,onFundEveryone,onVault){
  const incoming=new URL(location.href);
  let shared=incoming.searchParams.get('live')==='discover'&&incoming.searchParams.get('channel');
+ let restoredTab=history.state?.dinnLiveTab;
+ function channelTabs(scope){
+  const ownerId=getOwner();
+  const initialTab=ownerId&&restoredTab?.owner===ownerId&&restoredTab.scope===scope?restoredTab.tab:null;
+  restoredTab=null;
+  return {initialTab,onTab(tab){
+   if(ownerId&&ownerId===getOwner())history.replaceState({...history.state,dinnLiveTab:{owner:ownerId,scope,tab}},'',location.href);
+  }};
+ }
  let mention;
  const program=programUI(root,community,getOwner,(target,id)=>{
   if(id&&active&&target===last&&frame){
@@ -65,7 +74,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     history.replaceState(history.state,'',url);
    }
    const camera=studio.cloneNode(true);camera.hidden=false;camera.onclick=()=>navigate('studio');
-   renderChannel(channelPage,data,following,{valid,community,changed:()=>{signature='';void program.refreshAlerts()},
+   renderChannel(channelPage,data,following,{...channelTabs(data.id),valid,community,changed:()=>{signature='';void program.refreshAlerts()},
     edit:b=>prepare(b,'edit','channel'),studio:camera,watch:navigate});
   }catch{
    if(!valid())return;
@@ -278,7 +287,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    status.replaceChildren();
    if(info?.channel){
     const channel={...info.channel,shows:info.shows};
-    const manage={tab:keep?priorTab:'Home',episode:(b,id)=>prepare(b,'episode',id),select:tab=>{
+    const manage={tab:keep?priorTab:null,episode:(b,id)=>prepare(b,'episode',id),select:tab=>{
      program.sections.hidden=tab!=='Shows';
      if(schedule)actions.append(plan);
      if(tab==='Shows')program.sections.prepend(actions);
@@ -291,7 +300,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     }
     channelPage.hidden=false;grid.hidden=true;
     renderChannel(channelPage,channel,{},{
-     manage,edit:b=>prepare(b,'edit','channel'),watch:navigate
+     ...channelTabs("mine"),manage,edit:b=>prepare(b,'edit','channel'),watch:navigate
     });
    }else{
     channelPage.hidden=true;program.sections.hidden=false;
@@ -444,6 +453,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   const token=await getAccessToken();
   if(!token)return false;
   const r=await channelRead('/live/access',{method:open?'POST':'GET',headers:{Authorization:'Bearer '+token}},run);
+  if(open&&r.ok&&run===version)fees.hidden=mine.hidden=studio.hidden=false;
   return r.ok&&(open||(await r.json()).allowed===true);
  }
  function updateCard(r,a){
@@ -532,7 +542,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     grid.classList.toggle('solo',rooms.length===1);
     program.render(data,onlyFollowing,offline,choices);
     if(focused)Array.from(grid.children).find(a=>a.href===focused)?.focus({preventScroll:true});
-    if(!rooms.length)notice(filter?'No live streams in this category.':onlyFollowing?'No shows you follow are live right now.':'No one is live right now.');
+    if(!rooms.length&&!program.sections.childElementCount)notice(filter?'No live streams in this category.':onlyFollowing?'No shows you follow are live right now.':'No one is live right now.');
     else status.replaceChildren();
     root.scrollTop=scroll??0;scroll=null;
    }
@@ -555,14 +565,15 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   program.account();
   if(owner!==getOwner()){feesOpen=false;fees.hidden=true;fees.setAttribute('aria-pressed','false')}
   if(owner!==getOwner()){owner=getOwner();selection=null;mineOpen=false;mine.removeAttribute("aria-pressed");onlyFollowing=false;signature='';force=true;discover.setAttribute('aria-pressed','true');following.setAttribute('aria-pressed','false')}
-  if(visible&&target==='mine'){
-   target=null;mineOpen=true;onlyFollowing=feesOpen=false;force=true;
-   discover.setAttribute('aria-pressed','false');following.setAttribute('aria-pressed','false');
-   mine.setAttribute('aria-pressed','true');fees.setAttribute('aria-pressed','false');
+  if(visible&&['mine','following','earnings'].includes(target)){
+   mineOpen=target==='mine';onlyFollowing=target==='following';feesOpen=target==='earnings';
+   target=null;force=true;
+   discover.setAttribute('aria-pressed','false');following.setAttribute('aria-pressed',String(onlyFollowing));
+   mine.setAttribute('aria-pressed',String(mineOpen));fees.setAttribute('aria-pressed',String(feesOpen));
   }
   if(visible&&!target&&history.state?.dinnPage?.name==='live'){
    const state=history.state;
-   history.replaceState({...state,dinnPage:{...state.dinnPage,community:mineOpen?'mine':null}},'',location.href);
+   history.replaceState({...state,dinnPage:{...state.dinnPage,community:mineOpen?'mine':onlyFollowing?'following':feesOpen?'earnings':null}},'',location.href);
   }
   if(force){signature='';scroll=0}
   if(!force&&active===visible&&last===(target||''))return;
@@ -616,7 +627,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     },()=>run===version&&owner===getOwner(),data=>data&&onChannelLaunch?onChannelLaunch(data,false):navigate('studio'),community,onFundEveryone);
     return;
    }
-   if(mineOpen){mine.hidden=studio.hidden=false;await myShows(run);if(run===version&&scroll!==null){root.scrollTop=scroll;scroll=null}return}
+   if(mineOpen){await myShows(run);if(run===version&&scroll!==null){root.scrollTop=scroll;scroll=null}return}
    program.filter.hidden=!signature||program.filter.options.length<3;
    if(!signature){
     grid.replaceChildren();status.replaceChildren();
