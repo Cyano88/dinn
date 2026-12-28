@@ -1441,3 +1441,8 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .show-options>div:has(.episode-listing){min-width:162px}
 .show-options>div .episode-listing{white-space:nowrap}
 @media(max-width:650px){.episode-owned>.show-options{bottom:calc(50% - 21px)}}
+
+.channel-shows{margin-top:10px}
+.channel-shows .show-actions-row{padding-top:0}
+.channel-shows .show-actions-row .channel-follow{min-height:34px;padding:7px 12px;font-size:12px}
+.channel-shows .channel-follow[aria-pressed=true]{background:#e9f0eb;color:#243a2c}

@@ -107,7 +107,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     history.replaceState(history.state,'',url);
    }
    const camera=studio.cloneNode(true);camera.hidden=false;camera.onclick=()=>navigate('studio');
-   renderChannel(channelPage,data,following,{...channelTabs(data.id),valid,community,changed:()=>{signature='';void program.refreshAlerts()},
+   renderChannel(channelPage,data,following,{showTile,...channelTabs(data.id),valid,community,changed:()=>{signature='';void program.refreshAlerts()},
     edit:b=>prepare(b,'edit','channel'),studio:camera,watch:navigate});
   }catch{
    if(!valid())return;

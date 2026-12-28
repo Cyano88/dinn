@@ -21,7 +21,7 @@ function control(label,dir){
  return b;
 }
 
-export function showTile(tile,item,{prepare,listing,selectedEpisode,current,action,edit,archive,follow}={}){
+export function showTile(tile,item,{prepare,listing,selectedEpisode,current,action,edit,archive,follow,watch}={}){
  const episodes=[...(item.episodes||[])].sort((a,b)=>b.season-a.season||b.episode-a.episode);
  const many=episodes.length>1;
  tile.classList.add('show-tile');
@@ -55,16 +55,23 @@ export function showTile(tile,item,{prepare,listing,selectedEpisode,current,acti
   const live=e.live||e.active||(current?.eventId&&current.eventId===e.id);
   const scheduled=!live&&e.state==='scheduled';
   const replay=!live&&!scheduled&&e.replay;
-  const frame=make(live||replay?'a':scheduled?'button':'div','stack-frame');
+  const frame=make(live||replay||scheduled&&!prepare?'a':scheduled?'button':'div','stack-frame');
   const custom=e.cover&&(!art||e.customCover!==false);
   const image=picture(e.title||item.title,custom?media(e.id,'cover'):art);
   const label=live?(e.live?'Live':'Connecting'):scheduled?'Scheduled':replay?'Replay':'Ended';
   image.append(make('span','stack-status'+(e.live?' on-air':''),label));
   frame.append(image);
   frame.setAttribute('aria-label',[code,e.title,label].join(', '));
-  if(live)frame.href='/live/shows/'+encodeURIComponent(e.id);
+  if(live||scheduled&&!prepare)frame.href='/live/shows/'+encodeURIComponent(e.id);
+  if(live&&watch&&e.watch){
+   frame.href=e.watch;
+   frame.onclick=ev=>{
+    if(ev.ctrlKey||ev.metaKey||ev.shiftKey)return;
+    ev.preventDefault();watch(frame.hash.slice(1));
+   };
+  }
   if(replay){frame.href=replay;frame.dataset.replay=e.title}
-  if(scheduled)frame.onclick=()=>prepare(frame,'episode',e.id);
+  if(scheduled&&prepare)frame.onclick=()=>prepare(frame,'episode',e.id);
   frame.tabIndex=i===0?0:-1;
   slides.append(frame);
  }
@@ -77,7 +84,7 @@ export function showTile(tile,item,{prepare,listing,selectedEpisode,current,acti
   frame.tabIndex=0;
   if(old&&document.activeElement===old)frame.focus({preventScroll:true});
   index=i;updateListing?.();
-  episodeCaption(details,{...e,show:item},true);
+  episodeCaption(details,{...e,show:item},!!prepare);
   position.textContent=(i+1)+' of '+episodes.length;
   if(i===0&&document.activeElement===prev)next.focus({preventScroll:true});
   if(i===episodes.length-1&&document.activeElement===next)prev.focus({preventScroll:true});

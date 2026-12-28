@@ -49,7 +49,7 @@ export function episodeCaption(details,e,owner,hero=false){
   details.append(el(hero?'h2':'strong',e.title||e.show.title),series);
   if(meta.childElementCount)details.append(meta);
 }
-export function renderChannel(page,data,following,{community,valid,changed,studio,edit,watch,manage,initialTab,onTab}){
+export function renderChannel(page,data,following,{community,valid,changed,studio,edit,watch,manage,showTile,initialTab,onTab}){
  const own=!!manage||!!data.id&&following.ownedChannel===data.id;
  const episodes=data.shows.flatMap(show=>show.episodes.map(e=>({...e,show})));
  const live=episodes.filter(e=>e.live&&e.watch);
@@ -123,11 +123,10 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
   options.append(listing);menu.append(toggle,options);
   wrap.append(row,menu);return wrap;
  }
- function section(title,items,show){
+ function section(title,items){
   if(!items.length)return;
   const heading=el('div','','channel-group');
   heading.append(el('h2',title));
-  if(show&&!own&&!following.hosted?.includes(show.id))heading.append(follow(show.id,'show',following.ids.includes(show.id)));
   const grid=el('div','','channel-videos');
   for(const e of items)grid.append(tile(e,false));
   body.append(heading,grid);
@@ -146,7 +145,16 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
    section('Upcoming',upcoming);
    if(tab==='Home')section('Recent episodes',recent);
   }else if(tab==='Shows'){
-   for(const show of data.shows)section(show.title,episodes.filter(e=>e.show===show),show);
+   const grid=el('div','','air-grid show-grid channel-shows');
+   for(const show of data.shows){
+    const listed=show.episodes.filter(e=>e.listed!==false);
+    if(!listed.length)continue;
+    const card=el('article');
+    const action=!own&&!following.hosted?.includes(show.id)?follow(show.id,'show',following.ids.includes(show.id)):null;
+    showTile(card,{...show,episodes:listed},{follow:action,watch});
+    grid.append(card);
+   }
+   if(grid.childElementCount)body.append(grid);
   }else section('Replays',replays);
   if(tab==='Live'&&!live.length&&!upcoming.length&&!manage?.resume)body.prepend(el('p','No live or upcoming streams.','channel-empty-live'));
   else if(!body.children.length)body.append(el('p',tab==='Live'?'No live or upcoming streams.':tab==='Replays'?'No replays yet.':'No episodes yet.','collection-empty'));
