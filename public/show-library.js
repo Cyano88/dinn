@@ -12,20 +12,40 @@ function picture(title,url){
  }
  return frame;
 }
-function browse(item,episodes,current,prepare){
- const dialog=make('dialog','air-dialog show-library'),top=make('header'),close=make('button','','Close');
- dialog.setAttribute('aria-label',item.title+' episodes');
- close.onclick=()=>dialog.close();
- top.append(make('h2','',item.title),close);
+function browse(item,episodes,current,prepare,open,action,season){
+ const library=open.closest('.air-list'),root=library.closest('#live-view');
+ const scroll=root.scrollTop;
+ const page=make('section','show-library'),top=make('header'),back=make('button','episode-back','Back to shows');
+ page.dataset.showId=item.id;
+ page.setAttribute('aria-label',item.title+' episodes');
+ back.prepend(icon('back'));
+ const remember=value=>{
+  const state=history.state;
+  if(state?.dinnLiveTab?.scope==='mine'&&state.dinnLiveTab.tab==='Shows')
+   history.replaceState({...state,dinnLiveTab:{...state.dinnLiveTab,episodeList:value}},'',location.href);
+ };
+ back.onclick=()=>{
+  page.remove();remember(null);
+  open.focus({preventScroll:true});root.scrollTop=scroll;
+ };
+ page.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();back.click()}};
+ top.append(make('h2','',item.title));
+ if(action){
+  const add=make('button','episode-add','New episode');
+  add.onclick=()=>prepare(add,'show',item.id);
+  top.append(add);
+ }
  const seasons=[...new Set(episodes.map(e=>e.season))];
  const tools=make('div','season-tools'),count=make('small'),list=make('div','episode-list');
  const selector=make('select');
  selector.setAttribute('aria-label','Season');
  for(const season of seasons)selector.add(new Option('Season '+season,season));
  const active=episodes.find(e=>e.live);
- if(active)selector.value=String(active.season);
+ if(seasons.includes(season))selector.value=String(season);
+ else if(active)selector.value=String(active.season);
  tools.append(seasons.length>1?selector:make('b','','Season '+seasons[0]),count);
  const render=()=>{
+  remember({id:item.id,season:Number(selector.value)});
   const visible=episodes.filter(e=>e.season===Number(selector.value));
   list.replaceChildren();
   count.textContent=visible.length+(visible.length===1?' episode':' episodes');
@@ -38,7 +58,7 @@ function browse(item,episodes,current,prepare){
    const line=make(live||connecting||scheduled||replay?'a':'article','episode-row');
    if(line.tagName==='A')line.href=replay||'/live/shows/'+e.id;
    if(prepare&&scheduled&&!live&&!connecting){
-    line.onclick=ev=>{ev.preventDefault();dialog.close();void prepare(line,'episode',e.id)};
+    line.onclick=ev=>{ev.preventDefault();void prepare(line,'episode',e.id)};
    }
    if(replay){line.target='_blank';line.rel='noopener noreferrer';line.title='Watch replay on Twitch'}
    const inherited=item.artwork&&e.customCover===false;
@@ -53,22 +73,29 @@ function browse(item,episodes,current,prepare){
   list.scrollTop=0;
  };
  selector.onchange=render;
- dialog.append(top,tools,list);render();
- dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
+ page.append(back,top);
+ if(episodes.length){page.append(tools,list);render()}
+ else{page.append(make('p','','No episodes yet.'));remember({id:item.id})}
+ library.append(page);
+ back.focus({preventScroll:true});
+ root.scrollTop=0;
 }
 export function showTile(tile,item,{prepare,current,action,edit,archive,follow}={}){
  const episodes=[...(item.episodes||[])].sort((a,b)=>b.season-a.season||b.episode-a.episode);
  const custom=episodes.find(e=>e.customCover||e.cover);
  const art=item.artwork?media(item.id,'artwork'):custom?media(custom.id,'cover'):null;
  tile.classList.add('show-tile');
- const open=make(episodes.length||edit?'button':'div','show-open');
+ const open=make('button','show-open');
  const cover=picture(item.title,art);
  if(episodes.length>1)cover.classList.add('stacked');
  if(episodes.length)cover.append(make('span','episode-count',episodes.length+' episode'+(episodes.length===1?'':'s')));
  else if(!art)cover.append(make('span','episode-count','Add cover'));
  open.append(cover,make('strong','',item.title));
- open.setAttribute('aria-label',episodes.length?'View '+item.title+' episodes':'Edit '+item.title);
- open.onclick=()=>episodes.length?browse(item,episodes,current,prepare):edit?.();
+ open.setAttribute('aria-label','View '+item.title+' episodes');
+ open.onclick=()=>browse(item,episodes,current,prepare,open,action);
+ tile.onclick=e=>{if(!e.target.closest('button,details,a'))open.click()};
+ tile.openEpisodes=season=>browse(item,episodes,current,prepare,open,action,season);
+ tile.dataset.showId=item.id;
  const count=(n,label)=>n?new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n).toLowerCase()+' '+label+(n>1?'s':''):'';
  const meta=[count(new Set(episodes.map(e=>e.season)).size,'season'),count(item.followers,'follower')].filter(Boolean);
  const actions=make('div','show-actions-row');

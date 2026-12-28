@@ -127,6 +127,8 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  async function myShows(run,keep=false){
   clearTimeout(archiveTimer);
   if(run!==version||!mineOpen)return;
+  const saved=keep?history.state?.dinnLiveTab:restoredTab;
+  const episodeList=saved?.owner===getOwner()&&saved?.scope==='mine'&&saved.tab==='Shows'?saved.episodeList:null;
   const priorTab=channelPage.querySelector('.channel-switch [aria-pressed=true]')?.textContent||'Home';
   program.filter.hidden=true;grid.replaceChildren();grid.hidden=true;
   if(!keep){
@@ -288,6 +290,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    if(info?.channel){
     const channel={...info.channel,shows:info.shows};
     const manage={tab:keep?priorTab:null,episode:(b,id)=>prepare(b,'episode',id),select:tab=>{
+     program.sections.querySelector('.show-library')?.remove();
      program.sections.hidden=tab!=='Shows';
      if(schedule)actions.append(plan);
      if(tab==='Shows')program.sections.prepend(actions);
@@ -302,6 +305,10 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     renderChannel(channelPage,channel,{},{
      ...channelTabs("mine"),manage,edit:b=>prepare(b,'edit','channel'),watch:navigate
     });
+    if(episodeList&&!program.sections.hidden){
+     const tile=Array.from(program.sections.querySelectorAll('.show-tile')).find(t=>t.dataset.showId===episodeList.id);
+     tile?.openEpisodes(episodeList.season);
+    }
    }else{
     channelPage.hidden=true;program.sections.hidden=false;
     if(info)status.append(el('strong','','Set up your channel to host shows.'),actions);
