@@ -1,6 +1,6 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
-import {origin,callback,twitchApi} from './twitch.mjs';
+import {origin,callback,twitchApi,streamStatus} from './twitch.mjs';
 
 function fixture(){
  let now=100000, cookie='',reads=0, mode='live';
@@ -95,4 +95,12 @@ test('only the authorized channel shares status and the guest reuses the studio 
  f.tick('error');assert.equal(await read(),'unknown');
  f.tick('live');assert.equal(await read(),'live');
  await f.call('disconnect');assert.equal(await read(),'unverified');
+});
+
+test('a delayed Twitch Live result cannot resurrect the broadcast that just ended',()=>{
+ const s={status:'live',stream:{streamId:'21'},endingStreamId:'21',endingUntil:60000};
+ assert.equal(streamStatus(s,100),'ending');
+ assert.equal(streamStatus(s,60000),'unknown');
+ assert.equal(streamStatus({...s,status:'offline'},100),'offline');
+ assert.equal(streamStatus({...s,stream:{streamId:'22'}},100),'live');
 });

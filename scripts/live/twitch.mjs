@@ -31,8 +31,13 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
  }
  function sessionKey(req){return req.headers.cookie?.match(/(?:^|;\s*)dinn_twitch=([a-f0-9]{64})(?:;|$)/)?.[1];}
  async function refresh(key,s,force=false){
-   if(!s.pending&&(force||!s.checked||now()-s.checked>=retryMs)){
-    s.pending=readStream(s).then(result=>{s.status=result.status;s.stream=result}).catch(e=>{
+   if(!s.pending&&(force||!s.checked||now()-s.checked>=(s.endingUntil>now()?5000:retryMs))){
+    s.pending=readStream(s).then(result=>{
+    if(result.status==='offline'||result.streamId!==s.endingStreamId){
+     s.endingUntil=0;s.endingStreamId=null;
+    }
+    s.status=result.status;s.stream=result;
+   }).catch(e=>{
      s.status='unknown';s.stream=null;
      if(e.status===401)sessions.delete(key);
     }).finally(()=>{s.checked=now();s.pending=null});
@@ -121,7 +126,8 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
    if(!s?.token)return json(200,{configured});
    await refresh(key,s);
    if(!sessions.has(key)||s.until<=now())return json(200,{configured});
-   return json(200,{configured,roomStatus:true,broadcast:!!s.broadcast,login:s.login,status:s.status,checked:s.checked});
+   const status=streamStatus(s,now());
+   return json(200,{configured,roomStatus:true,broadcast:!!s.broadcast,login:s.login,status,checked:s.checked});
   }
   if(path==='/twitch/disconnect'){
    if(owner&&links)await serial(owner,async()=>{await (await links()).unlinkTwitch?.(owner);sessions.delete(key)});
@@ -173,11 +179,11 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
    const session=valid();
    if(!session)return 'unverified';
    await refresh(key,session,force);
-   return valid()?session.status:'unverified';
+   return valid()?streamStatus(session,now()):'unverified';
   };
   read.snapshot=()=>{
    const s=valid();
-   return s?.status==='live'&&now()-s.checked<45000?s.stream:null;
+   return s&&streamStatus(s,now())==='live'&&now()-s.checked<45000?s.stream:null;
   };
   return read;
  };
@@ -224,12 +230,25 @@ export function twitchApi({env=process.env,request=fetch,now=Date.now,site=origi
   if(typeof secret!=='string'||!/^[a-zA-Z0-9_-]{12,256}$/.test(secret))throw Error('Invalid key');
   return secret;
  };
+ handle.broadcastEnded=(owner,login)=>{
+  const session=sessions.get('owner:'+owner);
+  if(session?.login!==login)return;
+  session.endingStreamId=session.stream?.streamId;
+  session.endingUntil=now()+60000;
+  session.checked=0;
+ };
  handle.broadcastLive=async(owner,login)=>{
   const key='owner:'+owner,session=await serial(owner,()=>resume(owner,key));
   if(!session?.broadcast||session.login!==login)throw Error('Disconnected');
   await refresh(key,session,true);
-  return session.status==='live';
+  return streamStatus(session,now())==='live';
  };
  handle.prune=prune;
  return handle;
+}
+
+export function streamStatus(session,at){
+ if(session.status==='live'&&session.endingStreamId&&session.endingStreamId===session.stream?.streamId)
+  return session.endingUntil>at?'ending':'unknown';
+ return session.status;
 }

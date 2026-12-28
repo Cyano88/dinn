@@ -20,13 +20,17 @@ const WS=require('ws');
  fs.mkdirSync('output',{recursive:true});
  let proc,exit,starts=0;
  const relay=broadcastRelay({site,now:Date.now,sessions:new Map([[id,{owner:'host',until:Date.now()+60000}]]),
-  twitch:{broadcastKey:async()=>{starts++;return 'fake'},broadcastLive:async()=>true},
+  twitch:{broadcastKey:async()=>{starts++;return 'fake'},broadcastLive:async()=>true,broadcastEnded:()=>finished++},
   shows:async()=>({channel:async()=>true}),rooms:{current:()=>null},encoder:(_key,fullHD)=>{
    console.log('Full HD input',fullHD);
    proc=spawn('ffmpeg',encoderArgs(out,fullHD),{stdio:['pipe','ignore','inherit'],windowsHide:true});
    exit=once(proc,'exit');return proc;
   }});
- server.on('upgrade',relay.upgrade);
+ let dropHandshake=false,dropped=0,finished=0;
+ server.on('upgrade',(req,socket,head)=>{
+  if(dropHandshake){dropHandshake=false;dropped++;socket.destroy();return}
+  relay.upgrade(req,socket,head);
+ });
  const browser=await chromium.launch({channel:'chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  try{
   const url=site.replace('http','ws')+'/live/broadcast?channel=demo&cover=1';
@@ -127,7 +131,9 @@ const WS=require('ws');
   await page.waitForTimeout(250);
   await page.locator('#localPreview').evaluate(v=>v.style.width='720px');
   await page.locator('#localPreview').screenshot({path:'output/intro.png'});
+  dropHandshake=true;
   await page.evaluate(()=>window.media.start({channel:'demo',showCover:'fixture',category:0,listed:false}));
+  assert.equal(dropped,1);assert.equal(starts,1);console.log('Dropped handshake recovered with one encoder');
   await page.evaluate(()=>document.querySelector('#pollRoom').hidden=false);
   await page.waitForSelector('#sceneHold:visible');
   assert.equal(await page.textContent('#sceneHold'),'Start presenting');
@@ -169,7 +175,7 @@ const WS=require('ws');
    const tracks=document.getElementById('localPreview').srcObject.getTracks();
    window.media.stop();return tracks.every(t=>t.readyState==='ended');
   }),true);
-  await exit;assert.equal(starts,1);
+  await exit;assert.equal(starts,1);assert.equal(finished,1);
   const streams=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name,width,height,avg_frame_rate,sample_rate,start_time','-of','json',out])).streams;
   assert.deepEqual(streams.map(s=>s.codec_name).sort(),['aac','h264']);
   const video=streams.find(s=>s.codec_name==='h264'),audio=streams.find(s=>s.codec_name==='aac');

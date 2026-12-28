@@ -367,7 +367,7 @@ form.onsubmit=e=>{
 $('close').onclick=stop;
 const observer=new ResizeObserver(layout);
 observer.observe(stage);observer.observe($('viewerStage'));
-let linked='',version=0,timer,streamState;
+let linked='',version=0,timer,streamState,endingUntil=0;
 const connect=$('connect'),identity=$('identity');
 const result=new URLSearchParams(location.search).get('twitch');
 if(result)sessionStorage.removeItem('dinn-studio-return');
@@ -387,7 +387,7 @@ if(result){
  }
 }
 async function request(action){
- const r=await fetch((hostedRoom?'/live':'')+'/twitch/'+action,{method:action==='status'?'GET':'POST',signal:AbortSignal.timeout(10000)});
+ const r=await fetch((hostedRoom?'/live':'')+'/twitch/'+action,{cache:'no-store',method:action==='status'?'GET':'POST',signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw Error('Twitch unavailable');
  return r.json();
 }
@@ -460,7 +460,13 @@ async function poll(initial=false){
   if(run!==version)return;
   if(!$('viewer').hidden){
    $('viewerInfo').textContent='@'+channel+' · '+(s.login===channel?({live:'Live',offline:'Offline',unknown:'Status unavailable'}[s.status]||'Status unavailable'):'Channel unverified');
-  }else showConnection(s);
+  }else if(s.status==='ending'||(endingUntil>Date.now()&&s.login===linked&&s.status==='live')){
+   identity.dataset.live='false';
+   identity.textContent='Ending broadcast...';
+   readiness({login:linked,checking:true});
+   if(!document.hidden)timer=setTimeout(poll,5000);
+   return;
+  }else{endingUntil=0;showConnection(s)}
   streamState=s.status;
   if(channel&&channel===s.login)layout();
   if(!s.login)return;
@@ -500,7 +506,7 @@ async function connectTwitch(enable){
 const checkBroadcast=$('checkBroadcast');
 checkBroadcast.onclick=()=>pending(checkBroadcast,()=>poll(true),[connect]);
 document.addEventListener('visibilitychange',()=>{if(!connect.hasAttribute('aria-busy'))void poll()});
-form.addEventListener('refresh-broadcast',()=>{readiness({login:linked});identity.dataset.live='false';identity.textContent='Checking Twitch…';void poll(true)});
+form.addEventListener('refresh-broadcast',event=>{if(event.detail?.endingNative)endingUntil=Date.now()+10000;readiness({login:linked});identity.dataset.live='false';identity.textContent='Checking Twitch…';void poll(true)});
 let initialStatus;
 function route(){
  stop();

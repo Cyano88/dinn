@@ -32,7 +32,8 @@ function player(){
   return;
  }
  if(monitor){monitor.srcObject=null;monitor.remove()}
- if(!channel||!box.clientWidth||(!hosted&&location.hostname!=='localhost')){
+ if(channel&&!box.clientWidth)return;
+ if(!channel||(!hosted&&location.hostname!=='localhost')){
   if(box.firstChild){
    box.replaceChildren();
    box.dispatchEvent(new CustomEvent('playback',{detail:{seconds:0,waiting:false}}));
@@ -166,6 +167,7 @@ function connected(){
  $('roomInfo').removeAttribute('aria-busy');$('roomInfo').removeAttribute('aria-label');
 }
 function ended(message){
+ const endingNative=host&&!!$('settings').broadcast?.active;
  if(host)$('settings').broadcast?.stop();
  clearMoments();
  support?.reset();reserve?.reset();
@@ -181,7 +183,7 @@ function ended(message){
   if(hosted){$('giftSource').checked=false;$('giftSource').onchange()}
   $('endDialog').close();$('roomInfo').before($('earnings'));$('fallbackInvite').hidden=true;
   $('hostStatus').textContent='';
-  if(hosted)$('settings').dispatchEvent(new Event('refresh-broadcast'));
+  if(hosted)$('settings').dispatchEvent(new CustomEvent('refresh-broadcast',{detail:{endingNative}}));
  }
  if($('guestFollow'))$('guestFollow').hidden=true;
  channel=null;player();

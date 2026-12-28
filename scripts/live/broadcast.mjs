@@ -30,7 +30,7 @@ export function mountBroadcast(form,refresh,authorize){
   serial++;opening=false;
   const old=session;session=null;
   if(old){
-   clearTimeout(old.timer);
+   clearTimeout(old.timer);clearTimeout(old.retry);
    if(!message&&old.live&&old.rec?.state==='recording'&&old.ws.readyState===1){
     // Flush the last WebM cluster before closing the relay.
     const timeout=setTimeout(()=>old.ws.close(),1500);
@@ -114,10 +114,18 @@ export function mountBroadcast(form,refresh,authorize){
     const params=new URLSearchParams({quality:fullHD?'1080':'720',channel:data.channel,listed:Number(data.listed),show:data.showId||'',cover:data.showCover?1:0,category:data.category});
     if(data.resumeKey)params.set('resume',data.resumeKey);
     else if(data.eventId){params.set('event',data.eventId);params.set('revision',data.revision)}
-    const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/live/broadcast?'+params);
-    const current=session={ws,reject,timer:setTimeout(()=>failed('Twitch did not confirm the stream. Try again.'),75000)};
+    const current=session={reject,timer:setTimeout(()=>failed('Twitch did not confirm the stream. Try again.'),95000)};
+    const connect=(retry=false)=>{
+    const ws=current.ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/live/broadcast?'+params);
     draw();
     ws.onclose=e=>{
+     if(session!==current||current.ws!==ws)return;
+     // A lost handshake is safe to retry only before sending any media.
+     if(!current.rec&&!retry&&e.code===1006){
+      note.textContent='Reconnecting to Twitch...';
+      current.retry=setTimeout(()=>{if(session===current)connect(true)},1200);
+      return;
+     }
      if(session===current)failed(({encoder:'Broadcast encoder stopped. Restart preview to try again.',expired:'Broadcast session expired. Reopen Studio.',invalid:'Broadcast video format unavailable. Try Chrome.',connection:'Twitch could not confirm your connection.',timeout:'Twitch did not confirm the stream. Try again.',slow:'Broadcast upload fell behind. Try a stronger connection.',schedule:'Schedule changed. Reopen the episode in Studio.',profile:'Connect your Dinn profile before going public.',cover:'Add a show cover before going live.',authorization:'Reconnect Twitch and allow broadcasting.'})[e.reason]||(e.reason==='busy'?'A broadcast is already active or Studio is busy. Try again shortly.':'Broadcast disconnected. Preview again to reconnect.'));
     };
     ws.onmessage=e=>{
@@ -138,6 +146,8 @@ export function mountBroadcast(form,refresh,authorize){
       note.textContent='Sending video to Twitch. Waiting for live confirmation.';
      }catch{failed('Broadcast unavailable. Try Chrome on desktop.')}
     };
+    };
+    connect();
    });
   }
  };

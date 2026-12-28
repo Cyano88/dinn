@@ -932,13 +932,11 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
  #expandChat{display:grid;place-items:center;position:absolute;right:5px;top:0;z-index:2;height:44px;width:44px;padding:0;border:0;background:none}
  #expandChat:before{content:'';width:9px;height:9px;border:solid #234633;border-width:2px 2px 0 0;transform:rotate(-45deg);margin-top:4px}
  #expandChat[aria-expanded=true]:before{transform:rotate(135deg);margin-top:-4px}
- .audience.chat-expanded .screen{height:16%;min-height:76px;display:flex;align-items:center;background:#101412;color:white;overflow:hidden}
- .audience.chat-expanded #video{flex:0 0 34%;pointer-events:none;overflow:hidden}
- .audience.chat-expanded #streamDetails,.audience.chat-expanded #heart{display:none}
- .audience.chat-expanded .streamInfo{min-width:0;flex:1}
- .audience.chat-expanded .streamInfo h1{color:white;padding-right:0;font-size:15px}
- .audience.chat-expanded #broadcast,.audience.chat-expanded #summaryToggle{color:white}
- .audience.chat-expanded #summaryToggle{pointer-events:none}
+ /* Expand chat by reclaiming metadata space. Resizing the Twitch embed can pause playback. */
+ .audience.chat-expanded .streamInfo:not(:has(.streamMoment:not([hidden]))),
+ .audience.chat-expanded .streamInfo :is(h1,#streamDetails,#heart){display:none}
+ .audience.chat-expanded .streamInfo{padding-block:0}
+ .audience.chat-expanded #video{pointer-events:auto}
  .audience .tools .chatWrite{padding-bottom:max(7px,env(safe-area-inset-bottom))}
 }
 @media(prefers-reduced-motion:no-preference){.audience .tools{transition:flex-basis .2s ease}}
@@ -978,7 +976,7 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
  .audience .tools{min-height:0}
  .audience .screen{height:calc(max(300px,56.25vw) + 96px)}
  .audience .screen:has(#streamDetails:not([hidden])){height:auto}
- .audience.chat-expanded .screen{height:16%}
+ .audience.chat-expanded .screen,.audience.chat-expanded .screen:has(#streamDetails:not([hidden])){height:auto}
  .audience .screen:has(#video:empty){height:auto}
  .audience.chat-expanded #liveChat .welcome-chat{display:none}
 }

@@ -36,7 +36,7 @@ export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,
    if(streams.has(owner)||streams.size>=2||rooms.current(owner))return ws.close(1013,'busy');
    let header=Buffer.alloc(0),proc,closed=false,started=false,last=now(),waiting=false,checking=false,bytes=0,windowAt=now();
    const since=now();
-   let checkAt=since+5000,encoderIssue='unknown';
+   let readyAt=null,checkAt=since+5000,encoderIssue='unknown';
    // Never log raw ffmpeg output. It can include the private ingest URL.
    const classify=chunk=>{
     const line=chunk.toString();
@@ -48,7 +48,10 @@ export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,
     if(closed)return;
     if(reason!=='finished')console.warn('LIVE relay stopped',reason,encoderIssue,'ageMs',now()-since,'started',started,'confirmed',waiting);
     closed=true;clearInterval(clock);streams.delete(owner);
-    if(waiting)rooms.interrupt?.(owner);
+    if(waiting){
+     if(reason==='finished')twitch.broadcastEnded?.(owner,login);
+     rooms.interrupt?.(owner);
+    }
     if(proc&&reason==='finished'){
      proc.stdin.end();
      const timeout=setTimeout(()=>proc.kill('SIGKILL'),2000);
@@ -57,15 +60,16 @@ export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,
     if(ws.readyState===1)ws.close(4000,reason);
    };
    const clock=setInterval(async()=>{
-    if(!valid()||now()-last>15000||now()-since>3600000)return stop('expired');
+    if(readyAt===null&&now()-since>30000)return stop('timeout');
+    if(!valid()||(readyAt!==null&&now()-last>15000)||now()-since>3600000)return stop('expired');
     if(!started||checking||now()<checkAt)return;
     checking=true;
     try{
      const live=await twitch.broadcastLive(owner,login);
      if(closed)return;
      if(live&&!waiting){waiting=true;ws.send('live')}
-     if(!waiting&&now()-since>60000)return stop('timeout');
-     if(waiting&&now()-since>90000&&!rooms.current(owner))return stop('ended');
+     if(!waiting&&now()-readyAt>60000)return stop('timeout');
+     if(waiting&&now()-readyAt>90000&&!rooms.current(owner))return stop('ended');
      checkAt=now()+(waiting?30000:4000);
     }catch{stop('connection')}
     finally{checking=false}
@@ -106,6 +110,7 @@ export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,
     proc.stderr?.on('data',classify);
     proc.once('error',()=>{encoderIssue='spawn';stop('encoder')});proc.once('exit',()=>stop('encoder'));
     proc.stdin.on('error',()=>stop('encoder'));
+    last=readyAt=now();checkAt=readyAt+5000;
     ws.send('ready');
    })().catch(()=>stop('authorization'));
   });
