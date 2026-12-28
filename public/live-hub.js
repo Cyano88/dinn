@@ -74,13 +74,6 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   const replay=history.state?.dinnReplay;
   if(replay&&replay.owner===owner&&/^\d{1,20}$/.test(replay.id)){playReplay(replay);return}
   if(replayPage){closeReplay();return}
-  const tab=history.state?.dinnLiveTab;
-  if(mineOpen&&!last&&history.state?.dinnPage?.name==='live'&&tab?.owner===owner&&tab.scope==='mine'&&tab.tab==='Shows'&&!program.sections.hidden){
-   const page=program.sections.querySelector('.show-library');
-   if(!tab.episodeList)page?.returnToShows();
-   else if(!page)Array.from(program.sections.querySelectorAll('.show-tile')).find(t=>t.dataset.showId===tab.episodeList.id)?.openEpisodes(tab.episodeList.season);
-   return;
-  }
   const route=history.state?.dinnChannel;
   if(route&&/^(channel|series):[a-f0-9-]{36}$/.test(route)){
    returnTarget=history.state.channelReturn;
@@ -167,8 +160,6 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  async function myShows(run,keep=false){
   clearTimeout(archiveTimer);
   if(run!==version||!mineOpen)return;
-  const saved=keep?history.state?.dinnLiveTab:restoredTab;
-  const episodeList=saved?.owner===getOwner()&&saved?.scope==='mine'&&saved.tab==='Shows'?saved.episodeList:null;
   const priorTab=channelPage.querySelector('.channel-switch [aria-pressed=true]')?.textContent||'Home';
   program.filter.hidden=true;grid.replaceChildren();grid.hidden=true;
   if(!keep){
@@ -330,7 +321,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    if(info?.channel){
     const channel={...info.channel,shows:info.shows};
     const manage={tab:keep?priorTab:null,episode:(b,id)=>prepare(b,'episode',id),select:tab=>{
-     program.sections.querySelector('.show-library')?.collapse();
+
      program.sections.hidden=tab!=='Shows';
      if(schedule)plan.remove();
      if(tab==='Shows')program.sections.prepend(actions);
@@ -345,10 +336,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
     renderChannel(channelPage,channel,{},{
      ...channelTabs("mine"),manage,edit:b=>prepare(b,'edit','channel'),watch:navigate
     });
-    if(episodeList&&!program.sections.hidden){
-     const tile=Array.from(program.sections.querySelectorAll('.show-tile')).find(t=>t.dataset.showId===episodeList.id);
-     tile?.openEpisodes(episodeList.season);
-    }
+
    }else{
     channelPage.hidden=true;program.sections.hidden=false;
     if(info)status.append(el('strong','','Set up your channel to host shows.'),actions);
