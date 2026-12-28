@@ -117,6 +117,7 @@ export function createScenes(form,changed){
   if(hold==='intro'&&clip)clip.play().catch(()=>{});else clip?.pause();
   $('sceneStatus').textContent=hold?(armed?(ready()?'Camera and audio off':'Choose a source to resume'):'1 min intro · Start presenting when ready'):'';
   if(choosing&&introState==='free')$('sceneStatus').textContent='One free intro per channel. Saved for this show.';
+  if(choosing&&introState==='unconfirmed')$('sceneStatus').textContent='Could not confirm generation. Upload a video or contact support.';
   if(candidate&&hold)$('sceneStatus').textContent='Private preview';
   if(editing&&clip)$('sceneStatus').textContent='Starting soon video selected';
   changed();
@@ -265,7 +266,7 @@ export function createScenes(form,changed){
   try{
    while(!signal.aborted){
     const r=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...details,action}),signal});
-    if(key!==scopeKey())throw Error();
+    if(key!==scopeKey()||closed)return;
     if(r.status===202){
      introState='pending';action='scene-read';
      await new Promise(resolve=>setTimeout(resolve,5500));continue;
@@ -275,7 +276,7 @@ export function createScenes(form,changed){
    }
    signal.throwIfAborted();
   }catch{
-   if(!closed&&!armed&&!connecting){
+   if(!closed&&!armed&&!connecting&&key===scopeKey()){
     $('sceneError').textContent='Could not load the animation. You can upload a video.';
     void checkIntro();
    }

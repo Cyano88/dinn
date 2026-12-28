@@ -163,7 +163,7 @@ export function calendar(db,now=Date.now,attachRewards){
    if(!showId&&!artwork)bad('Add a show cover before scheduling.');
    if(showId&&!artwork&&!await this.artwork(showId,owner))bad('Add a show cover before scheduling.');
    if(starts<=now())bad('Choose a future date and time.');
-   const q=showId?'UPDATE dinn_live_shows SET artwork=coalesce(artwork,$13) WHERE id=$1 AND owner=$2 AND category=$3 AND NOT archived AND coalesce(artwork,$13) IS NOT NULL AND $11::int<=COALESCE((SELECT max(season) FROM dinn_live_events WHERE show_id=$1 AND state<>\'cancelled\'),0)+1 RETURNING id':
+   const q=showId?'UPDATE dinn_live_shows SET artwork=coalesce($13,artwork) WHERE id=$1 AND owner=$2 AND category=$3 AND NOT archived AND coalesce(artwork,$13) IS NOT NULL AND $11::int<=COALESCE((SELECT max(season) FROM dinn_live_events WHERE show_id=$1 AND state<>\'cancelled\'),0)+1 RETURNING id':
     'INSERT INTO dinn_live_shows(id,owner,category,title,artwork) VALUES($1,$2,$3,$4,$13) ON CONFLICT DO NOTHING RETURNING id';
    const result=await sql.query(`WITH target AS (${q}), bound AS (UPDATE dinn_live_intros SET show_id=target.id,draft_title=NULL FROM target WHERE owner=$2 AND show_id IS NULL AND lower(draft_title)=lower($4::text) AND category=$3)
      INSERT INTO dinn_live_events(id,show_id,title,description,starts,listed,cover,updated,season,episode)

@@ -50,19 +50,23 @@ const WS=require('ws');
   assert.equal(starts,0);
   if(process.env.TEST_720)await page.evaluate(()=>document.querySelector('#localPreview').srcObject.getVideoTracks()[0].applyConstraints({width:{exact:1280},height:{exact:720}}));
   await page.fill('[name=title]','Dinn Weekly');
-  const clip=execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=green:s=160x160:d=1','-c:v','libx264','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1']);
+  const clip=process.env.INTRO_FILE?fs.readFileSync(process.env.INTRO_FILE):execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=green:s=160x160:d=1','-c:v','libx264','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1']);
+  const {PGlite}=await import('@electric-sql/pglite');
+  const {showStore}=await import('../../src/live-shows.mjs');
+  const {sceneVideos}=await import('../../src/live-scene-video.mjs');
+  const db=new PGlite();
+  const store=showStore(async()=>({query:(q,args)=>args?db.query(q,args):db.exec(q)}));
+  await store.twitchLink('host');
+  await db.exec("INSERT INTO dinn_live_channels(owner,id,name,category) VALUES ('host',gen_random_uuid(),'Test',1)");
   let requests=0;
-  await page.route('**/live/studio/schedule',async route=>{
-   const data=route.request().postDataJSON();
-   if(data.action==='scene-status')return route.fulfill({json:{channel:'test-channel',state:requests?'saved':'free'}});
-   if(data.action==='scene-read')return route.fulfill({contentType:'video/mp4',body:clip});
-   assert.equal(data.action,'scene-generate');
-   assert.equal(data.estimate,undefined);
-   requests++;
-   await route.fulfill({contentType:'video/mp4',body:clip});
-  });
+  const videos=sceneVideos({env:{OG_VIDEO_API_KEY:'test'},request:async(url,opts)=>{
+   if(opts.method==='POST'){requests++;return Response.json({id:'test-job'})}
+   return url.endsWith('/content')?new Response(clip):Response.json({status:'completed'});
+  }});
+  await page.route('**/live/studio/schedule',route=>videos('host',route.request().postDataJSON(),
+   (body,status=200,type)=>route.fulfill(type?{status,contentType:type,body}:{status,json:body}),store));
   await page.click('#sceneHold');
-  await page.setInputFiles('#introFile',{name:'my-video.mp4',mimeType:'video/mp4',buffer:clip});
+  await page.setInputFiles('#introFile',process.env.INTRO_FILE||{name:'my-video.mp4',mimeType:'video/mp4',buffer:clip});
   await page.waitForSelector('#discardClip:visible');
   await page.check('#saveIntro');
   await page.click('#acceptClip');
@@ -71,6 +75,8 @@ const WS=require('ws');
   await page.click('#forgetIntro');
   await page.waitForSelector('#reuseIntro',{state:'hidden'});
   assert.equal(requests,0);
+  console.log('Upload, approve, reuse and forget passed, zero generation requests');
+  page.setDefaultTimeout(15000);
   for(const choice of ['Discard','Use animation']){
    await page.getByRole('button',{name:requests?'Saved intro':'Generate with Dinn',exact:true}).click();
    await page.waitForSelector('#discardClip:visible');
@@ -81,6 +87,7 @@ const WS=require('ws');
    await page.waitForSelector('#discardClip',{state:'hidden'});
   }
   assert.equal(requests,1);
+  await db.close();
   console.log('Single-click generation, discard, approval and recording guard passed');
   await page.waitForTimeout(250);
   await page.locator('#localPreview').evaluate(v=>v.style.width='720px');

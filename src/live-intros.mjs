@@ -13,7 +13,7 @@ export function intros(db){
    const title=typeof showTitle==='string'?showTitle.trim():'';
    if(!showId&&(!title||title.length>58||!Number.isInteger(category)))return null;
    const {rows}=await (await db()).query(`SELECT c.id AS channel,s.id,coalesce(s.title,$3) AS title,coalesce(s.category,$4) AS category,
-    i.reservation,i.job,i.video IS NOT NULL AS saved,
+    i.reservation,i.job,i.created_at < now() - interval '2 minutes' AS overdue,i.video IS NOT NULL AS saved,
     coalesce(i.show_id=s.id OR (s.id IS NULL AND i.show_id IS NULL AND lower(i.draft_title)=lower($3) AND i.category=$4),false) AS matches
     ${withVideo?',i.video':''}
     FROM dinn_live_channels c

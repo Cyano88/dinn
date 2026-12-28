@@ -51,6 +51,11 @@ test('an explicit request authorizes one silent clip, isolated by operator',asyn
  route=sceneVideos({env,request,now:()=>now});
  assert.equal((await call('status','a','Other')).data.state,'used');
  assert.equal((await call('status','b')).data.state,'free');
+ await db.exec("INSERT INTO dinn_live_intros(owner,draft_title,category,reservation,created_at) VALUES ('b','Dinn Weekly',1,gen_random_uuid(),now()-interval '3 minutes')");
+ assert.equal((await call('status','b')).data.state,'unconfirmed');
+ assert.equal((await call('read','b')).status,409);
+ assert.equal((await call('generate','b')).status,409);
+ assert.equal(submitted,1);
  assert.equal((await call('generate','a','Other')).status,409);
  showId=(await store.start('a',{title:'Dinn Weekly',category:1})).id;
  assert.equal((await call('status')).data.state,'saved');

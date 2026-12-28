@@ -175,7 +175,7 @@ export function showStore(database,now=Date.now,attachRewards){
    const artwork=await image(showCover);
    if(publish&&!artwork&&(!id||!await this.artwork(id,owner)))throw Object.assign(Error('Add a show cover before going live.'),{status:400});
    const result=id?await sql.query(
-    'UPDATE dinn_live_shows SET last_live=now(),artwork=coalesce(artwork,$4) WHERE owner=$1 AND id=$2 AND category=$3 AND NOT archived RETURNING id,title,category',
+    'UPDATE dinn_live_shows SET last_live=now(),artwork=coalesce($4,artwork) WHERE owner=$1 AND id=$2 AND category=$3 AND NOT archived RETURNING id,title,category',
     [owner,id,category,artwork]):await sql.query(
     `WITH saved AS (INSERT INTO dinn_live_shows(id,owner,title,category,artwork) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id,title,category),
     bound AS (UPDATE dinn_live_intros SET show_id=saved.id,draft_title=NULL FROM saved WHERE owner=$2 AND show_id IS NULL AND lower(draft_title)=lower(saved.title) AND dinn_live_intros.category=saved.category)

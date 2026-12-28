@@ -20,7 +20,7 @@ export function sceneVideos({env=process.env,request=fetch,now=Date.now}={}){
   if(!['scene-status','scene-generate','scene-read'].includes(data.action))return send({error:'Unknown action.'},400);
   const target=await store.intro(owner,data,data.action==='scene-read');
   if(!target)return send({error:'Choose a show or enter a new title.'},400);
-  const state=!target.reservation?'free':!target.matches?'used':target.saved?'saved':'pending';
+  const state=!target.reservation?'free':!target.matches?'used':target.saved?'saved':!target.job&&target.overdue?'unconfirmed':'pending';
   if(data.action==='scene-status')return send({state,channel:target.channel});
   let reservation;
   try{
@@ -38,6 +38,7 @@ export function sceneVideos({env=process.env,request=fetch,now=Date.now}={}){
    }
    if(!target.matches)return send({error:'No intro for this show.'},404);
    if(target.video)return send(Buffer.from(target.video),200,'video/mp4');
+   if(state==='unconfirmed')return send({error:'Could not confirm generation. Upload a video or contact support.'},409);
    if(!target.job||polls.get(owner)>now())return send({pending:true},202);
    polls.set(owner,now()+4000);
    const path='/'+encodeURIComponent(target.job);

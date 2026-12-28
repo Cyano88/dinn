@@ -1032,11 +1032,6 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 #settings #connection:has(#connect[data-linked=false]:not([hidden])) #connect{width:100%}
 #settings #connection:has(#connect[data-linked=false]:not([hidden])) #identity:not([data-live=true]){margin:auto}
 #settings #broadcastTools:has(#previewCamera:not([hidden]))~.studioActions:has(#startRoom:disabled){display:none}
-#settings #streamArtwork .cover-options[open]{grid-column:1/-1}
-#settings #streamArtwork .cover-options[open]~img{grid-row:1;align-self:start;margin-top:0;pointer-events:none}
-#settings #streamArtwork .cover-options[open]>summary{min-height:66px}
-#settings #streamArtwork .cover-options .art-field{margin-top:12px}
-#settings #streamArtwork .cover-options>.art-field button{min-height:38px}
 
 #broadcastTools .mediaActions{align-items:center}
 #previewState{margin-right:auto;font-size:14px;font-weight:650}
@@ -1068,10 +1063,7 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 #settings :is(#episodeOptions,#streamArtwork details)>summary::-webkit-details-marker{display:none}
 #settings :is(#episodeOptions,#streamArtwork details)>summary:after{content:'';display:block;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-4px 4px 0 0}
 #settings :is(#episodeOptions,#streamArtwork details)[open]>summary:after{transform:rotate(225deg);margin-top:4px}
-#streamArtwork .art-field:has(.cover-options){padding:8px 0 0;gap:0 10px}
 #streamArtwork .art-field small{text-transform:none;letter-spacing:normal;font-weight:500}
-#streamArtwork .cover-options>div{display:flex;flex-wrap:wrap;gap:6px}
-#streamArtwork .cover-options button{min-height:40px;padding:7px 12px;font-size:13px;border-radius:22px}
 #settings:not([data-recovery]):not([data-busy=true]):has(#connect[data-linked=false]:not([hidden])) .studioActions:has(#startRoom:disabled){display:none}
 #settings #connection:has(#connect[data-linked=false]:not([hidden])) #identity:not([data-live=true]){font-size:13px}
 #settings #connection #connect[data-linked=false],#broadcastTools #previewCamera{background:#1c2b22;color:#fff;border-radius:24px;padding:10px 18px;font-weight:600}
@@ -1114,3 +1106,17 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 #sceneControls #rememberIntro:not([hidden]){display:flex;align-items:center;gap:7px;font-size:12px;flex:1 0 100%;margin:0}
 #sceneControls #saveIntro{margin:0;width:16px;height:16px;accent-color:#1c2b22}
 #sceneControls #forgetIntro{background:transparent;color:#b42318}
+
+#streamArtwork:not([hidden]){display:grid;gap:0;min-width:0}
+#settings #streamArtwork .art-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 12px;padding:13px 0;align-items:center}
+#settings #streamArtwork .art-field>b{grid-area:1/1;font-size:13px;letter-spacing:normal;text-transform:none}
+#settings #streamArtwork .art-field small{grid-area:1/2;justify-self:end;font-size:11px}
+#settings #streamArtwork .art-field>div{grid-area:2/1/3/3;gap:6px}
+#settings #streamArtwork .art-field button{font:600 12px/1.25 Jakarta,sans-serif;padding:8px 10px;min-height:36px;margin:0;width:auto}
+#settings #streamArtwork .art-field img:not([hidden]){grid-area:1/3/3/4;width:102px;align-self:center}
+@media(max-width:600px){
+ #settings #streamArtwork .art-field{gap:5px 8px}
+ #settings #streamArtwork .art-field img:not([hidden]){grid-area:1/2/3/3;width:76px}
+ #settings #streamArtwork .art-field small{grid-area:2/1;justify-self:start}
+ #settings #streamArtwork .art-field>div{grid-area:3/1/4/-1}
+}
