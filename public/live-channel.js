@@ -124,11 +124,11 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
  }
  function select(tab){
   onTab?.(tab);
-  for(const n of tabs.children)n.setAttribute('aria-pressed',String(n.textContent===tab));
+  for(const n of tabs.children)n.setAttribute('aria-pressed',String(n.dataset.tab===tab));
   body.replaceChildren();
   if(manage){
    manage.select(tab);
-   if(tab==='Shows')return;
+   if(tab==='Shows'||tab==='Archived')return;
    if(manage.resume&&tab!=='Replays')body.append(manage.resume);
   }
   if(tab==='Home'||tab==='Live'){
@@ -141,6 +141,17 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
   if(tab==='Live'&&!live.length&&!upcoming.length&&!manage?.resume)body.prepend(el('p','No live or upcoming streams.','channel-empty-live'));
   else if(!body.children.length)body.append(el('p',tab==='Live'?'No live or upcoming streams.':tab==='Replays'?'No replays yet.':'No episodes yet.'));
  }
- for(const title of ['Home','Shows','Live','Replays'])tabs.append(button(title,()=>select(title)));
- select(manage?.tab||(['Shows','Live','Replays'].includes(initialTab)?initialTab:'Home'));
+ const titles=['Home','Shows','Live','Replays'];
+ const selected=manage?.tab||initialTab;
+ if(manage?.archiveCount||manage?.archiveCount===0&&selected==='Archived')titles.push('Archived');
+ for(const title of titles){
+  const tab=button(title,()=>select(title));
+  tab.dataset.tab=title;
+  if(title==='Archived'){
+   const count=el('span',String(manage.archiveCount),'archive-total');
+   tab.append(el('span',' shows','archive-suffix'),' (',count,')');
+  }
+  tabs.append(tab);
+ }
+ select(titles.includes(selected)?selected:'Home');
 }

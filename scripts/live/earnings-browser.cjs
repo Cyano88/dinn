@@ -6,14 +6,15 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  for(const width of [390,1440]){
  const page=await browser.newPage({viewport:{width,height:width===390?844:900}});
  page.setDefaultTimeout(3000);
- let status=200;
+ let status=200,hold;
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/*',r=>{
+ await page.route('**/*',async r=>{
   const path=new URL(r.request().url()).pathname;
   if(path==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('public/index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')});
   if(path==='/live/access')return r.fulfill({json:{allowed:true}});
   if(path==='/live/directory'||path==='/live/program')return r.fulfill({json:{rooms:[],events:[],recent:[]}});
   if(path==='/live/studio/channel')return r.fulfill({json:{channel:{id:'fixture',pair:'GOOGLc',pair_address:'fixture',reserveReady:true}}});
+  if(path==='/live/studio/rewards'&&hold)await hold;
   if(path==='/live/studio/rewards')return r.fulfill({status,json:{channelId:'fixture',walletDue:'500',giftBudget:'500',available:'400',reserved:'23',viewerDue:'100',symbol:'GOOGLc',decimals:8}});
   if(path==='/auth/entry.js')return r.fulfill({contentType:'application/javascript',body:'export const getAccessToken=async()=>1'});
   const file=path.startsWith('/scripts/live/')?path.slice(1):'public'+path;
@@ -92,7 +93,11 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.screenshot({path:'output/self-claim-'+width+'.png'});
  await page.keyboard.press('Escape');
  for(const code of [404,500]){
+  let release;hold=new Promise(resolve=>release=resolve);
   status=code;await page.locator('#live-sections button').first().click();await tab.click();
+  await page.locator('.earnings-loading').waitFor();
+  assert.equal(await page.locator('.earnings-pair').count(),0);
+  release();hold=null;
   await page.getByText(code===404?'Your channel portfolio':'Couldn’t load your earnings.').waitFor();
   if(code===404){
    await page.getByRole('button',{name:'Launch token',exact:true}).click();

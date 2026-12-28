@@ -160,7 +160,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  async function myShows(run,keep=false){
   clearTimeout(archiveTimer);
   if(run!==version||!mineOpen)return;
-  const priorTab=channelPage.querySelector('.channel-switch [aria-pressed=true]')?.textContent||'Home';
+  const priorTab=channelPage.querySelector('.channel-switch [aria-pressed=true]')?.dataset.tab||'Home';
   program.filter.hidden=true;grid.replaceChildren();grid.hidden=true;
   if(!keep){
    status.hidden=true;status.replaceChildren();program.sections.replaceChildren();
@@ -181,7 +181,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    const info=catalogueResult.value,schedule=scheduleResult.value;
    if(!info&&!schedule)throw Error();
    if(run!==version)return;
-   const wasOpen=keep&&!!program.sections.querySelector('.archived-shows[open]');
+   const archive=el('section','archived-shows');archive.hidden=true;
    program.sections.replaceChildren();
    async function changeVisibility(item,restore,discard=false,tile=null){
     if(run!==version)return;
@@ -209,10 +209,10 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
       dialog.close('saved');
       if(run!==version||getOwner()!==owner)return;
       if(discard&&tile?.isConnected){
-       const row=tile.parentElement,summary=row.previousElementSibling;
+       const row=tile.parentElement,summary=channelPage.querySelector('[data-tab=Archived]');
        const neighbor=tile.nextElementSibling||tile.previousElementSibling;
        tile.remove();
-       summary.textContent='Archived shows ('+row.childElementCount+')';
+       summary.querySelector('.archive-total').textContent=String(row.childElementCount);
        if(!neighbor)row.append(el('span','archive-empty','No archived shows.'));
        (neighbor?.querySelector('button')||summary).focus({preventScroll:true});
        clearTimeout(archiveTimer);
@@ -277,16 +277,13 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
      }
      row.append(tile);
     }
-    if(archived){
-     const details=el('details','archived-shows');
-     details.open=wasOpen;
-     details.append(el('summary','',title+' ('+items.length+')'),row);
-     program.sections.append(details);
-    }else program.sections.append(row);
+    if(archived)archive.append(row);else program.sections.append(row);
    };
    group('Shows',info?.shows||[],false);
    const archived=schedule?.archived||[];
    group('Archived shows',archived,true);
+   if(!archived.length)archive.append(el('span','archive-empty','No archived shows.'));
+   program.sections.append(archive);
 
    const clockOffset=Number.isFinite(schedule?.serverNow)?schedule.serverNow-Date.now():0;
    function countdown(){
@@ -320,9 +317,12 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    status.replaceChildren();
    if(info?.channel){
     const channel={...info.channel,shows:info.shows};
-    const manage={tab:keep?priorTab:null,episode:(b,id)=>prepare(b,'episode',id),select:tab=>{
+    const manage={tab:keep?priorTab:null,archiveCount:schedule?archived.length:null,episode:(b,id)=>prepare(b,'episode',id),select:tab=>{
 
-     program.sections.hidden=tab!=='Shows';
+     program.sections.hidden=tab!=='Shows'&&tab!=='Archived';
+     archive.hidden=tab!=='Archived';
+     for(const grid of program.sections.querySelectorAll('.show-grid'))grid.hidden=tab!=='Shows';
+     actions.remove();
      if(schedule)plan.remove();
      if(tab==='Shows')program.sections.prepend(actions);
      else if(tab==='Live'&&schedule)channelPage.querySelector('.channel-body').append(plan);
@@ -700,7 +700,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   }
   channelPage.hidden=true;channelPage.replaceChildren();
   root.classList.remove('channel-visible');
-  dashboard.querySelector('dialog')?.close();dashboard.replaceChildren();dashboard.hidden=true;
+  dashboard.querySelector('dialog')?.close();dashboard.replaceChildren();dashboard.removeAttribute('aria-busy');dashboard.hidden=true;
   if(!force&&active&&!last)scroll=root.scrollTop;
   active=visible;last=target||'';
   request?.abort();request=null;clearTimeout(timer);

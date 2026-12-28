@@ -858,10 +858,6 @@ button.live-pending[aria-busy=true]::before{
 .show-review button+button{color:white;background:#1c2b22}
 
 .archived-shows{margin-top:20px}
-.archived-shows summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;min-height:44px;font-size:14px;font-weight:600;color:#536759}
-.archived-shows summary::-webkit-details-marker{display:none}
-.archived-shows summary::after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
-.archived-shows[open] summary::after{transform:rotate(225deg)}
 .air-grid .delete-show{background:transparent;color:#a22b37}
 
 /* Retained for draft migration only. Never paint legacy launch forms or bridge controls. */
@@ -931,8 +927,13 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .show-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
 .show-actions button{min-height:44px;border:1px solid #d9e1db;background:white;font-size:13px;padding:10px 14px}
 .show-actions .start-show{background:#1c2b22;color:white;border-color:transparent}
-.archived-shows{border-top:1px solid #e4e8e5;padding-top:6px}
-.archived-shows summary{justify-content:space-between;color:#58645c;font-size:13px}
+.air-list>.show-grid[hidden],.air-list>.archived-shows[hidden]{display:none}
+.channel-switch .archive-total{font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+ .channel-switch:has(.archive-total){gap:4px}
+ .channel-switch .archive-suffix{display:none}
+ .live-channel-page .channel-switch:has(.archive-total) button{font-size:clamp(12px,3.35vw,14px);white-space:nowrap;padding-inline:0}
+}
 .archived-shows .air-grid{display:flex;flex-direction:column;gap:0}
 .archived-shows article{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;border:0;padding:10px 0;gap:4px 8px}
 .archived-shows article span{grid-column:1;font-size:12px}
@@ -1051,7 +1052,9 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .earnings-pair article:first-child p{color:#d5e5db}
 .earnings-pair strong{display:block;font-size:clamp(23px,2.5vw,36px);letter-spacing:-.045em;margin:22px 0 4px;overflow-wrap:anywhere}
 .earnings-pair small{display:inline-block;font-size:14px;margin-left:8px;letter-spacing:0}
-.earnings-pair .waiting{height:1.2em;width:70%}
+.earnings-loading{display:grid;place-items:center;min-height:clamp(148px,30vh,290px)}
+.earnings-loading:before{content:'';width:22px;height:22px;border:2px solid #dce6df;border-top-color:#1c3326;border-radius:50%}
+@media(prefers-reduced-motion:no-preference){.earnings-loading:before{animation:giftReviewSpin .8s linear infinite}}
 .earnings-pair article p{margin:0;font-weight:500}
 .reserve-row,.plan-results>div{padding:16px 0;border-bottom:1px solid #e6ebe6;font-size:14px}
 .creator-dashboard strong{text-align:right;overflow-wrap:anywhere}

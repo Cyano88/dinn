@@ -187,12 +187,18 @@ export async function renderEarnings(root,el,read,current,channel,request,fund){
  retry.onclick=()=>{if(current())void renderEarnings(root,el,read,current,channel,request,fund)};
  const cards=el('div','earnings-pair');
  function card(label){
-  const node=el('article'),amount=el('strong','waiting');
+  const node=el('article'),amount=el('strong','');
   node.append(el('span','',label),amount);cards.append(node);return amount;
  }
  const personal=card('Your earnings'),community=card('Community reserve');
  const note=el('p','','You keep 50% of net creator fees. The other 50% funds community gifts.');
- const delay=setTimeout(()=>{if(current()){root.setAttribute('aria-busy','true');root.replaceChildren(cards,note)}},160);
+ root.setAttribute('aria-busy','true');
+ const delay=setTimeout(()=>{
+  if(!current()||root.childElementCount)return;
+  const ring=el('div','earnings-loading');
+  ring.setAttribute('role','status');ring.setAttribute('aria-label','Loading earnings');
+  root.replaceChildren(ring);
+ },300);
  try{
   const response=await read('rewards');
   if(!current())return;
@@ -232,6 +238,7 @@ export async function renderEarnings(root,el,read,current,channel,request,fund){
   const plan=el('button','','Plan a gift');
   plan.disabled=previewSplit(giftBudget,decimals,1).each==='0';
   const header=el('header');header.append(el('h3','','Community breakdown'),plan);
+  clearTimeout(delay);root.removeAttribute('aria-busy');
   root.replaceChildren(cards,note,header);
   for(const [label,value] of [['In reserve, unallocated',data.available],['Pending viewer fees',data.viewerDue],['Set aside for existing gifts',data.reserved]]){
    const row=el('div','reserve-row');row.append(el('span','',label),el('strong','',value+' '+symbol));root.append(row);
