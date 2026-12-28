@@ -135,7 +135,10 @@ export function mountChat(root,host,post){
  function update(complete=true){
   const text=input.value,cursor=input.selectionStart;
   const match=text.slice(0,cursor).match(/(?<![\w@])@(\w{0,15})$/);
-  preview.hidden=!tags(text).length;paint(preview,text);
+  const mentions=[...new Set(tags(text).map(t=>t[0].toLowerCase()))];
+  preview.hidden=!mentions.length||!!match||input.scrollWidth<=input.clientWidth;
+  preview.replaceChildren();
+  if(!preview.hidden)paint(preview,mentions.slice(0,5).join(' '));
   if(text)chips.hidden=true;
   if(!complete||!match){hide();return}
   const choices=[...new Set([...handles,...(host||moderator?['here','everyone']:[])])].filter(h=>h!==me&&h.toLowerCase().startsWith(match[1].toLowerCase())).slice(0,5);
@@ -184,7 +187,7 @@ export function mountChat(root,host,post){
  const embedded=hostedRoom&&window.parent!==window;
  const guest=()=>embedded&&!!window.frameElement?.openChatSignIn;
  let seeded=false;
- const consent=make('p','Your X handle and photo will appear beside your messages.');
+ const consent=make('p','Chat shows your X handle and photo.');
  consent.className='chatConsent';
  const link=button(hostedRoom?'Join chat':'Join chat with Dinn',async()=>{
   if(hostedRoom){
@@ -249,7 +252,7 @@ export function mountChat(root,host,post){
    footer.append(gear,input,emoji,send);
   }else if(ready){
    if(pending)footer.append(make('span','Continue in Dinn…'),button('Cancel',()=>{popup?.close();cancel();controls()}));
-   else {if(embedded&&!guest())footer.append(consent);footer.append(link)}
+   else {if(embedded&&!guest()){footer.append(consent);link.textContent=host?'Join chat as host':'Join chat'}else if(guest())link.textContent='Sign in to chat';footer.append(link)}
   }else footer.append(make('span','Read only \u00b7 Dinn sign-in unavailable'));
  }
  function append(m){

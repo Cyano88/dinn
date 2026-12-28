@@ -7,6 +7,11 @@ export function mountBroadcast(form,refresh,authorize){
  const clear=s=>s?.getTracks().forEach(t=>t.stop());
  function draw(){
   const active=!!stream;
+  const preview=$('previewState');
+  if(preview){
+   preview.hidden=!active;
+   preview.textContent=session?'Broadcasting':screen?'Screen preview':'Camera preview';
+  }
   video.hidden=close.hidden=$('deviceChoice').hidden=!active;
   close.textContent=session?'Stop broadcast':'Close preview';
   cam.closest('label').hidden=screen;

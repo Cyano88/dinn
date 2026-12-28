@@ -585,7 +585,8 @@ function subscribe(id,retries=0){
   const total=s.counts[0]+s.counts[1];
   pollCount.textContent=hasPoll?total+' vote'+(total===1?'':'s'):'';
   $('roomInfo').textContent='';
-  $(host?'roomInfo':'endsAt').textContent=(hasPoll&&!pollCount.isConnected?pollCount.textContent+' · ':'')+'Ends '+new Date(s.until).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  const ending=(hasPoll&&!pollCount.isConnected?pollCount.textContent+' · ':'')+'Ends '+new Date(s.until).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  if(!host)$('endsAt').textContent=ending;
   s.choices.forEach((text,i)=>{
    const b=$('pick'+i);
    b.textContent=text+' · '+s.counts[i];
@@ -601,7 +602,7 @@ function subscribe(id,retries=0){
   $('attendance').textContent=Number.isInteger(s.twitchViewers)?present+' · '+s.twitchViewers.toLocaleString('en-US')+' watching on Twitch':present;
   if(host){
    $('hostWatch').href='https://www.twitch.tv/'+channel;
-   $('hostStatus').textContent='@'+channel+' · '+state+' · '+description;
+   $('hostStatus').textContent='@'+channel+' · '+state+' · '+description+' \u00b7 '+ending;
   }else{
    if($('guestFollow'))$('guestFollow').hidden=!s.listed||!s.showId;
    $('broadcast').textContent='@'+channel;

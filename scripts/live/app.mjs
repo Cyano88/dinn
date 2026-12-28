@@ -430,6 +430,12 @@ function showConnection(s){
  identity.textContent=login?'Twitch @'+login+' · '+({live:'Live',offline:'Offline',unknown:'Status unavailable'}[s.status]||'Status unavailable'):
   s.configured?(connectionNote||'Twitch'):'Twitch connection unavailable';
  if(login)connectionNote='';
+ const options=$('twitchOptions');
+ options.hidden=!login;
+ if(login){if(connect.parentElement!==options)options.append(connect)}
+ else{options.open=false;if(options.contains(connect))options.after(connect)}
+ options.onfocusout=()=>setTimeout(()=>{if(!options.contains(document.activeElement))options.open=false},0);
+ options.onkeydown=e=>{if(e.key==='Escape'){options.open=false;options.querySelector('summary').focus()}};
  connect.hidden=!s.configured;connect.dataset.linked=String(!!login);
  connect.textContent=login?'Disconnect':connectionNote?'Reconnect Twitch':'Connect Twitch';
 }
@@ -460,7 +466,7 @@ async function poll(initial=false){
  }
  if(!document.hidden)timer=setTimeout(poll,30000);
 }
-connect.onclick=()=>connectTwitch(false);
+connect.onclick=()=>{$('twitchOptions').open=false;return connectTwitch(false)};
 async function connectTwitch(enable){
  if(form.broadcast?.active)return;
  form.broadcast?.stop();

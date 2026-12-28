@@ -41,6 +41,13 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  }
  window.addEventListener('popstate',()=>{
   if(!active||owner!==getOwner())return;
+  const tab=history.state?.dinnLiveTab;
+  if(mineOpen&&!last&&history.state?.dinnPage?.name==='live'&&tab?.owner===owner&&tab.scope==='mine'&&tab.tab==='Shows'&&!program.sections.hidden){
+   const page=program.sections.querySelector('.show-library');
+   if(!tab.episodeList)page?.returnToShows();
+   else if(!page)Array.from(program.sections.querySelectorAll('.show-tile')).find(t=>t.dataset.showId===tab.episodeList.id)?.openEpisodes(tab.episodeList.season);
+   return;
+  }
   const route=history.state?.dinnChannel;
   if(route&&/^(channel|series):[a-f0-9-]{36}$/.test(route)){
    returnTarget=history.state.channelReturn;

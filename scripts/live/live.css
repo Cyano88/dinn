@@ -1015,3 +1015,24 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 #settings:has(#resumeStudio)>:is(#broadcastTools,#streamHint,#connection){display:none!important}
 
 #guestFollow{padding:7px 12px;min-height:36px;font-size:13px;border-radius:24px;background:#1c2b22;color:white;margin-left:auto}
+
+#settings[data-event-id] #episodes b{display:block;font-size:clamp(20px,2vw,25px);letter-spacing:-.04em;line-height:1.18;margin:7px 0}
+#settings #episodes small{color:#51695d;letter-spacing:.07em;font-weight:650}
+#settings #episodes article p{font-size:13px;color:#53665b}
+#twitchOptions{position:relative;border:0;background:none;padding:0;margin:0}
+#twitchOptions summary{display:grid;place-items:center;width:40px;height:40px;cursor:pointer;border-radius:50%;list-style:none}
+#twitchOptions summary:after,#twitchOptions summary::-webkit-details-marker{display:none}
+#twitchOptions summary:hover,#twitchOptions[open] summary{background:#eef3ef}
+#settings #connection #twitchOptions #connect[data-linked=true]{position:absolute;right:0;top:100%;z-index:5;background:white;border:1px solid #e2e8e3;box-shadow:0 6px 20px #172e2117;border-radius:12px;padding:8px 16px;color:#962c35;font-size:14px}
+#broadcastTools .mediaActions{align-items:center}
+#previewState{margin-right:auto;font-size:14px;font-weight:650}
+#previewState:not([hidden]){display:flex;align-items:center;gap:8px}
+#previewState:before{content:'';width:8px;height:8px;border-radius:50%;background:#398658}
+#broadcastTools #stopPreview{font-size:12px;background:transparent;color:#4c6054}
+
+#endDialog[open]{box-sizing:border-box;width:min(360px,92vw);padding:22px}
+#endDialog h2{font-size:20px;letter-spacing:-.03em;margin:0 0 8px}
+#endDialog p{font-size:14px;line-height:1.45;margin:0 0 20px}
+#endDialog button{min-height:42px;font-size:14px;padding:9px 14px;margin:3px 5px 3px 0}
+#endDialog #confirmEnd{background:#a52936;color:white;border-color:transparent}
+#endDialog #cancelEnd{background:#edf2ee;color:#1c2b22;border-color:transparent}

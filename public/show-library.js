@@ -12,9 +12,12 @@ function picture(title,url){
  }
  return frame;
 }
-function browse(item,episodes,current,prepare,open,action,season){
+function browse(item,episodes,current,prepare,open,action,season,restore=false){
  const library=open.closest('.air-list'),root=library.closest('#live-view');
- const scroll=root.scrollTop;
+ const state=history.state;
+ const routed=state?.dinnPage?.name==='live'&&state.dinnLiveTab?.scope==='mine'&&state.dinnLiveTab.tab==='Shows';
+ const scroll=restore&&routed?state.dinnLiveTab.episodeList?.scroll??0:root.scrollTop;
+ if(routed&&!restore)history.pushState(state,'',location.href);
  const page=make('section','show-library'),top=make('header'),back=make('button','episode-back','Back to shows');
  page.dataset.showId=item.id;
  page.setAttribute('aria-label',item.title+' episodes');
@@ -22,9 +25,10 @@ function browse(item,episodes,current,prepare,open,action,season){
  const remember=value=>{
   const state=history.state;
   if(state?.dinnLiveTab?.scope==='mine'&&state.dinnLiveTab.tab==='Shows')
-   history.replaceState({...state,dinnLiveTab:{...state.dinnLiveTab,episodeList:value}},'',location.href);
+   history.replaceState({...state,dinnLiveTab:{...state.dinnLiveTab,episodeList:value&&{...value,scroll}}},'',location.href);
  };
- back.onclick=()=>{
+ back.onclick=()=>routed?history.back():page.returnToShows();
+ page.returnToShows=()=>{
   page.remove();remember(null);
   open.focus({preventScroll:true});root.scrollTop=scroll;
  };
@@ -94,7 +98,7 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
  open.setAttribute('aria-label','View '+item.title+' episodes');
  open.onclick=()=>browse(item,episodes,current,prepare,open,action);
  tile.onclick=e=>{if(!e.target.closest('button,details,a'))open.click()};
- tile.openEpisodes=season=>browse(item,episodes,current,prepare,open,action,season);
+ tile.openEpisodes=season=>browse(item,episodes,current,prepare,open,action,season,true);
  tile.dataset.showId=item.id;
  const count=(n,label)=>n?new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n).toLowerCase()+' '+label+(n>1?'s':''):'';
  const meta=[count(new Set(episodes.map(e=>e.season)).size,'season'),count(item.followers,'follower')].filter(Boolean);

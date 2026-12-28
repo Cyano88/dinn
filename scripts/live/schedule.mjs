@@ -163,10 +163,12 @@ export function mountSchedule(form,loadShows,draft){
    $('synopsis').value='';form.artwork.clear();
    const moved=moving?.id;
    mode(false);
-   if(moved){selected=moved;initial=true}
+   selected=moved||result.id;initial=!!selected;
    await loadShows(false);await refresh();
-   if(!moved&&result.showId){$('showId').value=result.showId;$('showId').dispatchEvent(new Event('change'))}
-   info.textContent=moved?'Start time updated.':'Episode scheduled.';
+   if(form.dataset.eventId===(moved||result.id)){
+    info.textContent=moved?'Start time updated.':'Episode scheduled.';
+    form.scrollIntoView({block:'start'});
+   }else info.textContent='Saved. Open the episode from My channel.';
   }catch(e){info.textContent=e.message||'Check your connection and reopen Studio.'}
 
  };

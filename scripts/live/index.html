@@ -43,6 +43,7 @@
 <div id="connection">
 <span id="identity" role="status">Checking Twitch…</span>
 <button id="checkBroadcast" type="button" hidden>Retry connection</button>
+<details id="twitchOptions" hidden><summary aria-label="Twitch settings" title="Twitch settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg></summary></details>
 <button id="connect" type="button" hidden>Connect Twitch</button>
 <a id="local" href="http://localhost:4178/#studio" hidden>Open studio on localhost</a>
 </div>
@@ -50,6 +51,7 @@
 <p id="streamHint" role="status" hidden></p>
 <div id="broadcastTools" hidden>
 <div class="mediaActions">
+<span id="previewState" hidden></span>
 <button type="button" id="authorizeBroadcast">Enable broadcasting</button>
 <button type="button" id="previewCamera">Preview camera</button>
 <button type="button" id="shareScreen">Share screen</button>
