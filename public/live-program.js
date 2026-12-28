@@ -62,10 +62,10 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
  }
  document.addEventListener('visibilitychange',()=>void poll());
  setInterval(()=>{if(owner)void poll()},30000);
- function card(e,recent=false,watch=null,active=false,replay=null){
+ function card(e,recent=false,watch=null,active=false,replay=e.replay){
   const item=node('article',''),link=node(watch||replay?'a':'b',e.title);
   if(watch||replay)link.href=watch||replay;
-  if(replay){link.target='_blank';link.rel='noopener noreferrer'}
+  if(replay)link.dataset.replay=e.title;
   item.className='broadcast-card';
   const art=node('div','','broadcast-art');
   const cover=node('div',e.showName||e.categoryName||e.title,'broadcast-fallback');

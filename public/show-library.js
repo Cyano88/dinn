@@ -64,7 +64,7 @@ function browse(item,episodes,current,prepare,open,action,season,restore=false){
    if(prepare&&scheduled&&!live&&!connecting){
     line.onclick=ev=>{ev.preventDefault();void prepare(line,'episode',e.id)};
    }
-   if(replay){line.target='_blank';line.rel='noopener noreferrer';line.title='Watch replay on Twitch'}
+   if(replay)line.dataset.replay=e.title;
    const inherited=item.artwork&&e.customCover===false;
    const box=picture(item.title,!inherited&&e.cover?media(e.id,'cover'):item.artwork?media(item.id,'artwork'):null);
    const details=make('div','episode-info');

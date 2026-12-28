@@ -10,6 +10,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{
   const path=new URL(r.request().url()).pathname;
+  if(path.startsWith('/live/')){const file='scripts'+path;if(fs.existsSync(file)&&fs.statSync(file).isFile())return r.fulfill({path:file,...(file.endsWith('.mjs')?{contentType:'application/javascript'}:{})})}
+  if(new URL(r.request().url()).hostname==='player.twitch.tv')return r.fulfill({contentType:'text/html',body:'<body>Playback fixture</body>'});
   if(path==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('public/index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')});
   if(path==='/live/studio/shows')return r.fulfill({json:{channel:{id:'mine',name:'Dinn Insider',followers:12,profile:{handle:'Onoja_Cee'},description:'Inside Dinn. Every week.'},shows:[{id:'weekly',title:'Dinn Weekly',artwork:true,synopsis:'Inside Dinn. Every week.',followers:1200,episodes:[{id:'extra',season:1,episode:2,title:'Behind the scenes',state:'started',listed:false,starts:Date.now()-3600000,cover:true,customCover:false},{id:'one',season:1,episode:1,title:'Meet the team',state:'started',listed:true,starts:Date.now()-9000000,cover:true,replay:'https://www.twitch.tv/videos/12345'},{id:'two',season:2,episode:1,title:'Inside the build',state:'scheduled',listed:true,starts:Date.now()+9000000,cover:true}]},{id:'test',title:'Stock Spotlight',episodes:[],followers:0}]}});
   if(path==='/live/studio/schedule')return r.fulfill({json:r.request().method()==='POST'?{image:'data:image/jpeg;base64,'+art.toString('base64')}:{events:[{id:'two',showId:'weekly',title:'Inside the build'}],archived:[],serverNow:Date.now()}});
@@ -46,7 +48,12 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.locator('.channel-switch').getByText('Live',{exact:true}).click();
  await page.getByText('Schedule a show',{exact:true}).waitFor();
  await page.locator('.channel-switch').getByText('Replays',{exact:true}).click();
- await page.locator('.channel-episode[href*="twitch.tv/videos"]').waitFor();
+ await page.locator('.channel-episode[data-replay]').first().click();
+ await page.frameLocator('.replay-video').locator('iframe[src*="video=v12345"]').waitFor();
+ assert.equal(page.context().pages().length,1);
+ await page.locator('.live-replay .stream-back').click();
+ await page.locator('.live-replay').waitFor({state:'detached'});
+ await page.locator('.channel-switch [aria-pressed=true]').filter({hasText:'Replays'}).waitFor();
  await page.locator('.channel-switch').getByText('Shows',{exact:true}).click();
  await page.locator('.show-picture.stacked').waitFor();
  assert.equal(await page.getByText('Upcoming',{exact:true}).count(),0);

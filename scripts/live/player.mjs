@@ -1,7 +1,9 @@
 import {channelName,playerUrl,qualityOptions} from './catalog.mjs';
 // Isolate SDK listeners in a disposable player document. Only the public channel
 // goes into Twitch's embed referrer, never the Dinn viewer link.
-const channel=channelName(location.hash.slice(1));
+const vod=new URLSearchParams(location.search).get('vod');
+if(vod!==null&&!/^\d{1,20}$/.test(vod))throw Error('Invalid replay');
+const channel=vod?'':channelName(location.hash.slice(1));
 const target=document.getElementById('twitchPlayer');
 const script=document.createElement('script');
 const autoplay=new URLSearchParams(location.search).get("watch")==="1";
@@ -71,7 +73,16 @@ script.onload=()=>{
   settled=true;
  }catch{fallback()}
 };
+if(vod){
+ const frame=document.createElement('iframe');
+ frame.title='Twitch replay';frame.allowFullscreen=true;frame.allow='autoplay';
+ const url=new URL('https://player.twitch.tv/');
+ url.search=new URLSearchParams({video:'v'+vod,parent:location.hostname,autoplay:'true',muted:'true'});
+ frame.src=url.href;target.replaceChildren(frame);
+}else{
 script.onerror=fallback;
 script.src='https://player.twitch.tv/js/embed/v1.js';
 document.head.append(script);
 setTimeout(fallback,5000);
+
+}

@@ -146,9 +146,11 @@ export function mountChannel(root,prepare){
  const stockSection=node('section','channelStock');
  const stockHeading=node('div','stockHeading');
  stockHeading.append(node('h3','','Channel stock'),node('span','','Optional'));
- const stockHelp=node('p','stockHelp','You can stream without a token. Choose your pair before setting up your community vault.');
+ const stockHelp=node('p','stockHelp','You can pick a stock later.');
  stockSection.append(stockHeading,stockHelp,panel);
- editor.append(label,focus,bio,stockSection,controls);
+ const extras=node('details','channelExtras');
+ extras.append(node('summary','','About and stock pair (optional)'),bio,stockSection);
+ editor.append(label,focus,extras,controls);
  const topics=button('',()=>{
   const open=topics.getAttribute('aria-expanded')!=='true';
   topics.setAttribute('aria-expanded',String(open));
@@ -253,10 +255,11 @@ export function mountChannel(root,prepare){
   if(channel)topics.textContent='Trending in '+shows[channel.category].category;
   cancel.hidden=!channel;cancel.textContent='Cancel';
   if(channel&&!settings.elements.showId.value&&!settings.elements.title.value)settings.elements.category.value=String(channel.category);
-  submit.textContent=channel?'Save changes':'Save channel';
+  submit.textContent=channel?'Save changes':'Create channel';
+  extras.open=!!channel;
   note.textContent='';
   if(!channel){
-   top.append(node('h2','','Create your channel'));
+   top.append(node('h2','','Your channel'),node('p','firstGuide','Choose a name and category. Next, connect Twitch and preview your camera.'));
    note.textContent='';
    void recommend();
    return;
@@ -277,7 +280,7 @@ export function mountChannel(root,prepare){
    name.value=channel.name;category.value=String(channel.category);about.value=channel.description||'';
    category.disabled=!!(channel.token||channel.vault_started);
    note.textContent='';
-   void recommend();name.focus();
+   extras.open=true;void recommend();name.focus();
   });
   change.className='editChannel';
   change.title='Edit channel';

@@ -1349,3 +1349,14 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .stream-card .stream-cover{background:#193428}
 .stream-card .stream-cover:before{content:attr(data-channel);position:absolute;inset:0;display:grid;place-items:center;padding:12%;background:radial-gradient(circle at 100% 100%,#658775,transparent 75%);font-size:20px;font-weight:700;color:#fff;text-align:center;overflow-wrap:anywhere}
 .stream-card .stream-cover img{position:relative}
+
+#live-view.replay-open>:not(.live-replay){display:none!important}
+#live-view .live-replay{display:grid;gap:14px;max-width:1120px;margin:auto;width:100%;min-width:0}
+.live-replay .stream-back{justify-self:start;display:inline-flex;align-items:center;gap:7px;min-height:42px}
+.live-replay h2{font-size:clamp(20px,2vw,28px);line-height:1.25;letter-spacing:-.035em;overflow-wrap:anywhere;margin:0}
+.live-replay .replay-video{width:100%;height:auto;aspect-ratio:16/9;min-height:300px;max-height:73dvh;display:block;border:0;border-radius:16px;background:#101412}
+
+#live-view .stream-bar:empty{display:none}
+.workspace-header .studio-link:not([hidden]){display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:#1c2b22;color:#fff;cursor:pointer}
+.workspace-header .studio-link:hover{background:#31493b}
+.workspace-header .studio-link svg{width:20px;height:20px}

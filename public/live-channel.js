@@ -81,7 +81,7 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
   if(target){
    row.href=target;
    if(e.live)row.onclick=ev=>{if(!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey){ev.preventDefault();watch(row.hash.slice(1))}};
-   else {row.target='_blank';row.rel='noopener noreferrer'}
+   else row.dataset.replay=e.title;
   }
   const image=el('div','','channel-art');
   if(scheduled){

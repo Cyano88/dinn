@@ -33,6 +33,36 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  const channelPage=el('section','live-channel-page');
  channelPage.hidden=true;
  let returnTarget=null;
+ let replayPage,replayTrigger,replayScroll;
+ function closeReplay(){
+  if(!replayPage)return;
+  replayPage.remove();replayPage=null;root.classList.remove('replay-open');positionTabs();
+  replayTrigger?.focus({preventScroll:true});root.scrollTop=replayScroll;
+ }
+ function playReplay(data){
+  closeReplay();
+  replayScroll=root.scrollTop;
+  const section=el('section','live-replay'),back=el('button','stream-back','Back');
+  const label=el('h2','',data.title),video=el('iframe','replay-video');
+  back.prepend(icon('back'));back.onclick=()=>history.back();
+  video.title='Replay: '+data.title;video.allowFullscreen=true;video.allow='autoplay';
+  video.src='/live/player.html?vod='+data.id;
+  section.append(back,label,video);
+  replayPage=section;root.classList.add('replay-open');root.append(section);positionTabs();
+  root.scrollTop=0;back.focus({preventScroll:true});
+ }
+ root.addEventListener('click',ev=>{
+  const a=ev.target.closest('a[data-replay]');
+  if(!a||ev.defaultPrevented||ev.button!==0||ev.ctrlKey||ev.metaKey||ev.shiftKey||ev.altKey)return;
+  ev.preventDefault();
+  const id=a.href.match(/^https:\/\/www\.twitch\.tv\/videos\/(\d{1,20})$/)?.[1];
+  if(!id)return;
+  replayTrigger=a;
+  const data={id,title:a.dataset.replay,owner:getOwner()};
+  history.pushState({...history.state,dinnReplay:data},'',location.href);
+  playReplay(data);
+ });
+
  function openChannel(id,byChannel=false,replace=false){
   const route=(byChannel?'channel:':'series:')+id;
   returnTarget=last||null;
@@ -41,6 +71,9 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  }
  window.addEventListener('popstate',()=>{
   if(!active||owner!==getOwner())return;
+  const replay=history.state?.dinnReplay;
+  if(replay&&replay.owner===owner&&/^\d{1,20}$/.test(replay.id)){playReplay(replay);return}
+  if(replayPage){closeReplay();return}
   const tab=history.state?.dinnLiveTab;
   if(mineOpen&&!last&&history.state?.dinnPage?.name==='live'&&tab?.owner===owner&&tab.scope==='mine'&&tab.tab==='Shows'&&!program.sections.hidden){
    const page=program.sections.querySelector('.show-library');
@@ -387,6 +420,15 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  heading.setAttribute('aria-label','Dinn LIVE');
  const sectionTitle=el('h2','live-section-title');
  function positionTabs(){
+  const title=document.getElementById('view-name');
+  const actions=document.querySelector('.workspace-header .header-right');
+  const desktop=matchMedia('(min-width:601px)').matches;
+  const inHeader=active&&!last&&desktop&&!document.querySelector('#workspace.rail-closed')&&title&&actions&&!replayPage;
+  if(active){
+   root.dataset.pageTitle=inHeader?(feesOpen?'Creator earnings':mineOpen?'My channel':onlyFollowing?'Following':'Discover'):last==='studio'?'Creator Studio':'Dinn LIVE';
+   if(title)title.textContent=root.dataset.pageTitle;
+  }
+  if(studio.closest('.workspace-header')&&!inHeader)studio.remove();
   fees.textContent=matchMedia('(max-width:600px)').matches?'Earnings':'Creator earnings';
   stopSlide();
   if(!active||last&&!root.classList.contains('channel-visible')){detachFold();heading.remove();folded=false;return}
@@ -398,7 +440,10 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    trigger.addEventListener('click',toggleFromRow,true);
    if(parent.nextElementSibling!==fold||fold.nextElementSibling!==heading)parent.after(fold,heading);
    toggleSections(folded);
-   if(!root.classList.contains('channel-visible')&&sectionTitle.parentNode!==bar)bar.replaceChildren(sectionTitle,studio);
+   if(inHeader){
+    bar.replaceChildren();
+    if(studio.parentNode!==actions)actions.prepend(studio);
+   }else if(!root.classList.contains('channel-visible')&&sectionTitle.parentNode!==bar)bar.replaceChildren(sectionTitle,studio);
   }else {detachFold();heading.hidden=false;if(root.classList.contains('channel-visible')){heading.remove();return}if(heading.parentNode!==bar)bar.replaceChildren(heading,studio)}
  }
  show.positionTabs=positionTabs;
@@ -521,6 +566,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   status.replaceChildren(el('strong','',message),retry);
  }
  async function refresh(){
+  if(replayPage){clearTimeout(timer);timer=setTimeout(refresh,15000);return}
   if(feesOpen||mineOpen||!active||last||request||(document.hidden&&signature))return;
   const run=version,controller=request=new AbortController();
   const deadline=setTimeout(()=>controller.abort(),9000);
@@ -576,6 +622,11 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh()});
  async function show(visible,target,force=false){
+  if(replayPage){
+   closeReplay();
+   const {dinnReplay,...rest}=history.state||{};
+   history.replaceState(rest,'',location.href);
+  }
   root.querySelector(".show-review")?.close();
   program.account();
   if(owner!==getOwner()){feesOpen=false;fees.hidden=true;fees.setAttribute('aria-pressed','false')}
@@ -607,7 +658,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
   collapse();frame?.remove();frame=null;
   finishLoading();status.removeAttribute('aria-busy');
   clearTimeout(archiveTimer);
-  if(!visible){root.classList.remove('watch-focus');detachFold();folded=false;heading.remove();mine.hidden=studio.hidden=true;return}
+  if(!visible){if(studio.closest('.workspace-header'))studio.remove();root.classList.remove('watch-focus');detachFold();folded=false;heading.remove();mine.hidden=studio.hidden=true;return}
   clearTimeout(loader);
   grid.hidden=status.hidden=program.sections.hidden=!!target;
   if(target||!signature)program.filter.hidden=true;
