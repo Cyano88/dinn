@@ -4,6 +4,7 @@ export function mountBroadcast(form,refresh,authorize){
  const tools=$('broadcastTools'),video=$('localPreview'),cam=$('cameraDevice'),mic=$('micDevice'),note=$('mediaNote'),close=$('stopPreview');
  const media=navigator.mediaDevices,mimeType='video/webm;codecs=vp8,opus';
  const supported=!!media?.getUserMedia&&window.MediaRecorder?.isTypeSupported(mimeType);
+ const audioPreferences={micOn:true};
  let stream,serial=0,mixer,state={},opening=false,session;
  const controls=$('sceneControls');
  function draw(){
@@ -55,7 +56,7 @@ export function mountBroadcast(form,refresh,authorize){
   const run=++serial;
   opening=true;note.removeAttribute('data-error');$('status').textContent='';$('sceneError').textContent='';draw();
   try{
-   mixer??=createScenes(form,draw);
+   mixer??=createScenes(form,draw,audioPreferences);
    if(!await mixer.prepare(layout,replace)||run!==serial)return;
    stream=mixer.stream;
    video.srcObject=stream;video.muted=true;

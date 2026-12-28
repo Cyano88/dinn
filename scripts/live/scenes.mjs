@@ -18,7 +18,7 @@ async function deviceIntro(channel,value){
 ﻿import {intermission} from './intermission.mjs';
 
 // Keep the same two recorder tracks for the entire broadcast.
-export function createScenes(form,changed){
+export function createScenes(form,changed,audioPreferences={micOn:true}){
  const $=id=>document.getElementById(id);
  const media=navigator.mediaDevices,canvas=document.createElement('canvas');
  const ctx=canvas.getContext('2d',{alpha:false});
@@ -26,7 +26,7 @@ export function createScenes(form,changed){
  const audio=new AudioContext({sampleRate:48000}),out=audio.createMediaStreamDestination();
  const sources={},controls=$('sceneControls');
  let layout='camera',hold='',closed=false,armed=false,until=0,sceneStart=0;
- let micOn=true,tabOn=false,position=3,art,request,revision=0,timer;
+ let tabOn=false,position=3,art,request,revision=0,timer;
  let deviceKey,remembered,localFile;
  let show,clip,candidate,connecting=false,scope='',introState='',introRun=0,selectedScope='';
  const scopeKey=()=>form.elements.showId.value||[form.elements.category.value,form.elements.title.value.trim().toLowerCase()].join('/');
@@ -82,7 +82,7 @@ export function createScenes(form,changed){
  }
  function sync(){
   for(const [key,s] of Object.entries(sources)){
-   const audible=!hold&&(key==='mic'?micOn:tabOn);
+   const audible=!hold&&(key==='mic'?audioPreferences.micOn:tabOn);
    if(s.gain)s.gain.gain.value=audible ? (tabOn ? (key==='mic' ? .52 : .28) : .70) : 0;
    for(const track of s.stream.getAudioTracks())track.enabled=audible;
    if(key==='camera')s.stream.getVideoTracks()[0].enabled=!hold&&layout!=='screen';
@@ -95,10 +95,14 @@ export function createScenes(form,changed){
   $('sceneTab').hidden=!sources.screen?.gain;
   $('sceneTab').textContent=tabOn?'Mute tab audio':'Include tab audio';
   $('sceneMic').hidden=!!hold;
-  $('sceneMic').textContent=micOn?'Mute mic':'Unmute mic';
+  $('sceneMic').textContent=audioPreferences.micOn?'Mute mic':'Unmute mic';
   $('sceneHold').textContent=hold?(armed?(hold==='intro'?'Start presenting':'Resume stream'):'Cancel intro'):(armed?'Take a break':'Start with countdown');
   $('sceneHold').disabled=connecting||!!candidate||!!hold&&armed&&!ready();
   const editing=hold==='intro'&&!connecting&&!armed;
+  controls.classList.toggle('intro-edit',editing);
+  $('generateClip').dataset.kind=introState;
+  $('acceptClip').textContent='Use intro';
+  $('discardClip').textContent='Back';
   const choosing=editing&&!candidate&&!clip;
   $('uploadIntro').hidden=!choosing;
   $('rememberIntro').hidden=!editing||!candidate||!localFile||!deviceKey||localFile===remembered;
@@ -108,15 +112,16 @@ export function createScenes(form,changed){
   $('uploadIntro').disabled=!!request;
   $('acceptClip').hidden=$('discardClip').hidden=!editing||!candidate;
   $('sceneMovie').hidden=!allowed||!choosing||!['free','saved','pending'].includes(introState);
-  $('generateClip').textContent=request?'Loading...':introState==='saved'?'Saved intro':introState==='pending'?'Check animation':'Generate with Dinn';
+  $('generateClip').textContent=request?'Loading...':introState==='saved'?'Dinn intro':introState==='pending'?'Check animation':'Generate with Dinn';
   $('generateClip').disabled=!!request;
   $('sceneClear').hidden=!editing||!(art||clip)||!!candidate;
-  $('sceneClear').textContent=clip?'Remove video':'Reset set';
+  $('sceneClear').textContent=clip?'Change video':'Reset set';
   $('sceneGenerate').hidden=!choosing||allowed;
   if(candidate){if(hold)candidate.play().catch(()=>{});else candidate.pause()}
   if(hold==='intro'&&clip)clip.play().catch(()=>{});else clip?.pause();
   $('sceneStatus').textContent=hold?(armed?(ready()?'Camera and audio off':'Choose a source to resume'):'1 min intro · Start presenting when ready'):'';
-  if(choosing&&introState==='free')$('sceneStatus').textContent='One free intro per channel. Saved for this show.';
+  if(choosing&&!request&&introState==='free')$('sceneStatus').textContent='One free intro per channel. Saved for this show.';
+  if(choosing&&request)$('sceneStatus').textContent='';
   if(choosing&&introState==='unconfirmed')$('sceneStatus').textContent='Could not confirm generation. Upload a video or contact support.';
   if(candidate&&hold)$('sceneStatus').textContent='Private preview';
   if(editing&&clip)$('sceneStatus').textContent='Starting soon video selected';
@@ -185,7 +190,8 @@ export function createScenes(form,changed){
  }
  function info(){
   const f=form.elements;
-  return {title:f.pilot?.value.trim()||f.title.value.trim()||'Dinn LIVE',description:[f.category.selectedOptions[0]?.textContent,$('synopsis').value].join(' ').slice(0,320)};
+  const series=f.showId.value?f.showId.selectedOptions[0]?.textContent.trim():'';
+  return {title:(series?f.title.value.trim()||series:f.pilot?.value.trim()||f.title.value.trim())||'Dinn LIVE',description:[f.category.selectedOptions[0]?.textContent,$('synopsis').value].join(' ').slice(0,320)};
  }
  function paint(){
   if(closed)return;
@@ -207,7 +213,7 @@ export function createScenes(form,changed){
   pause(hold?'':armed?'break':'intro');
   if(!armed&&hold)void checkIntro();
  };
- $('sceneMic').onclick=()=>{micOn=!micOn;sync()};
+ $('sceneMic').onclick=()=>{audioPreferences.micOn=!audioPreferences.micOn;sync()};
  $('sceneTab').onclick=()=>{tabOn=!tabOn;sync()};
  $('scenePosition').onclick=()=>{position=(position+1)%4;paint()};
  $('sceneClear').onclick=()=>{art=null;releaseClip(clip);clip=null;sync()};

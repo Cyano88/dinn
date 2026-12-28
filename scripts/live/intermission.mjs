@@ -15,11 +15,13 @@ export function intermission(ctx,scene,seconds,title,topic,art,countdown,clip){
  const t=seconds*2.5,beat=Math.sin(t);
  const start=scene==='intro';
  text('Dinn LIVE',86,108,30);
- text(title,86,275,27);
+ if(title!=='Dinn LIVE')text(title,86,275,27);
  text(start?'Starting soon':'Back in a bit',82,373,78);
  if(start)text(countdown?'0'+Math.floor(countdown/60)+':'+String(countdown%60).padStart(2,'0'):'Getting ready',86,470,48);
  else for(let i=0;i<3;i++)dot(100+i*34,442+6*Math.sin(t*2-i),9,ink);
- x.save();box(695,60,525,600,78,'#c7e9d6');x.clip();
+ x.save();
+ const square=clip?.readyState>=2&&clip.videoWidth===clip.videoHeight;
+ box(695,square?97.5:60,525,square?525:600,78,'#c7e9d6');x.clip();
  if(clip?.readyState>=2){
   const scale=Math.min(525/clip.videoWidth,600/clip.videoHeight);
   const w=clip.videoWidth*scale,h=clip.videoHeight*scale;

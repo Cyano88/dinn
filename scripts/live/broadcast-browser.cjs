@@ -48,6 +48,13 @@ const WS=require('ws');
   });
   await page.waitForFunction(()=>document.getElementById('localPreview').videoWidth>0,null,{timeout:8000});
   assert.equal(starts,0);
+  await page.click('#sceneMic');
+  await page.click('#stopPreview');
+  await page.click('#previewCamera');
+  await page.waitForSelector('#sceneMic:visible');
+  assert.equal(await page.textContent('#sceneMic'),'Unmute mic');
+  await page.click('#sceneMic');
+  console.log('Mute persists across preview restart');
   if(process.env.TEST_720)await page.evaluate(()=>document.querySelector('#localPreview').srcObject.getVideoTracks()[0].applyConstraints({width:{exact:1280},height:{exact:720}}));
   await page.fill('[name=title]','Dinn Weekly');
   const clip=process.env.INTRO_FILE?fs.readFileSync(process.env.INTRO_FILE):execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=green:s=160x160:d=1','-c:v','libx264','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1']);
@@ -77,13 +84,13 @@ const WS=require('ws');
   assert.equal(requests,0);
   console.log('Upload, approve, reuse and forget passed, zero generation requests');
   page.setDefaultTimeout(15000);
-  for(const choice of ['Discard','Use animation']){
-   await page.getByRole('button',{name:requests?'Saved intro':'Generate with Dinn',exact:true}).click();
+  for(const choice of ['Back','Use intro']){
+   await page.getByRole('button',{name:requests?'Dinn intro':'Generate with Dinn',exact:true}).click();
    await page.waitForSelector('#discardClip:visible');
    assert.doesNotMatch(await page.innerText('#sceneControls'),/0G|credits|estimate/i);
    await assert.rejects(page.evaluate(()=>window.media.start({channel:'demo'})),/Use or discard/);
    assert.equal(starts,0);
-   await page.getByRole('button',{name:choice,exact:true}).click();
+   await page.locator('#sceneControls').getByRole('button',{name:choice,exact:true}).click();
    await page.waitForSelector('#discardClip',{state:'hidden'});
   }
   assert.equal(requests,1);
