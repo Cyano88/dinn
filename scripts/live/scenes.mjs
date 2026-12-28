@@ -97,6 +97,10 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
   $('sceneMic').hidden=!!hold;
   $('sceneMic').textContent=audioPreferences.micOn?'Mute mic':'Unmute mic';
   $('sceneHold').textContent=hold?(armed?(hold==='intro'?'Start presenting':'Resume stream'):'Cancel intro'):(armed?'Take a break':'Start with countdown');
+  for(const button of controls.querySelectorAll('[data-layout],#sceneMic,#sceneHold')){
+   button.title=button.textContent;
+   button.setAttribute('aria-label',button.textContent);
+  }
   $('sceneHold').disabled=connecting||!!candidate||!!hold&&armed&&!ready();
   const editing=hold==='intro'&&!connecting&&!armed;
   controls.classList.toggle('intro-edit',editing);
