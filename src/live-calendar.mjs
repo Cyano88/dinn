@@ -11,6 +11,10 @@ export const calendarSchema=`
  ALTER TABLE dinn_live_shows ADD COLUMN IF NOT EXISTS synopsis text NOT NULL DEFAULT '';
  ALTER TABLE dinn_live_shows ADD COLUMN IF NOT EXISTS artwork bytea;
  ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS engagement jsonb;
+ -- Historical minimums from the host's 27 Dec 2026 live transcript.
+ -- The separate Twitch count is excluded. Likes were not recorded.
+ UPDATE dinn_live_events SET engagement='{"peak":3,"comments":13,"minimums":["peak","comments"]}'::jsonb
+ WHERE id='413b7c4b-2caf-4891-8a65-db580be97e2c' AND state='started' AND engagement IS NULL;
  ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS watch_key text;
  ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS live_until bigint;
  ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS live_login text;

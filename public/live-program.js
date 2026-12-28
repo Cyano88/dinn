@@ -113,9 +113,10 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
     const value=e.stats?.[key];
     const known=Number.isSafeInteger(value)&&value>=0;
     const metric=node('span','');
-    metric.title=label+': '+(known?value:'Unavailable');
+    const minimum=known&&e.stats.minimums?.includes(key);
+    metric.title=label+': '+(known?(minimum?'At least ':'')+value:'Not recorded');
     metric.setAttribute('aria-label',metric.title);
-    metric.append(icon(key),known?format.format(value):'\u2014');stats.append(metric);
+    metric.append(icon(key),known?format.format(value)+(minimum?'+':''):'0');stats.append(metric);
    }
    const heading=node('div','','episode-heading');
    link.replaceWith(heading);
