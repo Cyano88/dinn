@@ -1,8 +1,9 @@
+import {intros,introSchema} from './live-intros.mjs';
 import {calendar,calendarSchema,image} from './live-calendar.mjs';
 import {randomUUID} from 'node:crypto';
 
 // A show outlives any one broadcast. Never persist stream keys or private invite links.
-export const showSchema=`
+export const showSchema=introSchema+`
  CREATE TABLE IF NOT EXISTS dinn_twitch_links (
   owner text PRIMARY KEY, twitch_id text UNIQUE NOT NULL, sealed text NOT NULL
  );
@@ -44,6 +45,8 @@ const removeShows=`WITH target AS (
  AND (($1::text IS NULL AND s.expires_at <= now()) OR (s.owner=$1 AND s.id=$2::uuid))
  AND NOT EXISTS(SELECT 1 FROM dinn_live_events WHERE show_id=s.id AND state='scheduled')
  FOR UPDATE
+), retired_intros AS (
+ UPDATE dinn_live_intros SET video=NULL,job=NULL WHERE show_id IN (SELECT id FROM target)
 ), reminders AS (
  DELETE FROM dinn_live_reminders WHERE event_id IN (SELECT id FROM dinn_live_events WHERE show_id IN (SELECT id FROM target))
 ), episodes AS (
@@ -61,6 +64,7 @@ export function showStore(database,now=Date.now,attachRewards){
   return sql;
  }
  return {
+  ...intros(db),
   ...calendar(db,now,attachRewards),
   async twitchLink(owner){
    return (await (await db()).query('SELECT twitch_id AS id,sealed FROM dinn_twitch_links WHERE owner=$1',[owner])).rows[0];
@@ -173,7 +177,9 @@ export function showStore(database,now=Date.now,attachRewards){
    const result=id?await sql.query(
     'UPDATE dinn_live_shows SET last_live=now(),artwork=coalesce(artwork,$4) WHERE owner=$1 AND id=$2 AND category=$3 AND NOT archived RETURNING id,title,category',
     [owner,id,category,artwork]):await sql.query(
-    'INSERT INTO dinn_live_shows(id,owner,title,category,artwork) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id,title,category',
+    `WITH saved AS (INSERT INTO dinn_live_shows(id,owner,title,category,artwork) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id,title,category),
+    bound AS (UPDATE dinn_live_intros SET show_id=saved.id,draft_title=NULL FROM saved WHERE owner=$2 AND show_id IS NULL AND lower(draft_title)=lower(saved.title) AND dinn_live_intros.category=saved.category)
+    SELECT * FROM saved`,
     [randomUUID(),owner,title,category,artwork]);
    return result.rows[0]||null;
   }

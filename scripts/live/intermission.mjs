@@ -21,8 +21,10 @@ export function intermission(ctx,scene,seconds,title,topic,art,countdown,clip){
  else for(let i=0;i<3;i++)dot(100+i*34,442+6*Math.sin(t*2-i),9,ink);
  x.save();box(695,60,525,600,78,'#c7e9d6');x.clip();
  if(clip?.readyState>=2){
-  const size=Math.min(clip.videoWidth,clip.videoHeight);
-  x.drawImage(clip,(clip.videoWidth-size)/2,(clip.videoHeight-size)/2,size,size,657,60,600,600);
+  const scale=Math.min(525/clip.videoWidth,600/clip.videoHeight);
+  const w=clip.videoWidth*scale,h=clip.videoHeight*scale;
+  x.fillStyle='#172a23';x.fillRect(695,60,525,600);
+  x.drawImage(clip,695+(525-w)/2,60+(600-h)/2,w,h);
   x.restore();x.restore();return;
  }
  if(art)x.drawImage(art,695,60,525,600);

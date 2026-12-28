@@ -1110,3 +1110,7 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
  grid-column:1/-1;justify-self:stretch;text-align:center;text-wrap:balance;line-height:1.45
 }
 #studio #settings :is(#status,#streamHint,#mediaNote)[data-error],#studio #sceneControls #sceneError{color:#b42318}
+
+#sceneControls #rememberIntro:not([hidden]){display:flex;align-items:center;gap:7px;font-size:12px;flex:1 0 100%;margin:0}
+#sceneControls #saveIntro{margin:0;width:16px;height:16px;accent-color:#1c2b22}
+#sceneControls #forgetIntro{background:transparent;color:#b42318}

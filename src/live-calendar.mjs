@@ -165,7 +165,7 @@ export function calendar(db,now=Date.now,attachRewards){
    if(starts<=now())bad('Choose a future date and time.');
    const q=showId?'UPDATE dinn_live_shows SET artwork=coalesce(artwork,$13) WHERE id=$1 AND owner=$2 AND category=$3 AND NOT archived AND coalesce(artwork,$13) IS NOT NULL AND $11::int<=COALESCE((SELECT max(season) FROM dinn_live_events WHERE show_id=$1 AND state<>\'cancelled\'),0)+1 RETURNING id':
     'INSERT INTO dinn_live_shows(id,owner,category,title,artwork) VALUES($1,$2,$3,$4,$13) ON CONFLICT DO NOTHING RETURNING id';
-   const result=await sql.query(`WITH target AS (${q})
+   const result=await sql.query(`WITH target AS (${q}), bound AS (UPDATE dinn_live_intros SET show_id=target.id,draft_title=NULL FROM target WHERE owner=$2 AND show_id IS NULL AND lower(draft_title)=lower($4::text) AND category=$3)
      INSERT INTO dinn_live_events(id,show_id,title,description,starts,listed,cover,updated,season,episode)
      SELECT $5,id,coalesce($12::text,$4::text),$6,$7,$8,$9,$10,$11,COALESCE((SELECT max(episode) FROM dinn_live_events WHERE show_id=target.id AND season=$11 AND state<>'cancelled'),0)+1 FROM target ON CONFLICT DO NOTHING RETURNING id,show_id AS "showId"`,
      [showId||randomUUID(),owner,category,showName,randomUUID(),description,starts,listed,cover,at,season,title,artwork]);
