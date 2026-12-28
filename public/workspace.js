@@ -1,3 +1,4 @@
+import {followVault,savedVaultHash} from '../ui/channel-vault-recovery.js';
 import {mountGuestWatch} from './guest-watch.js';
 import {mountLive} from './live-hub.js';
 import {mountRail} from './rail.js';
@@ -942,38 +943,24 @@ $('chat').onsubmit=async e=>{
      const plan=preview.vaultPlan,wallet=account,connected=provider;
      const current=()=>owner===user&&run===epoch&&wallet===account&&connected===provider&&walletSource==='embedded';
      const request=data=>accountRequest('channel-vault',{...data,channelId},owner);
-     const resume=async(body,hash)=>{
-      if(hash)appendChatActionNote(body,'Vault submitted. [View on Base](https://basescan.org/tx/'+hash+')');
-      for(let i=0;i<65&&current();i++){
-       await new Promise(resolve=>setTimeout(resolve,i<3?5000:20000));
-       if(!current())return;
-       if(document.hidden)continue;
-       const state=await request({step:'status'});
-       if(!current())return;
-       if(state.state==='verified'){
-        appendChatActionNote(body,'Community vault ready. Refreshing your launch terms.');
-        setTimeout(()=>{if(current()&&!chatPendingApproval&&!setupBusy&&!controller&&!$('prompt').value)submitChoice('Review my Base launch')},0);
-        return;
-       }
-       if(state.state!=='pending')break;
+     const resume=(body,hash,record)=>followVault({
+      hash,initHash:plan.initHash,record,current,request,
+      note:(text,options)=>appendChatActionNote(body,text,options),
+      verified:()=>{
+       appendChatActionNote(body,'Community vault ready. Say "review my Base launch" if your review does not open.');
+       setTimeout(()=>{if(current()&&!chatPendingApproval&&!setupBusy&&!controller&&!$('prompt').value)submitChoice('Review my Base launch')},0);
       }
-      if(current())appendChatActionNote(body,'Your draft is saved. Say ?review my Base launch? to resume.');
-     };
+     });
      if(preview.status==='vault-review'&&plan.enough){
       chatPendingApproval={label:'community vault',prompt:'Confirm the one-time setup in your Dinn wallet.',run:async body=>{
        const {deployReviewed}=await import('../ui/vault-pilot.js');
        const hash=await deployReviewed(plan,{current,provider:connected,wallet,sendTransaction:walletSendTransaction,request});
-       const storageKey='dinn:vault:'+plan.initHash;
-       try{localStorage.setItem(storageKey,hash)}catch{}
-       await request({step:'record',initHash:plan.initHash,hash});
-       try{localStorage.removeItem(storageKey)}catch{}
-       if(current())void resume(body,hash).catch(()=>{if(current())appendChatActionNote(body,'Your vault was submitted. Say ?review my Base launch? to resume.')});
+       void resume(body,hash,true);
       }};
      }
      if(preview.status==='vault-pending'||preview.status==='vault-held'){
-      const saved=plan.initHash&&localStorage.getItem('dinn:vault:'+plan.initHash);
-      if(saved)await request({step:'record',initHash:plan.initHash,hash:saved});
-      if(saved||plan.hash)setTimeout(()=>{if(current())void resume(say('Checking your community vault.'),saved||plan.hash).catch(()=>{})},0);
+      const hash=plan.hash||savedVaultHash(plan.initHash);
+      if(hash)setTimeout(()=>{if(current())void resume(say('Checking your community vault.'),hash,!plan.hash)},0);
      }
     }
     if(preview.status==='approval'){

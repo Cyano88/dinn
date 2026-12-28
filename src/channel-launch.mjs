@@ -53,7 +53,7 @@ export function channelLaunchService({store,wallet,env,client,setup,reserve=rese
   if(!data.launcher||await wallet(owner)!==data.launcher.toLowerCase())fail('Switch to your Dinn wallet to launch your channel token.');
   if(setup&&!channel.viewer_vault){
    const status=await setup(owner,channel.id,{step:'status'});
-   if(['pending','held','failed'].includes(status.state))return {status:'vault-'+status.state,vaultPlan:status,message:status.state==='pending'?'Your community vault is confirming on Base. I?ll continue once it?s ready.':status.state==='held'?'A vault request is already open. Check your Dinn wallet before continuing.':'Vault setup failed. Your token has not launched.'};
+   if(['pending','held','failed'].includes(status.state))return {status:'vault-'+status.state,vaultPlan:status,message:status.state==='pending'?'Base is confirming your community vault. Your launch review will resume when it is ready.':status.state==='held'?'A vault request is already open. Check your Dinn wallet before continuing.':'Vault setup failed. Your token has not launched.'};
    if(status.state==='new'){
     // Only simulate until the creator has chosen every launch term.
     const nonce=await sdk().publicClient.getTransactionCount({address:data.launcher,blockTag:'pending'});
@@ -67,7 +67,7 @@ export function channelLaunchService({store,wallet,env,client,setup,reserve=rese
     const review={kind:'vault',key:randomUUID(),initHash:plan.initHash,expiry:Date.now()+180000};
     if(!await store.stageLaunch(owner,channel.id,channel.pair_address,review))fail(busy);
     return {status:'vault-review',vaultPlan:{...plan,ticket:review.key},startFdv:draft.startFdv,
-     message:'Before launching '+data.symbol+', Dinn sets up a community vault for 50% of your net creator fees. This locks your channel to '+channel.pair+'.\n\nOne-time setup fee on Base: about '+Number(plan.fee).toFixed(9)+' ETH. '+(plan.enough?'Approve setup? You?ll review the token launch separately. The setup fee is spent even if you stop afterward.':'Add ETH on Base, then review your launch again.')};
+     message:'Before launching '+data.symbol+', Dinn sets up a community vault for 50% of your net creator fees. This locks your channel to '+channel.pair+'.\n\nOne-time setup fee on Base: about '+Number(plan.fee).toFixed(9)+' ETH. '+(plan.enough?'You pay this fee even if you stop here. You will review the token launch separately. Approve setup?':'Add ETH on Base, then review your launch again.')};
    }
   }
   const vault=await reserve.require(channel.id,data.launcher,channel.pair_address,sdk,env);
