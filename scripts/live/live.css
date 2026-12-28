@@ -1076,3 +1076,19 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 #settings #connection:has(#connect[data-linked=false]:not([hidden])) #identity:not([data-live=true]){font-size:13px}
 #settings #connection #connect[data-linked=false],#broadcastTools #previewCamera{background:#1c2b22;color:#fff;border-radius:24px;padding:10px 18px;font-weight:600}
 #settings #connection #connect[data-linked=false]:hover,#broadcastTools #previewCamera:hover{background:#314938;color:#fff}
+
+#studio .channelTop:has(.channelName){padding:0 0 16px;border-bottom:1px solid #dfe6e0}
+#studio .channelTop .channelName{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:14px;row-gap:2px;align-items:center;min-width:0}
+#studio .channelName .studioAvatar{grid-row:1/3;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;padding:0;background:#e2ece5;color:#1c2b22;font-size:22px;font-weight:700}
+#studio .channelName .channelTitle{gap:4px;flex-wrap:nowrap}
+#studio .channelTitle h2{margin:0;font-size:clamp(22px,2.2vw,28px);font-weight:700;line-height:1.2;letter-spacing:-.04em;color:#1c2b22}
+#studio .channelTitle button.editChannel{flex:none}
+#studio .channelName .channelMeta{gap:9px;align-items:center}
+#studio .channelName .channelMeta>span{font-size:13px}
+#studio #channelDesk .channelMeta button.channelPlan{margin:-6px 0;min-height:34px;font-size:12px}
+@media(max-width:650px){
+ #studio .channelTop .channelName{column-gap:10px}
+ #studio .channelName .studioAvatar{width:44px;height:44px;font-size:18px}
+ #studio .channelName .channelMeta{gap:6px}
+ #studio .channelName .channelMeta>span{font-size:12px}
+}

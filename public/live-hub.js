@@ -330,9 +330,9 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    if(info?.channel){
     const channel={...info.channel,shows:info.shows};
     const manage={tab:keep?priorTab:null,episode:(b,id)=>prepare(b,'episode',id),select:tab=>{
-     program.sections.querySelector('.show-library')?.remove();
+     program.sections.querySelector('.show-library')?.collapse();
      program.sections.hidden=tab!=='Shows';
-     if(schedule)actions.append(plan);
+     if(schedule)plan.remove();
      if(tab==='Shows')program.sections.prepend(actions);
      else if(tab==='Live'&&schedule)channelPage.querySelector('.channel-body').append(plan);
      else if(tab==='Home'&&!info.shows.length)channelPage.querySelector('.channel-body').append(actions);

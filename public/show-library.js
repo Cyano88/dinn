@@ -14,10 +14,14 @@ function picture(title,url){
 }
 function browse(item,episodes,current,prepare,open,action,season,restore=false){
  const library=open.closest('.air-list'),root=library.closest('#live-view');
+ const tile=open.closest('.show-tile'),grid=tile.parentElement;
+ const previous=library.querySelector('.show-library');
+ if(previous?.dataset.showId===item.id){previous.querySelector('.episode-back').click();return}
+ previous?.collapse();
  const state=history.state;
  const routed=state?.dinnPage?.name==='live'&&state.dinnLiveTab?.scope==='mine'&&state.dinnLiveTab.tab==='Shows';
  const scroll=restore&&routed?state.dinnLiveTab.episodeList?.scroll??0:root.scrollTop;
- if(routed&&!restore)history.pushState(state,'',location.href);
+ if(routed&&!restore&&!previous)history.pushState(state,'',location.href);
  const page=make('section','show-library'),top=make('header'),back=make('button','episode-back','Back to shows');
  page.dataset.showId=item.id;
  page.setAttribute('aria-label',item.title+' episodes');
@@ -28,14 +32,17 @@ function browse(item,episodes,current,prepare,open,action,season,restore=false){
    history.replaceState({...state,dinnLiveTab:{...state.dinnLiveTab,episodeList:value&&{...value,scroll}}},'',location.href);
  };
  back.onclick=()=>routed?history.back():page.returnToShows();
+ page.collapse=()=>{
+  resize.disconnect();page.remove();open.setAttribute('aria-expanded','false');open.removeAttribute('aria-controls');
+ };
  page.returnToShows=()=>{
-  page.remove();remember(null);
+  page.collapse();remember(null);
   open.focus({preventScroll:true});root.scrollTop=scroll;
  };
  page.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();back.click()}};
- top.append(make('h2','',item.title));
+ top.append(back);
  if(action){
-  const add=make('button','episode-add','New episode');
+  const add=action;add.className='episode-add';
   add.onclick=()=>prepare(add,'show',item.id);
   top.append(add);
  }
@@ -74,15 +81,26 @@ function browse(item,episodes,current,prepare,open,action,season,restore=false){
    details.append(meta,make('b','',e.title),make('span','episode-date',date),status);
    line.append(box,details);list.append(line);
   }
-  list.scrollTop=0;
+  list.scrollLeft=0;
  };
  selector.onchange=render;
- page.append(back,top);
- if(episodes.length){page.append(tools,list);render()}
+ page.append(top);
+ if(episodes.length){top.insertBefore(tools,action||null);page.append(list);render()}
  else{page.append(make('p','','No episodes yet.'));remember({id:item.id})}
- library.append(page);
+ page.id='open-show-episodes';
+ open.setAttribute('aria-expanded','true');open.setAttribute('aria-controls',page.id);
+ const place=()=>{
+  const tiles=Array.from(grid.children).filter(n=>n.classList.contains('show-tile'));
+  const columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+  const end=Math.ceil((tiles.indexOf(tile)+1)/columns)*columns;
+  const last=tiles[Math.min(end,tiles.length)-1]||tile;
+  if(last.nextElementSibling!==page)last.after(page);
+ };
+ place();
+ const resize=new ResizeObserver(()=>{if(page.isConnected)place();else resize.disconnect()});
+ resize.observe(grid);
  back.focus({preventScroll:true});
- root.scrollTop=0;
+ if(!restore)page.scrollIntoView({block:'nearest'});
 }
 export function showTile(tile,item,{prepare,current,action,edit,archive,follow}={}){
  const episodes=[...(item.episodes||[])].sort((a,b)=>b.season-a.season||b.episode-a.episode);
@@ -96,6 +114,7 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
  else if(!art)cover.append(make('span','episode-count','Add cover'));
  open.append(cover,make('strong','',item.title));
  open.setAttribute('aria-label','View '+item.title+' episodes');
+ open.setAttribute('aria-expanded','false');
  open.onclick=()=>browse(item,episodes,current,prepare,open,action);
  tile.onclick=e=>{if(!e.target.closest('button,details,a'))open.click()};
  tile.openEpisodes=season=>browse(item,episodes,current,prepare,open,action,season,true);
@@ -124,7 +143,7 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
    actions.append(camera);
   }
  }
- if(action)actions.append(action);
+
  if(follow)actions.append(follow);
  if(edit){
   const menu=make('details','show-options'),toggle=make('summary','','\u2022\u2022\u2022'),options=make('div');
@@ -137,5 +156,5 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
   menu.onfocusout=()=>setTimeout(()=>{if(!menu.contains(document.activeElement))menu.open=false},0);
   menu.append(toggle,options);actions.append(menu);
  }
- tile.append(actions);
+ open.after(actions);
 }

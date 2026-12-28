@@ -1141,7 +1141,7 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .show-options>div{position:absolute;right:0;bottom:100%;padding:6px;border:1px solid #dfe5df;background:white;box-shadow:0 8px 25px #1c2b2214;border-radius:14px;z-index:3;min-width:142px}
 .show-options>div button{background:transparent;width:100%;text-align:left}
 .show-options>div button:hover{background:#f2f5f1}
-.air-list:has(>.show-library)>:not(.show-library){display:none!important}
+
 .show-grid .show-tile{cursor:pointer}
 .show-library header,.season-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:18px 22px 0}
 .show-library header>*{margin:0;overflow-wrap:anywhere}
@@ -1314,7 +1314,7 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
  .owner-loading .tabs{grid-column:1/-1;width:320px}
 }
 
-.air-list>.show-library{max-width:780px;margin:10px 0 32px;color:#1c2b22}
+
 .air-list .show-library :is(header,.season-tools,.episode-list){padding-inline:0}
 .air-list .show-library header h2{margin:0;font-size:21px}
 .air-list .show-library button{display:inline-flex;align-items:center;gap:7px;border:none;font:inherit;font-size:13px;font-weight:600;min-height:40px;cursor:pointer}
@@ -1324,7 +1324,7 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .air-list .show-library .episode-row{color:inherit;text-decoration:none}
 @media(min-width:760px){.air-list .show-library .episode-row{grid-template-columns:200px minmax(0,1fr)}}
 
-.live-channel-page:has(+.air-list:not([hidden])>.show-library) .channel-masthead{display:none}
+
 
 /* LIVE discovery */
 .air-grid article.broadcast-card{border:0;padding:0;min-width:0}
@@ -1360,3 +1360,33 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .workspace-header .studio-link:not([hidden]){display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:#1c2b22;color:#fff;cursor:pointer}
 .workspace-header .studio-link:hover{background:#31493b}
 .workspace-header .studio-link svg{width:20px;height:20px}
+
+.channel-body:has(>.channel-empty-live){display:flex;flex-direction:column;align-items:center;gap:14px;padding:clamp(32px,7vh,76px) 0;text-align:center}
+.channel-body>.channel-empty-live,.channel-body:has(>.channel-empty-live)>.plan-show{margin:0}
+.channel-body>.plan-show{border:0;background:#1c2b22;color:white;min-height:42px;border-radius:24px;padding:0 18px;font:inherit;font-weight:600;font-size:13px;cursor:pointer}
+.show-grid .show-tile{position:relative}
+.show-grid .show-actions-row{position:absolute;right:8px;top:18px;gap:6px;padding:0;z-index:1}
+.show-grid .show-options summary{color:#fff;background:#101b16d9;height:40px;width:40px}
+.show-grid .show-options>div{top:calc(100% + 4px);bottom:auto}
+.show-grid .show-open[aria-expanded=true] .episode-count{background:#1c2b22}
+.show-grid>.show-library{grid-column:1/-1;min-width:0;border-block:1px solid #e2e8e2;padding:12px 0 18px}
+.show-grid .show-library header{padding:0;flex-wrap:wrap;margin-bottom:14px}
+.show-grid .show-library header button{margin:0}
+.show-grid .show-library .season-tools{padding:0;justify-content:start;margin-right:auto}
+.show-grid .show-library .episode-list{display:grid;grid-auto-flow:column;grid-auto-columns:min(76%,260px);gap:16px;scroll-snap-type:x proximity;overscroll-behavior-x:contain;scrollbar-width:thin;padding-block:2px 8px}
+.show-grid .show-library .episode-list .episode-row{display:flex;flex-direction:column;align-items:stretch;gap:10px;scroll-snap-align:start;border:0;padding:0;margin:0;min-width:0;font-weight:400}
+.show-grid .episode-info b{font-size:15px}
+.show-grid .show-picture img{margin:0}
+@media(max-width:670px){
+ .show-grid .show-library .season-tools{order:3;width:100%}
+}
+
+.show-grid .show-library .episode-list:has(>:nth-child(2):last-child){grid-auto-columns:min(260px,calc(50% - 8px))}
+.live-channel-page:not([hidden])+.air-list>.show-actions{margin-top:0;justify-content:flex-end}
+.air-list:has(.show-library)>.show-actions{display:none}
+.show-grid .show-library .episode-info .episode-meta{font-size:11px}
+.show-grid .show-library .episode-info .episode-date{font-size:12px}
+
+.show-grid .season-tools small{white-space:nowrap;flex:none}
+.show-grid .season-tools select{width:auto;max-width:none;flex:none}
+@media(min-width:671px){.show-grid .show-library .season-tools{margin-left:16px}}

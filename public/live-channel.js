@@ -123,7 +123,7 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
   }else if(tab==='Shows'){
    for(const show of data.shows)section(show.title,episodes.filter(e=>e.show===show),show);
   }else section('Replays',replays);
-  if(tab==='Live'&&!live.length&&!upcoming.length&&!manage?.resume)body.prepend(el('p','No live or upcoming streams.'));
+  if(tab==='Live'&&!live.length&&!upcoming.length&&!manage?.resume)body.prepend(el('p','No live or upcoming streams.','channel-empty-live'));
   else if(!body.children.length)body.append(el('p',tab==='Live'?'No live or upcoming streams.':tab==='Replays'?'No replays yet.':'No episodes yet.'));
  }
  for(const title of ['Home','Shows','Live','Replays'])tabs.append(button(title,()=>select(title)));

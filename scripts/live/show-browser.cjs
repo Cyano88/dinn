@@ -6,14 +6,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  for(const width of [390,1440]){
  const page=await browser.newPage({viewport:{width,height:width===390?844:900}});
  page.setDefaultTimeout(3000);
- const art=process.env.COVER_FIXTURE?fs.readFileSync(process.env.COVER_FIXTURE):await require('sharp')({create:{width:960,height:540,channels:3,background:'#385b44'}}).jpeg().toBuffer();let status=200;
+ const art=process.env.COVER_FIXTURE?fs.readFileSync(process.env.COVER_FIXTURE):await require('sharp')({create:{width:960,height:540,channels:3,background:'#385b44'}}).jpeg().toBuffer();let status=200,empty=false;
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{
   const path=new URL(r.request().url()).pathname;
   if(path.startsWith('/live/')){const file='scripts'+path;if(fs.existsSync(file)&&fs.statSync(file).isFile())return r.fulfill({path:file,...(file.endsWith('.mjs')?{contentType:'application/javascript'}:{})})}
   if(new URL(r.request().url()).hostname==='player.twitch.tv')return r.fulfill({contentType:'text/html',body:'<body>Playback fixture</body>'});
   if(path==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('public/index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')});
-  if(path==='/live/studio/shows')return r.fulfill({json:{channel:{id:'mine',name:'Dinn Insider',followers:12,profile:{handle:'Onoja_Cee'},description:'Inside Dinn. Every week.'},shows:[{id:'weekly',title:'Dinn Weekly',artwork:true,synopsis:'Inside Dinn. Every week.',followers:1200,episodes:[{id:'extra',season:1,episode:2,title:'Behind the scenes',state:'started',listed:false,starts:Date.now()-3600000,cover:true,customCover:false},{id:'one',season:1,episode:1,title:'Meet the team',state:'started',listed:true,starts:Date.now()-9000000,cover:true,replay:'https://www.twitch.tv/videos/12345'},{id:'two',season:2,episode:1,title:'Inside the build',state:'scheduled',listed:true,starts:Date.now()+9000000,cover:true}]},{id:'test',title:'Stock Spotlight',episodes:[],followers:0}]}});
+  if(path==='/live/studio/shows')return r.fulfill({json:{channel:{id:'mine',name:'Dinn Insider',followers:12,profile:{handle:'Onoja_Cee'},description:'Inside Dinn. Every week.'},shows:[{id:'weekly',title:'Dinn Weekly',artwork:true,synopsis:'Inside Dinn. Every week.',followers:1200,episodes:[{id:'extra',season:1,episode:2,title:'Behind the scenes',state:'started',listed:false,starts:Date.now()-3600000,cover:true,customCover:false},{id:'one',season:1,episode:1,title:'Meet the team',state:'started',listed:true,starts:Date.now()-9000000,cover:true,replay:'https://www.twitch.tv/videos/12345'},{id:'two',season:2,episode:1,title:'Inside the build',state:empty?'started':'scheduled',listed:true,starts:Date.now()+9000000,cover:true}]},{id:'test',title:'Stock Spotlight',episodes:[],followers:0}]}});
   if(path==='/live/studio/schedule')return r.fulfill({json:r.request().method()==='POST'?{image:'data:image/jpeg;base64,'+art.toString('base64')}:{events:[{id:'two',showId:'weekly',title:'Inside the build'}],archived:[],serverNow:Date.now()}});
   if(path.endsWith('/artwork')||path.endsWith('/cover'))return r.fulfill({contentType:'image/jpeg',body:art});
   if(path==='/live/access')return r.fulfill({json:{allowed:true}});
@@ -47,6 +47,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.screenshot({path:'output/my-channel-'+width+'.png'});
  await page.locator('.channel-switch').getByText('Live',{exact:true}).click();
  await page.getByText('Schedule a show',{exact:true}).waitFor();
+
  await page.locator('.channel-switch').getByText('Replays',{exact:true}).click();
  await page.locator('.channel-episode[data-replay]').first().click();
  await page.frameLocator('.replay-video').locator('iframe[src*="video=v12345"]').waitFor();
@@ -80,13 +81,16 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  assert.equal(await page.locator('article.episode-row').innerText().then(t=>t.includes('Replay unavailable')),true);
  assert.equal(await page.locator('article.episode-row img').getAttribute('src'),'/live/shows/weekly/artwork');
  assert.equal(await page.locator('a.episode-row').getAttribute('href'),'https://www.twitch.tv/videos/12345');
- assert.equal(await page.locator('.channel-masthead').isVisible(),false);
+ assert.equal(await page.locator('.channel-masthead').isVisible(),true);
+ assert(await page.locator('.show-open').first().isVisible());
+ assert.equal(await page.locator('.episode-row').evaluateAll(rows=>rows[0].offsetTop===rows[1].offsetTop),true);
+ assert(await page.locator('.season-tools small').evaluate(n=>n.offsetHeight<30));
  await shot('episodes');
  assert.equal(await page.locator('dialog[open]').count(),0);
  await page.reload();await boot();
  await page.getByText('Watch replay').waitFor();
  await page.getByRole('button',{name:'Back to shows'}).click();
- await page.locator('.show-open').first().waitFor();
+ await page.locator('.show-library').waitFor({state:'detached'});
  await page.goForward();
  await page.getByText('Watch replay').waitFor();
  await page.goBack();
@@ -113,6 +117,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.getByRole('button',{name:'Reset',exact:true}).waitFor();
  await page.reload();await boot();
  await page.locator('.channel-switch [aria-pressed=true]').filter({hasText:'Shows'}).waitFor();
+ empty=true;
+ await page.reload();await boot();
+ await page.locator('.channel-switch').getByText('Live',{exact:true}).click();
+ await page.locator('.channel-empty-live').waitFor();
+ const centers=await page.locator('.channel-empty-live,.channel-body>.plan-show').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return r.x+r.width/2}));
+ assert.equal(centers.length,2);assert(Math.abs(centers[0]-centers[1])<1);
+ await page.screenshot({path:'output/empty-live'+width+'.png'});
  for(const title of ['Following',width<=600?'Earnings':'Creator earnings','Discover']){
   await page.getByRole('button',{name:title,exact:true}).last().click();
   await page.reload();await boot();

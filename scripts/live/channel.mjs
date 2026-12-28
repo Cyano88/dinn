@@ -267,8 +267,10 @@ export function mountChannel(root,prepare){
   const identity=node('div','channelName');
   const title=node('div','channelTitle'),meta=node('div','channelMeta');
   title.append(node('h2','',channel.name));
-  title.append(node('span','channelGenre',shows[channel.category].category));
-  identity.append(title,meta);
+  meta.append(node('span','channelGenre',shows[channel.category].category));
+  const avatar=node('span','studioAvatar',Array.from(channel.name.trim())[0]?.toUpperCase()||'');
+  avatar.setAttribute('aria-hidden','true');
+  identity.append(avatar,title,meta);
   if(channel.pair){
    const saved=node('span','savedPair',channel.pair);
    saved.prepend(stockMark(channel.pair));saved.title='Channel stock pair';meta.append(saved);
