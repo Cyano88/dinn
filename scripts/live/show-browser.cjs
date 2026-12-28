@@ -13,7 +13,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   if(path.startsWith('/live/')){const file='scripts'+path;if(fs.existsSync(file)&&fs.statSync(file).isFile())return r.fulfill({path:file,...(file.endsWith('.mjs')?{contentType:'application/javascript'}:{})})}
   if(new URL(r.request().url()).hostname==='player.twitch.tv')return r.fulfill({contentType:'text/html',body:'<body>Playback fixture</body>'});
   if(path==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('public/index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')});
-  if(path==='/live/studio/shows')return r.fulfill({json:{channel:{id:'mine',name:'Dinn Insider',followers:12,profile:{handle:'Onoja_Cee'},description:'Inside Dinn. Every week.'},shows:[{id:'weekly',title:'Dinn Weekly',artwork:true,synopsis:'Inside Dinn. Every week.',followers:1200,episodes:[{id:'extra',season:1,episode:2,title:'Behind the scenes',state:'started',listed:false,starts:Date.now()-3600000,cover:true,customCover:false},{id:'one',season:1,episode:1,title:'Meet the team',state:'started',listed:true,starts:Date.now()-9000000,cover:true,replay:'https://www.twitch.tv/videos/12345'},{id:'two',season:2,episode:1,title:'Inside the build',state:empty?'started':'scheduled',listed:true,starts:Date.now()+9000000,cover:true}]},{id:'test',title:'Stock Spotlight',episodes:[],followers:0}]}});
+  if(path==='/live/studio/shows')return r.fulfill({json:{channel:{id:'mine',name:'Dinn Insider',followers:12,profile:{handle:'Onoja_Cee'},description:'Inside Dinn. Every week.'},shows:[{id:'weekly',title:'Dinn Weekly',artwork:true,synopsis:'Inside Dinn. Every week.',followers:1200,episodes:[{id:'extra',season:1,episode:2,title:'Behind the scenes',state:'started',listed:false,starts:Date.now()-3600000,cover:true,customCover:false},{id:'one',season:1,episode:1,title:'Meet the team',state:'started',listed:true,starts:Date.now()-9000000,cover:true,replay:'https://www.twitch.tv/videos/12345'},{id:'two',season:2,episode:1,title:'Inside the build',state:empty?'started':'scheduled',listed:true,starts:Date.now()+9000000,cover:true,customCover:true}]},{id:'test',title:'Stock Spotlight',episodes:[],followers:0}]}});
   if(path==='/live/studio/schedule')return r.fulfill({json:r.request().method()==='POST'?{image:'data:image/jpeg;base64,'+art.toString('base64')}:{events:[{id:'two',showId:'weekly',title:'Inside the build'}],archived:[],serverNow:Date.now()}});
   if(path.endsWith('/artwork')||path.endsWith('/cover'))return r.fulfill({contentType:'image/jpeg',body:art});
   if(path==='/live/access')return r.fulfill({json:{allowed:true}});
@@ -66,7 +66,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    const image=new Image();image.src='/live/shows/weekly/artwork';await image.decode();
    return [typesetCover(image,{title:'Dinn Weekly'}),typesetCover(image,{title:'Meet the team',series:'Dinn Weekly',season:1,episode:1})];
   });
-  await page.route('**/live/shows/*/*',r=>r.fulfill({contentType:'image/jpeg',body:Buffer.from(covers[Number(r.request().url().endsWith('/one/cover'))].split(',')[1],'base64')}));
+  await page.route('**/live/shows/*/*',r=>r.fulfill({contentType:'image/jpeg',body:Buffer.from(covers[Number(r.request().url().endsWith('/two/cover'))].split(',')[1],'base64')}));
  }
  const shot=async name=>{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.show-tile,dialog[open]')].every(n=>n.getBoundingClientRect().right<=innerWidth+1)),true);
@@ -78,6 +78,11 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await stack.getByText('1 of 3').waitFor();
  assert(await stack.locator('.stack-prev').isHidden());
  assert(await stack.locator('.stack-next svg').isVisible());
+ assert(await stack.locator('.stack-next').evaluate(b=>getComputedStyle(b).backgroundColor==='rgba(0, 0, 0, 0)'&&b.querySelector('svg').getAnimations().some(a=>a.animationName==='swipe-hint')));
+ assert(await stack.locator('.show-open').evaluate(n=>n.getBoundingClientRect().right-n.children[1].getBoundingClientRect().left>30));
+ assert.equal(await stack.locator('.stack-frame img').first().getAttribute('src'),'/live/shows/two/cover');
+ assert.equal(await stack.locator('.stack-frame img').nth(1).getAttribute('src'),'/live/shows/weekly/artwork');
+ await stack.scrollIntoViewIfNeeded();await shot('peek');
  assert(await stack.locator('.stack-code').innerText().then(t=>t.includes('S02')));
  const url=page.url();
  if(width===390){
@@ -93,6 +98,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await stack.getByText('2 of 3').waitFor();
  assert(await stack.locator('.stack-prev').isVisible()&&await stack.locator('.stack-next').isVisible());
  assert(await stack.locator('.stack-code').innerText().then(t=>t.includes('Link only')));
+ await page.waitForTimeout(450);await shot('middle');
  await stack.locator('.stack-frame').nth(1).press('ArrowRight');
  await stack.getByText('3 of 3').waitFor();
  await page.waitForTimeout(420);
@@ -111,6 +117,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.waitForFunction(()=>document.querySelector('.stack-frame:nth-child(2).arriving img')?.getAnimations().some(a=>a.animationName==='episode-zoom'));
  await page.waitForTimeout(450);
  await page.emulateMedia({reducedMotion:'reduce'});
+ assert.equal(await stack.locator('.stack-next svg').evaluate(n=>n.getAnimations().length),0);
  await stack.locator('.stack-prev').click();
  await stack.getByText('1 of 3').waitFor();
  assert.equal(await stack.locator('.arriving img').first().evaluate(n=>n.getAnimations().length),0);

@@ -70,6 +70,8 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
   if(i===index||!episodes[i])return;
   const e=episodes[i],old=slides.children[index],frame=slides.children[i];
   if(old)old.tabIndex=-1;
+  old?.classList.remove('is-current');
+  frame.classList.add('is-current');
   frame.tabIndex=0;
   if(old&&document.activeElement===old)frame.focus({preventScroll:true});
   index=i;
@@ -87,10 +89,20 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
   stack.append(prev,next);caption.append(position);
   function move(i){
    if(!episodes[i])return;
-   slides.scrollTo({left:i*slides.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+   slides.scrollTo({left:slides.children[i].offsetLeft-(slides.clientWidth-slides.children[i].offsetWidth)/2,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   }
   prev.onclick=()=>move(index-1);next.onclick=()=>move(index+1);
-  slides.onscroll=()=>{if(slides.clientWidth)select(Math.round(slides.scrollLeft/slides.clientWidth))};
+  slides.onscroll=()=>{
+   const first=slides.firstElementChild;
+   const stride=slides.children[1].offsetLeft-first.offsetLeft;
+   if(stride)select(Math.round((slides.scrollLeft+(slides.clientWidth-first.offsetWidth)/2)/stride));
+  };
+  slides.addEventListener('click',event=>{
+   const frame=event.target.closest('.stack-frame');
+   if(!frame||frame===slides.children[index])return;
+   event.preventDefault();event.stopPropagation();
+   move(Array.prototype.indexOf.call(slides.children,frame));
+  },true);
   slides.onkeydown=ev=>{
    if(ev.key==='ArrowRight'||ev.key==='ArrowLeft'){
     ev.preventDefault();move(index+(ev.key==='ArrowRight'?1:-1));
