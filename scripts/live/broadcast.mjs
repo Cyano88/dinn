@@ -44,7 +44,8 @@ export function mountBroadcast(form,refresh,authorize){
    old.reject(Error(message||'Broadcast cancelled.'));
   }
   mixer?.close();mixer=null;stream=null;video.srcObject=null;
-  note.toggleAttribute('data-error',!!message);note.textContent=message;draw();refresh();
+  const display=old&&!old.live?'':message;
+  note.toggleAttribute('data-error',!!display);note.textContent=display;draw();refresh();
  }
  function failed(message){
   const running=session?.live;
@@ -117,7 +118,7 @@ export function mountBroadcast(form,refresh,authorize){
     const current=session={ws,reject,timer:setTimeout(()=>failed('Twitch did not confirm the stream. Try again.'),75000)};
     draw();
     ws.onclose=e=>{
-     if(session===current)failed(({schedule:'Schedule changed. Reopen the episode in Studio.',profile:'Connect your Dinn profile before going public.',cover:'Add a show cover before going live.',authorization:'Reconnect Twitch and allow broadcasting.'})[e.reason]||(e.reason==='busy'?'A broadcast is already active or Studio is busy. Try again shortly.':'Broadcast disconnected. Preview again to reconnect.'));
+     if(session===current)failed(({encoder:'Broadcast encoder stopped. Restart preview to try again.',expired:'Broadcast session expired. Reopen Studio.',invalid:'Broadcast video format unavailable. Try Chrome.',connection:'Twitch could not confirm your connection.',timeout:'Twitch did not confirm the stream. Try again.',slow:'Broadcast upload fell behind. Try a stronger connection.',schedule:'Schedule changed. Reopen the episode in Studio.',profile:'Connect your Dinn profile before going public.',cover:'Add a show cover before going live.',authorization:'Reconnect Twitch and allow broadcasting.'})[e.reason]||(e.reason==='busy'?'A broadcast is already active or Studio is busy. Try again shortly.':'Broadcast disconnected. Preview again to reconnect.'));
     };
     ws.onmessage=e=>{
      if(session!==current)return;

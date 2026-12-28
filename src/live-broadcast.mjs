@@ -17,7 +17,7 @@ export function encoderArgs(destination,fullHD=false){
 
 function encode(key,fullHD){
  const url='rtmps://ingest.global-contribute.live-video.net:443/app/'+key;
- return spawn('ffmpeg',encoderArgs(url,fullHD),{stdio:['pipe','ignore','ignore'],windowsHide:true,
+ return spawn('ffmpeg',encoderArgs(url,fullHD),{stdio:['pipe','ignore','pipe'],windowsHide:true,
   env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,OPENBLAS_NUM_THREADS:'1'}});
 }
 export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,encoder=encode}){
@@ -36,9 +36,17 @@ export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,
    if(streams.has(owner)||streams.size>=2||rooms.current(owner))return ws.close(1013,'busy');
    let header=Buffer.alloc(0),proc,closed=false,started=false,last=now(),waiting=false,checking=false,bytes=0,windowAt=now();
    const since=now();
-   let checkAt=since+5000;
+   let checkAt=since+5000,encoderIssue='unknown';
+   // Never log raw ffmpeg output. It can include the private ingest URL.
+   const classify=chunk=>{
+    const line=chunk.toString();
+    for(const [pattern,kind] of [[/certificate|TLS handshake/i,'tls'],[/resolve hostname|name resolution/i,'dns'],[/connection refused|network is unreachable|connection timed out/i,'network'],[/broken pipe|connection reset/i,'reset'],[/invalid data|EBML|codec parameters|matches no streams/i,'media'],[/unknown encoder|not found|unrecognized option/i,'config'],[/error opening output|input.output error/i,'ingest']]){
+     if(pattern.test(line)){if(encoderIssue==='unknown'||encoderIssue==='ingest')encoderIssue=kind;break}
+    }
+   };
    const stop=(reason='stopped')=>{
     if(closed)return;
+    if(reason!=='finished')console.warn('LIVE relay stopped',reason,encoderIssue,'ageMs',now()-since,'started',started,'confirmed',waiting);
     closed=true;clearInterval(clock);streams.delete(owner);
     if(waiting)rooms.interrupt?.(owner);
     if(proc&&reason==='finished'){
@@ -95,7 +103,8 @@ export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,
     const key=await twitch.broadcastKey(owner,login);
     if(closed||!valid()||rooms.current(owner))return stop();
     proc=encoder(key,query.get('quality')==='1080');
-    proc.once('error',()=>stop('encoder'));proc.once('exit',()=>stop('encoder'));
+    proc.stderr?.on('data',classify);
+    proc.once('error',()=>{encoderIssue='spawn';stop('encoder')});proc.once('exit',()=>stop('encoder'));
     proc.stdin.on('error',()=>stop('encoder'));
     ws.send('ready');
    })().catch(()=>stop('authorization'));

@@ -268,7 +268,10 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
   const v=document.createElement('video');
   v.loop=v.playsInline=v.muted=true;v.src=URL.createObjectURL(blob);
   try{
-   await v.play();signal.throwIfAborted();
+   const timeout=AbortSignal.any([signal,AbortSignal.timeout(10000)]);
+   const cancel=()=>v.pause();
+   timeout.addEventListener('abort',cancel,{once:true});
+   try{await v.play();timeout.throwIfAborted()}finally{timeout.removeEventListener('abort',cancel)}
    if(!v.videoWidth||!Number.isFinite(v.duration)||key!==scopeKey()||closed||armed||connecting)throw Error();
   }catch(e){releaseClip(v);throw e}
   $('saveIntro').checked=false;
@@ -301,7 +304,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
   request=new AbortController();sync();
   $('generateClip').textContent=action==='scene-generate'?'Generating animation...':'Loading intro...';
   $('sceneError').textContent='';
-  const signal=AbortSignal.any([request.signal,AbortSignal.timeout(300000)]);
+  const signal=AbortSignal.any([request.signal,AbortSignal.timeout(introState==='saved'?25000:300000)]);
   try{
    while(!signal.aborted){
     const r=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...details,action}),signal});
@@ -316,7 +319,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
    signal.throwIfAborted();
   }catch{
    if(!closed&&!armed&&!connecting&&key===scopeKey()){
-    $('sceneError').textContent='Could not load the animation. You can upload a video.';
+    $('sceneError').textContent=introState==='saved'?'Could not load your intro. Try again or choose another video.':'Could not load the animation. You can upload a video.';
     void checkIntro();
    }
   }finally{request=null;if(!closed)sync()}
