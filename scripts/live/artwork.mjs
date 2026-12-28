@@ -45,7 +45,7 @@ export function typesetCover(image,{title,series,season,episode}){
  return canvas.toDataURL('image/jpeg',.92);
 }
 
-function instantCover(title){
+function coverPattern(title){
  const canvas=document.createElement('canvas');
  canvas.width=960;canvas.height=540;
  const ctx=canvas.getContext('2d');
@@ -55,7 +55,7 @@ function instantCover(title){
   ctx.strokeStyle='hsl('+((hue+i*9)%360)+' 65% '+(82-i*6)+'%)';
   ctx.lineWidth=39;ctx.beginPath();ctx.arc(920,400,100+i*54,0,Math.PI*2);ctx.stroke();
  }
- return typesetCover(canvas,{title});
+ return canvas;
 }
 // Only an explicit selection or generation replaces an inherited thumbnail.
 export function artworkField(root,{title,source='',required=false,automatic=false,topic,onChange=()=>{}}){
@@ -75,22 +75,30 @@ export function artworkField(root,{title,source='',required=false,automatic=fals
   const image=new Image();image.src=result.image;
   await Promise.all([image.decode(),document.fonts.ready]);
   return image;
+ },true));
+ const pattern=button('Use title design',()=>prepare(async()=>{
+  const info=topic();
+  if(!info.title?.trim())throw Error('Enter a title first.');
+  await document.fonts.ready;
+  return coverPattern(info.series||info.title);
  }));
+ pattern.hidden=true;
  const reset=button('Reset',()=>{version++;background=null;value=undefined;input.value='';busy=false;paint();onChange()});
  preview.alt=title+' preview';note.setAttribute('role','status');
  let lastTitle='',fallback='';
  function paint(){
   if(automatic&&!value&&!busy){
    const next=topic().title?.trim()||'';
-   if(next!==lastTitle){lastTitle=next;fallback=next?instantCover(next):''}
+   if(next!==lastTitle){lastTitle=next;fallback=next?typesetCover(coverPattern(next),{title:next}):''}
   }
+  pattern.hidden=true;
   choose.disabled=generate.disabled=busy;generate.textContent=busy?'Preparing\u2026':'Generate with Dinn';
   reset.hidden=!value&&!busy;preview.hidden=!(value||source||fallback);
   if(value||source||fallback)preview.src=value||source||fallback;else preview.removeAttribute('src');
   note.textContent=busy?'':value?'':automatic?(fallback?'':'Dinn makes a cover from your show name.'):required&&!source?'Required before publishing \u00b7 16:9':title==='Show cover'?'':source?'Using the show cover':'Uses the show cover unless you choose another image.';
   root.classList.toggle("art-selected",!!value);root.setAttribute('aria-busy',String(busy));
  }
- async function prepare(work){
+ async function prepare(work,generating=false){
   if(busy)return;
   const key=++version;busy=true;paint();
   try{
@@ -100,7 +108,9 @@ export function artworkField(root,{title,source='',required=false,automatic=fals
    value=background?typesetCover(background,topic()):data;busy=false;paint();onChange();
   }catch(e){
    if(key!==version)return;
-   busy=false;paint();note.textContent=e.message?.length<100?e.message:'Could not prepare the image. Try again.';
+   busy=false;paint();
+   pattern.hidden=!topic().title?.trim()||!generating;
+   note.textContent=e.name==='TimeoutError'?'The image took too long. Try again.':e.name==='TypeError'?'Could not connect. Try again.':e.message?.length<100?e.message:'Could not prepare the image. Try again.';
   }
  }
  input.onchange=()=>{

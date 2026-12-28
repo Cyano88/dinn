@@ -206,3 +206,30 @@ test('shared episodes show public replays only after a stream ends',async()=>{
  event.listed=true;event.state='cancelled';assert.equal((await status()).replay,null);
  assert.equal(calls,2);
 });
+
+test('Studio retries explicit provider rejection once and releases the reservation for a refused cover',async()=>{
+ const {createThumbnail}=await import('../../src/live-artwork.mjs');
+ const db=new PGlite();
+ try{
+  await db.exec('CREATE TABLE dinn_logo_usage(owner text,day date,attempts int,PRIMARY KEY(owner,day))');
+  const env={DINN_LOGOS_ENABLED:'true',OG_IMAGE_API_KEY:'fixture',DINN_LOGO_DAILY_LIMIT:'1'};
+  const run=fetcher=>createThumbnail('a',{title:'Weekly'},{env,db,fetcher,sleep:async()=>{}});
+  const busy=()=>Response.json({error:{message:'Upstream provider request failed, please retry.'}},{status:502});
+  let calls=0;
+  await assert.rejects(run(async()=>{calls++;return busy()}),/busy/);
+  assert.equal(calls,2);
+  assert.equal((await db.query('SELECT attempts FROM dinn_logo_usage')).rows[0].attempts,0);
+  let submitted=0,polled=0;
+  const output=await run(async(url,opts)=>{
+   if(opts.method==='POST'){
+    if(++submitted===1)return busy();
+    return Response.json({jobId:'abc',provider_address:'0x'+'1'.repeat(40)});
+   }
+   if(++polled===1)return busy();
+   return Response.json({status:'completed',data:{data:[{b64_json:showCover.split(',')[1]}]}});
+  });
+  assert(output.image.startsWith('data:image/jpeg;'));
+  assert.equal(submitted,2);assert.equal(polled,2);
+  await assert.rejects(run(async()=>busy()),/Daily image limit/);
+ }finally{await db.close()}
+});
