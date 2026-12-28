@@ -17,6 +17,7 @@ function stockMark(symbol){
  const img=new Image(22,22);
  img.alt='';
  img.src='/brand/stocks/'+symbol+'.png';
+ img.addEventListener("error",()=>img.remove(),{once:true});
  mark.append(img);
  return mark;
 }
@@ -136,7 +137,7 @@ export function mountChannel(root,prepare){
  label.append(name);focus.append(category);
  const submit=node('button','primary','Save channel');
  const settings=document.getElementById('settings');
- const cancel=button('Cancel',()=>display());
+ const cancel=button('Cancel',()=>{display();settings.scrollIntoView({block:'start'})});
  const about=node('input'),bio=node('label','','About (optional)');
  Object.assign(about,{maxLength:160,placeholder:'What do you stream?'});
  bio.append(about);bio.className='channelBio';
@@ -249,6 +250,7 @@ export function mountChannel(root,prepare){
  about.oninput=()=>{if(choices.length&&!selected&&!expanded)renderOptions()};
  function display(){
   generation++;
+  settings.querySelector(':scope > .channelName')?.remove();
   top.replaceChildren();
   editor.hidden=!!channel;
   feed.hidden=!channel;
@@ -268,9 +270,7 @@ export function mountChannel(root,prepare){
   const title=node('div','channelTitle'),meta=node('div','channelMeta');
   title.append(node('h2','',channel.name));
   meta.append(node('span','channelGenre',shows[channel.category].category));
-  const avatar=node('span','studioAvatar',Array.from(channel.name.trim())[0]?.toUpperCase()||'');
-  avatar.setAttribute('aria-hidden','true');
-  identity.append(avatar,title,meta);
+  identity.append(title,meta);
   if(channel.pair){
    const saved=node('span','savedPair',channel.pair);
    saved.prepend(stockMark(channel.pair));saved.title='Channel stock pair';meta.append(saved);
@@ -309,9 +309,9 @@ export function mountChannel(root,prepare){
    });
    launch.className='channelPlan';
    if(pending){change.hidden=true;queueMicrotask(()=>launch.click())}
-   meta.append(launch);
+   identity.append(launch);
   }
-  top.append(identity);
+  settings.prepend(identity);
   const url=new URL(location.href);
   if(url.searchParams.get('edit')==='channel'){
    url.searchParams.delete('edit');history.replaceState(history.state,'',url);
@@ -426,7 +426,7 @@ export function mountChannel(root,prepare){
   editor.inert=true;
   try{
    ({channel}=await request('channel',payload));
-   display();root.scrollIntoView({block:'start'});void refresh();
+   display();settings.scrollIntoView({block:'start'});void refresh();
   }catch(error){
    if(error.status===409){
     note.textContent='Your channel or pair changed. Check the current selection before saving.';

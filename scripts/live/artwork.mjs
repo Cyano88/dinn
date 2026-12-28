@@ -95,7 +95,7 @@ export function artworkField(root,{title,source='',required=false,automatic=fals
   choose.disabled=generate.disabled=busy;generate.textContent=busy?'Preparing\u2026':'Generate with Dinn';
   reset.hidden=!value&&!busy;preview.hidden=!(value||source||fallback);
   if(value||source||fallback)preview.src=value||source||fallback;else preview.removeAttribute('src');
-  note.textContent=busy?'':value?'':automatic?(fallback?'':'Dinn makes a cover from your show name.'):required&&!source?'Required before publishing \u00b7 16:9':title==='Show cover'?'':source?'Using the show cover':'Uses the show cover unless you choose another image.';
+  note.textContent=busy?'':value?'':automatic?'':required&&!source?'Required before publishing \u00b7 16:9':title==='Show cover'?'':source?'Using the show cover':'Uses the show cover unless you choose another image.';
   root.classList.toggle("art-selected",!!value);root.setAttribute('aria-busy',String(busy));
  }
  async function prepare(work,generating=false){

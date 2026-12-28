@@ -135,11 +135,15 @@ const fs=require('fs'),assert=require('node:assert/strict');
   await f.waitForSelector('.topicsToggle');
   assert.equal(await f.isVisible('.topicFeed'),false);
   await shot('studio-compact');
+  assert(await f.locator('#settings .channelName').evaluate(n=>n.getBoundingClientRect().top>=-1&&n.getBoundingClientRect().bottom<innerHeight));
   await f.tap('.topicsToggle');
  }
  await f.waitForSelector('.loadingTopics');await shot('loading');unblockTopics();
  await f.waitForSelector('.topicInner');await f.waitForFunction(()=>document.querySelectorAll('.topicFeed .stockMark img').length===14&&[...document.querySelectorAll('.topicFeed .stockMark img')].every(img=>img.naturalWidth>0));
- assert.equal(channel.pairAddress,'0x'+'1'.repeat(40));await shot('studio');
+ assert.equal(channel.pairAddress,'0x'+'1'.repeat(40));assert.equal(await f.locator('#settings > .channelName').count(),1);
+ assert.equal(await f.locator('.studio-title:visible,.studioAvatar:visible').count(),0);
+ assert.equal(await f.locator('#settings .channelPlan').count(),1);
+ await shot('studio');
  const edit=f.getByRole('button',{name:'Edit channel',exact:true});
  assert(await edit.isVisible());
  await edit[width===390?'tap':'click']();

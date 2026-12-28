@@ -55,6 +55,15 @@ try{
   return page;
  }));
  console.log('Two viewers connected');
+ assert.equal(service.like(resumeKey,'viewer-1',true).count,1);
+ service.tick();
+ let saved;
+ for(let i=0;i<50&&!saved;i++){
+  await new Promise(resolve=>setTimeout(resolve,50));
+  saved=await store.engagement('creator',resumeKey);
+ }
+ assert.equal(saved?.likes,1);
+ assert.equal(saved?.peak,2);
  await shutdown();await start();
  for(const page of pages)await page.waitForFunction(()=>document.querySelector('#roomInfo').textContent.includes('Waiting for the host'));
  console.log('Both viewers waiting after server restart');
@@ -67,7 +76,14 @@ try{
   assert.equal(await page.locator('#roomTitle').textContent(),'Recovery test');
   console.log(page.viewportSize().width,'reconnected without refreshing');
  }
+ assert.deepEqual(service.like(resumeKey,'viewer-1',true),{liked:true,count:1});
+ assert.equal(service.like(resumeKey,'viewer-2',true).count,2);
  await post(resumed.key+'/end',{});
+ const shows=await store.catalogue('creator');
+ assert.equal(shows.length,1);
+ assert.equal(shows[0].episodes.length,1);
+ assert.deepEqual(shows[0].episodes[0].stats,{peak:2,comments:0,likes:2});
+ console.log('One episode retained both viewers and both likes after restart');
  for(const page of pages)await page.waitForSelector('#pollRoom',{state:'hidden'});
  console.log('Explicit end closed both viewers');
 }finally{await browser?.close();if(server?.listening)await shutdown();await db.close()}
