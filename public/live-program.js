@@ -111,18 +111,20 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
    const format=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1});
    for(const [key,label] of [['peak','Peak viewers on Dinn'],['likes','Likes'],['comments','Chat messages']]){
     const value=e.stats?.[key];
-    if(!Number.isSafeInteger(value)||value<0)continue;
+    const known=Number.isSafeInteger(value)&&value>=0;
     const metric=node('span','');
-    metric.title=label+': '+value;
+    metric.title=label+': '+(known?value:'Unavailable');
     metric.setAttribute('aria-label',metric.title);
-    metric.append(icon(key),format.format(value));stats.append(metric);
+    metric.append(icon(key),known?format.format(value):'\u2014');stats.append(metric);
    }
+   const heading=node('div','','episode-heading');
+   link.replaceWith(heading);
+   heading.append(link,stats);
    for(const {symbol,amount} of e.rewards||[]){
     const paid=node('span','Rewarded '+amount+' '+symbol,'episode-reward');
     paid.title='Creator fees collected by viewers';
-    stats.append(paid);
+    item.append(paid);
    }
-   if(stats.childElementCount)item.append(stats);
   }
   if(watch||replay||e.listed&&e.showId){
    item.classList.add('interactive');

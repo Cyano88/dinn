@@ -1293,7 +1293,7 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .broadcast-art small{inset:auto 10px 10px auto;font-variant-numeric:tabular-nums}
 .broadcast-art .broadcast-live,.stream-cover b.broadcast-live{display:inline-flex;align-items:center;gap:6px;text-transform:uppercase;letter-spacing:.04em}
 .broadcast-live:before{content:"";width:8px;height:8px;border-radius:50%;background:#ff414b}
-.broadcast-card>:is(b,a){display:block;font-size:16px;line-height:1.35;letter-spacing:-.02em;color:#172a20}
+.broadcast-card>:is(b,a),.episode-heading>:is(b,a){display:block;font-size:16px;line-height:1.35;letter-spacing:-.02em;color:#172a20}
 .broadcast-card .broadcast-byline{display:flex;align-items:center;gap:7px;font-size:13px;margin-top:5px}
 .broadcast-byline .broadcast-profile{min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font-size:13px}
 .broadcast-card .broadcast-byline button{flex:none;margin:0 0 0 auto;white-space:nowrap;padding:7px 11px;min-height:34px;font-size:12px;border-radius:18px}
@@ -1427,7 +1427,9 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .top-channels-heading:has(>button:only-child){justify-content:center;min-height:clamp(128px,30vh,290px)}
 .top-channels-heading>button:only-child{background:#1c2b22;color:white;border-radius:24px;padding-inline:18px}
 
-.broadcast-card .episode-stats{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin-top:5px;font-variant-numeric:tabular-nums;color:#53655a}
+.episode-heading{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+.episode-heading>:is(b,a){flex:1 1 140px;overflow-wrap:anywhere}
+.broadcast-card .episode-stats{display:flex;align-items:center;gap:10px;margin-left:auto;font-variant-numeric:tabular-nums;color:#53655a}
 .broadcast-card .episode-stats span{display:inline-flex;align-items:center;gap:5px;font-size:12px;line-height:18px;color:inherit}
 .broadcast-card .episode-stats .rail-glyph{display:block;width:15px;height:15px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round}
-.broadcast-card .episode-stats .episode-reward{color:#17633c;overflow-wrap:anywhere}
+.broadcast-card .episode-reward{display:block;margin-top:3px;font-size:12px;color:#17633c;overflow-wrap:anywhere}

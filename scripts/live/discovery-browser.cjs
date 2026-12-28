@@ -34,7 +34,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    if(path==='/live/program'&&longList){
     const entry=(title,categoryName,id)=>({id:String(id),categoryName,title,showId:'abc',listed:true,state:'started',starts:Date.now()-86400000});
     return r.fulfill({json:{upcoming:[{...entry('Tonight','AI',1),state:'scheduled',starts:Date.now()+3600000}],recent:[
-     {...entry('Week in tech','AI',2),trending:true},entry('Compute','AI',3),entry('Chips','AI',4),
+     {...entry('Meet the team | Live test','AI',2),trending:true},entry('Compute','AI',3),entry('Chips','AI',4),
      entry('Premiere','Entertainment',5),entry('Recap','Entertainment',6),entry('Finale','Gaming',7)]}});
    }
    const params=new URL(r.request().url()).searchParams;
@@ -228,7 +228,17 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   assert.deepEqual(await page.locator('.stream-shelf h2').allTextContents(),['Live now','Upcoming','Trending','AI','Entertainment','Recent']);
   assert(!(await page.locator('.stream-grid').innerText()).includes('NaN'));
   if(width===1440)assert(await page.locator('.air-filter').evaluate(n=>n.offsetWidth<=220&&Math.abs(n.getBoundingClientRect().top-document.querySelector('.stream-search').getBoundingClientRect().top)<4));
+  const historical=page.locator('.broadcast-card').filter({hasText:'Meet the team | Live test'}).first();
+  assert.equal(await historical.locator('.episode-stats svg:visible').count(),3);
+  assert.equal(await historical.locator('.episode-stats').textContent(),'\u2014\u2014\u2014');
+  assert(await historical.locator('.episode-heading').evaluate(n=>{
+   const title=n.firstElementChild.getBoundingClientRect(),stats=n.lastElementChild.getBoundingClientRect();
+   return title.right<=stats.left&&Math.abs(stats.right-n.getBoundingClientRect().right)<2&&stats.top<title.bottom;
+  }));
+  assert.equal(await page.locator('.broadcast-card').filter({hasText:'Tonight'}).locator('.episode-stats').count(),0);
   await shot('shelves');
+  await historical.scrollIntoViewIfNeeded();
+  await shot('historical');
   await page.getByLabel('More live now').click();
   await page.waitForFunction(()=>document.querySelector('.stream-grid').scrollLeft>5);
   await page.getByLabel('Previous live now').waitFor();
