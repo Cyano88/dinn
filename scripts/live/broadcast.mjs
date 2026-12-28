@@ -43,7 +43,7 @@ export function mountBroadcast(form,refresh,authorize){
    old.reject(Error(message||'Broadcast cancelled.'));
   }
   mixer?.close();mixer=null;stream=null;video.srcObject=null;
-  note.textContent=message;draw();refresh();
+  note.toggleAttribute('data-error',!!message);note.textContent=message;draw();refresh();
  }
  function failed(message){
   const running=session?.live;
@@ -53,7 +53,7 @@ export function mountBroadcast(form,refresh,authorize){
  async function preview(layout,replace){
   if(opening||session&&!session.live)return;
   const run=++serial;
-  opening=true;$('sceneError').textContent='';draw();
+  opening=true;note.removeAttribute('data-error');$('status').textContent='';$('sceneError').textContent='';draw();
   try{
    mixer??=createScenes(form,draw);
    if(!await mixer.prepare(layout,replace)||run!==serial)return;

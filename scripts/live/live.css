@@ -1105,3 +1105,8 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 #sceneControls small:empty{display:none}
 #sceneControls #sceneError{color:#92351b}
 @media(max-width:520px){#sceneControls button{padding:7px 9px;min-height:44px}}
+
+#studio #settings :is(#status,#streamHint,#mediaNote,#sceneError,#sceneStatus),#studio #roomInfo{
+ grid-column:1/-1;justify-self:stretch;text-align:center;text-wrap:balance;line-height:1.45
+}
+#studio #settings :is(#status,#streamHint,#mediaNote)[data-error],#studio #sceneControls #sceneError{color:#b42318}

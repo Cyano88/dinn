@@ -1,3 +1,4 @@
+import {studioMessage} from './catalog.mjs';
 import {mountBroadcast} from './broadcast.mjs';
 import {pending} from './pending.mjs';
 import {hostedRoom} from './catalog.mjs';
@@ -193,7 +194,7 @@ function recoveryPanel(prior){
    const r=await fetch('/live/studio/discard-live',{method:'POST',headers:{'x-dinn-watch':prior.resumeKey},signal:AbortSignal.timeout(8000)});
    if(!r.ok)throw Error();
    location.reload();
-  }catch{button.disabled=false;$('status').textContent='Could not end this stream. Try again.'}
+  }catch{button.disabled=false;studioMessage($('status'),'Could not end this stream. Try again.',true)}
  };
  readiness(latest);
 }
@@ -320,7 +321,7 @@ function draft(){
 let channel='';
 function stop(){
  channel='';stage.replaceChildren();$('viewerStage').replaceChildren();$('cover').hidden=false;
- $('watch').removeAttribute('href');$('watch').hidden=$('close').hidden=true;$('status').textContent='';
+ $('watch').removeAttribute('href');$('watch').hidden=$('close').hidden=true;studioMessage($('status'),'');
 }
 function layout(){
  if(!channel)return;
@@ -329,11 +330,11 @@ function layout(){
  const cover=watching?$('viewerCover'):$('cover');
  if(target.clientWidth<400){
   target.replaceChildren();cover.hidden=false;
-  if(!watching)$('status').textContent='Turn your phone sideways to watch here, or open Twitch.';
+  if(!watching)studioMessage($('status'),'Turn your phone sideways to watch here, or open Twitch.');
   return;
  }
  cover.hidden=true;syncPlayer(target,channel,channel===linked?streamState:null);
- if(!watching)$('status').textContent=linked?'Twitch connected':'Channel unverified';
+ if(!watching)studioMessage($('status'),linked?'Twitch connected':'Channel unverified');
 }
 form.oninput=e=>{
  if(e.target===fields.channel)stop();
@@ -348,12 +349,12 @@ $('startRoom').addEventListener('click',e=>{
 form.onsubmit=e=>{
  if(form.recovery){e.preventDefault();return}
  e.preventDefault();if(form.dataset.busy==='true')return;stop();
- if(!fields.title.value.trim()){$('status').textContent='Enter a title to continue.';return}
+ if(!fields.title.value.trim()){studioMessage($('status'),'Enter a title to continue.',true);return}
  if(e.submitter?.value!=='player'&&!validPoll()){
   $('pollEditor').open=true;
-  $('status').textContent='Enter a question and two different choices.';fields.prompt.focus();return;
+  studioMessage($('status'),'Enter a question and two different choices.',true);fields.prompt.focus();return;
  }
- try{channel=channelName(fields.channel.value)}catch(error){$('status').textContent=error.message;return}
+ try{channel=channelName(fields.channel.value)}catch(error){studioMessage($('status'),error.message,true);return}
  saveDraft();
  if(e.submitter?.value==='room'){
   channel='';
@@ -418,7 +419,7 @@ function readiness(s={}){
   $('testStream').hidden=!ready;
  }
  hint.textContent=!hostedRoom?'Local test. No Twitch broadcast will start.':s.checking?'':s.failed||s.status==='unknown'?'Could not verify your Twitch stream.':!s.login?'':ready?'':s.status==='offline'&&!$('broadcastTools').hidden?(s.broadcast?'':'Allow Dinn to broadcast to your Twitch channel.'):s.status==='offline'?'Start streaming on Twitch to enable Go live on Dinn.':'';
- hint.hidden=!hint.textContent;
+ hint.hidden=!hint.textContent;hint.toggleAttribute('data-error',!!s.failed||s.status==='unknown');
 }
 readiness({checking:true});
 function showConnection(s){

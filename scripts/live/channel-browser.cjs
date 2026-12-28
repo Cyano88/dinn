@@ -271,6 +271,16 @@ const fs=require('fs'),assert=require('node:assert/strict');
  assert.equal(await unlinked.inputValue('[name=title]'),'Meet the team');
  assert.equal(await unlinked.isVisible('#giftOption'),false);
  await unlinked.waitForSelector('#previewCamera:visible');
+ const appearance=await unlinked.evaluate(async()=>{
+  const {studioMessage}=await import('/live/catalog.mjs');
+  const status=document.querySelector('#status');
+  studioMessage(status,'Start streaming on Twitch first.',true);
+  const style=getComputedStyle(status),result=[style.textAlign,style.color];
+  studioMessage(status,'Twitch connected');result.push(style.color);studioMessage(status,'');
+  return result;
+ });
+ assert.deepEqual(appearance.slice(0,2),['center','rgb(180, 35, 24)']);
+ assert.notEqual(appearance[2],appearance[1]);
  await shot('scheduled-offline',unlinked);
  assert.equal(await unlinked.isVisible('#connect'),false);
  await unlinked.click('#twitchOptions summary');

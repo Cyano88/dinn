@@ -178,3 +178,21 @@ export function syncViewerSelection(previous, selected, state) {
    seats.some((n,i) => n !== previous.seats[i] || previous.keys[n] !== keys[n]);
  return {keys, seats, recipients, redraw};
 }
+
+export function studioMessage(node,text,error=false){
+ node.toggleAttribute('data-error',error);
+ node.textContent=text;
+}
+
+// Only retry an explicit rejection before a room is created. A timeout may
+// already have created the episode, so never replay an ambiguous submission.
+export async function startConfirmedStream(send,active,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+ for(let attempt=0;;attempt++){
+  if(!active())throw Error('Broadcast stopped.');
+  try{return await send()}catch(error){
+   if(error.status!==409||error.message!=='Start streaming on Twitch first.')throw error;
+   if(attempt===2)throw Error('Twitch could not confirm the broadcast. Try again.');
+   await wait(1500*(attempt+1));
+  }
+ }
+}

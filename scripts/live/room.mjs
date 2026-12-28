@@ -1,7 +1,7 @@
 import {channelPanel} from './channel-gifts.mjs';
 import {mountSupport} from './support.mjs';
 import {pending,spin} from './pending.mjs';
-import {hostedRoom,viewerSplit,syncViewerSelection} from './catalog.mjs';
+import {studioMessage,startConfirmedStream,hostedRoom,viewerSplit,syncViewerSelection} from './catalog.mjs';
 import {mountChat} from './chat-ui.mjs';
 import {syncPlayer,giftExample} from './catalog.mjs';
 const $=id=>document.getElementById(id);
@@ -621,7 +621,7 @@ function subscribe(id,retries=0){
 }
 async function post(path,data){
  const r=await fetch(prefix+(host&&path==='start'&&$('settings').dataset.roomStatus==='verified'?'/twitch':'')+'/rooms/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(8000)});
- if(!r.ok)throw Error((await r.json().catch(()=>null))?.error||'Request failed');
+ if(!r.ok)throw Object.assign(Error((await r.json().catch(()=>null))?.error||'Request failed'),{status:r.status});
  return r.json();
 }
 if(host){
@@ -647,13 +647,13 @@ if(host){
   data.category=Number($('settings').elements.category.value);data.listed=$('settings').elements.streamAudience.value==='public';
   if($('settings').recovery)data={...$('settings').recovery};
   if($('settings').dataset.busy==='true'||$('settings').dataset.ready!=='true')return;
-  $('roomInfo').textContent='';starting(true);
+  studioMessage($('status'),'');$('roomInfo').textContent='';starting(true);
   try{
    if(hosted&&!data.eventId)Object.assign(data,$('settings').artwork?.read());
    const media=$('settings').broadcast;
    await media?.start(data);
    const native=media?.active;
-   const result=await post('start',data);
+   const result=native?await startConfirmedStream(()=>post('start',data),()=>media.active):await post('start',data);
    if(native&&!media.active){await post(result.key+'/end',{});throw Error('Broadcast stopped.')}
    open(result);
    if(data.resumeKey){$('settings').recovery=null;$('settings').removeAttribute('data-recovery');$('streamRecovery').hidden=true}
@@ -662,7 +662,7 @@ if(host){
   }catch(e){
    if($('settings').broadcast?.active)$('settings').broadcast.stop();
    starting(false);
-   $('status').textContent=['Broadcast','Twitch did not','A broadcast','Preview again','Connect your Dinn','Reconnect Twitch','Wait for the image','Add a show cover','Schedule changed','Connect Twitch','End your previous','Start streaming','Twitch could','Choose an existing','Could not save','Creator fees unavailable'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.';
+   studioMessage($('status'),['Broadcast','Twitch did not','A broadcast','Preview again','Connect your Dinn','Reconnect Twitch','Wait for the image','Add a show cover','Schedule changed','Connect Twitch','End your previous','Start streaming','Twitch could','Choose an existing','Could not save','Creator fees unavailable'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.',true);
   }
 
  });
