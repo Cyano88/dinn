@@ -10,7 +10,11 @@ export function createScenes(form,changed){
  const sources={},controls=$('sceneControls');
  let layout='camera',hold='',closed=false,armed=false,until=0,sceneStart=0;
  let micOn=true,tabOn=false,position=3,art,request,revision=0,timer;
- let show;
+ let show,clip,candidate,estimate;
+ const allowed=!$('sceneMovie').hidden;
+ function releaseClip(v){
+  if(v){v.pause();URL.revokeObjectURL(v.src);v.removeAttribute('src');v.load()}
+ }
  const clear=s=>s?.getTracks().forEach(t=>t.stop());
  function release(key){
   const source=sources[key];
@@ -39,7 +43,10 @@ export function createScenes(form,changed){
   $('sceneHold').textContent=hold?(armed?(hold==='intro'?'Start presenting':'Resume stream'):'Cancel intro'):(armed?'Take a break':'Start with countdown');
   $('sceneHold').disabled=!!hold&&armed&&!ready();
   $('sceneGenerate').hidden=armed||!hold;
-  $('sceneClear').hidden=armed||!hold||!art;
+  $('sceneMovie').hidden=!allowed||armed||!hold;
+  $('sceneClear').hidden=armed||!hold||!(art||clip);
+  $('sceneGenerate').hidden=armed||!hold||!!clip;
+  if(hold&&clip)clip.play().catch(()=>{});else clip?.pause();
   $('sceneStatus').textContent=hold?(armed?(ready()?'Camera and audio off':'Choose a source to resume'):'1 min intro · Start presenting when ready'):'';
   changed();
  }
@@ -113,7 +120,7 @@ export function createScenes(form,changed){
   const now=performance.now();
   if(hold){
    const {title,description}=show||info();
-   intermission(ctx,hold,(now-sceneStart)/1000,title,title+' '+description,art,Math.max(0,Math.ceil((until-now)/1000)));
+   intermission(ctx,hold,(now-sceneStart)/1000,title,title+' '+description,art,Math.max(0,Math.ceil((until-now)/1000)),armed?clip:candidate||clip);
    return;
   }
   ctx.fillStyle='#101412';ctx.fillRect(0,0,1920,1080);
@@ -128,7 +135,56 @@ export function createScenes(form,changed){
  $('sceneMic').onclick=()=>{micOn=!micOn;sync()};
  $('sceneTab').onclick=()=>{tabOn=!tabOn;sync()};
  $('scenePosition').onclick=()=>{position=(position+1)%4;paint()};
- $('sceneClear').onclick=()=>{art=null;sync()};
+ $('sceneClear').onclick=()=>{art=null;releaseClip(clip);clip=null;sync()};
+ $('generateClip').onclick=async()=>{
+  if(armed||request||!allowed)return;
+  const button=$('generateClip');
+  if(candidate){
+   releaseClip(clip);clip=candidate;candidate=null;
+   button.textContent='Animate with 0G';sync();return;
+  }
+  if(!estimate){
+   request=new AbortController();button.disabled=true;button.textContent='Estimating...';
+   try{
+    const response=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'scene-estimate'}),signal:AbortSignal.any([request.signal,AbortSignal.timeout(12000)])});
+    const data=await response.json();
+    if(closed||armed)return;
+    if(!response.ok||!data.estimate)throw Error(data.error);
+    estimate=data.estimate;
+    button.textContent='Generate 5s ~ '+estimate+' 0G';
+    $('sceneStatus').textContent='Estimated credits. Actual usage varies.';
+   }catch{
+    if(!closed&&!armed){
+     button.textContent='Animate with 0G';
+     $('sceneStatus').textContent='Could not get a video estimate. Try again later.';
+    }
+   }finally{request=null;if(!closed)button.disabled=false}
+   return;
+  }
+  const approved=estimate;estimate=null;
+  button.disabled=true;button.textContent='Animating...';
+  request=new AbortController();
+  const signal=AbortSignal.any([request.signal,AbortSignal.timeout(300000)]);
+  try{
+   let action='scene-create';
+   while(!signal.aborted){
+    const r=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...info(),action,estimate:approved}),signal});
+    if(r.status===202){action='scene-read';await new Promise(resolve=>setTimeout(resolve,5500));continue}
+    if(!r.ok||!r.headers.get('content-type')?.startsWith('video/mp4'))throw Error();
+    const blob=await r.blob();signal.throwIfAborted();
+    const v=document.createElement('video');
+    v.loop=v.playsInline=v.muted=true;v.src=URL.createObjectURL(blob);
+    try{await v.play();signal.throwIfAborted()}catch(e){releaseClip(v);throw e}
+    candidate=v;button.textContent='Use animation';
+    $('sceneStatus').textContent='Private preview. Select Use animation to include it.';
+    break;
+   }
+   signal.throwIfAborted();
+  }catch{
+   if(!closed&&!armed)$('sceneStatus').textContent='Video unavailable. Your current scene is unchanged.';
+   if(!closed)button.textContent='Animate with 0G';
+  }finally{request=null;if(!closed)button.disabled=false}
+ };
  $('sceneGenerate').onclick=async()=>{
   const button=$('sceneGenerate');
   if(request||armed)return;
@@ -152,14 +208,15 @@ export function createScenes(form,changed){
  return {stream,prepare,ready,get layout(){return layout},get holding(){return !!hold},
   device:key=>sources[key]?.stream.getTracks()[0].getSettings().deviceId,
   arm(){
-   request?.abort();show=info();armed=true;
+   request?.abort();releaseClip(candidate);candidate=null;show=info();armed=true;
    $('video').after(controls);
    pause(hold);
   },
   close(){
-   closed=true;revision++;request?.abort();timer.terminate();
+   closed=true;releaseClip(clip);releaseClip(candidate);revision++;request?.abort();timer.terminate();
    for(const key of Object.keys(sources))release(key);
    clear(stream);void audio.close();
+   $('sceneMovie').hidden=!allowed;$('generateClip').disabled=false;$('generateClip').textContent='Animate with 0G';
    controls.hidden=true;$('localPreview').after(controls);
    $('sceneGenerate').disabled=false;$('sceneGenerate').textContent='Generate set with Dinn';
   }};

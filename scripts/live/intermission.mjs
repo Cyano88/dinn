@@ -1,5 +1,5 @@
 ﻿// One original stage character. Its hands, props and expression move independently.
-export function intermission(ctx,scene,seconds,title,topic,art,countdown){
+export function intermission(ctx,scene,seconds,title,topic,art,countdown,clip){
  const x=ctx;
  x.save();
  x.scale(x.canvas.width/1280,x.canvas.height/720);
@@ -20,6 +20,11 @@ export function intermission(ctx,scene,seconds,title,topic,art,countdown){
  if(start)text(countdown?'0'+Math.floor(countdown/60)+':'+String(countdown%60).padStart(2,'0'):'Getting ready',86,470,48);
  else for(let i=0;i<3;i++)dot(100+i*34,442+6*Math.sin(t*2-i),9,ink);
  x.save();box(695,60,525,600,78,'#c7e9d6');x.clip();
+ if(clip?.readyState>=2){
+  const size=Math.min(clip.videoWidth,clip.videoHeight);
+  x.drawImage(clip,(clip.videoWidth-size)/2,(clip.videoHeight-size)/2,size,size,657,60,600,600);
+  x.restore();x.restore();return;
+ }
  if(art)x.drawImage(art,695,60,525,600);
  else for(let i=0;i<6;i++)dot(794+79*i,174+38*Math.sin(t/2+i),i%2?9:14,i%2?orange:'#fcfaf2');
  x.translate(960,470);

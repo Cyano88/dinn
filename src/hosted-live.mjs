@@ -1,3 +1,4 @@
+import {sceneVideos,videoEnabled} from './live-scene-video.mjs';
 import {broadcastRelay} from './live-broadcast.mjs';
 import {liveFunding} from './live-funding.mjs';
 import {channelGifts} from './live-channel-gifts.mjs';
@@ -52,6 +53,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
  });
  let reader;
  const shows=async()=>store??(await import('./community.mjs')).creatorShows;
+ const videos=sceneVideos({env,request,now});
  const relay=broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor});
  const timer=setInterval(()=>{
   for(const [id,session] of sessions)if(session.until<=now())sessions.delete(id);
@@ -89,7 +91,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
    res.setHeader('Set-Cookie','dinn_studio='+id+'; Secure; HttpOnly; SameSite=Lax; Path=/live; Max-Age=3600');
    return reject(204);
   }
-  if(await calendarRoute({req,res,path,site,post,shows,replays:twitch.replays,session:sessions.get(cookie),now,rooms,reject,profileFor}))return;
+  if(await calendarRoute({req,res,path,site,post,videos,shows,replays:twitch.replays,session:sessions.get(cookie),now,rooms,reject,profileFor}))return;
   if(path==='/live/directory'&&!post){
    res.writeHead(200,{'Content-Type':'application/json'});
    return res.end(JSON.stringify({rooms:rooms.directory()}));
@@ -259,6 +261,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
   }
   if(dashboard&&!(guest&&new URL(req.url,site).searchParams.get('guest')==='1'))data=data.replace('<header>','<header hidden>');
   if(name==='index.html'){
+   if(videoEnabled(env))data=data.replace('id="sceneMovie" hidden','id="sceneMovie"');
    data=data.replace('</head>', ['app','room','earnings','catalog','pending','broadcast','schedule','artwork','channel'].map(name=>'<link rel="modulepreload" href="/live/'+name+'.mjs">').join('')+'</head>').replace('<main>','<main data-studio-boot aria-busy="true">')
     .replace('<details class="giftDemo" id="sampleTools">','<details class="giftDemo" id="sampleTools" hidden inert>')
     .replace('<button value="viewer">View as viewer</button>','')
