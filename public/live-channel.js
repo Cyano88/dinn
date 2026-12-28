@@ -32,6 +32,23 @@ function picture(src,fallback){
  img.onerror=()=>fallback?img.replaceWith(el('span',fallback,'channel-initial')):img.remove();
  img.src=src;return img;
 }
+export function episodeCaption(details,e,owner,hero=false){
+  details.replaceChildren();
+  const number=n=>String(n).padStart(2,'0');
+  const series=el('small','','episode-series');
+  series.append(el('span',e.show.title));
+  if(e.season&&e.episode)series.append(el('span','S'+number(e.season)+' E'+number(e.episode)));
+  const meta=el('small','','episode-meta');
+  const date=new Date(Number(e.starts));
+  if(e.live)meta.append(el('span','Watch live'));
+  else if(e.starts&&Number.isFinite(date.getTime())){
+   const time=el('time',date.toLocaleString(undefined,{dateStyle:'medium',...(e.state==='scheduled'?{timeStyle:'short'}:{})}));
+   time.dateTime=date.toISOString();meta.append(time);
+  }
+  if(owner&&e.listed===false)meta.append(el('span','Link only'));
+  details.append(el(hero?'h2':'strong',e.title||e.show.title),series);
+  if(meta.childElementCount)details.append(meta);
+}
 export function renderChannel(page,data,following,{community,valid,changed,studio,edit,watch,manage,initialTab,onTab}){
  const own=!!manage||!!data.id&&following.ownedChannel===data.id;
  const episodes=data.shows.flatMap(show=>show.episodes.map(e=>({...e,show})));
@@ -93,9 +110,7 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
   const state=e.live?'Live now':e.state==='scheduled'?'Upcoming':e.active?'Starting':e.replay?'Replay':'Ended';
   image.append(el('span',state,e.live?'channel-on':''));
   const details=el('div','','channel-caption');
-  details.append(el('small',e.show.title+' \u00b7 S'+e.season+' E'+e.episode),el(hero?'h2':'strong',e.title),
-   el('small',e.live?'Watch live':new Date(e.starts).toLocaleString(undefined,{dateStyle:'medium',...(e.state==='scheduled'?{timeStyle:'short'}:{})})));
-  if(manage&&e.listed===false)details.append(el('small','Link only'));
+  episodeCaption(details,e,!!manage,hero);
   row.append(image,details);return row;
  }
  function section(title,items,show){

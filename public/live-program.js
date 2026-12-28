@@ -99,7 +99,9 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
   const when=watch?'Live now':replay?'Watch replay':active?'Connecting to the stream…':recent?'Ended':e.state==='cancelled'?'Cancelled':e.state==='started'?'Ended':minutes<=-15?'Start time passed':minutes<=0?'Starting soon':minutes<=60?'In '+minutes+' min':time(e.starts);
   art.append(node('strong',watch?'Live':when,watch?'broadcast-live':'broadcast-state'));
   if(e.season&&e.episode)art.append(node('small','S'+e.season+' \u00b7 E'+e.episode));
-  const byline=node('span',[e.handle&&'@'+e.handle,e.categoryName].filter(Boolean).join(' \u00b7 '),'broadcast-byline');
+  const byline=node('div','','broadcast-byline');
+  const profile=node('span',[e.handle&&'@'+e.handle,e.categoryName].filter(Boolean).join(' \u00b7 '),'broadcast-profile');
+  byline.append(profile);
   if(e.avatar?.startsWith('https://pbs.twimg.com/')){
    const avatar=new Image();avatar.alt='';avatar.loading='lazy';avatar.onerror=()=>avatar.remove();avatar.src=e.avatar;byline.prepend(avatar);
   }
@@ -113,7 +115,7 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
   }
   const actions=node('div','','episode-actions');
   item.append(actions);
-  if(e.listed&&e.showId)actions.append(button('View channel',()=>catalogue(e.showId)));
+  if(e.listed&&e.showId)byline.append(button('View channel',()=>catalogue(e.showId)));
   function control(glyph,label,run){
    const b=button('',run);b.className='episode-icon '+glyph;b.title=label;
    b.setAttribute('aria-label',label);b.append(icon(glyph));actions.append(b);return b;

@@ -1,3 +1,4 @@
+import {episodeCaption} from './live-channel.js';
 import {icon} from './rail.js';
 const make=(tag,cls='',text='')=>{
  const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;
@@ -29,17 +30,18 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
  const stack=make('div','episode-stack'+(many?' stacked':''));
  const slides=make('div','show-open'),caption=make('div','stack-caption');
  const actions=make('div','show-actions-row'),name=make('strong','',item.title);
- const details=make('div','stack-detail'),position=make('span','stack-position');
+ const details=make('div','channel-caption'),position=make('span','stack-position');
  const prev=control('Previous episode','stack-prev'),next=control('Next episode','stack-next');
  const art=item.artwork?media(item.id,'artwork'):null;
- const codes=[];
+
  let index=-1;
  slides.setAttribute('aria-label',item.title);
  slides.setAttribute('role','group');
  details.setAttribute('aria-live','polite');
  details.setAttribute('aria-atomic','true');
- stack.append(slides);caption.append(name,details);
- tile.replaceChildren(stack,caption,actions);
+ stack.append(slides);caption.append(details,actions);
+ if(!episodes.length)details.append(name);
+ tile.replaceChildren(stack,caption);
  if(!episodes.length){
   const cover=make('button','stack-frame');
   cover.append(picture(item.title,art));
@@ -49,7 +51,7 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
  }
  for(const [i,e] of episodes.entries()){
   const code='S'+String(e.season).padStart(2,'0')+' \u00b7 EP '+String(e.episode).padStart(2,'0');
-  codes.push(code);
+
   const live=e.live||e.active||(current?.eventId&&current.eventId===e.id);
   const scheduled=!live&&e.state==='scheduled';
   const replay=!live&&!scheduled&&e.replay;
@@ -75,8 +77,7 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
   frame.tabIndex=0;
   if(old&&document.activeElement===old)frame.focus({preventScroll:true});
   index=i;
-  const time=e.state==='scheduled'&&!e.live&&Number(e.starts)>0?new Date(Number(e.starts)).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
-  details.replaceChildren(make('span','stack-title',e.title===item.title?'':e.title),make('span','stack-code',[codes[i],e.listed===false?'Link only':'',time].filter(Boolean).join(' \u00b7 ')));
+  episodeCaption(details,{...e,show:item},true);
   position.textContent=(i+1)+' of '+episodes.length;
   if(i===0&&document.activeElement===prev)next.focus({preventScroll:true});
   if(i===episodes.length-1&&document.activeElement===next)prev.focus({preventScroll:true});
@@ -112,7 +113,8 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
  select(0);
  if(follow)actions.append(follow);
  if(edit){
-  const menu=make('details','show-options'),toggle=make('summary','','\u2022\u2022\u2022'),options=make('div');
+  const menu=make('details','show-options'),toggle=make('summary'),options=make('div');
+  toggle.append(make('i','show-dots'));
   toggle.setAttribute('aria-label','Options for '+item.title);
   if(action){action.addEventListener('click',()=>menu.open=false);options.append(action)}
   for(const [label,fn] of [['Edit show',edit],['Archive',archive]]){
