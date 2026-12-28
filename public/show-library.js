@@ -16,7 +16,7 @@ function picture(title,url){
 function control(label,dir){
  const b=make('button',dir);
  b.type='button';b.title=label;b.setAttribute('aria-label',label);
- b.append(icon('right'));
+ b.classList.add('stack-arrow');b.append(icon('right'));
  return b;
 }
 
@@ -76,21 +76,24 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
   const time=e.state==='scheduled'&&!e.live&&Number(e.starts)>0?new Date(Number(e.starts)).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
   details.replaceChildren(make('span','stack-title',e.title===item.title?'':e.title),make('span','stack-code',[codes[i],e.listed===false?'Link only':'',time].filter(Boolean).join(' \u00b7 ')));
   position.textContent=(i+1)+' of '+episodes.length;
-  prev.setAttribute('aria-disabled',String(i===0));
-  next.setAttribute('aria-disabled',String(i===episodes.length-1));
+  if(i===0&&document.activeElement===prev)next.focus({preventScroll:true});
+  if(i===episodes.length-1&&document.activeElement===next)prev.focus({preventScroll:true});
+  prev.hidden=i===0;
+  next.hidden=i===episodes.length-1;
+  old?.classList.remove('arriving');
+  if(old)frame.classList.add('arriving');
  }
  if(many){
-  const controls=make('div','stack-controls');
-  controls.append(prev,position,next);caption.append(controls);
+  stack.append(prev,next);caption.append(position);
   function move(i){
    if(!episodes[i])return;
-   slides.scrollTo({top:i*slides.clientHeight,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+   slides.scrollTo({left:i*slides.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   }
   prev.onclick=()=>move(index-1);next.onclick=()=>move(index+1);
-  slides.onscroll=()=>{if(slides.clientHeight)select(Math.round(slides.scrollTop/slides.clientHeight))};
+  slides.onscroll=()=>{if(slides.clientWidth)select(Math.round(slides.scrollLeft/slides.clientWidth))};
   slides.onkeydown=ev=>{
-   if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){
-    ev.preventDefault();move(index+(ev.key==='ArrowDown'?1:-1));
+   if(ev.key==='ArrowRight'||ev.key==='ArrowLeft'){
+    ev.preventDefault();move(index+(ev.key==='ArrowRight'?1:-1));
    }
   };
  }
