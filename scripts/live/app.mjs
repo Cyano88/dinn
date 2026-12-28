@@ -258,13 +258,14 @@ async function loadShows(resume=true){
 window.addEventListener('DOMContentLoaded',async()=>{
  const main=document.querySelector('main');
  try{
+  const calendar=hostedRoom?fetch('/live/studio/schedule',{cache:'no-store',signal:AbortSignal.timeout(12000)}).then(r=>r.ok?r.json():null).catch(()=>null):null;
   const schedule=hostedRoom?import('./schedule.mjs').catch(()=>null):null;
   const [module]=await Promise.all([schedule,loadShows(),initialStatus]);
   if(form.hasAttribute('data-shows-unavailable'))return;
   if(form.recovery)return;
   if(module){
    module.mountArtwork(form,()=>ownedShows.find(s=>s.id===fields.showId.value),draft);
-   await module.mountSchedule(form,loadShows,draft);
+   await module.mountSchedule(form,loadShows,draft,calendar);
   }
   else if(hostedRoom)$('calendarMessage').textContent='Schedule unavailable. Reopen Studio to retry.';
  }finally{

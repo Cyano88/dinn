@@ -64,6 +64,11 @@ const WS=require('ws');
   assert.equal(video.height,process.env.TEST_720?720:1080);
   assert.equal(video.avg_frame_rate,'30/1');
   assert.ok(Math.abs(Number(video.start_time)-Number(audio.start_time))<0.1);
+  const levels=execFileSync('ffmpeg',['-v','error','-i',out,'-map','0:a:0','-af','astats=metadata=1:reset=0,ametadata=print:file=-','-f','null','-'],{encoding:'utf8',maxBuffer:8388608});
+  const level=name=>Number([...levels.matchAll(new RegExp('Overall[.]'+name+'=([^\\s]+)','g'))].at(-1)?.[1]);
+  const peak=level('Peak_level'),rms=level('RMS_level');
+  console.log('Audio levels dBFS', {peak,rms,offsetMs:Math.round(1000*Math.abs(video.start_time-audio.start_time))});
+  assert.ok(Number.isFinite(rms)&&rms>-70&&peak<0,'Expected audible, unclipped test audio');
   console.log('Local broadcast passed',streams);
  }finally{relay.stop('host');await browser.close();server.close();fs.rmSync(out,{force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

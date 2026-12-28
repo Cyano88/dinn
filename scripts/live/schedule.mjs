@@ -2,7 +2,7 @@ import {spin} from './pending.mjs';
 const $=id=>document.getElementById(id);
 const local=ms=>new Date(ms-new Date(ms).getTimezoneOffset()*60000).toISOString().slice(0,16);
 export {mountArtwork} from './artwork.mjs';
-export function mountSchedule(form,loadShows,draft){
+export function mountSchedule(form,loadShows,draft,calendar){
  const fields=form.elements,info=$('calendarMessage'),list=$('episodes'),save=$('scheduleSave');
  $('scheduleModes').hidden=false;
  $('zone').textContent=Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -96,10 +96,10 @@ export function mountSchedule(form,loadShows,draft){
   }catch(e){$('cancelError').textContent=e.message||'Could not cancel. Try again.'}
  };
  spin(remove,[keep]);
- async function refresh(){
+ async function refresh(prefetched){
   const v=++version;
   try{
-   const {events}=await request();
+   const {events}=prefetched?await prefetched:await request();
    if(v!==version)return;
    list.replaceChildren();list.hidden=!events.length;
    for(const event of events){
@@ -179,5 +179,5 @@ export function mountSchedule(form,loadShows,draft){
   $('showId').value=query.get('show');$('showId').dispatchEvent(new Event('change'));
  }
  if(query.has('plan'))mode(true);
- return refresh();
+ return refresh(calendar);
 }

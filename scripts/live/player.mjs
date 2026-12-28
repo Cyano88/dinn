@@ -4,13 +4,15 @@ import {channelName,playerUrl,qualityOptions} from './catalog.mjs';
 const channel=channelName(location.hash.slice(1));
 const target=document.getElementById('twitchPlayer');
 const script=document.createElement('script');
+const autoplay=new URLSearchParams(location.search).get("watch")==="1";
 let player,interval,settled=false,previous='';
 function fallback(){
  if(settled)return;
  settled=true;
  const frame=document.createElement('iframe');
  frame.title=channel+' on Twitch';frame.allowFullscreen=true;
- frame.src=playerUrl(channel,location.hostname);
+ frame.allow='autoplay';
+ frame.src=playerUrl(channel,location.hostname,autoplay);
  target.replaceChildren(frame);
 }
 function send(choices=[],current=''){
@@ -52,7 +54,7 @@ script.onload=()=>{
  if(settled)return;
  try{
   const Player=window.Twitch.Player;
-  player=new Player(target,{channel,parent:[location.hostname],width:'100%',height:'100%',autoplay:false,muted:true});
+  player=new Player(target,{channel,parent:[location.hostname],width:'100%',height:'100%',autoplay,muted:true});
   player.addEventListener(Player.PLAYING,()=>{playing=true;resetPlayback()});
   player.addEventListener(Player.PAUSE,()=>{playing=false;resetPlayback()});
   for(const event of [Player.READY,Player.PLAYING,Player.ONLINE])player.addEventListener(event,()=>{

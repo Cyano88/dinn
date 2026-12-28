@@ -258,7 +258,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
   }
   if(dashboard&&!(guest&&new URL(req.url,site).searchParams.get('guest')==='1'))data=data.replace('<header>','<header hidden>');
   if(name==='index.html'){
-   data=data.replace('<main>','<main data-studio-boot aria-busy="true">')
+   data=data.replace('</head>', ['app','room','earnings','catalog','pending','broadcast','schedule','artwork','channel'].map(name=>'<link rel="modulepreload" href="/live/'+name+'.mjs">').join('')+'</head>').replace('<main>','<main data-studio-boot aria-busy="true">')
     .replace('<details class="giftDemo" id="sampleTools">','<details class="giftDemo" id="sampleTools" hidden inert>')
     .replace('<button value="viewer">View as viewer</button>','')
     .replace('<label>Twitch username','<label hidden>Twitch username');

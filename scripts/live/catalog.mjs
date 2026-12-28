@@ -4,9 +4,9 @@ export const hostedRoom=typeof location!=='undefined'&&location.protocol==='http
   if (!/^[a-z0-9_]{1,25}$/.test(name)) throw Error('Enter a Twitch username, without a link.');
   return name;
 }
-export function playerUrl(channel, host) {
+export function playerUrl(channel, host, autoplay=false) {
   const url = new URL('https://player.twitch.tv/');
-  url.search = new URLSearchParams({channel:channelName(channel),parent:host,autoplay:'false',muted:'true'}).toString();
+  url.search = new URLSearchParams({channel:channelName(channel),parent:host,autoplay:String(autoplay),muted:'true'}).toString();
   return url.href;
 }
 
@@ -112,7 +112,9 @@ function showOffline(box,channel){
 export function mountPlayer(box,channel){
  const frame=document.createElement('iframe');
  frame.title=channel+' on Twitch';frame.allowFullscreen=true;
- frame.src=(hostedRoom?'/live':'')+'/player.html#'+channelName(channel);
+ const viewer=box.id==='video'&&document.body.classList.contains('audience');
+ if(viewer)frame.allow='autoplay';
+ frame.src=(hostedRoom?'/live':'')+'/player.html'+(viewer?'?watch=1':'')+'#'+channelName(channel);
  const controls=document.createElement('div'),toggle=document.createElement('button'),list=document.createElement('div');
  controls.hidden=true;controls.className='qualityPicker';
  toggle.type='button';toggle.className='qualityToggle';toggle.setAttribute('aria-expanded','false');

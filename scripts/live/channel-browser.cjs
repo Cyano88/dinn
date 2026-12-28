@@ -88,7 +88,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
    window.setInterval=fn=>{window.tick=()=>{now+=2000;fn()};return 1};
    window.Twitch={Player:class {
     static READY='ready';static PLAYING='playing';static PAUSE='pause';static ONLINE='online';static OFFLINE='offline';
-    constructor(){window.sdk=this;this.events={};this.quality='auto';this.stats={bufferSize:3,fps:30,playbackRate:1500}}
+    constructor(target,options){window.sdk=this;this.options=options;this.events={};this.quality='auto';this.stats={bufferSize:3,fps:30,playbackRate:1500}}
     addEventListener(name,fn){(this.events[name]??=[]).push(fn);if(name==='ready')queueMicrotask(()=>this.fire('ready'))}
     fire(name){for(const fn of this.events[name])fn()}
     getQualities(){return ['chunked','720p60','auto']}
@@ -404,6 +404,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
  const picker=p.locator('.qualityToggle');
  await picker.waitFor();
  const player=p.frames().find(f=>f.url().includes('player.html'));
+ assert.equal(await player.evaluate(()=>window.sdk.options.autoplay&&window.sdk.options.muted),true);
  assert.match(await picker.getAttribute('aria-label'),/Auto/);
  await picker.click();
  await shot('quality-menu',p);
