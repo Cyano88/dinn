@@ -1433,3 +1433,11 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .broadcast-card .episode-stats span{display:inline-flex;align-items:center;gap:5px;font-size:12px;line-height:18px;color:inherit}
 .broadcast-card .episode-stats .rail-glyph{display:block;width:15px;height:15px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round}
 .broadcast-card .episode-reward{display:block;margin-top:3px;font-size:12px;color:#17633c;overflow-wrap:anywhere}
+
+.episode-owned{position:relative;min-width:0}
+.episode-owned .channel-caption{padding-right:38px;min-height:42px}
+.episode-owned>.show-options{position:absolute;bottom:0;right:0}
+.episode-owned .show-options summary{color:#465a4e;margin-right:-6px}
+.show-options>div:has(.episode-listing){min-width:162px}
+.show-options>div .episode-listing{white-space:nowrap}
+@media(max-width:650px){.episode-owned>.show-options{bottom:calc(50% - 21px)}}

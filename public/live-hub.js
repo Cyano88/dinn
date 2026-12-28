@@ -157,7 +157,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    await new Promise(resolve=>setTimeout(resolve,delay));
   }
  }
- async function myShows(run,keep=false){
+ async function myShows(run,keep=false,selectedEpisode=null){
   clearTimeout(archiveTimer);
   if(run!==version||!mineOpen)return;
   const priorTab=channelPage.querySelector('.channel-switch [aria-pressed=true]')?.dataset.tab||'Home';
@@ -183,6 +183,41 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    if(run!==version)return;
    const archive=el('section','archived-shows');archive.hidden=true;
    program.sections.replaceChildren();
+   function listing(e){
+    if(e?.state!=='started'||e.active||e.live||info?.current?.eventId===e.id||info?.interrupted?.eventId===e.id)return null;
+    const listed=!e.listed;
+    const label=listed?'Make public':'Make link only';
+    const action=el('button','episode-listing',label);
+    action.onclick=()=>{
+     if(run!==version||getOwner()!==owner)return;
+     const menu=action.closest('details');
+     if(menu)menu.open=false;
+     const dialog=el('dialog','air-dialog show-review');
+     dialog.setAttribute('aria-labelledby','episode-review-title');
+     const heading=el('h2','',label+'?');heading.id='episode-review-title';
+     const message=listed?'Anyone can find this episode on your channel and in Discover.':'Only people with the link can see the episode details. The replay leaves public listings.';
+     const cancel=el('button','','Cancel'),save=el('button','',label),error=el('p','');
+     error.setAttribute('role','alert');
+     dialog.append(heading,el('strong','',e.title),el('p','',message+' Twitch visibility stays the same.'),error,cancel,save);
+     dialog.onclose=()=>{dialog.remove();menu?.querySelector('summary')?.focus({preventScroll:true})};
+     dialog.oncancel=event=>{if(save.disabled)event.preventDefault()};
+     cancel.onclick=()=>dialog.close();
+     save.onclick=async()=>{
+      if(run!==version||getOwner()!==owner){dialog.close();return}
+      error.textContent='';
+      try{
+       const res=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'episode-listing',id:e.id,revision:e.revision,listed}),signal:AbortSignal.timeout(12000)});
+       const result=await res.json();
+       if(!res.ok||!result.ok){error.textContent=result.error||'Could not update visibility.';return}
+       dialog.close();
+       if(run===version&&getOwner()===owner)await myShows(run,true,e.id);
+      }catch{error.textContent='Could not confirm the change. Refresh My channel.'}
+     };
+     spin(save,[cancel]);root.append(dialog);dialog.showModal();
+    };
+    return action;
+   }
    async function changeVisibility(item,restore,discard=false,tile=null){
     if(run!==version)return;
     const dialog=el('dialog','air-dialog show-review');
@@ -264,7 +299,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
       time.title='Deletes '+new Date(item.expiresAt).toLocaleString();
       tile.append(time);
      }
-     else showTile(tile,item,{prepare,current:info?.current,action,edit:()=>editShow(item),archive:schedule&&info?()=>changeVisibility(item,false):null});
+     else showTile(tile,item,{prepare,listing,selectedEpisode,current:info?.current,action,edit:()=>editShow(item),archive:schedule&&info?()=>changeVisibility(item,false):null});
 
      if(archived&&schedule&&info){
       const remove=el('button','',archived?'Restore':'Archive');
@@ -317,7 +352,7 @@ export function mountLive(root,navigate,community,getOwner,onResearch,onChannelL
    status.replaceChildren();
    if(info?.channel){
     const channel={...info.channel,shows:info.shows};
-    const manage={tab:keep?priorTab:null,archiveCount:schedule?archived.length:null,episode:(b,id)=>prepare(b,'episode',id),select:tab=>{
+    const manage={listing,tab:keep?priorTab:null,archiveCount:schedule?archived.length:null,episode:(b,id)=>prepare(b,'episode',id),select:tab=>{
 
      program.sections.hidden=tab!=='Shows'&&tab!=='Archived';
      archive.hidden=tab!=='Archived';

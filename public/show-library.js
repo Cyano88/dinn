@@ -21,7 +21,7 @@ function control(label,dir){
  return b;
 }
 
-export function showTile(tile,item,{prepare,current,action,edit,archive,follow}={}){
+export function showTile(tile,item,{prepare,listing,selectedEpisode,current,action,edit,archive,follow}={}){
  const episodes=[...(item.episodes||[])].sort((a,b)=>b.season-a.season||b.episode-a.episode);
  const many=episodes.length>1;
  tile.classList.add('show-tile');
@@ -34,7 +34,7 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
  const prev=control('Previous episode','stack-prev'),next=control('Next episode','stack-next');
  const art=item.artwork?media(item.id,'artwork'):null;
 
- let index=-1;
+ let index=-1,updateListing;
  slides.setAttribute('aria-label',item.title);
  slides.setAttribute('role','group');
  details.setAttribute('aria-live','polite');
@@ -76,7 +76,7 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
   frame.classList.add('is-current');
   frame.tabIndex=0;
   if(old&&document.activeElement===old)frame.focus({preventScroll:true});
-  index=i;
+  index=i;updateListing?.();
   episodeCaption(details,{...e,show:item},true);
   position.textContent=(i+1)+' of '+episodes.length;
   if(i===0&&document.activeElement===prev)next.focus({preventScroll:true});
@@ -116,6 +116,13 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
   const menu=make('details','show-options'),toggle=make('summary'),options=make('div');
   toggle.append(make('i','show-dots'));
   toggle.setAttribute('aria-label','Options for '+item.title);
+  updateListing=()=>{
+   menu.open=false;
+   options.querySelector('.episode-listing')?.remove();
+   const control=listing?.(episodes[index]);
+   if(control)options.prepend(control);
+  };
+  updateListing();
   if(action){action.addEventListener('click',()=>menu.open=false);options.append(action)}
   for(const [label,fn] of [['Edit show',edit],['Archive',archive]]){
    if(!fn)continue;
@@ -124,6 +131,12 @@ export function showTile(tile,item,{prepare,current,action,edit,archive,follow}=
   menu.onkeydown=e=>{if(e.key==='Escape'){menu.open=false;toggle.focus()}};
   menu.onfocusout=()=>setTimeout(()=>{if(!menu.contains(document.activeElement))menu.open=false},0);
   menu.append(toggle,options);actions.append(menu);
+  const restore=episodes.findIndex(e=>e.id===selectedEpisode);
+  if(restore>0)requestAnimationFrame(()=>{
+   if(!slides.isConnected||!slides.clientWidth)return;
+   slides.scrollTo({left:slides.children[restore].offsetLeft-(slides.clientWidth-slides.children[restore].offsetWidth)/2,behavior:'instant'});
+   select(restore);
+  });
  }
 
 }

@@ -54,12 +54,17 @@ export async function calendarRoute({req,res,path,site,post,shows,replays,sessio
     return send(result);
    }
    if(data.action==='create'&&store.channel&&!await store.channel(session.owner))return send({error:'Create your channel first.'},409);
-   if(data.listed&&!await profileFor(session.owner))return send({error:'Link your X profile to schedule a public show.'},403);
+   if(data.listed&&!await profileFor(session.owner))return send({error:'Link your X profile to publish on Dinn.'},403);
    if(session.until<=now())return send({error:'Reopen Creator Studio to reconnect.'},403);
    const owner=session.owner;
    if(editing.has(owner))return send({error:'Another update is in progress. Try again.'},409);
    editing.add(owner);
    try{
+    if(data.action==='episode-listing'){
+     if(rooms.activeEvent(data.id))return send({error:'End this stream first.'},409);
+     const ok=await store.setEpisodeListing(owner,data);
+     return ok?send({ok}):send({error:'Episode unavailable or changed. Refresh My channel.'},409);
+    }
     if(data.action==='edit-show'){
      const ok=await store.editShow(owner,data);
      return ok?send({ok}):send({error:'This show is unavailable.'},409);

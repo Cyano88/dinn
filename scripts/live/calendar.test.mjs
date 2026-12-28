@@ -89,7 +89,18 @@ test('one channel has several shows, seasonal numbering, private episodes and in
   await store.engagement('host','live-key',engagement);
   await store.engagement('other','live-key',{peak:42});
   assert.deepEqual(await store.engagement('host','live-key'),engagement);
+  const current=(await store.catalogue('host')).flatMap(s=>s.episodes).find(e=>e.title==='Reunion');
+  const change={id:current.id,revision:current.revision,listed:false};
+  assert.equal(await store.setEpisodeListing('host',change),false);
   await store.closeLive('host','live-key');
+  assert.equal(await store.setEpisodeListing('other',change),false);
+  assert.equal(await store.setEpisodeListing('host',{...change,listed:'false'}),false);
+  assert.equal(await store.setEpisodeListing('host',change),true);
+  assert.equal((await store.discover({query:'reunion'})).recent.length,0);
+  assert(!(await store.publicCatalogue(showId)).shows.flatMap(s=>s.episodes).some(e=>e.id===change.id));
+  assert.equal((await store.event(change.id)).listed,false);
+  assert.equal(await store.setEpisodeListing('host',{...change,listed:true}),false);
+  assert.equal(await store.setEpisodeListing('host',{...change,listed:true,revision:change.revision+1}),true);
   const discovery=await store.discover({query:'reunion'});
   assert.deepEqual(discovery.recent[0].stats,{peak:16,likes:1,comments:102});
   const publicPage=await store.publicCatalogue(showId);
@@ -233,4 +244,26 @@ test('Studio retries explicit provider rejection once and releases the reservati
   assert.equal(submitted,2);assert.equal(polled,2);
   await assert.rejects(run(async()=>busy()),/Daily image limit/);
  }finally{await db.close()}
+});
+
+test('episode listing uses the signed-in owner and refuses active streams and unlinked public requests',async()=>{
+ const id='c535678b-86ea-44f3-ae53-a807abd7baf6';
+ let writes=0;
+ const setEpisodeListing=async(owner,data)=>{
+  assert.equal(owner,'host');assert.equal(data.id,id);writes++;return true;
+ };
+ async function change({session={owner:'host',until:20},linked=true,active=false,listed=true}={}){
+  const res={writeHead(code){this.code=code},end(){}};
+  await calendarRoute({path:'/live/studio/schedule',res,post:true,session,now:()=>10,
+   req:Readable.from([JSON.stringify({action:'episode-listing',owner:'wrong',id,listed,revision:1})]),
+   shows:async()=>({setEpisodeListing}),profileFor:async()=>linked,rooms:{activeEvent:()=>active}});
+  return res.code;
+ }
+ assert.equal(await change({session:null}),403);
+ assert.equal(await change({linked:false}),403);
+ assert.equal(await change({active:true}),409);
+ assert.equal(writes,0);
+ assert.equal(await change(),200);
+ assert.equal(await change({listed:false,linked:false}),200);
+ assert.equal(writes,2);
 });

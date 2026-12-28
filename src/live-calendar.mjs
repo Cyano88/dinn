@@ -125,10 +125,18 @@ export function calendar(db,now=Date.now,attachRewards){
    const {rows}=await sql.query(`SELECT s.id,s.title,s.category,s.synopsis,s.artwork IS NOT NULL AS artwork,
     (SELECT count(*)::int FROM dinn_show_follows f WHERE f.show_id=s.id) AS followers,
     coalesce((SELECT json_agg(json_build_object('id',e.id,'title',e.title,'season',e.season,'episode',e.episode,
-     'stats',e.engagement - 'participants','starts',e.starts,'listed',e.listed,'state',e.state,'cover',(e.cover IS NOT NULL OR s.artwork IS NOT NULL),'customCover',e.cover IS NOT NULL,'description',e.description)
+     'revision',e.revision,'stats',e.engagement - 'participants','starts',e.starts,'listed',e.listed,'state',e.state,'cover',(e.cover IS NOT NULL OR s.artwork IS NOT NULL),'customCover',e.cover IS NOT NULL,'description',e.description)
      ORDER BY e.season DESC,e.episode DESC) FROM dinn_live_events e WHERE e.show_id=s.id AND (NOT $2::boolean OR e.listed) AND e.state<>'cancelled'),'[]') AS episodes
     FROM dinn_live_shows s WHERE s.owner=$1 AND NOT archived ORDER BY s.last_live DESC,s.id`,[owner,publicOnly]);
    return rows.map(s=>({...s,categoryName:shows[s.category]?.category||'Other'}));
+  },
+  async setEpisodeListing(owner,{id,listed,revision}){
+   if(!valid(id)||typeof listed!=='boolean'||!Number.isSafeInteger(revision)||revision<1)return false;
+   const {rows}=await (await db()).query(`UPDATE dinn_live_events e SET listed=$3,revision=e.revision+1
+    FROM dinn_live_shows s WHERE s.id=e.show_id AND s.owner=$1 AND NOT s.archived
+    AND e.id=$2 AND e.revision=$4 AND e.state='started' AND e.listed<>$3
+    AND (e.live_until IS NULL OR e.live_until<=$5) RETURNING e.id`,[owner,id,listed,revision,now()]);
+   return rows.length===1;
   },
   async schedule(owner,data){
    const {action,id,revision,starts}=data;

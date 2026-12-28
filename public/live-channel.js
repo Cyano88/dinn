@@ -111,7 +111,17 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
   image.append(el('span',state,e.live?'channel-on':''));
   const details=el('div','','channel-caption');
   episodeCaption(details,e,!!manage,hero);
-  row.append(image,details);return row;
+  row.append(image,details);
+  const listing=manage?.listing?.(e);
+  if(!listing)return row;
+  const wrap=el('div','','episode-owned'),menu=el('details','','show-options');
+  const toggle=el('summary'),options=el('div');
+  toggle.append(el('i','','show-dots'));
+  toggle.setAttribute('aria-label','Options for '+e.title);
+  menu.onkeydown=event=>{if(event.key==='Escape'){menu.open=false;toggle.focus()}};
+  menu.onfocusout=()=>setTimeout(()=>{if(!menu.contains(document.activeElement))menu.open=false},0);
+  options.append(listing);menu.append(toggle,options);
+  wrap.append(row,menu);return wrap;
  }
  function section(title,items,show){
   if(!items.length)return;
