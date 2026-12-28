@@ -116,11 +116,12 @@ export async function communityRequest(action,data,req,{db=database,verify=async
   return alerts;
  }
  if(action==='show-following'){
-  const [shows,channels,managed]=await Promise.all([
+  const [shows,channels,recommendations,managed]=await Promise.all([
    creatorShows.followed(owner),creatorShows.followedChannels(owner),
+   data.recommend===true?creatorShows.topChannels(owner).catch(()=>[]):[],
    sql.query('SELECT c.id AS channel,s.id AS show FROM dinn_live_channels c LEFT JOIN dinn_live_shows s ON s.owner=c.owner WHERE c.owner=$1',[owner])
   ]);
-  return {ids:shows.map(s=>s.id),shows,channels,ownedChannel:managed.rows[0]?.channel??null,hosted:managed.rows.map(r=>r.show).filter(Boolean)};
+  return {ids:shows.map(s=>s.id),shows,channels,recommendations,ownedChannel:managed.rows[0]?.channel??null,hosted:managed.rows.map(r=>r.show).filter(Boolean)};
  }
  if(action==='show-follow'){
   if(typeof data.id!=='string'||!uuid.test(data.id)||typeof data.follow!=='boolean')throw fail(400,'Choose a show.');

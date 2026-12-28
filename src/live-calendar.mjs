@@ -88,12 +88,22 @@ export function calendar(db,now=Date.now){
    if(!valid(id))return false;
    const sql=await db();
    if(!follow){await sql.query('DELETE FROM dinn_live_channel_follows WHERE follower=$1 AND channel_id=$2',[viewer,id]);return false}
-   const result=await sql.query(`INSERT INTO dinn_live_channel_follows(follower,channel_id)
-    SELECT $1,c.id FROM dinn_live_channels c WHERE c.id=$2 AND c.owner<>$1
+   const result=await sql.query(`INSERT INTO dinn_live_channel_follows(follower,channel_id,followed_at)
+    SELECT $1,c.id,$3 FROM dinn_live_channels c WHERE c.id=$2 AND c.owner<>$1
     AND EXISTS(SELECT 1 FROM dinn_live_shows s JOIN dinn_live_events e ON e.show_id=s.id
      WHERE s.owner=c.owner AND NOT s.archived AND e.listed AND e.state<>'cancelled')
-    ON CONFLICT(follower,channel_id) DO UPDATE SET follower=EXCLUDED.follower RETURNING channel_id`,[viewer,id]);
+    ON CONFLICT(follower,channel_id) DO UPDATE SET follower=EXCLUDED.follower RETURNING channel_id`,[viewer,id,now()]);
    return !!result.rows.length;
+  },
+  async topChannels(viewer){
+   const {rows}=await (await db()).query(`SELECT c.id,c.name,c.category,count(f.follower)::int AS followers
+    FROM dinn_live_channels c LEFT JOIN dinn_live_channel_follows f ON f.channel_id=c.id
+    WHERE c.owner<>$1 AND NOT EXISTS(SELECT 1 FROM dinn_live_channel_follows mine
+     WHERE mine.follower=$1 AND mine.channel_id=c.id)
+    AND EXISTS(SELECT 1 FROM dinn_live_shows s JOIN dinn_live_events e ON e.show_id=s.id
+     WHERE s.owner=c.owner AND NOT s.archived AND e.listed AND e.state<>'cancelled')
+    GROUP BY c.id,c.name,c.category ORDER BY followers DESC,c.name,c.id LIMIT 3`,[viewer]);
+   return rows.map(({category,...row})=>({...row,category:shows[category]?.category||'Other'}));
   },
   async followedChannels(viewer){
    return (await (await db()).query(`SELECT c.id,c.name AS title,
@@ -156,6 +166,26 @@ export function calendar(db,now=Date.now){
   async followed(viewer){
    const {rows}=await (await db()).query('SELECT s.id,s.title,p.handle FROM dinn_show_follows f JOIN dinn_live_shows s ON s.id=f.show_id LEFT JOIN dinn_community_profiles p ON p.owner=s.owner WHERE f.follower=$1 AND NOT s.archived ORDER BY s.title',[viewer]);
    return rows;
+  },
+  async discover({query='',category='',page=0,exclude=[]}={}){
+   const sql=await db();
+   const needle=query.trim().replace(/^@/,'').toLowerCase().slice(0,80);
+   const categoryId=shows.findIndex(s=>s.category===category);
+   const categories=(await sql.query(`SELECT DISTINCT s.category FROM dinn_live_shows s
+    JOIN dinn_live_events e ON e.show_id=s.id WHERE NOT s.archived AND e.listed AND
+    (e.state='started' OR (e.state='scheduled' AND e.starts>$1)) ORDER BY s.category`,[now()-grace])).rows.map(r=>shows[r.category]?.category||'Other');
+   const match=join+` LEFT JOIN dinn_live_channels c ON c.owner=s.owner
+    WHERE e.listed AND NOT s.archived AND ($1::int=-1 OR s.category=$1)
+    AND ($2::text='' OR strpos(lower(concat_ws(' ',c.name,s.title,e.title,p.handle)),$2)>0) `;
+   const args=[categoryId,needle];
+   const upcoming=(await sql.query('SELECT '+fields+match+"AND e.state='scheduled' AND e.starts>$3 ORDER BY e.starts,e.id",[...args,now()-grace])).rows.map(clean);
+   const rows=(await sql.query(`SELECT ${fields},
+    row_number() OVER(PARTITION BY s.owner ORDER BY e.starts DESC,e.id) AS ordinal,
+    (SELECT count(*) FROM dinn_live_channel_follows f WHERE f.channel_id=c.id AND f.followed_at >= $5) AS growth
+    ${match} AND e.state='started' AND NOT (e.id=ANY($3::uuid[]))
+    ORDER BY ordinal,growth DESC,e.starts DESC,e.id LIMIT 13 OFFSET $4`,[...args,exclude,page*12,now()-7*86400000])).rows;
+   const recent=rows.slice(0,12).map(({ordinal,growth,...row})=>({...clean(row),trending:Number(ordinal)===1&&Number(growth)>=2&&Number(row.starts)>=now()-7*86400000}));
+   return {recent,upcoming,categories,more:rows.length>12};
   },
   async program(){
    const sql=await db();

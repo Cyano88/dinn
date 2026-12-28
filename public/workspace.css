@@ -1364,3 +1364,52 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
  .stack-frame.arriving .show-picture>:is(img,b){animation:episode-zoom .42s cubic-bezier(.2,.8,.2,1) both}
  @keyframes episode-zoom{from{transform:scale(.93)}to{transform:scale(1)}}
 }
+
+.top-channels{max-width:680px;margin:18px 0}
+.stream-grid:empty,.discover-tools:not(:has(>:not([hidden]))){display:none}
+.top-channels-heading,.top-channel,.top-channel-name{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.air-list .top-channels-heading h2{margin:0;font-size:18px}
+.top-channels button{border:0;background:none;font:inherit;color:#1c2b22;cursor:pointer}
+.top-channels-heading button{min-height:44px;font-size:13px;font-weight:600}
+.top-channel{padding:12px 0;border-bottom:1px solid #e6ebe7}
+.top-channel:last-child{border:0}
+.top-channel-name{min-width:0;text-align:left;padding:0}
+.top-channel-name .channel-initial{display:grid;place-items:center;border-radius:50%;background:#e2ece5;font-weight:700;width:44px;height:44px;flex:none;font-size:17px}
+.top-channel-name span:last-child{min-width:0}
+.top-channel-name strong,.top-channel-name small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top-channel-name strong{font-size:15px}
+.top-channel-name small{white-space:normal;margin-top:4px;color:#53665b;font-size:13px}
+.top-channel .channel-follow{flex:none;background:#1c2b22;color:white;border-radius:20px;min-height:36px;padding:0 16px;font-size:13px;font-weight:600}
+.top-channel .channel-follow[aria-pressed=true]{background:#eaf0eb;color:#1c2b22}
+
+.discover-tools:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.discover-tools .stream-search,.discover-tools .air-filter{margin:0 0 16px;min-width:0;height:42px;border:1px solid #dce4de;border-radius:12px;background:white;font:inherit;font-size:14px;color:#1c2b22;padding:0 14px}
+.discover-tools .stream-search{flex:1 1 240px;max-width:440px}
+.discover-tools .air-filter{max-width:100%}
+.discover-tools .stream-search:focus-visible{outline:2px solid #65736b;outline-offset:1px}
+.stream-pager{display:flex;justify-content:center;align-items:center;gap:12px;margin:20px 0;font-size:14px}
+.stream-pager button{display:grid;place-items:center;width:44px;height:44px;background:transparent;border:0;cursor:pointer}
+.stream-pager button:disabled{opacity:.35;cursor:default}
+.stream-pager .rail-glyph{display:block}
+.stream-pager button:first-child svg{transform:rotate(180deg)}
+@media(max-width:600px){.discover-tools:not([hidden]){gap:0 8px}.discover-tools .stream-search{font-size:16px;flex-basis:100%;margin-bottom:10px}}
+
+.stream-shelf{min-width:0;margin:16px 0 26px}
+.stream-shelf:has(>.stream-grid:is(:empty,[hidden])),.stream-shelf:has(.ghost-stream)>header{display:none}
+.stream-shelf>header{display:flex;align-items:center;gap:2px;margin-bottom:10px;min-height:40px}
+.stream-shelf>header h2{margin:0 auto 0 0;font-size:19px;letter-spacing:-.035em}
+.stream-shelf>header button:not([hidden]){display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:10px;background:none;color:#20372a;cursor:pointer}
+.stream-shelf>header button:hover{background:#eaf0eb}
+.stream-shelf>header .rail-glyph{display:block;width:21px;height:21px}
+.stream-shelf>header button:first-of-type svg{transform:rotate(180deg)}
+.stream-shelf>:is(.stream-grid,.air-grid){display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:clamp(278px,calc((100% - 36px)/3),390px);gap:18px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;scroll-snap-type:x proximity;padding-block:3px}
+.stream-shelf>:is(.stream-grid,.air-grid)>*{scroll-snap-align:start;min-width:0}
+@media(max-width:640px){
+ .stream-shelf>:is(.stream-grid,.air-grid){grid-auto-columns:87%;gap:12px}
+ .stream-shelf>:is(.stream-grid,.air-grid):has(>:only-child){grid-auto-columns:100%}
+ .stream-shelf>header h2{font-size:17px}
+ .stream-shelf{margin:6px 0 18px}
+}
+
+#live-view .discover-tools>.air-filter{width:auto;max-width:min(220px,100%);flex:0 1 auto;padding-right:36px}
+#live-view .stream-state:empty{display:none}

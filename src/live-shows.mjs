@@ -34,6 +34,8 @@ export const showSchema=`
  CREATE TABLE IF NOT EXISTS dinn_live_channel_follows (
   follower text NOT NULL, channel_id uuid REFERENCES dinn_live_channels(id), PRIMARY KEY(follower,channel_id)
  );
+ ALTER TABLE dinn_live_channel_follows ADD COLUMN IF NOT EXISTS followed_at bigint;
+ CREATE INDEX IF NOT EXISTS dinn_channel_recent ON dinn_live_channel_follows(channel_id,followed_at);
  CREATE TABLE IF NOT EXISTS dinn_show_follows (follower text NOT NULL, show_id uuid NOT NULL REFERENCES dinn_live_shows(id), PRIMARY KEY(follower,show_id));`;
 
 // A show's episodes and social links are ephemeral. Channel and payout records are independent.

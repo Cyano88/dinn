@@ -10,6 +10,28 @@ const time=at=>new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeSty
 const path=id=>'/live/shows/'+id;
 const url=new URL(location.href);
 const episode=url.searchParams.get('episode');
+export function streamShelf(title,row){
+ const shelf=node('section','','stream-shelf'),head=node('header'),heading=node('h2',title);
+ const prev=button('',()=>shift(-1)),next=button('',()=>shift(1));
+ const key=title.toLowerCase();
+ prev.setAttribute('aria-label','Previous '+key);next.setAttribute('aria-label','More '+key);
+ prev.append(icon('right'));next.append(icon('right'));
+ prev.hidden=next.hidden=true;
+ head.append(heading,prev,next);shelf.append(head,row);
+ function shift(direction){
+  const step=(row.children[1]?.offsetLeft-row.children[0]?.offsetLeft)||row.clientWidth;
+  row.scrollBy({left:direction*step*Math.max(1,Math.floor(row.clientWidth/step)),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+ }
+ function sync(){
+  prev.hidden=row.scrollLeft<2;
+  next.hidden=row.scrollWidth-row.clientWidth-row.scrollLeft<2;
+ }
+ const observer=new ResizeObserver(sync);observer.observe(row);
+ row.addEventListener('scroll',sync,{passive:true});
+ shelf.release=()=>observer.disconnect();
+ shelf.sync=sync;
+ return shelf;
+}
 export function programUI(root,community,getOwner,navigate,prepare,catalogue){
  const sections=node('div','','air-list'),filter=node('select','','air-filter');
  filter.setAttribute('aria-label','Category');
@@ -123,14 +145,14 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
   }
   return item;
  }
- async function read(signal){
+ async function read(signal,browse){
   const options={signal,cache:'no-store'};
   async function load(url){
    const r=await fetch(url,options);
    if(!r.ok)throw Error();
    return r.json();
   }
-  const [program,shared]=await Promise.all([load('/live/program').catch(()=>({unavailable:true})),
+  const [program,shared]=await Promise.all([load('/live/program'+(browse?'?'+new URLSearchParams(browse):'')).catch(()=>({unavailable:true})),
    /^[a-f0-9-]{36}$/.test(episode||'')?load(path(episode)+'/status').catch(()=>({missing:true})):null]);
   return {upcoming:[],recent:[],profiles:{},...program,shared};
  }
@@ -139,17 +161,46 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
   filter.replaceChildren(new Option('All categories',''),...options.map(v=>new Option(v,v)));
   if(options.length>1&&options.includes(selected))filter.value=selected;
   filter.hidden=options.length<2;
+  const offsets=new Map();
+  for(const old of sections.querySelectorAll('.stream-shelf')){
+   offsets.set(old.querySelector('h2').textContent,old.lastElementChild.scrollLeft);
+   old.release();
+  }
   sections.replaceChildren();
-  function group(title,items){
+  function group(title,items,past=false){
    if(!items.length)return;
    const row=node('div','','air-grid');row.append(...items);
-   sections.append(node('h2',title),row);
+   if(following){sections.append(node('h2',title),row);return}
+   const shelf=streamShelf(title,row);
+   if(past)shelf.dataset.past='';
+   sections.append(shelf);
+   row.scrollLeft=offsets.get(title)||0;
+   shelf.sync();
   }
   const shared=!following&&data.shared;
   if(shared?.missing)sections.append(node('p','This shared show is unavailable.'));
   if(shared?.event)group(shared.event.showName||'Episode',[card(shared.event,false,shared.watch,shared.active,shared.replay)]);
-  for(const [key,title] of [['upcoming','Upcoming shows'],['recent','Recent shows']]){
-   group(title,data[key].filter(e=>e.id!==shared?.event?.id).map(e=>card(e,key==='recent')));
+  const available=e=>e.id!==shared?.event?.id;
+  group('Upcoming',data.upcoming.filter(available).map(e=>card(e)));
+  const past=data.recent.filter(available);
+  const showPast=(title,items)=>group(title,items.map(e=>card(e,true)),true);
+  if(following)showPast('Recent shows',past);
+  else if(data.filtered)showPast('Past streams',past);
+  else{
+   const trending=past.filter(e=>e.trending);
+   const remaining=past.filter(e=>!e.trending);
+   showPast('Trending',trending);
+   const categories=new Map();
+   for(const e of remaining){
+    if(!categories.has(e.categoryName))categories.set(e.categoryName,[]);
+    categories.get(e.categoryName).push(e);
+   }
+   const recent=[];
+   for(const [category,items] of categories){
+    if(category&&items.length>1)showPast(category,items);
+    else recent.push(...items);
+   }
+   showPast('Recent',recent.sort((a,b)=>b.starts-a.starts));
   }
   if(data.unavailable)sections.append(node('p','Upcoming shows are unavailable right now.'));
   if(following)group('Channels you follow',(data.channels||[]).map(c=>{

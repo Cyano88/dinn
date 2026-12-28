@@ -94,8 +94,21 @@ test('one channel has several shows, seasonal numbering, private episodes and in
   assert.equal(publicPage.shows[0].title,'Pop the Balloon');
   assert.deepEqual(publicPage.shows[0].episodes.map(e=>[e.season,e.episode]),[[2,1],[1,2],[1,1]]);
   assert(!JSON.stringify(publicPage).includes('Private'));
+  assert.deepEqual(await store.topChannels('host'),[]);
+  assert.deepEqual((await store.topChannels('viewer')).map(c=>c.id),[channel.id]);
+  assert.deepEqual((await store.discover({query:'reunion'})).recent.map(e=>e.title),['Reunion']);
+  assert.deepEqual((await store.discover({query:'Private'})).upcoming,[]);
+  assert.deepEqual((await store.discover({query:'Channel'})).upcoming.map(e=>e.title).sort(),['Final','Meet everyone']);
   assert.equal(await store.followChannel('host',channel.id,true),false);
   assert(await store.followChannel('viewer',channel.id,true));
+  assert.deepEqual(await store.topChannels('viewer'),[]);
+  assert.equal((await store.discover()).recent[0].trending,false);
+  await store.followChannel('second',channel.id,true);
+  assert.equal((await store.discover()).recent[0].trending,true);
+  await db.query('UPDATE dinn_live_channel_follows SET followed_at=NULL WHERE follower=$1',['second']);
+  assert.equal((await store.discover()).recent[0].trending,false);
+  await store.followChannel('second',channel.id,false);
+  assert.equal((await store.topChannels('other')).find(c=>c.id===channel.id).followers,1);
   await db.query("INSERT INTO dinn_community_profiles VALUES('host','host_name','photo')");
   assert.deepEqual(await store.channelAudience('host'),{followers:1,profile:{handle:'host_name',avatar:'photo'}});
   assert.deepEqual(await store.channelAudience('viewer'),{});
@@ -109,6 +122,17 @@ test('one channel has several shows, seasonal numbering, private episodes and in
   assert.equal((await alerts()).alerts.length,0);
   await store.followChannel('viewer',channel.id,false);
   assert.deepEqual(await store.followedChannels('viewer'),[]);
+  const old=Date.now()-30*86400000;
+  await db.query(`INSERT INTO dinn_live_events(id,show_id,title,description,starts,listed,state,updated,season,episode)
+   SELECT gen_random_uuid(),$1,'Archive '||n,'',$2::bigint-n,true,'started',$2::bigint,3,n FROM generate_series(1,13) n`,[showId,old]);
+  const first=await store.discover({query:'@host_name'}),second=await store.discover({page:1});
+  assert.equal(first.more,true);
+  assert.equal(first.recent.length,12);
+  assert.equal(second.more,false);
+  assert.equal(second.recent.length,2);
+  assert.equal(new Set([...first.recent,...second.recent].map(e=>e.id)).size,14);
+  assert.equal((await store.discover({query:'Archive 13'})).recent.length,1);
+  assert.equal((await store.discover({query:'Archive 13',exclude:[second.recent.at(-1).id]})).recent.length,0);
  }finally{await db.close()}
 });
 

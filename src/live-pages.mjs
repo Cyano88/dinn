@@ -94,10 +94,17 @@ export async function calendarRoute({req,res,path,site,post,shows,replays,sessio
    return send(channelPage(channel,site,path),channel?200:404,'text/html; charset=utf-8');
   }
   if(!route){
-   const {upcoming,recent}=await store.program();
    const live=rooms.directory();
+   const params=new URL(req.url,site).searchParams;
+   const browse=params.get('browse')==='1';
+   const page=Number(params.get('page'));
+   if(browse&&(!Number.isSafeInteger(page)||page<0||page>10000000))return send({},400);
+   const {upcoming,recent,...extra}=browse?await store.discover({
+    query:params.get('q')||'',category:params.get('category')||'',page,
+    exclude:live.map(r=>r.eventId).filter(id=>/^[a-f0-9-]{36}$/.test(id))
+   }):await store.program();
    const profiles=await store.profiles(live.map(r=>r.showId));
-   return send({upcoming,recent:recent.filter(e=>!rooms.activeEvent(e.id)),profiles});
+   return send({...extra,upcoming,recent:recent.filter(e=>!rooms.activeEvent(e.id)),profiles});
   }
   const [,id,kind]=route;
   if(kind==='catalogue'){

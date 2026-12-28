@@ -7,7 +7,7 @@ function el(tag,text='',cls=''){
 function button(text,click,cls){
  const b=el('button',text,cls);b.type='button';b.onclick=click;return b;
 }
-export function followButton({id,scope,selected,name,community,valid,changed}){
+export function followButton({id,scope,selected,name,community,valid,changed,compact=false}){
  const action=button('',async()=>{
   if(!valid()||action.disabled)return;
   action.disabled=true;action.setAttribute('aria-busy','true');
@@ -21,7 +21,7 @@ export function followButton({id,scope,selected,name,community,valid,changed}){
   }finally{action.disabled=false;action.removeAttribute('aria-busy')}
  },'channel-follow');
  function label(){
-  action.textContent=selected?'Following':'Follow '+scope;
+  action.textContent=selected?'Following':compact?'Follow':'Follow '+scope;
   action.setAttribute('aria-label',(selected?'Unfollow ':'Follow ')+(name||scope));
   action.setAttribute('aria-pressed',String(selected));
  }
