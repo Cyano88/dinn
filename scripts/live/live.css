@@ -1091,7 +1091,8 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 #sceneControls:not([hidden]),#sceneControls [role=group]{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
 #sceneControls:not([hidden]){margin:10px 0}
 #sceneControls button{border:0;border-radius:20px;background:#eef3ef;color:#1c2b22;font-weight:600;font-size:12px;min-height:40px;padding:8px 12px;cursor:pointer}
-#sceneControls button[aria-pressed=true],#sceneControls #sceneHold{background:#1c2b22;color:white}
+#sceneControls button[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px #63816d}
+#sceneControls:not(.intro-edit) button:not([hidden]):enabled:hover{background:#dfeae2}
 #sceneControls button:disabled{opacity:.55;cursor:default}
 #sceneControls small:not(:empty){flex-basis:100%;font-size:12px;color:#496053}
 #sceneControls small:empty{display:none}
@@ -1123,9 +1124,9 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 
 /* Studio controls keep their labels when the scene changes. */
 #sceneControls{container:studio-controls / inline-size}
-#sceneControls [role=group]{flex-wrap:nowrap;gap:3px}
-#sceneControls:not(.intro-edit) :is([data-layout],#sceneMic,#sceneHold):not([hidden]){white-space:nowrap;margin:0;padding-inline:8px;gap:4px;min-height:44px}
-#sceneControls:not(.intro-edit) #sceneHold{margin-inline-start:auto}
+#sceneControls [role=group]{flex-wrap:nowrap;gap:5px}
+#sceneControls:not(.intro-edit) :where([data-layout],#sceneMic,#sceneHold):not([hidden]){white-space:nowrap;margin:0;padding:8px;gap:5px;min-height:44px;border-radius:999px;background:#eef3ef;color:#1c2b22;font:600 12px/1.25 Jakarta,sans-serif}
+#sceneControls:not(.intro-edit){justify-content:center}
 #sceneControls :is(#scenePosition,#sceneTab){order:1}
 #sceneControls:not(.intro-edit) small{order:2}
 @container studio-controls (width < 610px){
@@ -1137,7 +1138,7 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 @container studio-controls (width < 380px){
  #sceneControls:not(.intro-edit):has(#sceneMic:not([hidden])) #sceneHold:not([hidden]){font-size:0;gap:0;width:44px;min-height:44px}
 }
-#sceneControls [data-layout]:not([aria-pressed=true]){background:transparent}
+
 #sceneControls.intro-edit>[role=group],#sceneControls.intro-edit>:is(#sceneTab,#scenePosition){display:none}
 #sceneControls.intro-edit #sceneHold{background:transparent;color:#495e50;margin-left:auto;order:4}
 #sceneControls.intro-edit #sceneStatus,#sceneControls.intro-edit #sceneError{order:5;text-transform:none;letter-spacing:normal;font:500 12px/1.4 Jakarta,sans-serif}
