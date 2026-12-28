@@ -51,7 +51,7 @@ export function mountRobinhoodWallet({api,giftRequest,openFeeGift,shareGift,getS
    rows.set(id,{hash:id,at:prior?.at||action.archivedAt||null,label,detail:action.detail||prior?.detail||[action.review.amount,action.review.asset?.symbol].filter(Boolean).join(' '),status:['verified','confirmed'].includes(action.state)?'Confirmed':['reverted','rejected'].includes(action.state)?'Failed':prior?.status||'Submitted'});
   }
   status.removeAttribute('aria-label');status.textContent=failed?(rows.size?'Showing saved transactions.':'Recent transactions could not load.'):rows.size?'':'No recent transactions.';
-  status.hidden=!status.textContent;
+  status.classList.toggle('collection-empty',!failed&&!rows.size);status.hidden=!status.textContent;
   const list=node('ul');list.className='wallet-history';
   const pager=node('nav'),prev=node('button'),next=node('button'),pageNumber=node('span');
   pager.className='launch-pager wallet-history-pager';pager.setAttribute('aria-label','Transaction pages');

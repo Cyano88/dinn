@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {encodeAbiParameters,encodeEventTopics,parseAbi,zeroHash,toHex} from 'viem';
-import {rewards,rewardSchema} from '../../src/live-reward-records.mjs';
+import {attachEpisodeRewards,rewards,rewardSchema} from '../../src/live-reward-records.mjs';
 import {showSchema} from '../../src/live-shows.mjs';
 import {manifests} from '../../campaigns/live-rewards/manifests.mjs';
 import {treeFor} from '../../campaigns/live-rewards/everyone.mjs';
@@ -45,8 +45,15 @@ test('only confirmed gifts reach their viewer, no chain calls per inbox refresh,
   const review=await service.collect(db,wallet,{batch});
   assert.equal(review.tx.to,vault);
   assert.deepEqual(await service.collect(db,wallet,{batch,hash}),{pending:true});
+  const episode={id:'a4be78c6-b372-4fb6-a143-c05576789be6'},other={id:'a4be78c6-b372-4fb6-a143-c05576789be7'};
+  await db.query("UPDATE dinn_live_manifests SET episode_id=$1,episode_asset='GOOGLc' WHERE nonce=$2",[episode.id,nonce]);
+  await attachEpisodeRewards(db,[episode,other]);
+  assert.equal(episode.rewards,undefined);
   paid=true;height++;
   assert.deepEqual(await service.collect(db,wallet,{batch}),{done:true});
+  await attachEpisodeRewards(db,[episode,other]);
+  assert.deepEqual(episode.rewards,[{symbol:'GOOGLc',amount:'0.00000012'}]);
+  assert.equal(other.rewards,undefined);
   assert.deepEqual(await service.inbox(db,wallet),[]);
  }finally{await db.close()}
 });

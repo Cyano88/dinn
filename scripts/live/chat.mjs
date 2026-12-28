@@ -101,7 +101,7 @@ export function roomChat(room,now,resolve=redeem,lookup=async()=>[]){
    if(v&&(m.creator||m.author===room.profile||mods.has(m.author)))return fail(403,'Only the host can do that.');
    if(!v&&!m.creator&&m.author!==room.profile&&data.op==='promote')mods.add(m.author);
    else if(!v&&data.op==='demote')mods.delete(m.author);
-   else if(data.op==='remove'){messages.splice(i,1);reads.delete(m.id)}
+   else if(data.op==='remove'){messages.splice(i,1);room.comments=Math.max(0,(room.comments||0)-1);reads.delete(m.id)}
    else if(!m.creator&&data.op==='mute')muted.set(m.author,{key:nonce(),handle:m.handle});
    else if(!m.creator&&data.op==='unmute')muted.delete(m.author);
    else return fail(400,'Choose a moderation action.');
@@ -144,7 +144,7 @@ export function roomChat(room,now,resolve=redeem,lookup=async()=>[]){
    targets.delete(person.id);
   }
   const m={id:nonce(),targets,author:person.id,handle:person.handle,avatar:person.avatar,creator:!v,founder:person.founder===true,at,text,reports:new Set()};
-  messages.push(m);
+  messages.push(m);room.comments=(room.comments||0)+1;
   if(messages.length>60)reads.delete(messages.shift().id);
   notify({message:view(m,false)});
   return reply(200);

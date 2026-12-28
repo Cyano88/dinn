@@ -52,7 +52,7 @@ const removeShows=`WITH target AS (
  DELETE FROM dinn_show_follows WHERE show_id IN (SELECT id FROM target)
 ) DELETE FROM dinn_live_shows WHERE id IN (SELECT id FROM target) RETURNING id`;
 
-export function showStore(database,now=Date.now){
+export function showStore(database,now=Date.now,attachRewards){
  let ready;
  async function db(){
   const sql=await database();
@@ -61,7 +61,7 @@ export function showStore(database,now=Date.now){
   return sql;
  }
  return {
-  ...calendar(db,now),
+  ...calendar(db,now,attachRewards),
   async twitchLink(owner){
    return (await (await db()).query('SELECT twitch_id AS id,sealed FROM dinn_twitch_links WHERE owner=$1',[owner])).rows[0];
   },

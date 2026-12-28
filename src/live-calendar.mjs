@@ -10,6 +10,7 @@ export const calendarSchema=`
  );
  ALTER TABLE dinn_live_shows ADD COLUMN IF NOT EXISTS synopsis text NOT NULL DEFAULT '';
  ALTER TABLE dinn_live_shows ADD COLUMN IF NOT EXISTS artwork bytea;
+ ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS engagement jsonb;
  ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS watch_key text;
  ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS live_until bigint;
  ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS live_login text;
@@ -35,7 +36,7 @@ const grace=900000;
 const bad=message=>{throw Object.assign(Error(message),{status:400})};
 const fields=`e.id,e.season,e.episode,e.title,e.description,e.starts,e.listed,e.state,e.revision,
  (e.cover IS NOT NULL OR s.artwork IS NOT NULL) AS cover,s.id AS "showId",s.title AS "showName",s.category,
- p.handle,p.avatar`;
+ e.engagement - 'participants' AS stats,p.handle,p.avatar`;
 const join=` FROM dinn_live_events e JOIN dinn_live_shows s ON s.id=e.show_id
  LEFT JOIN dinn_community_profiles p ON p.owner=s.owner `;
 function clean(row){
@@ -51,7 +52,11 @@ export async function image(value){
   return await input.rotate().resize(960,540).jpeg({quality:84}).toBuffer();
  }catch{bad('Choose a valid photo.')}
 }
-export function calendar(db,now=Date.now){
+export function calendar(db,now=Date.now,attachRewards){
+ async function recentStats(sql,rows){
+  if(attachRewards&&rows.length)await attachRewards(sql,rows);
+  return rows;
+ }
  return {
   async editShow(owner,{id,description,cover}){
    if(!valid(id)||typeof description!=='string'||description.length>320)bad('Check the show description.');
@@ -116,7 +121,7 @@ export function calendar(db,now=Date.now){
    const {rows}=await sql.query(`SELECT s.id,s.title,s.category,s.synopsis,s.artwork IS NOT NULL AS artwork,
     (SELECT count(*)::int FROM dinn_show_follows f WHERE f.show_id=s.id) AS followers,
     coalesce((SELECT json_agg(json_build_object('id',e.id,'title',e.title,'season',e.season,'episode',e.episode,
-     'starts',e.starts,'listed',e.listed,'state',e.state,'cover',(e.cover IS NOT NULL OR s.artwork IS NOT NULL),'customCover',e.cover IS NOT NULL,'description',e.description)
+     'stats',e.engagement - 'participants','starts',e.starts,'listed',e.listed,'state',e.state,'cover',(e.cover IS NOT NULL OR s.artwork IS NOT NULL),'customCover',e.cover IS NOT NULL,'description',e.description)
      ORDER BY e.season DESC,e.episode DESC) FROM dinn_live_events e WHERE e.show_id=s.id AND (NOT $2::boolean OR e.listed) AND e.state<>'cancelled'),'[]') AS episodes
     FROM dinn_live_shows s WHERE s.owner=$1 AND NOT archived ORDER BY s.last_live DESC,s.id`,[owner,publicOnly]);
    return rows.map(s=>({...s,categoryName:shows[s.category]?.category||'Other'}));
@@ -185,6 +190,7 @@ export function calendar(db,now=Date.now){
     ${match} AND e.state='started' AND NOT (e.id=ANY($3::uuid[]))
     ORDER BY ordinal,growth DESC,e.starts DESC,e.id LIMIT 13 OFFSET $4`,[...args,exclude,page*12,now()-7*86400000])).rows;
    const recent=rows.slice(0,12).map(({ordinal,growth,...row})=>({...clean(row),trending:Number(ordinal)===1&&Number(growth)>=2&&Number(row.starts)>=now()-7*86400000}));
+   await recentStats(sql,recent);
    return {recent,upcoming,categories,more:rows.length>12};
   },
   async program(){
@@ -192,6 +198,7 @@ export function calendar(db,now=Date.now){
    const read=async(condition,cutoff)=>(await sql.query('SELECT '+fields+join+'WHERE e.listed AND NOT s.archived AND '+condition,[cutoff])).rows.map(clean);
    const upcoming=await read("e.state='scheduled' AND e.starts>$1 ORDER BY e.starts",now()-grace);
    const recent=await read("e.state='started' AND e.updated>$1 ORDER BY e.updated DESC LIMIT 12",now()-7*86400000);
+   await recentStats(sql,recent);
    return {upcoming,recent};
   },
   async event(id){
@@ -214,6 +221,12 @@ export function calendar(db,now=Date.now){
   async waiting(key){
    return !!(await (await db()).query(`SELECT 1 FROM dinn_live_events e JOIN dinn_live_shows s ON s.id=e.show_id
     WHERE NOT s.archived AND e.watch_key=$1 AND e.state='started' AND e.live_until>$2`,[key,now()])).rows.length;
+  },
+  async engagement(owner,key,stats){
+   const sql=await db();
+   const where="dinn_live_shows s WHERE s.id=e.show_id AND s.owner=$1 AND e.watch_key=$2 AND e.state='started'";
+   if(!stats)return (await sql.query('SELECT e.engagement FROM dinn_live_events e,'+where,[owner,key])).rows[0]?.engagement;
+   await sql.query('UPDATE dinn_live_events e SET engagement=$3::jsonb FROM '+where,[owner,key,JSON.stringify(stats)]);
   },
   async closeLive(owner,key){
    await (await db()).query(`UPDATE dinn_live_events e SET live_until=NULL,watch_key=NULL,live_login=NULL

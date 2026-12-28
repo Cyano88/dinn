@@ -7,7 +7,7 @@ async function showReviews(visible){
  const slide=element('feed-slide'), controls=element('feed-controls'), status=element('feed-status');
  slide.hidden=controls.hidden=true;
  const skeleton=element('feed-skeleton');
- skeleton.hidden=false;status.classList.add('feed-sr-only');
+ skeleton.hidden=false;status.classList.remove('collection-empty');status.classList.add('feed-sr-only');
  status.textContent='Loading feedback';
  try{
   const response=await fetch('/api/feedback/feed',{signal:AbortSignal.timeout(10000)});
@@ -16,8 +16,8 @@ async function showReviews(visible){
   if(current!==generation)return;
   if(!Array.isArray(result.entries))throw Error();
   const entries=result.entries;
-  if(!entries.length){skeleton.hidden=true;status.classList.remove('feed-sr-only');status.textContent='Public reviews will appear here.';refreshTimer=setTimeout(()=>showReviews(true),30000);return;}
-  skeleton.hidden=true;status.textContent='';
+  if(!entries.length){status.classList.add("collection-empty");skeleton.hidden=true;status.classList.remove('feed-sr-only');status.textContent='Public reviews will appear here.';refreshTimer=setTimeout(()=>showReviews(true),30000);return;}
+  skeleton.hidden=true;status.classList.remove('collection-empty');status.textContent='';
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   listeners=new AbortController();
   const options={signal:listeners.signal};

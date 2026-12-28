@@ -20,7 +20,7 @@ function fixture(sql){
  const options={env,verifyDeployment:async(_,entry)=>assert.equal(entry.address,vault),approved:()=>({creator,address:vault,stock,verifier}),read:async()=>state,
   client:{getChainId:async()=>8453,call:async request=>{assert.equal(request.account,creator);assert.equal(request.to,vault)}},
   verifyCreator:async()=>creator};
- const context={owner,sql,channel:async()=>row,audience:()=>({session,list}),recheck:async()=>{}};
+ const context={owner,sql,channel:async()=>row,audience:()=>({session,list,eventId:'a4be78c6-b372-4fb6-a143-c05576789be6'}),recheck:async()=>{}};
  const service=liveFunding(options);
  const review=()=>service.run('gift-live-everyone',{percent:100},context);
  const fund=nonce=>service.run('gift-live-fund',{nonce},context);
@@ -37,6 +37,7 @@ test('fund everyone persists before signing, binds the whole list, serializes an
   const competing=await second.run('gift-live-everyone',{percent:100},f.context);
   const [tx,duplicate]=await Promise.all([f.fund(plan.nonce),assert.rejects(f.fund(plan.nonce))]);
   await assert.rejects(second.run('gift-live-fund',{nonce:competing.nonce},f.context),/already/);
+  assert.equal((await db.query('SELECT episode_id FROM dinn_live_manifests WHERE nonce=$1',[plan.nonce])).rows[0].episode_id,f.context.audience().eventId);
   assert.equal((await db.query('SELECT root FROM dinn_live_manifests WHERE nonce=$1',[plan.nonce])).rows[0].root,plan.root);
   const {args:[a]}=decodeFunctionData({abi:parseAbi(['function fundEveryone((bytes32 nonce,bytes32 bucket,bytes32 root,uint256 count,uint256 each,uint256 unlockAt,uint256 deadline),bytes)']),data:tx.data});
   assert.equal(a.count,25n);assert.equal(a.each,4n);assert.equal(a.root,plan.root);

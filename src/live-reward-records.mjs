@@ -187,3 +187,16 @@ export function rewards({client,approved=approvedReserve,launch,cacheRead=shared
  return {summary,inbox,collect,tick,snapshot};
 }
 export const liveRewards=rewards();
+
+ // Only indexed collections count. Funding a batch does not pay its recipients.
+export async function attachEpisodeRewards(sql,episodes){
+ const {rows}=await sql.query(`SELECT m.episode_id,m.episode_asset AS symbol,trim_scale(sum(f.amount::numeric))::text AS amount
+  FROM dinn_live_manifests m JOIN dinn_live_funded f USING(vault,nonce)
+  JOIN dinn_live_collections g USING(vault,nonce)
+  WHERE m.episode_id=ANY($1::uuid[]) AND m.wallets ? g.wallet
+  GROUP BY m.episode_id,m.episode_asset`,[episodes.map(e=>e.id)]);
+ for(const {episode_id,symbol,amount} of rows){
+  const episode=episodes.find(e=>e.id===episode_id);
+  if(episode)(episode.rewards??=[]).push({symbol,amount});
+ }
+}

@@ -1,4 +1,4 @@
-import {rewardSchema,liveRewards} from './live-reward-records.mjs';
+import {rewardSchema,liveRewards,attachEpisodeRewards} from './live-reward-records.mjs';
 import {hasLiveReserves} from './channel-reserve.mjs';
 import {showStore} from './live-shows.mjs';
 import {chatEnabled,chatPass} from './live-chat.mjs';
@@ -71,7 +71,7 @@ const fields=`p.id,p.handle,p.name,p.avatar,
  (select count(*)::int from dinn_community_follows f where f.target=p.id) as followers,
  (select count(*)::int from dinn_community_follows f where f.follower=p.id) as following,
  exists(select 1 from dinn_community_follows f where f.target=p.id and f.follower=$1) as followed`;
-export const creatorShows=showStore(database);
+export const creatorShows=showStore(database,Date.now,attachEpisodeRewards);
 export function startLiveRewards(){
  if(!process.env.DATABASE_URL||!hasLiveReserves&&!process.env.PILOT_CHANNEL_ID&&process.env.DINN_CHANNEL_VAULTS!=='1')return;
  async function cycle(){

@@ -138,6 +138,12 @@ export function liveFunding({env=process.env,approved=approvedReserve,read=liveR
    }
    if(identity!==prior.identity||total!==prior.total||state.decimals!==prior.decimals)throw changed();
    const tx=await service.prepare(prior.message);
+   if(!offline&&source.eventId){
+    const linked=await sql.query(`UPDATE dinn_live_manifests SET episode_id=$3,episode_asset=$4
+     WHERE vault=$1 AND nonce=$2 AND (episode_id IS NULL OR episode_id=$3) RETURNING nonce`,
+     [lower(vault),lower(message.nonce),source.eventId,symbol]);
+    if(!linked.rows.length)throw changed();
+   }
    client??=createPublicClient({transport:http(serverRpcUrl(8453,env),{retryCount:0,timeout:8000})});
    if(await client.getChainId()!==8453)throw changed();
    await client.call({account:creator,to:vault,data:tx.data,value:0n});

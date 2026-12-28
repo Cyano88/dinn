@@ -1092,3 +1092,5 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
  #studio .channelName .channelMeta{gap:6px}
  #studio .channelName .channelMeta>span{font-size:12px}
 }
+
+.topicEmpty{grid-column:1/-1;text-align:center;width:100%}

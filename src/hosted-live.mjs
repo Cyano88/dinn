@@ -32,6 +32,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
  const waiting=new Map();
  const recovery={
   interrupted:async(...args)=>(await shows()).interrupted?.(...args),
+  engagement:async(...args)=>(await shows()).engagement?.(...args),
   closeLive:async(...args)=>(await shows()).closeLive?.(...args),
   resumeLive:async(...args)=>(await shows()).resumeLive?.(...args),
   waiting:async key=>{
@@ -293,7 +294,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
    const audience=()=>{
     const active=rooms.audienceFor(context.owner);
     if(!active?.session.funding)throw Object.assign(Error('Channel gifts are unavailable.'),{status:409});
-    return {session:active.session,list:members.audience(active.session,active.keys)};
+    return {session:active.session,eventId:active.eventId,list:members.audience(active.session,active.keys)};
    };
    return funding.run(action,data,{owner:context.owner,sql:context.sql,audience,
     group:async(scope,fresh)=>{

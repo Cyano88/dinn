@@ -74,7 +74,7 @@ test('one channel has several shows, seasonal numbering, private episodes and in
   const base={action:'create',showCover,starts:Date.now()+3600000,category:0,listed:true,title:'Meet everyone',showName:'Pop the Balloon'};
   const {showId}=await store.schedule('host',base);
   await store.schedule('host',{...base,showId,title:'Final'});
-  await store.startEvent('host',{showId,title:'Reunion',season:2,listed:true,streamId:'451',broadcaster:'20'});
+  await store.startEvent('host',{watch:{key:'live-key',until:Date.now()+60000,channel:'host'},showId,title:'Reunion',season:2,listed:true,streamId:'451',broadcaster:'20'});
   await store.schedule('host',{...base,season:2,showId,title:'Private',listed:false});
   await assert.rejects(store.schedule('host',{...base,showId,season:4}));
   const privateShow=await store.schedule('host',{...base,showName:'Secret',listed:false});
@@ -85,7 +85,15 @@ test('one channel has several shows, seasonal numbering, private episodes and in
   assert.equal(all.find(s=>s.id===showId).episodes.length,4);
   assert.equal(await store.editShow('other',{id:showId,description:'Changed'}),false);
   assert(await store.editShow('host',{id:showId,description:'Weekly show'}));
+  const engagement={peak:16,likes:1,comments:102,participants:['private-key']};
+  await store.engagement('host','live-key',engagement);
+  await store.engagement('other','live-key',{peak:42});
+  assert.deepEqual(await store.engagement('host','live-key'),engagement);
+  await store.closeLive('host','live-key');
+  const discovery=await store.discover({query:'reunion'});
+  assert.deepEqual(discovery.recent[0].stats,{peak:16,likes:1,comments:102});
   const publicPage=await store.publicCatalogue(showId);
+  assert(!JSON.stringify(publicPage).includes('private-key'));
   assert.deepEqual(await store.publicCatalogue(channel.id,true),publicPage);
   assert.equal(await store.publicCatalogue(privateShow.showId,true),null);
   assert(!JSON.stringify(publicPage).includes('Secret'));

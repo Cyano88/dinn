@@ -12,3 +12,7 @@ CREATE TABLE IF NOT EXISTS dinn_live_funding_locks (
  vault text PRIMARY KEY, nonce text NOT NULL, deadline bigint NOT NULL
 );
 REVOKE ALL ON dinn_live_funding_locks FROM PUBLIC;
+
+ ALTER TABLE dinn_live_manifests ADD COLUMN IF NOT EXISTS episode_id uuid;
+ ALTER TABLE dinn_live_manifests ADD COLUMN IF NOT EXISTS episode_asset text;
+ CREATE INDEX IF NOT EXISTS dinn_manifest_episode ON dinn_live_manifests(episode_id) WHERE episode_id IS NOT NULL;

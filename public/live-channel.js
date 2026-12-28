@@ -139,7 +139,7 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
    for(const show of data.shows)section(show.title,episodes.filter(e=>e.show===show),show);
   }else section('Replays',replays);
   if(tab==='Live'&&!live.length&&!upcoming.length&&!manage?.resume)body.prepend(el('p','No live or upcoming streams.','channel-empty-live'));
-  else if(!body.children.length)body.append(el('p',tab==='Live'?'No live or upcoming streams.':tab==='Replays'?'No replays yet.':'No episodes yet.'));
+  else if(!body.children.length)body.append(el('p',tab==='Live'?'No live or upcoming streams.':tab==='Replays'?'No replays yet.':'No episodes yet.','collection-empty'));
  }
  const titles=['Home','Shows','Live','Replays'];
  const selected=manage?.tab||initialTab;

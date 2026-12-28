@@ -158,7 +158,7 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
    try{
     const data=await giftRequest('launch-'+kind,{token:item.token,offset});if(current!==turn)return;content.replaceChildren();
     if(kind==='holders'&&data.total!=null)content.append(node('p','',data.rows.length+' shown \u00b7 '+data.total+' reported holders'));
-    if(!data.rows.length)content.append(node('p','',kind==='followers'?'No launch followers yet.':'No holder balances returned.'));
+    if(!data.rows.length)content.append(node('p','collection-empty',kind==='followers'?'No launch followers yet.':'No holder balances returned.'));
     for(const row of data.rows){
      const a=node('a','launch-audience-row',kind==='holders'?row.address.slice(0,6)+ '\u2026' +row.address.slice(-4):'@'+row.handle);
      a.href=kind==='holders'?'https://basescan.org/address/'+row.address:'https://x.com/'+encodeURIComponent(row.handle);a.target='_blank';a.rel='noopener noreferrer';

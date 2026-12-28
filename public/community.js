@@ -102,7 +102,7 @@ export function mountCommunity(root,getOwner,onLocation){
  async function load(){
   displayRooms();
   onLocation({tab,offset,selected:own?null:selected,own,query:search.value});
-  const id=++run;clearTimeout(timer);notice.textContent='';pages.hidden=true;
+  const id=++run;clearTimeout(timer);notice.classList.remove('collection-empty');notice.textContent='';pages.hidden=true;
   const detail=own||!!selected;
   links.hidden=true;root.querySelector('[data-back]').hidden=!detail;tabs.hidden=detail;search.hidden=detail;
   for(const btn of tabs.children)btn.setAttribute('aria-pressed',String(btn.dataset.tab===tab));
@@ -132,6 +132,7 @@ export function mountCommunity(root,getOwner,onLocation){
    else{
     if(offset&&!r.profiles.length){offset=tab==='discover'?Math.max(0,(Math.ceil(r.total/10)-1)*10):0;return load();}
     for(const p of r.profiles)results.append(profileRow(p,false));
+    notice.classList.toggle('collection-empty',!r.profiles.length);
     if(!r.profiles.length)notice.textContent=search.value?'No matching profiles.':tab==='following'?'People you follow will appear here.':'Public profiles will appear here.';
     pages.hidden=!offset&&!r.more;pages.children[0].disabled=!offset;pages.lastElementChild.disabled=!r.more;
     find('[data-page-number]').textContent=tab==='discover'?(1+Math.floor(offset/10))+' of '+Math.ceil(r.total/10):'Page '+(1+Math.floor(offset/20));

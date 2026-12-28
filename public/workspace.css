@@ -1006,7 +1006,7 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 }
 @media(prefers-reduced-motion:reduce){#live-view .waiting::after{display:none}.studio-loading{animation:none;opacity:1}}
 
-.archived-shows .archive-empty{display:block;padding:10px 0 18px;font-size:13px;color:#56635a}
+.archived-shows .archive-empty,.workspace .collection-empty,.collection-empty{box-sizing:border-box;grid-column:1/-1;align-self:center;width:100%;text-align:center;margin:0;padding:clamp(32px,7vh,76px) 0;font-size:13px;color:#56635a}
 
 .sidebar nav>.stream-tabs{flex:none;display:grid;gap:2px;margin:0 0 4px 31px}
 .sidebar nav>.stream-tabs button{display:flex;align-items:center;background:transparent;border:0;border-radius:9px;padding:8px 10px;min-height:36px;text-align:left;font:inherit;font-size:13px;font-weight:500;color:#55635b;cursor:pointer}
@@ -1426,3 +1426,8 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .top-channels:has(.top-channels-heading>button:only-child){max-width:none;margin:0}
 .top-channels-heading:has(>button:only-child){justify-content:center;min-height:clamp(128px,30vh,290px)}
 .top-channels-heading>button:only-child{background:#1c2b22;color:white;border-radius:24px;padding-inline:18px}
+
+.broadcast-card .episode-stats{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin-top:5px;font-variant-numeric:tabular-nums;color:#53655a}
+.broadcast-card .episode-stats span{display:inline-flex;align-items:center;gap:5px;font-size:12px;line-height:18px;color:inherit}
+.broadcast-card .episode-stats .rail-glyph{display:block;width:15px;height:15px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round}
+.broadcast-card .episode-stats .episode-reward{color:#17633c;overflow-wrap:anywhere}

@@ -312,6 +312,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
     }
     update();
     if(r.more){const next=make('button','Show more');next.type='button';next.className='subtle';next.onclick=()=>{next.remove();load(offset+r.profiles.length);};list.append(next);}
+    list.classList.toggle('collection-empty',!list.children.length);
     if(!list.children.length)list.append(make('p',q?'No matching members.':'Search by @handle to find a recipient.'));
    }catch(e){if(id===searchRun)list.textContent=e.message;}
   }

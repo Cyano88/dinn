@@ -59,6 +59,7 @@ export function mountSwapChoices({doc,from,out,core,load,balance,held}){
     const row=button();row.className='swap-asset-option';row.append(identity(token),' Use Base contract');
     row.onclick=()=>{catalog.set(query,token);select.add(new Option(token.symbol,query));select.value=query;select.dispatchEvent(new Event('change',{bubbles:true}));selected();close();trigger.focus();};list.append(row);
    }
+   list.classList.toggle("collection-empty",!list.childElementCount);
    if(!list.childElementCount)list.textContent='No matching assets.';
   }
   function close(){panel.hidden=true;trigger.setAttribute('aria-expanded','false');}

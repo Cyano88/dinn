@@ -1,5 +1,8 @@
 // Heroicons 2.2.0 outline, Tailwind Labs (MIT). See HEROICONS-LICENSE.txt.
 const paths={
+ "peak":["M2 12Q12 -3 22 12Q12 27 2 12Z","M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"],
+ "likes":["M12 21 3.5 12.5C-2 5.5 7 0 12 6.5 17 0 26 5.5 20.5 12.5Z"],
+ "comments":["M21 14a4 4 0 0 1-4 4h-6l-6 4v-4a4 4 0 0 1-3-4V7a4 4 0 0 1 4-4h11a4 4 0 0 1 4 4Z"],
  "reminder":["M18 8a6 6 0 1 0-12 0c0 5-2 6-3 8q9 3 18 0c-1-2-3-3-3-8M9 20a3 3 0 0 0 6 0"],
  "share":["M12 16V3m-4 4 4-4 4 4M5 10H4a1 1 0 0 0-1 1v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a1 1 0 0 0-1-1h-1"],
  "done":["M5 12l4 4L19 6"],
