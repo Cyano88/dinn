@@ -52,6 +52,8 @@ const WS=require('ws');
   });
   await page.waitForFunction(()=>document.getElementById('localPreview').videoWidth>0,null,{timeout:8000});
   assert.equal(starts,0);
+  assert.deepEqual(await page.locator('#sceneControls [data-layout]:visible').evaluateAll(nodes=>nodes.map(n=>n.dataset.layout)),['camera','screen','both']);
+  assert.equal(await page.locator('#guestGuide,#chooseGuest').count(),0);
   const waitForInput=()=>page.waitForFunction(()=>Number(document.querySelector('#sceneMic').dataset.level)>0);
   await waitForInput();
   await page.evaluate(()=>{
