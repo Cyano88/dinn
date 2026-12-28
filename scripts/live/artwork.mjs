@@ -71,6 +71,11 @@ export function artworkField(root,{title,source='',required=false,automatic=fals
   if(!info.title?.trim())throw Error('Enter a title first.');
   const response=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'generate-thumbnail',...info}),signal:AbortSignal.timeout(210000)});
   const result=await response.json();
+  if(response.ok&&result.fallback==='title'){
+   if(value)throw Error('AI is busy. Your cover is unchanged.');
+   await document.fonts.ready;
+   return coverPattern(info.series||info.title);
+  }
   if(!response.ok||!result.image)throw Error(result.error||'Image unavailable. Try uploading one.');
   const image=new Image();image.src=result.image;
   await Promise.all([image.decode(),document.fonts.ready]);
@@ -95,7 +100,7 @@ export function artworkField(root,{title,source='',required=false,automatic=fals
   choose.disabled=generate.disabled=busy;generate.textContent=busy?'Preparing\u2026':'Generate with Dinn';
   reset.hidden=!value&&!busy;preview.hidden=!(value||source||fallback);
   if(value||source||fallback)preview.src=value||source||fallback;else preview.removeAttribute('src');
-  note.textContent=busy?'':value?'':automatic?'':required&&!source?'Required before publishing \u00b7 16:9':title==='Show cover'?'':source?'Using the show cover':'Uses the show cover unless you choose another image.';
+  note.textContent=busy?'':background instanceof HTMLCanvasElement?'Title design \u00b7 AI unavailable':value?'':automatic?'':required&&!source?'Required before publishing \u00b7 16:9':title==='Show cover'?'':source?'Using the show cover':'Uses the show cover unless you choose another image.';
   root.classList.toggle("art-selected",!!value);root.setAttribute('aria-busy',String(busy));
  }
  async function prepare(work,generating=false){

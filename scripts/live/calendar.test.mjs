@@ -213,10 +213,11 @@ test('Studio retries explicit provider rejection once and releases the reservati
  try{
   await db.exec('CREATE TABLE dinn_logo_usage(owner text,day date,attempts int,PRIMARY KEY(owner,day))');
   const env={DINN_LOGOS_ENABLED:'true',OG_IMAGE_API_KEY:'fixture',DINN_LOGO_DAILY_LIMIT:'1'};
-  const run=fetcher=>createThumbnail('a',{title:'Weekly'},{env,db,fetcher,sleep:async()=>{}});
+  const run=fetcher=>createThumbnail('a',{title:'Weekly'},{env,db,
+   fetcher:(url,opts)=>String(url).endsWith('/models')?Response.json({data:[]}):fetcher(url,opts),sleep:async()=>{}});
   const busy=()=>Response.json({error:{message:'Upstream provider request failed, please retry.'}},{status:502});
   let calls=0;
-  await assert.rejects(run(async()=>{calls++;return busy()}),/busy/);
+  assert.deepEqual(await run(async()=>{calls++;return busy()}),{fallback:'title'});
   assert.equal(calls,2);
   assert.equal((await db.query('SELECT attempts FROM dinn_logo_usage')).rows[0].attempts,0);
   let submitted=0,polled=0;
