@@ -662,7 +662,7 @@ if(host){
   }catch(e){
    if($('settings').broadcast?.active)$('settings').broadcast.stop();
    starting(false);
-   studioMessage($('status'),['Broadcast','Twitch did not','A broadcast','Preview again','Connect your Dinn','Reconnect Twitch','Wait for the image','Add a show cover','Schedule changed','Connect Twitch','End your previous','Start streaming','Twitch could','Choose an existing','Could not save','Creator fees unavailable'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.',true);
+   studioMessage($('status'),['Use or discard','Wait for the scene','Broadcast','Twitch did not','A broadcast','Preview again','Connect your Dinn','Reconnect Twitch','Wait for the image','Add a show cover','Schedule changed','Connect Twitch','End your previous','Start streaming','Twitch could','Choose an existing','Could not save','Creator fees unavailable'].some(t=>e.message.startsWith(t))?e.message:'Could not go live. Check your stream details and try again.',true);
   }
 
  });

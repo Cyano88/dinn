@@ -47,7 +47,7 @@ export async function calendarRoute({req,res,path,site,post,videos,shows,replays
    if(!post)return send({events:await store.mine(session.owner),archived:await store.archivedShows(session.owner),serverNow:now()});
    const data=await body(req);
    if(!data||typeof data!=='object'||data.token||data.launch)return send({error:'Check your show details.'},400);
-   if(videos&&['scene-estimate','scene-create','scene-read'].includes(data.action)){
+   if(videos&&['scene-generate','scene-read'].includes(data.action)){
     if(rooms.current(session.owner)||rooms.starting(session.owner))return send({error:'Prepare scenes before going live.'},409);
     return videos(session.owner,data,(...args)=>session.until>now()?send(...args):send({error:'Session expired.'},403));
    }

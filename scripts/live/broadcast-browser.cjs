@@ -41,6 +41,7 @@ const WS=require('ws');
   await page.evaluate(async()=>{
    const {mountBroadcast}=await import('/broadcast.mjs');
    document.querySelector('#studio').hidden=false;
+   document.querySelector('#sceneMovie').hidden=false;
    window.media=mountBroadcast(document.querySelector('form#settings'),()=>{},()=>{});
    media.sync({login:'demo',status:'offline',roomStatus:true,broadcast:true});
    document.getElementById('previewCamera').click();
@@ -53,6 +54,26 @@ const WS=require('ws');
   await page.route('**/live/studio/schedule',route=>route.fulfill({json:{fallback:'title'}}));
   await page.click('#sceneGenerate');
   await page.waitForFunction(()=>document.querySelector('#sceneStatus').textContent.includes('unavailable'));
+  const clip=execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=green:s=160x160:d=1','-c:v','libx264','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1']);
+  let requests=0;
+  await page.route('**/live/studio/schedule',async route=>{
+   const data=route.request().postDataJSON();
+   assert.equal(data.action,'scene-generate');
+   assert.equal(data.estimate,undefined);
+   requests++;
+   await route.fulfill({contentType:'video/mp4',body:clip});
+  });
+  for(const choice of ['Discard','Use animation']){
+   await page.getByRole('button',{name:'Generate with Dinn',exact:true}).click();
+   await page.waitForSelector('#discardClip:visible');
+   assert.doesNotMatch(await page.innerText('#sceneControls'),/0G|credits|estimate/i);
+   await assert.rejects(page.evaluate(()=>window.media.start({channel:'demo'})),/Use or discard/);
+   assert.equal(starts,0);
+   await page.getByRole('button',{name:choice,exact:true}).click();
+   await page.waitForSelector('#discardClip',{state:'hidden'});
+  }
+  assert.equal(requests,2);
+  console.log('Single-click generation, discard, approval and recording guard passed');
   await page.waitForTimeout(250);
   await page.locator('#localPreview').evaluate(v=>v.style.width='720px');
   await page.locator('#localPreview').screenshot({path:'output/intro.png'});

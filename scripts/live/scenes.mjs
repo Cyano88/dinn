@@ -10,7 +10,7 @@ export function createScenes(form,changed){
  const sources={},controls=$('sceneControls');
  let layout='camera',hold='',closed=false,armed=false,until=0,sceneStart=0;
  let micOn=true,tabOn=false,position=3,art,request,revision=0,timer;
- let show,clip,candidate,estimate;
+ let show,clip,candidate,connecting=false;
  const allowed=!$('sceneMovie').hidden;
  function releaseClip(v){
   if(v){v.pause();URL.revokeObjectURL(v.src);v.removeAttribute('src');v.load()}
@@ -41,13 +41,15 @@ export function createScenes(form,changed){
   $('sceneMic').hidden=!!hold;
   $('sceneMic').textContent=micOn?'Mute mic':'Unmute mic';
   $('sceneHold').textContent=hold?(armed?(hold==='intro'?'Start presenting':'Resume stream'):'Cancel intro'):(armed?'Take a break':'Start with countdown');
-  $('sceneHold').disabled=!!hold&&armed&&!ready();
-  $('sceneGenerate').hidden=armed||!hold;
-  $('sceneMovie').hidden=!allowed||armed||!hold;
+  $('sceneHold').disabled=connecting||!!candidate||!!hold&&armed&&!ready();
+  $('discardClip').hidden=!candidate;
+  $('sceneMovie').hidden=!allowed||connecting||armed||!hold||!!clip;
   $('sceneClear').hidden=armed||!hold||!(art||clip);
-  $('sceneGenerate').hidden=armed||!hold||!!clip;
+  $('sceneGenerate').hidden=connecting||armed||!hold||!!clip||!!candidate;
+  if(candidate){if(hold)candidate.play().catch(()=>{});else candidate.pause()}
   if(hold&&clip)clip.play().catch(()=>{});else clip?.pause();
   $('sceneStatus').textContent=hold?(armed?(ready()?'Camera and audio off':'Choose a source to resume'):'1 min intro · Start presenting when ready'):'';
+  if(candidate&&hold)$('sceneStatus').textContent='Private preview';
   changed();
  }
  function ready(){return !!sources.mic&&(layout==='screen'||!!sources.camera)&&(layout==='camera'||!!sources.screen)}
@@ -136,59 +138,46 @@ export function createScenes(form,changed){
  $('sceneTab').onclick=()=>{tabOn=!tabOn;sync()};
  $('scenePosition').onclick=()=>{position=(position+1)%4;paint()};
  $('sceneClear').onclick=()=>{art=null;releaseClip(clip);clip=null;sync()};
+ $('discardClip').onclick=()=>{
+  releaseClip(candidate);candidate=null;$('generateClip').textContent='Generate with Dinn';sync();paint();
+ };
  $('generateClip').onclick=async()=>{
-  if(armed||request||!allowed)return;
+  if(armed||connecting||request||!allowed||!hold)return;
   const button=$('generateClip');
   if(candidate){
    releaseClip(clip);clip=candidate;candidate=null;
-   button.textContent='Animate with 0G';sync();return;
+   button.textContent='Generate with Dinn';sync();return;
   }
-  if(!estimate){
-   request=new AbortController();button.disabled=true;button.textContent='Estimating...';
-   try{
-    const response=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'scene-estimate'}),signal:AbortSignal.any([request.signal,AbortSignal.timeout(12000)])});
-    const data=await response.json();
-    if(closed||armed)return;
-    if(!response.ok||!data.estimate)throw Error(data.error);
-    estimate=data.estimate;
-    button.textContent='Generate 5s ~ '+estimate+' 0G';
-    $('sceneStatus').textContent='Estimated credits. Actual usage varies.';
-   }catch{
-    if(!closed&&!armed){
-     button.textContent='Animate with 0G';
-     $('sceneStatus').textContent='Could not get a video estimate. Try again later.';
-    }
-   }finally{request=null;if(!closed)button.disabled=false}
-   return;
-  }
-  const approved=estimate;estimate=null;
-  button.disabled=true;button.textContent='Animating...';
+  button.disabled=true;button.textContent='Generating animation...';
+  $('sceneGenerate').disabled=true;
+  $('sceneError').textContent='';
   request=new AbortController();
   const signal=AbortSignal.any([request.signal,AbortSignal.timeout(300000)]);
   try{
-   let action='scene-create';
+   let action='scene-generate';
    while(!signal.aborted){
-    const r=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...info(),action,estimate:approved}),signal});
+    const r=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...info(),action}),signal});
     if(r.status===202){action='scene-read';await new Promise(resolve=>setTimeout(resolve,5500));continue}
+    if(r.status===429)throw Error('cooldown');
     if(!r.ok||!r.headers.get('content-type')?.startsWith('video/mp4'))throw Error();
     const blob=await r.blob();signal.throwIfAborted();
     const v=document.createElement('video');
     v.loop=v.playsInline=v.muted=true;v.src=URL.createObjectURL(blob);
     try{await v.play();signal.throwIfAborted()}catch(e){releaseClip(v);throw e}
-    candidate=v;button.textContent='Use animation';
-    $('sceneStatus').textContent='Private preview. Select Use animation to include it.';
+    candidate=v;button.textContent='Use animation';if(!hold)hold='intro';
+    sync();
     break;
    }
    signal.throwIfAborted();
   }catch{
    if(!closed&&!armed)$('sceneStatus').textContent='Video unavailable. Your current scene is unchanged.';
-   if(!closed)button.textContent='Animate with 0G';
-  }finally{request=null;if(!closed)button.disabled=false}
+   if(!closed)button.textContent='Generate with Dinn';
+  }finally{request=null;if(!closed){button.disabled=false;$('sceneGenerate').disabled=false}}
  };
  $('sceneGenerate').onclick=async()=>{
   const button=$('sceneGenerate');
-  if(request||armed)return;
-  request=new AbortController();button.disabled=true;button.textContent='Designing set…';
+  if(request||armed||connecting)return;
+  $('generateClip').disabled=true;request=new AbortController();button.disabled=true;button.textContent='Designing set…';
   try{
    const res=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({...info(),action:'generate-thumbnail',scene:true}),signal:AbortSignal.any([request.signal,AbortSignal.timeout(210000)])});
@@ -197,7 +186,7 @@ export function createScenes(form,changed){
    const image=new Image();image.src=result.image;await image.decode();
    if(!armed&&!closed){art=image;sync()}
   }catch{if(!closed&&!armed)$('sceneStatus').textContent='Custom set unavailable. Your animated scene is ready.'}
-  finally{request=null;if(!closed){button.disabled=false;button.textContent='Generate set with Dinn'}}
+  finally{request=null;if(!closed){button.disabled=false;$('generateClip').disabled=false;button.textContent='Design background'}}
  };
  const stream=canvas.captureStream(30);
  stream.addTrack(out.stream.getAudioTracks()[0]);
@@ -207,8 +196,14 @@ export function createScenes(form,changed){
  timer.postMessage(1);
  return {stream,prepare,ready,get layout(){return layout},get holding(){return !!hold},
   device:key=>sources[key]?.stream.getTracks()[0].getSettings().deviceId,
+  beforeRecording(){
+   // No candidate frame may reach MediaRecorder, including during Twitch startup.
+   if(candidate)throw Error('Use or discard the animation before going live.');
+   if(request)throw Error('Wait for the scene to finish generating.');
+   connecting=true;sync();paint();
+  },
   arm(){
-   request?.abort();releaseClip(candidate);candidate=null;show=info();armed=true;
+   request?.abort();releaseClip(candidate);candidate=null;show=info();armed=true;connecting=false;
    $('video').after(controls);
    pause(hold);
   },
@@ -216,8 +211,8 @@ export function createScenes(form,changed){
    closed=true;releaseClip(clip);releaseClip(candidate);revision++;request?.abort();timer.terminate();
    for(const key of Object.keys(sources))release(key);
    clear(stream);void audio.close();
-   $('sceneMovie').hidden=!allowed;$('generateClip').disabled=false;$('generateClip').textContent='Animate with 0G';
+   $('sceneMovie').hidden=!allowed;$('generateClip').disabled=false;$('generateClip').textContent='Generate with Dinn';
    controls.hidden=true;$('localPreview').after(controls);
-   $('sceneGenerate').disabled=false;$('sceneGenerate').textContent='Generate set with Dinn';
+   $('sceneGenerate').disabled=false;$('sceneGenerate').textContent='Design background';
   }};
 }

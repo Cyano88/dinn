@@ -104,6 +104,7 @@ export function mountBroadcast(form,refresh,authorize){
    if(!stream)return;
    if(stream.getTracks().some(t=>t.readyState!=='live'))throw Error('Preview again before going live.');
    if(session||opening||!mixer.ready()||!state.broadcast||state.status!=='offline')throw Error('Preview again before going live.');
+   mixer.beforeRecording();
    note.textContent='Connecting to Twitch. Keep Studio open.';
    return new Promise((resolve,reject)=>{
     const {width,height}=stream.getVideoTracks()[0].getSettings();
