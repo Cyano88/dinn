@@ -1066,8 +1066,11 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 #streamArtwork .art-field small{text-transform:none;letter-spacing:normal;font-weight:500}
 #settings:not([data-recovery]):not([data-busy=true]):has(#connect[data-linked=false]:not([hidden])) .studioActions:has(#startRoom:disabled){display:none}
 #settings #connection:has(#connect[data-linked=false]:not([hidden])) #identity:not([data-live=true]){font-size:13px}
-#settings #connection #connect[data-linked=false],#broadcastTools #previewCamera{background:#1c2b22;color:#fff;border-radius:24px;padding:10px 18px;font-weight:600}
-#settings #connection #connect[data-linked=false]:hover,#broadcastTools #previewCamera:hover{background:#314938;color:#fff}
+#settings #connection #connect[data-linked=false],#broadcastTools #previewCamera,
+#sceneControls:not(.intro-edit) button[data-layout][aria-pressed=true]:not([hidden]){background:#1c2b22;color:#fff;border-radius:24px;font-weight:600}
+#settings #connection #connect[data-linked=false],#broadcastTools #previewCamera{padding:10px 18px}
+#settings #connection #connect[data-linked=false]:hover,#broadcastTools #previewCamera:hover,
+#sceneControls:not(.intro-edit) button[data-layout][aria-pressed=true]:not([hidden]):hover{background:#314938;color:#fff}
 
 #studio .channelTop:empty,#settings:has(>.channelName) .studio-title{display:none}
 #studio #settings>.channelName{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;margin:0 0 15px}
@@ -1091,7 +1094,7 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 #sceneControls:not([hidden]),#sceneControls [role=group]{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
 #sceneControls:not([hidden]){margin:10px 0}
 #sceneControls button{border:0;border-radius:20px;background:#eef3ef;color:#1c2b22;font-weight:600;font-size:12px;min-height:40px;padding:8px 12px;cursor:pointer}
-#sceneControls:not(.intro-edit) button[data-layout][aria-pressed=true]:not([hidden]){background:#1c3326;color:white}
+
 #sceneControls button:focus:not(:focus-visible){outline:none}
 #sceneControls:not(.intro-edit) button:not([hidden]):enabled:hover{background:#dfeae2}
 #sceneControls button:disabled{opacity:.55;cursor:default}
