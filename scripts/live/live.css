@@ -1067,8 +1067,8 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 #settings:not([data-recovery]):not([data-busy=true]):has(#connect[data-linked=false]:not([hidden])) .studioActions:has(#startRoom:disabled){display:none}
 #settings #connection:has(#connect[data-linked=false]:not([hidden])) #identity:not([data-live=true]){font-size:13px}
 #settings #connection #connect[data-linked=false],#broadcastTools #previewCamera,
-#sceneControls:not(.intro-edit) button[data-layout][aria-pressed=true]:not([hidden]){background:#1c2b22;color:#fff;border-radius:24px;font-weight:600}
-#settings #connection #connect[data-linked=false],#broadcastTools #previewCamera{padding:10px 18px}
+#sceneControls:not(.intro-edit) button[data-layout][aria-pressed=true]:not([hidden]){background:#1c2b22;color:#fff;font-weight:600}
+#settings #connection #connect[data-linked=false],#broadcastTools #previewCamera{border-radius:24px;padding:10px 18px}
 #settings #connection #connect[data-linked=false]:hover,#broadcastTools #previewCamera:hover,
 #sceneControls:not(.intro-edit) button[data-layout][aria-pressed=true]:not([hidden]):hover{background:#314938;color:#fff}
 
@@ -1129,18 +1129,19 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 /* Studio controls keep their labels when the scene changes. */
 #sceneControls{container:studio-controls / inline-size}
 #sceneControls [role=group]{flex-wrap:nowrap;gap:5px}
-#sceneControls:not(.intro-edit) :where([data-layout],#sceneMic,#sceneHold):not([hidden]){white-space:nowrap;margin:0;padding:8px;gap:5px;min-height:44px;border-radius:999px;background:#eef3ef;color:#1c2b22;font:600 12px/1.25 Jakarta,sans-serif}
-#sceneControls:not(.intro-edit){justify-content:center}
+#sceneControls:not(.intro-edit) :where([data-layout],#sceneMic,#sceneHold):not([hidden]){position:relative;white-space:nowrap;margin:0;padding:5px 8px;gap:5px;min-height:32px;border-radius:8px;background:#eef3ef;color:#1c2b22;font:600 12px/1.25 Jakarta,sans-serif}
+#sceneControls:not(.intro-edit){justify-content:center;margin:6px 0;row-gap:12px}
+#sceneControls:not(.intro-edit) :is([data-layout],#sceneMic,#sceneHold)::after{content:"";position:absolute;inset:-6px 0}
 #sceneControls :is(#scenePosition,#sceneTab){order:1}
 #sceneControls:not(.intro-edit) small{order:2}
 @container studio-controls (width < 610px){
- #sceneControls:not(.intro-edit) [data-layout]:not([hidden]){font-size:0;gap:0;width:44px;min-height:44px}
+ #sceneControls:not(.intro-edit) [data-layout]:not([hidden]){font-size:0;gap:0;width:44px;min-height:32px}
 }
 @container studio-controls (width < 445px){
- #sceneControls:not(.intro-edit) #sceneMic:not([hidden]){font-size:0;gap:0;width:44px;min-height:44px}
+ #sceneControls:not(.intro-edit) #sceneMic:not([hidden]){font-size:0;gap:0;width:44px;min-height:32px}
 }
 @container studio-controls (width < 380px){
- #sceneControls:not(.intro-edit):has(#sceneMic:not([hidden])) #sceneHold:not([hidden]){font-size:0;gap:0;width:44px;min-height:44px}
+ #sceneControls:not(.intro-edit):has(#sceneMic:not([hidden])) #sceneHold:not([hidden]){font-size:0;gap:0;width:44px;min-height:32px}
 }
 
 #sceneControls.intro-edit>[role=group],#sceneControls.intro-edit>:is(#sceneTab,#scenePosition){display:none}
