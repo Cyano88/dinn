@@ -68,6 +68,29 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
  form.elements.category.addEventListener('change',checkIntro);
 
  const allowed=!$('sceneMovie').hidden;
+ const micButton=$('sceneMic'),samples=new Float32Array(2048);
+ let nextSample=0,level=0;
+ function displayLevel(n){
+  if(micButton.dataset.level===String(n))return;
+  micButton.dataset.level=String(n);
+  const description=n<0?'Microphone muted':n?'Mic input detected':'No mic input detected';
+  if(micButton.getAttribute('aria-description')!==description)micButton.setAttribute('aria-description',description);
+ }
+ function measureMic(){
+  const now=performance.now();
+  if(now<nextSample)return;
+  nextSample=now+60;
+  const mic=sources.mic;
+  if(!mic?.meter||hold||!audioPreferences.micOn)return;
+  const track=mic.stream.getAudioTracks()[0];
+  if(track.muted||!track.enabled||track.readyState!=='live'){level=0;displayLevel(0);return}
+  mic.meter.getFloatTimeDomainData(samples);
+  let energy=0;
+  for(const value of samples)energy+=value*value;
+  const db=10*Math.log10(energy/samples.length+1e-12);
+  level=Math.max(Math.min(1,(db+49)/33),level*.72);
+  displayLevel(level<.10?0:Math.ceil(level*5));
+ }
  function releaseClip(v){
   if(v){v.pause();URL.revokeObjectURL(v.src);v.removeAttribute('src');v.load()}
  }
@@ -76,6 +99,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
   const source=sources[key];
   if(!source)return;
   delete sources[key];
+  if(key==="mic"){level=0;source.meter?.disconnect();displayLevel(0)}
   source.node?.disconnect();source.gain?.disconnect();
   clear(source.stream);
   if(source.video)source.video.srcObject=null;
@@ -94,6 +118,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
   $('scenePosition').hidden=layout!=='both';
   $('sceneTab').hidden=!sources.screen?.gain;
   $('sceneTab').textContent=tabOn?'Mute tab audio':'Include tab audio';
+  if(hold||!audioPreferences.micOn||!level){level=0;displayLevel(hold||!audioPreferences.micOn?-1:0)}
   $('sceneMic').hidden=!!hold;
   $('sceneMic').textContent=audioPreferences.micOn?'Mute mic':'Unmute mic';
   $('sceneHold').textContent=hold?(armed?(hold==='intro'?'Start presenting':'Resume stream'):'Cancel intro'):(armed?'Take a break':'Start with countdown');
@@ -172,6 +197,10 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
     if(s.stream.getAudioTracks().length){
      s.gain=audio.createGain();s.gain.gain.value=0;
      s.node=audio.createMediaStreamSource(s.stream);s.node.connect(s.gain).connect(out);
+     if(key==='mic'){
+      s.meter=audio.createAnalyser();s.meter.fftSize=samples.length;
+      s.node.connect(s.meter);
+     }
     }
     for(const track of s.stream.getTracks())track.onended=()=>{
      if(key==='screen'&&track.kind==='audio'){
@@ -310,7 +339,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
  stream.addTrack(out.stream.getAudioTracks()[0]);
  // Chrome throttles window timers while the host presents another tab.
  timer=new Worker(new URL('./scene-clock.mjs',import.meta.url));
- timer.onmessage=()=>{if(!closed){paint();timer.postMessage(1)}};
+ timer.onmessage=()=>{if(!closed){measureMic();paint();timer.postMessage(1)}};
  timer.postMessage(1);
  return {stream,prepare,ready,get layout(){return layout},get holding(){return !!hold},
   device:key=>sources[key]?.stream.getTracks()[0].getSettings().deviceId,
@@ -333,6 +362,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
    form.elements.category.removeEventListener('change',checkIntro);
    closed=true;releaseClip(clip);releaseClip(candidate);revision++;request?.abort();timer.terminate();
    for(const key of Object.keys(sources))release(key);
+   delete micButton.dataset.level;micButton.removeAttribute('aria-description');
    clear(stream);void audio.close();
    $('sceneMovie').hidden=!allowed;$('generateClip').disabled=false;$('generateClip').textContent='Generate with Dinn';
    controls.hidden=true;$('localPreview').after(controls);
