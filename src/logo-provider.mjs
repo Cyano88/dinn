@@ -20,7 +20,30 @@ export async function normaliseLogo(bytes){
  const png=await image.rotate().resize(1024,1024,{fit:'contain',background:'#ffffff',withoutEnlargement:true}).png({compressionLevel:9}).toBuffer();
  if(png.length>2000000)throw Error('Generated logo exceeds the image size limit.');return png;
 }
-export async function generateLogoImage({model,prompt,reference},{env=process.env,fetcher=fetch,download=fetchProviderImage,normalise=normaliseLogo,resume,onJob=async()=>{},sleep=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+export async function generateLogoImage(input,options={}){
+ const started=Date.now();
+ let stage='configuration',status;
+ const send=options.fetcher||fetch;
+ const normalise=options.normalise||normaliseLogo;
+ try{
+  return await requestLogo(input,{...options,
+   fetcher:async(url,init)=>{
+    stage=init.method==='POST'?'submit':'poll';status=undefined;
+    const res=await send(url,init);status=res.status;return res;
+   },
+   normalise:bytes=>{stage='image validation';return normalise(bytes);},
+   onJob:async job=>{stage='save job';await options.onJob?.(job);}
+  });
+ }catch(error){
+  const reason=error.name==='TimeoutError'?'timeout':error instanceof SyntaxError?'invalid JSON':
+   ['Invalid provider job response.','No image in the completed job.','Image generation failed.','Generated logo exceeds the image size limit.'].includes(error.message)?error.message:
+   status>=400?'provider HTTP error':'request failed';
+  console.warn('Image request failed',{stage,status,reason,elapsedMs:Date.now()-started});
+  if(stage==='submit'&&[400,401,402,403,429].includes(status))error.publicMessage=status===429?'Logo creation is busy. Try again later or paste an image link.':'Logo creation is unavailable. Paste an image link or try again later.';
+  throw error;
+ }
+}
+async function requestLogo({model,prompt,reference},{env=process.env,fetcher=fetch,download=fetchProviderImage,normalise=normaliseLogo,resume,onJob=async()=>{},sleep=ms=>new Promise(r=>setTimeout(r,ms))}={}){
  const endpoint=new URL((env.OG_BASE_URL||'https://router-api.0g.ai/v1').replace(/\/$/,'')+'/images/generations');
  if(endpoint.protocol!=='https:'||!(env.OG_IMAGE_API_KEY||env.OG_API_KEY))throw Error('0G image generation is not configured.');
  const size=model.includes('seedream-4.5')||model.includes('seedream-5.0-lite')?'2048x2048':'1024x1024';

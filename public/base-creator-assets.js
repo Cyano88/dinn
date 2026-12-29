@@ -110,7 +110,7 @@ export function createBaseAssets({say,reply,records,context,websiteRequest,onCho
   if(busy){say('Your preview is still being prepared.');return true;}
   if(cmd.kind==='pause'){await save({...state,started:false,direction:false,suggestion:false});reply(text,'Project setup paused.');return true;}
   if(cmd.kind==='invalid'){reply(text,'Paste a public HTTPS or IPFS link.');return true;}
-  if(cmd.kind==='skip'||cmd.kind==='url'){reply(text,cmd.kind==='skip'?'Skipped.':edit?.channel?'Token website: '+channel:'Link selected.');logo?.reset();logo=null;await advance(cmd.url||'');return true;}
+  if(cmd.kind==='skip'||cmd.kind==='url'){reply(text,cmd.kind==='skip'?'Skipped.':edit?.channel?'Token website: [View channel]('+channel+')':'Link selected.');logo?.reset();logo=null;await advance(cmd.url||'');return true;}
   if(state.step==='logo'){
    if(!logo){logo=mountLogoCreator({host:document.createElement('div'),getContext:()=>({user:active()?project.owner:null,name:project?.name||'',symbol:project?.symbol||'',description:[project?.description,project?.headline].filter(Boolean).join(' — ').slice(0,500),network:'base'}),onDiscard:()=>{},onStatus:msg=>{if(current()&&/unavailable|failed|could not|needs a public|no logo has been replaced/i.test(msg))say(msg);},onPreview:result=>{if(!current()||!result.preview||result.accepted)return;const body=say('Logo preview ready. Say “use this logo”, ask for another, or skip.');const img=document.createElement('img');img.src=result.preview;img.alt='Token logo preview';img.width=192;img.height=192;const icon=img.cloneNode();icon.alt='Wallet icon preview';icon.width=32;icon.height=32;icon.style.cssText='width:32px;height:32px;border-radius:50%;object-fit:cover;margin:0 12px';body.append(img,icon);},onAccept:async result=>{if(!current())return;if(state.replacing&&result.url&&result.url===state.image)return;if(!result.url){say('This logo needs a public URL. Paste an image link or skip.');return;}await advance(result.url);}});await logo.open();}
    if(!current())return true;
@@ -141,7 +141,9 @@ export function createBaseAssets({say,reply,records,context,websiteRequest,onCho
    await save({...state,direction:false,suggestion:false,artwork:null,preview:result.id});if(!current())return true;
    const body=say('Your private website preview is ready. Say “use this website”, “revise website: your change”, or “skip website”.');
    const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([result.html],{type:'text/html;charset=utf-8'}));link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open private preview';body.append(link);
-  }catch(error){if(current()){if(error.needsArtwork||error.needsDirection)await save({...state,artwork:error.needsArtwork?{kind:cmd.kind,style:cmd.style}:null,direction:!!error.needsDirection});say(error.message);}}
+  }catch(error){if(current()){if(error.needsArtwork||error.needsDirection)await save({...state,artwork:error.needsArtwork?{kind:cmd.kind,style:cmd.style}:null,direction:!!error.needsDirection});const timedOut=['AbortError','TimeoutError'].includes(error.name)||/signal timed out/i.test(error.message);
+   const failedPreview=cmd.kind!=='publish'&&(timedOut||error.retryPreview);
+   say(failedPreview?(channel?'The preview did not finish. Your draft is saved. Say "use channel page" or try again later.':'The preview did not finish. Your draft is saved. Try again later.'):timedOut?'I could not confirm publication. Check the website before retrying.':error.message);}}
   finally{if(current())busy=false;}
   return true;
  }

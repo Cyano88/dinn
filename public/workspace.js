@@ -332,7 +332,7 @@ const baseAssets=createBaseAssets({say,onChoice:label=>submitChoice(label),reply
  const {getAccessToken}=await import('/auth/entry.js');
  const token=await getAccessToken();if(!token)throw Error('Sign in again to continue.');
  const response=await fetch('/api/creator-pages/'+action,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(65000)});
- const result=await response.json();if(!response.ok)throw Object.assign(Error(result.error||'Could not prepare your website.'),{needsArtwork:result.needsArtwork,needsDirection:result.needsDirection});return result;
+ const result=await response.json();if(!response.ok)throw Object.assign(Error(result.error||'Could not prepare your website.'),{needsArtwork:result.needsArtwork,needsDirection:result.needsDirection,retryPreview:result.retryPreview});return result;
 }});
 const openingReviewQuestion='Would you like me to refresh your opening-buy estimate?';
 function watchOpeningDeposit(body,purchase,asset,stock){
@@ -911,7 +911,9 @@ $('chat').onsubmit=async e=>{
  const project=watch?.activeLaunchMode==='research'?researchProject:watch?.activeLaunchMode==='own'?ownProject:ownProject||researchProject;
  if(project&&!launchConversationStep){
   baseAssets.bind({owner:user,epoch,...project});
-  if(await baseAssets.handle(text,choice==='bankr'||choice==='research-bankr'||!!(project===ownProject&&ownProject))){$('prompt').value='';return;}
+  const pendingAssets=baseAssets.handle(text,choice==='bankr'||choice==='research-bankr'||!!(project===ownProject&&ownProject));
+  if(editingBrand)$('prompt').value='';
+  if(await pendingAssets){if($('prompt').value.trim()===text)$('prompt').value='';return;}
  }else baseAssets.reset();
  if(choice){
   if(controller||setupBusy||launchBusy)return;

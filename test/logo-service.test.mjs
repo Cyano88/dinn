@@ -72,3 +72,16 @@ test('first local startup creates missing parent directories before initializing
  let db;
  try{db=await createLogoStore({...env,DINN_LOGO_LOCAL_DB:join(root,'missing-parent','logos')});const id=randomUUID();await db.reserve({id,owner:'alice',fingerprint:'first',model:'test',prompt:'logo',limit:1});assert.equal((await db.get(id,'alice')).state,'generating');}finally{if(db)await db.close();await rm(root,{recursive:true,force:true});}
 });
+
+test('image diagnostics distinguish a refused submission from a failed poll without exposing payloads',async t=>{
+ const events=[];
+ t.mock.method(console,'warn',(...args)=>events.push(args));
+ for(const resume of [undefined,{jobId:'private-job',provider_address:'private-provider'}]){
+  let attempts=0;
+  const fetcher=async()=>{attempts++;return new Response('private-response',{status:503});};
+  await assert.rejects(generateLogoImage({model:'z-image-turbo',prompt:'private-prompt'},{env:{OG_API_KEY:'private-key'},fetcher,resume}));
+  assert.equal(attempts,1);
+ }
+ assert.deepEqual(events.map(e=>[e[1].stage,e[1].status]),[['submit',503],['poll',503]]);
+ assert.doesNotMatch(JSON.stringify(events),/private-/);
+});

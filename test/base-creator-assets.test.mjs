@@ -171,3 +171,15 @@ test('ordinary launches cannot attach a channel by chat command',async()=>{
  assert.equal(await flow.handle('use channel page',true),false);
  assert.equal(flow.assets().website,'');
 });
+
+test('website timeout offers the channel link and leaves the logo intact',async()=>{
+ const {flow,project,messages}=harness(async()=>{throw new DOMException('signal timed out','TimeoutError');});
+ flow.bind({...project,channelId:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'});
+ await flow.handle('Bankr',true);
+ await flow.handle('https://example.org/logo.png',true);
+ await flow.handle('create a website',true);
+ assert.match(messages.at(-1),/use channel page/);
+ await flow.handle('use channel page',true);
+ assert.equal(flow.assets().image,'https://example.org/logo.png');
+ assert.ok(flow.assets().website.startsWith('https://dinnlabs.com/live/channels/'));
+});
