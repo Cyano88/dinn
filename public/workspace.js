@@ -1,4 +1,4 @@
-import {channelDraft,channelPrompt,explainValue,isSupplyPrompt,retrySupply} from './channel-draft.js';
+import {channelDraft,channelPrompt,explainValue,suggestedValuation,acceptsValuation,isSupplyPrompt,retrySupply} from './channel-draft.js';
 import {followVault,savedVaultHash} from '../ui/channel-vault-recovery.js';
 import {mountGuestWatch} from './guest-watch.js';
 import {mountLive} from './live-hub.js';
@@ -736,13 +736,13 @@ $('chat').onsubmit=async e=>{
  const savedLaunchSupply=watch?.baseLaunchSupply?.quote===previewQuote&&watch?.baseLaunchSupply?.symbol===launchSupplySymbol?watch.baseLaunchSupply.value:undefined;
  const bankrValuation=!resumeBaseAssets&&(useOwnLaunch||watch?.activeLaunchMode!=='own'&&watch?.concept)&&awaitingValuation(history.at(-1)?.content,previewQuote);
  const valuationReply=text.trim();
- const suggestedValue=bankrValuation&&history.at(-1)?.content.match(/Suggested starting valuation: about [^\n]+? for the full supply \((\d+(?:\.\d+)?) ([A-Za-z0-9.]+)\)/);
- const acceptValue=suggestedValue&&suggestedValue[2]===previewQuote&&/^(?:yes|use (?:this|that|the suggested) value|use it|accept)[.!]?$/i.test(valuationReply);
+ const suggestedValue=bankrValuation&&suggestedValuation(history.at(-1)?.content,previewQuote);
+ const acceptValue=suggestedValue&&acceptsValuation(valuationReply);
  const customUsd=bankrValuation&&/^\$(?:\d{1,18}|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(valuationReply);
- const valuationAmount=acceptValue?[null,suggestedValue[1]]:customUsd?[null,valuationReply.replaceAll(',','')]:bankrValuation&&valuationReply.match(/^(\d{1,18}(?:\.\d{1,18})?)(?:\s+([a-z0-9.]+))?$/i);
- if(bankrValuation&&/^(?:change(?: it)?|custom|use a different value)[.!]?$/i.test(valuationReply)){recordSetupReply(text,'Enter your own starting valuation, for example $5,000, or an amount in '+previewQuote+'. '+valuationQuestion(previewQuote));$('prompt').value='';return;}
+ const valuationAmount=acceptValue?[null,suggestedValue.amount]:customUsd?[null,valuationReply.replaceAll(',','')]:bankrValuation&&valuationReply.match(/^(\d{1,18}(?:\.\d{1,18})?)(?:\s+([a-z0-9.]+))?$/i);
+ if(bankrValuation&&/^(?:change(?: it| valuation| the valuation)?|custom|use a different value)[.!]?$/i.test(valuationReply)){recordSetupReply(text,'Enter your own starting valuation, for example $5,000, or an amount in '+previewQuote+'. '+valuationQuestion(previewQuote));$('prompt').value='';return;}
  if(bankrValuation&&/^cancel[.!]?$/i.test(text)){recordSetupReply(text,'Base launch preview canceled.');$('prompt').value='';return;}
- if(bankrValuation&&/^(?:what (?:does (?:that|this) mean|is (?:the |a )?starting value)|how (?:does (?:that|this) work|much do i (?:pay|spend)))[?.!]*$/i.test(text.trim())){recordSetupReply(text,explainValue(previewQuote)+' '+valuationQuestion(previewQuote));$('prompt').value='';return;}
+ if(bankrValuation&&/^(?:what (?:does (?:that|this) mean|is (?:the |a )?starting value)|how (?:does (?:that|this) work|much do i (?:pay|spend)))[?.!]*$/i.test(text.trim())){recordSetupReply(text,explainValue(previewQuote)+'\n\n'+(suggestedValue?.prompt||valuationQuestion(previewQuote)));$('prompt').value='';return;}
  if(valuationAmount?.[2]&&valuationAmount[2].toLowerCase()!==(previewQuote||'').toLowerCase()){recordSetupReply(text,'This pair uses '+previewQuote+'. '+valuationQuestion(previewQuote));$('prompt').value='';return;}
  const purchase=watch?.basePurchase;
  const creator=useOwnLaunch?watch.baseCreator:null;

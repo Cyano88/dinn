@@ -36,3 +36,12 @@ export function isSupplyPrompt(message){
 export function retrySupply(message){
  return message.slice(message.indexOf('Choose the token supply for '),message.indexOf('Nothing has been launched.')+'Nothing has been launched.'.length)+' Say "cancel" to pause.';
 }
+
+export function suggestedValuation(last,pair){
+ const match=last?.match(/Suggested starting valuation: about [^\n]+? for the full supply \((\d+(?:\.\d+)?) ([A-Za-z0-9.]+)\)/);
+ return match&&match[2]===pair&&last.endsWith('Reply "use this value" or "change it".')?
+  {amount:match[1],prompt:last.slice(match.index)}:null;
+}
+export function acceptsValuation(text){
+ return /^(?:yes|use (?:(?:this|that) value|(?:the )?(?:suggested|recommended)(?: value| valuation)?|it)|accept)[.!]?$/i.test(text.trim());
+}

@@ -121,3 +121,41 @@ test('creator can choose a token or supply target before quoting a spend',async(
  assert.match(invalid.message,/less than the full supply/);
  assert.equal(readOpeningPurchase('100 NFLXc','NFLXc','TURKEY'),'100');
 });
+
+import {suggestedValuation,acceptsValuation} from '../public/channel-draft.js';
+import {awaitingValuation,bankrBrief} from '../public/stock-watch.js';
+function channelTerms(){
+ const deps=options({});
+ deps.viewerVault=address('6');
+ deps.lookup=async()=>({stocks:[{address:quote,symbol:'GOOGLc',decimals:8,referencePrice:'200',referencePriceUpdatedAt:new Date().toISOString(),bankrPairSupported:true}]});
+ deps.readMarket=async address=>({checkedAt:new Date().toISOString(),pairs:[{tokenIsBase:true,baseToken:{address},pairAddress:factory,tokenPriceUsd:address===quote?200:2000,volume1hUsd:100,liquidityUsd:2000}]});
+ return deps;
+}
+const channelInput={...input,ticker:'GOOGL',quoteAddress:quote,name:'Dinn Insider',symbol:'NEWS',startFdv:undefined};
+test('channel suggests 1.68 ETH in paired units without an opening buy',async()=>{
+ const deps=channelTerms();
+ let plan;
+ deps.client.plan=async p=>{plan=p;return {};};
+ const r=await bankrLaunchPreview(channelInput,deps);
+ const msg=bankrBrief({},r.message,channelInput);
+ assert.equal(r.status,'valuation',msg);
+ assert.ok(awaitingValuation(msg,'GOOGLc'),msg);
+ const suggestion=suggestedValuation(msg,'GOOGLc');
+ assert.equal(suggestion?.amount,'16.8',msg);
+ assert.equal(plan.startFdv,1680000000n);
+ assert.ok(!plan.devBuy);
+ assert.deepEqual(plan.feeRecipients.map(v=>v.shareBps),[5000,5000]);
+ assert.equal(suggestedValuation(msg,'NFLXc'),null);
+ assert.deepEqual(suggestedValuation('Explanation\n'+suggestion.prompt,'GOOGLc'),suggestion);
+ for(const reply of ['yes','use this value','Use recommended value'])assert.ok(acceptsValuation(reply));
+ assert.ok(!acceptsValuation('change valuation'));
+});
+for(const reason of ['offline','rejected'])test('channel keeps manual valuation when '+reason,async()=>{
+ const deps=channelTerms();
+ if(reason==='offline')deps.readMarket=async()=>{throw Error('offline');};
+ deps.client.plan=async()=>{throw Error('rejected');};
+ const r=await bankrLaunchPreview(channelInput,deps);
+ assert.equal(r.status,'valuation',r.message);
+ assert.equal(suggestedValuation(r.message,'GOOGLc'),null);
+ assert.ok(awaitingValuation(r.message,'GOOGLc'));
+});
