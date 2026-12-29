@@ -5,7 +5,7 @@ import {mountLive} from './live-hub.js';
 import {mountRail} from './rail.js';
 import {policyLink} from './policy-link.js';
 import {approvesReview,requestsFreshQuote,changedStockTerms,cancelsReview,cancelStockReviewMessage} from './trade-replies.js';
-import {createBaseAssets} from './base-creator-assets.js';
+import {createBaseAssets,brandingRequest,channelWebsite} from './base-creator-assets.js';
 import {fundingDeposit,stockFundingReply,readOpeningPurchase,submitBankrPermission,bankrRecordKey,submitBankrLaunch,refreshBankrLaunch} from './bankr-launch-action.js';
 import {openLiveJoin,openFeeGift,giftRequest,mountGiftInbox,shareGift} from './fee-gifts.js';
 import {accountRecords} from './account-records.js';
@@ -163,7 +163,24 @@ async function launchFromStudio(channel,recover=false){
   if(owner!==user||epoch!==run)return;
   if(flow.complete){
    view('assistant');
-   setTimeout(()=>{if(owner===user&&epoch===run&&!$('prompt').value&&!chatPendingApproval)submitChoice('Review my Base launch')},0);
+   baseAssets.bind({owner,epoch:run,channelId:flow.channelId,ticker:flow.pairTicker,name:flow.name,symbol:flow.symbol,description:flow.description,source:''});
+   const assets=baseAssets.assets();
+   const summary='**'+flow.name+' ($'+flow.symbol+') / '+flow.quoteSymbol+' on Base**';
+   const body=recordSetupReply('Resume my channel token',summary+'\n\n'+(assets.image?'Logo selected':'No logo')+' \u00b7 '+(assets.website===channelWebsite(flow.channelId)?'Channel page linked':assets.website?'Website added':'No website')+'\n\nYou keep 50% of net creator fees. The other 50% funds community gifts.');
+   const actions=document.createElement('div');actions.className='channel-draft-actions';
+   const choices=[[assets.image?'Change logo':'Create logo',assets.image?'Change logo':'Create a logo'],[assets.website?'Change website':'Create website',assets.website?'Change website':'Create a website'],['Review launch','Review my Base launch']];
+   if(baseAssets.step()==='logo')choices.splice(1,2,['Skip logo','Skip logo']);
+   else if(baseAssets.step()==='website')choices.splice(2,1,['Skip website','Skip website']);
+   if(baseAssets.step()!=='logo'&&channelWebsite(flow.channelId)&&!assets.website)choices.splice(1,0,['Use channel page','Use channel page']);
+   for(const [label,command] of choices){
+    const button=document.createElement('button');button.type='button';button.className='subtle';button.textContent=label;
+    button.onclick=()=>{
+     if(owner!==user||run!==epoch||chatPendingApproval||chatApprovalBusy||setupBusy||controller||$('prompt').value||actionHistoryText.get(body)!==history.at(-1)?.content)return;
+     actions.remove();submitChoice(command);
+    };
+    actions.append(button);
+   }
+   body.append(actions);scrollChat();
    return;
   }
   baseAssets.reset();view('assistant');
@@ -633,7 +650,9 @@ $('chat').onsubmit=async e=>{
  try{watch=JSON.parse(read('stock-watch')||'null');}catch{}
  const answeringIdeaInvite=/^(?:yes|go ahead)[.!]?$/i.test(text)&&['idea','research-bankr'].includes(ideaChoice(text,watch,history.at(-1)?.content));
  const openingReviewAccepted=watch?.basePurchase?.funding&&watch.basePurchase.wallet===account?.toLowerCase()&&history.at(-1)?.content.endsWith(openingReviewQuestion)&&/^(?:yes|please do|go ahead|review it)[.!]?$/i.test(text.trim());
- if(!openingReviewAccepted&&!answeringIdeaInvite&&!chatPendingApproval&&approvesReview(text)){say('There is no current approval waiting in this chat. Ask Dinn to review the action again. If a wallet request is already pending, check its status in Wallet first.');$('prompt').value='';return;}
+ const valuationPair=watch?.activeLaunchMode==='own'?watch.baseCreator?.quoteSymbol:watch?.ticker+'c';
+ const acceptingValue=acceptsValuation(text)&&suggestedValuation(history.at(-1)?.content,valuationPair);
+ if(!acceptingValue&&!openingReviewAccepted&&!answeringIdeaInvite&&!chatPendingApproval&&approvesReview(text)){say('There is no current approval waiting in this chat. Ask Dinn to review the action again. If a wallet request is already pending, check its status in Wallet first.');$('prompt').value='';return;}
  if(chatPendingApproval){const pending=chatPendingApproval;chatPendingApproval=null;if(pending.action)forgetWalletApproval(pending.action);if(pending.label!=='stock sale')say('I cleared the earlier approval review before handling this request. Ask me to check the current terms again before proceeding.');}
  const bankrStatus=text.trim().match(/^check (?:my |the )?base launch(?: status)?(?: (0x[a-f0-9]{64}))?[.!?]?$/i);
  const asksAboutBaseLaunch=/^(?:did my (?:base )?launch go through|was my (?:base )?launch (?:successful|confirmed)|has my (?:base )?launch (?:gone through|confirmed))[.!?]*$/i.test(text.trim());
@@ -727,14 +746,15 @@ $('chat').onsubmit=async e=>{
  const useOwnLaunch=watch?.activeLaunchMode==='own'&&watch?.baseCreator?.complete;
  const previewQuote=useOwnLaunch?watch.baseCreator.quoteSymbol:watch?.ticker?watch.ticker+'c':null;
  const resumeBaseAssets=/^(?:check base launch terms|review my base launch)[.!?]?$/i.test(text.trim());
- const supplyPrompt=!resumeBaseAssets&&isSupplyPrompt(history.at(-1)?.content)&&Boolean(useOwnLaunch||watch?.activeLaunchMode!=='own'&&watch?.concept);
+ const editingBrand=useOwnLaunch&&brandingRequest(text);
+ const supplyPrompt=!editingBrand&&!resumeBaseAssets&&isSupplyPrompt(history.at(-1)?.content)&&Boolean(useOwnLaunch||watch?.activeLaunchMode!=='own'&&watch?.concept);
  const launchSupplyChoice=supplyPrompt?bankrSupplyAmount(text):null;
  const launchSupplySymbol=useOwnLaunch?watch.baseCreator.symbol:watch?.concept?.symbol;
  if(supplyPrompt&&/^cancel[.!]?$/i.test(text.trim())){recordSetupReply(text,'Launch setup paused. Your token idea and research are saved; nothing was launched.');$('prompt').value='';return;}
  if(supplyPrompt&&!launchSupplyChoice){recordSetupReply(text,retrySupply(history.at(-1).content));$('prompt').value='';return;}
  if(launchSupplyChoice){watch={...watch,baseLaunchSupply:{quote:previewQuote,symbol:launchSupplySymbol,value:launchSupplyChoice}};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));}
  const savedLaunchSupply=watch?.baseLaunchSupply?.quote===previewQuote&&watch?.baseLaunchSupply?.symbol===launchSupplySymbol?watch.baseLaunchSupply.value:undefined;
- const bankrValuation=!resumeBaseAssets&&(useOwnLaunch||watch?.activeLaunchMode!=='own'&&watch?.concept)&&awaitingValuation(history.at(-1)?.content,previewQuote);
+ const bankrValuation=!editingBrand&&!resumeBaseAssets&&(useOwnLaunch||watch?.activeLaunchMode!=='own'&&watch?.concept)&&awaitingValuation(history.at(-1)?.content,previewQuote);
  const valuationReply=text.trim();
  const suggestedValue=bankrValuation&&suggestedValuation(history.at(-1)?.content,previewQuote);
  const acceptValue=suggestedValue&&acceptsValuation(valuationReply);
@@ -815,7 +835,7 @@ $('chat').onsubmit=async e=>{
  const ownLaunchChoice=/^(?:launch my own idea with (?:a )?(?:tokenized )?stock pair|launch my idea with (?:a )?(?:tokenized )?stock pair|my own idea with (?:a )?(?:tokenized )?stock pair)$/i.test(text.trim())?'own-stock':/^(?:launch my own idea with weth|launch my idea with weth|my own idea with weth)$/i.test(text.trim())?'own-weth':null;
  const launchOptionsChoice=/^(?:(?:i (?:want|would like) to |help me |let(?:.s| us) )?(?:launch|create)(?: a| my| new)?(?: token)?(?: on base)?)[.!?]?$/i.test(text.trim())?'launch-options':null;
  const tokenizeResearchChoice=/^(?:tokenize your research|launch from dinn research)$/i.test(text.trim())?(watch?.ideaSource?(watch.concept?'research-bankr':'idea'):'need-research'):null;
- let choice=amount!==null||resumeBuy||valuationAmount||launchSupplyChoice||resumeBaseAssets&&(watch?.concept||watch?.baseCreator?.complete)?'bankr':ownLaunchChoice||launchOptionsChoice||tokenizeResearchChoice||ideaChoice(text,watch,history.at(-1)?.content);
+ let choice=editingBrand?null:amount!==null||resumeBuy||valuationAmount||launchSupplyChoice||resumeBaseAssets&&(watch?.concept||watch?.baseCreator?.complete)?'bankr':ownLaunchChoice||launchOptionsChoice||tokenizeResearchChoice||ideaChoice(text,watch,history.at(-1)?.content);
  if(choice==='own-stock'||choice==='own-weth'){
   if(controller||setupBusy||launchBusy)return;
   const owner=user,run=epoch;setupBusy=true;
@@ -848,7 +868,7 @@ $('chat').onsubmit=async e=>{
     const next={...flow,symbol,step:'ready',complete:true};
     watch={...watch,baseCreator:next};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
     if(owner!==user||run!==epoch)return;
-    baseAssets.bind({owner,epoch,ticker:next.pairTicker,name:next.name,symbol,description:next.description,source:''});
+    baseAssets.bind({owner,epoch,channelId:next.channelId,ticker:next.pairTicker,name:next.name,symbol,description:next.description,source:''});
     await baseAssets.handle(text,true);$('prompt').value='';return;
    }
    watch={...watch,baseCreator:{...flow,symbol,step:'description'}};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));recordSetupReply(text,'In one or two sentences, what does the token or its community represent?');$('prompt').value='';return;
@@ -859,7 +879,7 @@ $('chat').onsubmit=async e=>{
     const next={...flow,description:value,step:'ready',complete:true};
     watch={...watch,baseCreator:next};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));
     if(owner!==user||run!==epoch)return;
-    baseAssets.bind({owner,epoch,ticker:next.pairTicker,name:next.name,symbol:next.symbol,description:value,source:''});
+    baseAssets.bind({owner,epoch,channelId:next.channelId,ticker:next.pairTicker,name:next.name,symbol:next.symbol,description:value,source:''});
     await baseAssets.handle(text,true);$('prompt').value='';return;
    }
    const next={...flow,description:value,step:flow.pairKind==='stock'?'pair':'ready'};
@@ -887,7 +907,7 @@ $('chat').onsubmit=async e=>{
  }
  if(choice==='idea'||choice==='research-bankr'){watch={...watch,activeLaunchMode:'research'};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));}
  const researchProject=watch?.concept&&watch.ideaSource?{ticker:watch.ticker,name:watch.concept.name,symbol:watch.concept.symbol,description:(watch.concept.activity||'').slice(0,500),source:watch.ideaSource.url,headline:watch.ideaSource.title,quoteKind:'stock'}:null;
- const ownProject=watch?.baseCreator?.complete?{ticker:watch.baseCreator.pairTicker||'WETH',name:watch.baseCreator.name,symbol:watch.baseCreator.symbol,description:watch.baseCreator.description,source:'',quoteKind:watch.baseCreator.pairKind,quoteAddress:watch.baseCreator.quoteAddress}:null;
+ const ownProject=watch?.baseCreator?.complete?{channelId:watch.baseCreator.channelId,ticker:watch.baseCreator.pairTicker||'WETH',name:watch.baseCreator.name,symbol:watch.baseCreator.symbol,description:watch.baseCreator.description,source:'',quoteKind:watch.baseCreator.pairKind,quoteAddress:watch.baseCreator.quoteAddress}:null;
  const project=watch?.activeLaunchMode==='research'?researchProject:watch?.activeLaunchMode==='own'?ownProject:ownProject||researchProject;
  if(project&&!launchConversationStep){
   baseAssets.bind({owner:user,epoch,...project});

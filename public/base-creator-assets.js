@@ -26,6 +26,18 @@ export function assetCommand(step,text){
  return null;
 }
 
+export function channelWebsite(id){
+ return /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id||'')?'https://dinnlabs.com/live/channels/'+id:'';
+}
+export function brandingRequest(text){
+ if(/^use (?:my |the )?channel (?:page|link|url)[.!]?$/i.test(text.trim()))return {step:'website',direct:true,channel:true};
+ const match=text.trim().match(/^(?:edit|change|replace|redo|add) (?:my |the |this |a )?(logo|website|site)[.!]?$/i);
+ if(match)return {step:match[1].toLowerCase()==='logo'?'logo':'website'};
+ if(assetCommand('logo',text)?.kind==='generate')return {step:'logo',direct:true};
+ if(/^(?:build|create|make) (?:a |my )?(?:website|site|web page)\b/i.test(text.trim()))return {step:'website',direct:true};
+ return null;
+}
+const readyPrompt='Your draft is ready. Say "review my Base launch", "change logo" or "change website".';
 export function createBaseAssets({say,reply,records,context,websiteRequest,onChoice}){
  let project,key,logo,busy=false,generation=0;
  const active=()=>project&&context().owner===project.owner&&context().epoch===project.epoch;
@@ -35,32 +47,55 @@ export function createBaseAssets({say,reply,records,context,websiteRequest,onCho
  const reset=()=>{resetLogo();project=null;busy=false;};
  function bind(next){
   const id='dinn.multi.base-assets.v1:'+JSON.stringify([next.owner,next.ticker,next.name,next.symbol,next.source]);
-  if(id===key&&active())return;
+  if(id===key&&active()&&next.channelId===project.channelId)return;
   reset();project=next;key=id;
  }
  async function handle(text,start){
   if(!active())return false;
   let state=load();
-  if(state.step==='website'&&/^(?:change|replace|redo) (?:my |the |this )?logo[.!]?$/i.test(text.trim())){
+  const edit=brandingRequest(text);
+  const channel=channelWebsite(project.channelId);
+  const websitePrompt=channel?'Where should traders land? Say "use channel page", "create a website", paste a link or say "skip website".':sitePrompt;
+  if(edit?.channel&&!channel)return false;
+  if(edit?.channel&&state.step==='logo'){reply(text,'Choose your logo first or say "skip logo".');return true;}
+  if(state.step==='ready'&&edit&&start){
+   if(busy){say('Your preview is still being prepared.');return true;}
+   resetLogo();
+   state={...state,step:edit.step,started:true,replacing:edit.step==='logo',editingReady:true,direction:false,suggestion:false,artwork:null,preview:null};
+   await save(state);
+   if(!active())return true;
+   if(!edit.direct){
+    reply(text,edit.step==='logo'?(state.image?'Say "create a logo", paste a new image link or say "keep this logo".':logoPrompt):
+     (state.website?'Say "create a website", paste a new link or say "keep this website".':websitePrompt));return true;
+   }
+  }
+  if(state.step==='website'&&state.editingReady&&state.website&&/^keep (?:this|my|the) (?:website|site)[.!]?$/i.test(text.trim())){
+   await save({...state,step:'ready',editingReady:false});reply(text,readyPrompt);return true;
+  }
+  if(state.step==='website'&&edit?.step==='logo'){
    if(busy){say('Your website preview is still being prepared.');return true;}
-   resetLogo();await save({...state,step:'logo',replacing:true});
-   reply(text,'Describe the replacement with "create a logo", or say "keep this logo".');return true;
+   resetLogo();state={...state,step:'logo',replacing:true};await save(state);
+   if(!edit.direct){reply(text,state.image?'Describe the replacement with "create a logo", or say "keep this logo".':logoPrompt);return true;}
   }
   if(state.step==='logo'&&state.replacing&&/^keep (?:this|my|the) logo[.!]?$/i.test(text.trim())){
-   resetLogo();await save({...state,step:'website',replacing:false});reply(text,sitePrompt);return true;
+   resetLogo();await save({...state,step:state.editingReady?'ready':'website',editingReady:false,replacing:false});reply(text,state.editingReady?readyPrompt:websitePrompt);return true;
   }
   if(state.step==='ready')return false;
   if(start&&state.started&&/^(?:check base launch terms|review my base launch)[.!?]?$/i.test(text.trim())){
-   reply(text,state.artwork?'Send the artwork for your website.':state.direction?'What would you like visitors to do on your site?':state.step==='website'?sitePrompt:logoPrompt);return true;
+   reply(text,state.artwork?'Send the artwork for your website.':state.direction?'What would you like visitors to do on your site?':state.step==='website'?websitePrompt:logoPrompt);return true;
   }
-  if(!state.started){if(!start)return false;await save({...state,started:true});reply(text,state.step==='website'?sitePrompt:logoPrompt);return true;}
+  if(!state.started){if(!start)return false;state={...state,started:true};await save(state);if((!edit?.direct||edit.step!==state.step)&&assetCommand(state.step,text)?.kind!=='skip'){reply(text,state.step==='website'?websitePrompt:logoPrompt);return true;}}
   const run=generation,current=()=>run===generation&&active();
   const advance=async(url)=>{
    if(!current())return;
-   if(state.step==='logo'){await save({...state,...(state.replacing&&url!==state.image?{preview:null,suggestion:false,artwork:null,direction:false}:{}),replacing:false,image:url,step:'website'});if(current())say(sitePrompt);}
-   else{await save({...state,website:url,step:'ready'});if(current())say('Your project details are ready. Say “check Base launch terms” to review the launch.');}
+   if(state.step==='logo'&&state.editingReady&&state.website){
+    await save({...state,image:url,step:'ready',editingReady:false,replacing:false});
+    if(current())say('Your existing website is unchanged. '+readyPrompt);return;
+   }
+   if(state.step==='logo'){await save({...state,...(state.replacing&&url!==state.image?{preview:null,suggestion:false,artwork:null,direction:false}:{}),replacing:false,image:url,step:'website'});if(current())say(websitePrompt);}
+   else{await save({...state,website:url,step:'ready',editingReady:false});if(current())say(readyPrompt);}
   };
-  let cmd=assetCommand(state.step,text);
+  let cmd=edit?.channel?{kind:'url',url:channel}:assetCommand(state.step,text);
   if(state.step==='website'&&state.suggestion){
    if(/^(?:preview this idea|build it|yes|show preview)[.!]?$/i.test(text.trim()))cmd={kind:'saved'};
    if(/^describe my own[.!]?$/i.test(text.trim())){
@@ -68,18 +103,18 @@ export function createBaseAssets({say,reply,records,context,websiteRequest,onCho
     reply(text,'What would you like visitors to do on your site?');return true;
    }
   }
-  if(state.artwork&&(!cmd||cmd.kind==='url'))cmd={kind:state.artwork.kind,style:state.artwork.style,artwork:text};
+  if(state.step==='website'&&!edit?.channel&&state.artwork&&(!cmd||cmd.kind==='url'))cmd={kind:state.artwork.kind,style:state.artwork.style,artwork:text};
   if(!cmd&&state.step==='website'&&/^(?:i(?:’d| would) like|i want|make it|let visitors|visitors (?:can|should))\b/i.test(text.trim()))cmd={kind:'preview',style:text};
-  if(!cmd&&state.direction)cmd={kind:'preview',style:text};
-  if(!cmd){if(start)reply(text,state.step==='logo'?logoPrompt:sitePrompt);return Boolean(start);}
+  if(state.step==='website'&&!cmd&&state.direction)cmd={kind:'preview',style:text};
+  if(!cmd){if(start)reply(text,state.step==='logo'?logoPrompt:websitePrompt);return Boolean(start);}
   if(busy){say('Your preview is still being prepared.');return true;}
   if(cmd.kind==='pause'){await save({...state,started:false,direction:false,suggestion:false});reply(text,'Project setup paused.');return true;}
   if(cmd.kind==='invalid'){reply(text,'Paste a public HTTPS or IPFS link.');return true;}
-  if(cmd.kind==='skip'||cmd.kind==='url'){reply(text,cmd.kind==='skip'?'Skipped.':'Link selected.');logo?.reset();logo=null;await advance(cmd.url||'');return true;}
+  if(cmd.kind==='skip'||cmd.kind==='url'){reply(text,cmd.kind==='skip'?'Skipped.':edit?.channel?'Token website: '+channel:'Link selected.');logo?.reset();logo=null;await advance(cmd.url||'');return true;}
   if(state.step==='logo'){
    if(!logo){logo=mountLogoCreator({host:document.createElement('div'),getContext:()=>({user:active()?project.owner:null,name:project?.name||'',symbol:project?.symbol||'',description:[project?.description,project?.headline].filter(Boolean).join(' — ').slice(0,500),network:'base'}),onDiscard:()=>{},onStatus:msg=>{if(current()&&/unavailable|failed|could not|needs a public|no logo has been replaced/i.test(msg))say(msg);},onPreview:result=>{if(!current()||!result.preview||result.accepted)return;const body=say('Logo preview ready. Say “use this logo”, ask for another, or skip.');const img=document.createElement('img');img.src=result.preview;img.alt='Token logo preview';img.width=192;img.height=192;const icon=img.cloneNode();icon.alt='Wallet icon preview';icon.width=32;icon.height=32;icon.style.cssText='width:32px;height:32px;border-radius:50%;object-fit:cover;margin:0 12px';body.append(img,icon);},onAccept:async result=>{if(!current())return;if(state.replacing&&result.url&&result.url===state.image)return;if(!result.url){say('This logo needs a public URL. Paste an image link or skip.');return;}await advance(result.url);}});await logo.open();}
    if(!current())return true;
-   if(cmd.kind==='generate'){reply(text,'Creating your logo preview...');logo.create(cmd.style);}
+   if(cmd.kind==='generate'){reply(text,'Creating your logo preview...');logo.create(cmd.style||(channel?'Design an emblem for this recurring live show. Fuse a recognisable detail from the host description with one unexpected object from the show. Use deliberate negative space, crisp edges and two or three strong colours. Avoid microphones, generic play buttons, charts and corporate stock logos.':''));}
    else if(logo.hasUnselected())logo.accept();else say('Create a logo preview first, paste a link, or skip.');
    return true;
   }
@@ -110,5 +145,5 @@ export function createBaseAssets({say,reply,records,context,websiteRequest,onCho
   finally{if(current())busy=false;}
   return true;
  }
- return {bind,reset,handle,assets:()=>{const state=load();return {image:state.image,website:state.website,description:project.description};}};
+ return {bind,reset,handle,step:()=>load().step,assets:()=>{const state=load();return {image:state.image,website:state.website,description:project.description};}};
 }

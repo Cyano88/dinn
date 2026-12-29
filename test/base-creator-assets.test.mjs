@@ -105,3 +105,69 @@ test('Studio resume is never used as a website design brief or artwork',async()=
  assert.equal(calls,1);
  assert.match(messages.at(-1),/visitors/);
 });
+
+test('a completed draft can add a skipped logo and preview a website with that logo',async()=>{
+ const calls=[];
+ const {flow}=harness(async(action,payload)=>{calls.push(payload);return {id:'preview-A',idea:'Choose an orbit'};});
+ await flow.handle('Bankr',true);
+ await flow.handle('skip logo',true);
+ await flow.handle('skip website',true);
+ assert.equal(await flow.handle('Review my Base launch',true),false);
+ assert.equal(await flow.handle('change logo',true),true);
+ await flow.handle('https://example.org/logo.png',true);
+ await flow.handle('create a website',true);
+ assert.equal(calls[0].logo,'https://example.org/logo.png');
+ await flow.handle('skip website',true);
+ await flow.handle('create a website',true);
+ assert.equal(calls.length,2);
+ assert.equal(flow.step(),'website');
+});
+
+test('branding edits preserve the other asset and allow keeping the current selection',async()=>{
+ const {flow}=harness();
+ await flow.handle('Bankr',true);
+ await flow.handle('https://example.org/1.png',true);
+ await flow.handle('https://example.org/site',true);
+ const before=flow.assets();
+ for(const step of ['logo','website']){
+  await flow.handle('change '+step,true);
+  await flow.handle('keep this '+step,true);
+  assert.deepEqual(flow.assets(),before);
+  assert.equal(flow.step(),'ready');
+ }
+ await flow.handle('edit logo',true);
+ await flow.handle('https://example.org/2.png',true);
+ assert.equal(flow.assets().website,before.website);
+ assert.equal(flow.step(),'ready');
+ await flow.handle('edit website',true);
+ await flow.handle('https://example.org/site2',true);
+ assert.equal(flow.assets().image,'https://example.org/2.png');
+ assert.equal(await flow.handle('Review my Base launch',true),false);
+});
+
+import {channelWebsite} from '../public/base-creator-assets.js';
+import {projectMetadata} from '../src/bankr-project-metadata.mjs';
+test('the token website can point to the public channel with no site generation',async()=>{
+ const {flow,project}=harness();
+ const channelId='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+ flow.bind({...project,channelId});
+ await flow.handle('skip logo',true);
+ await flow.handle('use my channel page',true);
+ const metadata=projectMetadata({...project,...flow.assets()});
+ assert.equal(metadata.external_url,'https://dinnlabs.com/live/channels/'+channelId);
+ assert.equal(flow.step(),'ready');
+ await flow.handle('edit logo',true);
+ await flow.handle('https://example.org/brand.png',true);
+ assert.equal(flow.assets().website,metadata.external_url);
+ await flow.handle('change website',true);
+ await flow.handle('https://example.org/site',true);
+ await flow.handle('use channel page',true);
+ assert.equal(flow.assets().website,metadata.external_url);
+ assert.equal(channelWebsite(channelId+'/secret'),'');
+});
+test('ordinary launches cannot attach a channel by chat command',async()=>{
+ const {flow}=harness();
+ await flow.handle('skip logo',true);
+ assert.equal(await flow.handle('use channel page',true),false);
+ assert.equal(flow.assets().website,'');
+});
