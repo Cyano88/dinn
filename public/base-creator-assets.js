@@ -50,6 +50,9 @@ export function createBaseAssets({say,reply,records,context,websiteRequest,onCho
    resetLogo();await save({...state,step:'website',replacing:false});reply(text,sitePrompt);return true;
   }
   if(state.step==='ready')return false;
+  if(start&&state.started&&/^(?:check base launch terms|review my base launch)[.!?]?$/i.test(text.trim())){
+   reply(text,state.artwork?'Send the artwork for your website.':state.direction?'What would you like visitors to do on your site?':state.step==='website'?sitePrompt:logoPrompt);return true;
+  }
   if(!state.started){if(!start)return false;await save({...state,started:true});reply(text,state.step==='website'?sitePrompt:logoPrompt);return true;}
   const run=generation,current=()=>run===generation&&active();
   const advance=async(url)=>{

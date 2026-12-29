@@ -1,3 +1,4 @@
+import {channelDraft,channelPrompt,explainValue,isSupplyPrompt,retrySupply} from './channel-draft.js';
 import {followVault,savedVaultHash} from '../ui/channel-vault-recovery.js';
 import {mountGuestWatch} from './guest-watch.js';
 import {mountLive} from './live-hub.js';
@@ -157,20 +158,16 @@ async function launchFromStudio(channel,recover=false){
    return result;
   }
   const watch=JSON.parse(read('stock-watch')||'{}');
-  const previous=watch.baseCreator;
-  if(previous?.complete&&previous.channelId===channel.id&&previous.quoteAddress===channel.pair_address){
+  const draft=channelDraft(watch,channel),flow=draft.baseCreator;
+  await storage.setItem(key('stock-watch'),JSON.stringify(draft));
+  if(owner!==user||epoch!==run)return;
+  if(flow.complete){
    view('assistant');
    setTimeout(()=>{if(owner===user&&epoch===run&&!$('prompt').value&&!chatPendingApproval)submitChoice('Review my Base launch')},0);
    return;
   }
-  if(previous&&!previous.complete&&previous.channelId!==channel.id)throw Error('Finish or cancel your current token setup in Chat first.');
-  const flow={pairKind:'stock',channelId:channel.id,quoteAddress:channel.pair_address,quoteSymbol:channel.pair,
-   pairTicker:channel.pair.slice(0,-1),name:channel.name.slice(0,40),description:channel.description||'',step:channel.name.length>=2&&channel.name.length<=40?'symbol':'name'};
-  if(owner!==user||epoch!==run)return;
-  await storage.setItem(key('stock-watch'),JSON.stringify({...watch,basePurchase:null,baseLaunchSupply:null,activeLaunchMode:'own',baseCreator:flow}));
-  if(owner!==user||epoch!==run)return;
   baseAssets.reset();view('assistant');
-  recordSetupReply('Set up my channel token','Your channel token will pair with '+channel.pair+' on Base. '+(channel.reserveReady?'You can launch once per channel. ':'You can prepare your token now. Launching opens once the 50% viewer reserve is verified. ')+(flow.step==='name'?'What token name should I use?':'I’ll use “'+flow.name+'”. What ticker would you like? You can also say “change name”.'));
+  recordSetupReply('Set up my channel token',channelPrompt(flow,channel.reserveReady));
  }finally{if(owner===user&&epoch===run)setupBusy=false}
 }
 function checkLaunchReceipt(record,args,owner){
@@ -729,14 +726,15 @@ $('chat').onsubmit=async e=>{
  }
  const useOwnLaunch=watch?.activeLaunchMode==='own'&&watch?.baseCreator?.complete;
  const previewQuote=useOwnLaunch?watch.baseCreator.quoteSymbol:watch?.ticker?watch.ticker+'c':null;
- const supplyPrompt=/Choose the token supply for .+Nothing has been launched\./s.test(history.at(-1)?.content||'')&&Boolean(watch?.concept||watch?.baseCreator?.complete);
+ const resumeBaseAssets=/^(?:check base launch terms|review my base launch)[.!?]?$/i.test(text.trim());
+ const supplyPrompt=!resumeBaseAssets&&isSupplyPrompt(history.at(-1)?.content)&&Boolean(useOwnLaunch||watch?.activeLaunchMode!=='own'&&watch?.concept);
  const launchSupplyChoice=supplyPrompt?bankrSupplyAmount(text):null;
  const launchSupplySymbol=useOwnLaunch?watch.baseCreator.symbol:watch?.concept?.symbol;
  if(supplyPrompt&&/^cancel[.!]?$/i.test(text.trim())){recordSetupReply(text,'Launch setup paused. Your token idea and research are saved; nothing was launched.');$('prompt').value='';return;}
- if(supplyPrompt&&!launchSupplyChoice){recordSetupReply(text,'Choose 1B, 10B, or 100B from the current Bankr options, or say cancel.');$('prompt').value='';return;}
+ if(supplyPrompt&&!launchSupplyChoice){recordSetupReply(text,retrySupply(history.at(-1).content));$('prompt').value='';return;}
  if(launchSupplyChoice){watch={...watch,baseLaunchSupply:{quote:previewQuote,symbol:launchSupplySymbol,value:launchSupplyChoice}};await accountRecords.setItem(key('stock-watch'),JSON.stringify(watch));}
  const savedLaunchSupply=watch?.baseLaunchSupply?.quote===previewQuote&&watch?.baseLaunchSupply?.symbol===launchSupplySymbol?watch.baseLaunchSupply.value:undefined;
- const bankrValuation=(watch?.concept||watch?.baseCreator?.complete)&&awaitingValuation(history.at(-1)?.content,previewQuote);
+ const bankrValuation=!resumeBaseAssets&&(useOwnLaunch||watch?.activeLaunchMode!=='own'&&watch?.concept)&&awaitingValuation(history.at(-1)?.content,previewQuote);
  const valuationReply=text.trim();
  const suggestedValue=bankrValuation&&history.at(-1)?.content.match(/Suggested starting valuation: about [^\n]+? for the full supply \((\d+(?:\.\d+)?) ([A-Za-z0-9.]+)\)/);
  const acceptValue=suggestedValue&&suggestedValue[2]===previewQuote&&/^(?:yes|use (?:this|that|the suggested) value|use it|accept)[.!]?$/i.test(valuationReply);
@@ -744,7 +742,7 @@ $('chat').onsubmit=async e=>{
  const valuationAmount=acceptValue?[null,suggestedValue[1]]:customUsd?[null,valuationReply.replaceAll(',','')]:bankrValuation&&valuationReply.match(/^(\d{1,18}(?:\.\d{1,18})?)(?:\s+([a-z0-9.]+))?$/i);
  if(bankrValuation&&/^(?:change(?: it)?|custom|use a different value)[.!]?$/i.test(valuationReply)){recordSetupReply(text,'Enter your own starting valuation, for example $5,000, or an amount in '+previewQuote+'. '+valuationQuestion(previewQuote));$('prompt').value='';return;}
  if(bankrValuation&&/^cancel[.!]?$/i.test(text)){recordSetupReply(text,'Base launch preview canceled.');$('prompt').value='';return;}
- if(bankrValuation&&/^(?:what (?:does (?:that|this) mean|is (?:the |a )?starting value)|how (?:does (?:that|this) work|much do i (?:pay|spend)))[?.!]*$/i.test(text.trim())){recordSetupReply(text,'For example, a starting value of 100 '+watch.ticker+'c would price the entire supply at 100 '+watch.ticker+'c at launch. Trying that number here costs nothing. '+valuationQuestion(watch.ticker+'c'));$('prompt').value='';return;}
+ if(bankrValuation&&/^(?:what (?:does (?:that|this) mean|is (?:the |a )?starting value)|how (?:does (?:that|this) work|much do i (?:pay|spend)))[?.!]*$/i.test(text.trim())){recordSetupReply(text,explainValue(previewQuote)+' '+valuationQuestion(previewQuote));$('prompt').value='';return;}
  if(valuationAmount?.[2]&&valuationAmount[2].toLowerCase()!==(previewQuote||'').toLowerCase()){recordSetupReply(text,'This pair uses '+previewQuote+'. '+valuationQuestion(previewQuote));$('prompt').value='';return;}
  const purchase=watch?.basePurchase;
  const creator=useOwnLaunch?watch.baseCreator:null;
@@ -814,7 +812,6 @@ $('chat').onsubmit=async e=>{
  if(answeringBuy&&!resumeBuy&&amount===null&&/^(?:yes$|nope$|\d|\.|skip purchase$)/i.test(text.trim())){
   recordSetupReply(text,'Try $5, 100,000 tokens, 0.1% of supply, or an amount in '+buyAsset+'. You can also say "skip purchase".');$('prompt').value='';return;
  }
- const resumeBaseAssets=/^(?:check base launch terms|review my base launch)[.!?]?$/i.test(text.trim());
  const ownLaunchChoice=/^(?:launch my own idea with (?:a )?(?:tokenized )?stock pair|launch my idea with (?:a )?(?:tokenized )?stock pair|my own idea with (?:a )?(?:tokenized )?stock pair)$/i.test(text.trim())?'own-stock':/^(?:launch my own idea with weth|launch my idea with weth|my own idea with weth)$/i.test(text.trim())?'own-weth':null;
  const launchOptionsChoice=/^(?:(?:i (?:want|would like) to |help me |let(?:.s| us) )?(?:launch|create)(?: a| my| new)?(?: token)?(?: on base)?)[.!?]?$/i.test(text.trim())?'launch-options':null;
  const tokenizeResearchChoice=/^(?:tokenize your research|launch from dinn research)$/i.test(text.trim())?(watch?.ideaSource?(watch.concept?'research-bankr':'idea'):'need-research'):null;
@@ -931,6 +928,7 @@ $('chat').onsubmit=async e=>{
     const quoteAddress=!isResearchLaunch&&watch.baseCreator?.complete?watch.baseCreator.quoteAddress:watch.launchChainId===8453?watch.pairAddress:undefined;
     const supply=launchSupplyChoice||(savedLaunchSupply&&launchSupplySymbol===idea?.symbol?savedLaunchSupply:undefined);
     const channelId=!isResearchLaunch&&watch?.baseCreator?.channelId||null;
+    if(channelId&&(!account||walletSource!=='embedded')){recordSetupReply(text,'Select your Dinn wallet in Wallet, then return here and say "Review my Base launch". Your draft is saved.');$('prompt').value='';return;}
     const preview=idea?.symbol?await accountRequest('bankr-preview',{...(channelId?{channelId}:{}),...(pairTicker?{ticker:pairTicker}:{}),name:idea.name,symbol:idea.symbol,launcher:account,quoteKind,...(quoteAddress?{quoteAddress}:{}),assets:baseAssets.assets(),...(isResearchLaunch&&watch.launchChainId===8453?{expectedPair:watch.pairAddress}:{}),...(supply?{supply}:{}),...(fdv?{startFdv:fdv}:{}),...(openingPurchase?{openingPurchase}:{})},owner):{message:'Ask for a named token idea to check its Base launch terms.'};
     if(user!==owner||run!==epoch)return;answer=bankrBrief(watch,preview.message,idea,isResearchLaunch&&preview.status==='simulated'?watch.ideaSource:null);
     if(['purchase','approval','simulated','vault-review'].includes(preview.status)){

@@ -93,3 +93,15 @@ test('replacing a logo invalidates its website preview only when a different ima
  assert.equal(await flow.handle('use this website',false),true);
  assert.equal(flow.assets().website,'');
 });
+
+test('Studio resume is never used as a website design brief or artwork',async()=>{
+ let calls=0;
+ const {flow,messages}=harness(async()=>{calls++;return {id:'preview',idea:'An interactive map'};});
+ await flow.handle('Bankr',true);
+ await flow.handle('skip logo',false);
+ await flow.handle('create a website',false);
+ await flow.handle('Describe my own',false);
+ await flow.handle('Review my Base launch',true);
+ assert.equal(calls,1);
+ assert.match(messages.at(-1),/visitors/);
+});
