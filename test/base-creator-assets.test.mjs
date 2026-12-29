@@ -183,3 +183,30 @@ test('website timeout offers the channel link and leaves the logo intact',async(
  assert.equal(flow.assets().image,'https://example.org/logo.png');
  assert.ok(flow.assets().website.startsWith('https://dinnlabs.com/live/channels/'));
 });
+
+test('public channel launches keep URL choices without offering generation',async()=>{
+ const {flow,project,messages}=harness();
+ const channelId='45000000-1111-4222-8333-000000000009';
+ flow.bind({...project,channelId});
+ await flow.handle('Bankr',true);
+ await flow.handle('https://example.org/logo.png',false);
+ assert.match(messages.at(-1),/use channel page/i);
+ assert.doesNotMatch(messages.at(-1),/create a website/i);
+ for(const text of ['create a website','design it around my launch','publish this website']){
+  await flow.handle(text,true);
+  assert.equal(flow.step(),'website');
+  assert.match(messages.at(-1),/use channel page/i);
+ }
+ await flow.handle('use channel page',true);
+ assert.equal(flow.assets().website,'https://dinnlabs.com/live/channels/'+channelId);
+ await flow.handle('change website',true);
+ await flow.handle('https://example.org/project',false);
+ assert.equal(flow.assets().website,'https://example.org/project');
+ assert.equal(flow.assets().image,'https://example.org/logo.png');
+});
+
+test('logo revision and new generation are distinct requests',()=>{
+ assert.deepEqual(assetCommand('logo','Revise logo: make the moon blue'),{kind:'refine',style:'make the moon blue'});
+ assert.deepEqual(assetCommand('logo','Create another logo'),{kind:'generate',style:''});
+ assert.equal(assetCommand('website','Revise logo: make the moon blue'),null);
+});

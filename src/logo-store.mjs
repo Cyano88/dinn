@@ -28,7 +28,15 @@ export async function createLogoStore(env=process.env){
   get:(id,owner)=>one('SELECT * FROM dinn_logos WHERE id=$1 AND owner=$2',[id,owner]),
   async list(owner){return (await db.query('SELECT id,state,error,model,created_at,accepted_at FROM dinn_logos WHERE owner=$1 ORDER BY created_at DESC LIMIT 20',[owner])).rows;},
   async ready(id,bytes){await db.query("UPDATE dinn_logos SET state='ready',image=$2,error=NULL WHERE id=$1 AND state IN ('generating','uncertain')",[id,bytes]);},
-  async fail(id,message){await db.query("UPDATE dinn_logos SET state='uncertain',error=$2 WHERE id=$1 AND state='generating'",[id,message]);},
+  async fail(id,message,{rejected=false,terminal=false}={}){
+   // The same rejection may arrive twice. Only the first state change refunds a slot.
+   await db.query(`WITH failed AS (
+    UPDATE dinn_logos SET state='uncertain',error=$2,
+     provider_job=CASE WHEN $4 THEN NULL ELSE provider_job END
+    WHERE id=$1 AND state='generating' RETURNING owner,created_at::date AS day,provider_job
+   ) UPDATE dinn_logo_usage u SET attempts=GREATEST(0,u.attempts-1)
+    FROM failed f WHERE $3 AND f.provider_job IS NULL AND f.owner=u.owner AND f.day=u.day`,[id,message,rejected,terminal]);
+  },
   accept:(id,owner)=>one("UPDATE dinn_logos SET accepted_at=COALESCE(accepted_at,NOW()) WHERE id=$1 AND owner=$2 AND state='ready' RETURNING *",[id,owner]),
   publicImage:async id=>(await one("SELECT image FROM dinn_logos WHERE id=$1 AND state='ready' AND accepted_at IS NOT NULL",[id]))?.image
  };

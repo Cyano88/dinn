@@ -243,8 +243,7 @@ const server=createServer(async(req,res)=>{
     catch(e){return json(res,e.status||503,{error:e.status?e.message:'Community is unavailable. Try again.'});}
    }
    if(['/api/creator-pages/preview','/api/creator-pages/saved','/api/creator-pages/publish'].includes(path)){
-    try{return json(res,200,await creatorPages.handle(req,path.split('/').pop(),data));}
-    catch(e){return json(res,e.status||503,{error:e.status?e.message:'The website service is unavailable.',...(e.needsArtwork?{needsArtwork:true}:{}),...(e.needsDirection?{needsDirection:true}:{}),...(e.retryPreview?{retryPreview:true}:{}),...(e.availableAt?{availableAt:e.availableAt,pendingSlot:e.pendingSlot}:{})});}
+    return json(res,410,{error:'Website creation is paused. Paste a project link or skip this step.'});
    }
    if(path==='/api/paid/research')return servePaidResearch(req,res,data);
    if(path.startsWith('/api/feedback/')){

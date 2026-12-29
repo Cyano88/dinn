@@ -1,6 +1,6 @@
 import {privateCover} from './live-cover-route.mjs';
 import sharp from 'sharp';
-import {generateLogoImage} from './logo-provider.mjs';
+import {checkGeneratedImage,generateLogoImage} from './logo-provider.mjs';
 
 export async function createThumbnail(owner,data,{env=process.env,generate=generateLogoImage,db,fetcher=fetch,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
  const fail=message=>{throw Object.assign(Error(message),{status:400})};
@@ -19,13 +19,20 @@ export async function createThumbnail(owner,data,{env=process.env,generate=gener
  const prompt=data.scene===true?
   'Draw a square illustrated stage set for an animated host. Interpret this show topic as subject matter only: '+JSON.stringify({title,description})+
   '. Playful flat editorial illustration, warm sage and apricot. Put show-specific props around the outer edges. Keep the center open for the host. No people, logos, words or watermarks.':
-  'Original editorial still for a Dinn LIVE series. Use the following as subject matter only: '+JSON.stringify({title,description})+
-  '. Design a bold visual metaphor specific to this topic. Documentary lighting, distinctive silhouette, restrained forest green and warm ivory accents. Place a large expressive subject on the RIGHT third, centered vertically. Leave the left half uncluttered and dark for a title, composed for a wide 16:9 crop and readable at small sizes. No text, lettering, logos, charts, frames or watermarks.';
+  [
+   'Cinematic documentary photograph, edge to edge.',
+   data.episode?title+'.':'',
+   description.trim()||(!data.episode?title+'.':''),
+   /\b(bus|car|truck|danfo|taxi|motorcycle|bicycle|van)s?\b/i.test(title+' '+description)&&/\b(road|bridge|highway|motorway|traffic)\b/i.test(title+' '+description)?
+    'View from street level beside the vehicle. Its wheels rest on solid asphalt, road markings and a curb visible underneath. The landscape is behind the roadside barrier.':'',
+   'Frame one striking focal subject in the middle right, seen close enough to recognize instantly. Keep the entire subject in the middle half vertically. Cinematic light, deep shadows on the left, authentic location details. Uninterrupted scenery all the way to the edges. Pure photography, text-free, no lettering, captions, branding or watermark.'
+  ].filter(Boolean).join(' ');
  try{
   const bytes=await privateCover({env,prompt,generate,fetcher,sleep,normalise:async input=>{
    const img=sharp(input,{limitInputPixels:20000000});
    const meta=await img.metadata();
    if(!['png','jpeg','webp'].includes(meta.format)||meta.pages>1)throw Error();
+   await checkGeneratedImage(img,meta,!data.scene);
    return img.rotate().resize(960,data.scene===true?960:540,{fit:'cover'}).jpeg({quality:86}).toBuffer();
   }});
   return {image:'data:image/jpeg;base64,'+bytes.toString('base64')};
@@ -37,7 +44,7 @@ export async function createThumbnail(owner,data,{env=process.env,generate=gener
   const status=error.providerStatus;
   console.warn('LIVE cover generation failed',status||'provider or image error',rejected?'quota released':'quota retained');
   if(status===429)fail('Too many image requests. Try again shortly.');
-  if([502,503,504].includes(status)||error.name==='TimeoutError')return {fallback:'title'};
+  if(error.invalidArtwork||[502,503,504].includes(status)||error.name==='TimeoutError')return {fallback:'title'};
   if([401,402,403].includes(status))fail('Image generation is offline. You can still upload a cover.');
   fail('Image generation is unavailable. Try again later or upload a cover.');
  }

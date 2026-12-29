@@ -1,6 +1,7 @@
 import {mountLogoCreator} from './logo-creator.js';
+export const channelLogoStyle='Design an emblem for this recurring live show. Fuse a recognisable detail from the host description with one unexpected object from the show. Use deliberate negative space, crisp edges and two or three strong colours. Avoid microphones, generic play buttons, charts and corporate stock logos.';
 export const logoPrompt='Would you like a logo for this token? Say “create a logo”, paste a public image link, or say “skip logo”.';
-export const sitePrompt='Have a project website? Paste its link. If you want Dinn to build one, say “create a website”. You can also say “skip website”.';
+export const sitePrompt='Paste your project link or say "skip website".';
 export function assetCommand(step,text){
  const t=text.trim();
  if(/^(?:cancel|pause setup)$/i.test(t))return {kind:'pause'};
@@ -10,14 +11,18 @@ export function assetCommand(step,text){
   try{const u=new URL(t);if(!u.hostname||u.username||u.password||t.length>2048)throw Error();return {kind:'url',url:t};}catch{return {kind:'invalid'};}
  }
  if(step==='logo'){
+  if(/^check (?:my |the )?logo(?: status)?[.!?]?$/i.test(t))return {kind:'check'};
+  if(/^(?:(?:show|restore|bring back) (?:my |the )?)?previous logo[.!]?$/i.test(t))return {kind:'previous'};
   if(/^(?:use|accept) (?:this |the )?logo[.!]?$/i.test(t))return {kind:'accept'};
+  const revision=t.match(/^(?:revise|edit|change) (?:the |this |my )?logo[ :,\-]+(.+)$/i);
+  if(revision)return {kind:'refine',style:revision[1]};
   const m=t.match(/^(?:create|generate|make) (?:a |another |my )?logo\b[ :,-]*(.*)$/i);
   if(m)return {kind:'generate',style:m[1]};
  }else{
   if(/^(?:use|publish) (?:this |the |my )?(?:site|website|page)[.!]?$/i.test(t))return {kind:'publish'};
   if(/^show (?:my |the )?preview[.!]?$/i.test(t))return {kind:'saved'};
   if(/^(?:surprise me|design it around my launch)[.!]?$/i.test(t))return {kind:'preview',style:'Design it around my launch'};
-  if(/^(?:build|make|create) (?:me )?(?:a |an |my )?(?:gallery|guide|quiz|game|dating site|matching game|checklist|timeline)\b/i.test(t))return {kind:'preview',style:t};
+  if(/^(?:build|make|create) (?:me )?(?:a |an |my )?(?:gallery|guide|quiz|game|dating site|matching game|checklist|timeline|interactive story|interactive mystery|branching story|personality quiz)\b/i.test(t))return {kind:'preview',style:t};
   const m=t.match(/^(?:build|create|make) (?:a |my )?(?:website|site|web page)\b[ :,-]*(.*)$/i);
   if(m)return {kind:'preview',style:m[1]};
   const rev=t.match(/^revise (?:site|website|page):\s*(.+)$/i);
@@ -55,8 +60,18 @@ export function createBaseAssets({say,reply,records,context,websiteRequest,onCho
   let state=load();
   const edit=brandingRequest(text);
   const channel=channelWebsite(project.channelId);
-  const websitePrompt=channel?'Where should traders land? Say "use channel page", "create a website", paste a link or say "skip website".':sitePrompt;
+  const websitePrompt=channel?'Use your Dinn channel as the token website? Say "use channel page", paste another link or say "skip website".':sitePrompt;
+  if(!websiteRequest){
+   state={...state,preview:null,suggestion:false,direction:false,artwork:null};
+   if(state.step!=='logo'&&/^(?:(?:create|make|generate|build|publish|revise) (?:me )?(?:a |my |the |this )?(?:site|website|web page)|website brief:|preview this idea|show preview|describe my own|build it|surprise me)\b/i.test(text.trim())){
+    if(state.step==='ready')await save({...state,step:'website',started:true,editingReady:true});
+    reply(text,websitePrompt);return true;
+   }
+  }
   if(edit?.channel&&!channel)return false;
+  if(state.step==='website'&&edit?.step==='website'&&!edit.direct){
+   reply(text,websitePrompt);return true;
+  }
   if(edit?.channel&&state.step==='logo'){reply(text,'Choose your logo first or say "skip logo".');return true;}
   if(state.step==='ready'&&edit&&start){
    if(busy){say('Your preview is still being prepared.');return true;}
@@ -66,7 +81,7 @@ export function createBaseAssets({say,reply,records,context,websiteRequest,onCho
    if(!active())return true;
    if(!edit.direct){
     reply(text,edit.step==='logo'?(state.image?'Say "create a logo", paste a new image link or say "keep this logo".':logoPrompt):
-     (state.website?'Say "create a website", paste a new link or say "keep this website".':websitePrompt));return true;
+     (state.website?'Paste a new link or say "keep this website".':websitePrompt));return true;
    }
   }
   if(state.step==='website'&&state.editingReady&&state.website&&/^keep (?:this|my|the) (?:website|site)[.!]?$/i.test(text.trim())){
@@ -112,12 +127,30 @@ export function createBaseAssets({say,reply,records,context,websiteRequest,onCho
   if(cmd.kind==='invalid'){reply(text,'Paste a public HTTPS or IPFS link.');return true;}
   if(cmd.kind==='skip'||cmd.kind==='url'){reply(text,cmd.kind==='skip'?'Skipped.':edit?.channel?'Token website: [View channel]('+channel+')':'Link selected.');logo?.reset();logo=null;await advance(cmd.url||'');return true;}
   if(state.step==='logo'){
-   if(!logo){logo=mountLogoCreator({host:document.createElement('div'),getContext:()=>({user:active()?project.owner:null,name:project?.name||'',symbol:project?.symbol||'',description:[project?.description,project?.headline].filter(Boolean).join(' — ').slice(0,500),network:'base'}),onDiscard:()=>{},onStatus:msg=>{if(current()&&/unavailable|failed|could not|needs a public|no logo has been replaced/i.test(msg))say(msg);},onPreview:result=>{if(!current()||!result.preview||result.accepted)return;const body=say('Logo preview ready. Say “use this logo”, ask for another, or skip.');const img=document.createElement('img');img.src=result.preview;img.alt='Token logo preview';img.width=192;img.height=192;const icon=img.cloneNode();icon.alt='Wallet icon preview';icon.width=32;icon.height=32;icon.style.cssText='width:32px;height:32px;border-radius:50%;object-fit:cover;margin:0 12px';body.append(img,icon);},onAccept:async result=>{if(!current())return;if(state.replacing&&result.url&&result.url===state.image)return;if(!result.url){say('This logo needs a public URL. Paste an image link or skip.');return;}await advance(result.url);}});await logo.open();}
+   const opening=!logo;
+   if(!logo){logo=mountLogoCreator({host:document.createElement('div'),getContext:()=>({user:active()?project.owner:null,name:project?.name||'',symbol:project?.symbol||'',description:[project?.description,project?.headline].filter(Boolean).join(' — ').slice(0,500),network:'base'}),onDiscard:()=>{},onStatus:(msg,problem)=>{if(current()&&(problem||/unavailable|failed|blank or too small|saved; ask|could not|needs a public|no logo has been replaced|request was received|creation is busy/i.test(msg)))say(msg);},onPreview:result=>{if(!current()||!result.preview||result.accepted)return;const body=say((logo?.hasPrevious()?'Say "previous logo" to switch back. ':'')+(logo?.canRefine()?'Say "use this logo" or "revise logo" followed by your changes.':'Say "use this logo" or "create another logo".'));const img=document.createElement('img');img.src=result.preview;img.alt='Token logo preview';img.width=192;img.height=192;const icon=img.cloneNode();icon.alt='Wallet icon preview';icon.width=32;icon.height=32;icon.style.cssText='width:32px;height:32px;border-radius:50%;object-fit:cover;margin:0 12px';body.append(img,icon);},onAccept:async result=>{if(!current())return;if(state.replacing&&result.url&&result.url===state.image)return;if(!result.url){say('This logo needs a public URL. Paste an image link or skip.');return;}await advance(result.url);}});await logo.open();}
    if(!current())return true;
-   if(cmd.kind==='generate'){reply(text,'Creating your logo preview...');logo.create(cmd.style||(channel?'Design an emblem for this recurring live show. Fuse a recognisable detail from the host description with one unexpected object from the show. Use deliberate negative space, crisp edges and two or three strong colours. Avoid microphones, generic play buttons, charts and corporate stock logos.':''));}
+   if(cmd.kind==='check'){
+    if(!logo.canRecover()){if(!logo.hasPrevious())reply(text,'No saved logo to check.');}
+    else if(!opening){reply(text,'Checking your saved logo request...');logo.recover();}
+    return true;
+   }
+   if(logo.isPending()){
+    reply(text,'Checking your saved logo request...');logo.recover();return true;
+   }
+   if(cmd.kind==='previous'){
+    if(!logo.hasPrevious()){reply(text,'There is no earlier preview for this token.');return true;}
+    reply(text,'Opening your previous logo...');await logo.previous();return true;
+   }
+   if(cmd.kind==='refine'){
+    if(!logo.canRefine()){reply(text,'I can create a new design instead. Say "create a logo" with your changes.');return true;}
+    reply(text,'Updating your logo...');logo.revise(cmd.style);return true;
+   }
+   if(cmd.kind==='generate'){reply(text,'Creating your logo preview...');logo.create(cmd.style||(channel?channelLogoStyle:''));}
    else if(logo.hasUnselected())logo.accept();else say('Create a logo preview first, paste a link, or skip.');
    return true;
   }
+  if(!websiteRequest){reply(text,websitePrompt);return true;}
   const suggest=cmd.kind==='preview'&&!cmd.style;
   if(suggest&&state.suggestion)cmd={kind:'saved'};
   else if(suggest)cmd.style='Design it around my launch. Give visitors one specific thing to try tied to this project.';
@@ -125,7 +158,7 @@ export function createBaseAssets({say,reply,records,context,websiteRequest,onCho
   busy=true;
   try{
    const action=cmd.kind==='revise'?'preview':cmd.kind;
-   const payload=['publish','saved'].includes(action)?{id:state.preview}:{name:project.name,symbol:project.symbol,description:project.description,headline:project.headline,source:project.source,logo:state.image,artwork:cmd.artwork||'',designBrief:cmd.style,previous:cmd.kind==='revise'?state.preview:undefined,instruction:cmd.kind==='revise'?cmd.style:undefined};
+   const payload=['publish','saved'].includes(action)?{id:state.preview}:{...(channel?{channelShow:true}:{}),name:project.name,symbol:project.symbol,description:project.description,headline:project.headline,source:project.source,logo:state.image,artwork:cmd.artwork||'',designBrief:cmd.style,previous:cmd.kind==='revise'?state.preview:undefined,instruction:cmd.kind==='revise'?cmd.style:undefined};
    reply(text,suggest&&action==='preview'?'Finding a website idea for your launch…':action==='publish'?'Publishing your website...':action==='saved'?'Opening your preview...':cmd.kind==='revise'?'Revising your website preview...':'Creating your website preview...');
    const result=await websiteRequest(action,payload);if(!current())return true;
    if(action==='publish'){await advance(result.url);return true;}

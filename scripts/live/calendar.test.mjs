@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+const generatedCover=await sharp({create:{width:640,height:640,channels:3,background:'#184738'}}).composite([{input:{create:{width:180,height:180,channels:3,background:'#eadfcc'}}}]).jpeg().toBuffer();
 const showCover='data:image/jpeg;base64,'+(await sharp({create:{width:32,height:18,channels:3,background:'#184738'}}).jpeg().toBuffer()).toString('base64');
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -185,7 +186,7 @@ test('thumbnail generation shares the account allowance and returns a 16:9 still
   const env={DINN_LOGOS_ENABLED:'true',OG_IMAGE_API_KEY:'fixture',DINN_LOGO_DAILY_LIMIT:'1'};
   const generate=async({prompt},{normalise})=>{
    assert.match(prompt,/Dinn Weekly/);
-   return normalise(Buffer.from(showCover.split(',')[1],'base64'));
+   return normalise(generatedCover);
   };
   const run=()=>createThumbnail('a',{title:'Dinn Weekly'},{env,db,generate});
   const {image}=await run();
@@ -233,7 +234,7 @@ test('Studio retries explicit provider rejection once and releases the reservati
   const env={DINN_LOGOS_ENABLED:'true',OG_IMAGE_API_KEY:'fixture',DINN_LOGO_DAILY_LIMIT:'1'};
   const run=fetcher=>createThumbnail('a',{title:'Weekly'},{env,db,
    fetcher:(url,opts)=>String(url).endsWith('/models')?Response.json({data:[]}):fetcher(url,opts),sleep:async()=>{}});
-  const busy=()=>Response.json({error:{message:'Upstream provider request failed, please retry.'}},{status:502});
+  const busy=()=>Response.json({error:{message:'Failed to select provider.'}},{status:502});
   let calls=0;
   assert.deepEqual(await run(async()=>{calls++;return busy()}),{fallback:'title'});
   assert.equal(calls,2);
@@ -245,7 +246,7 @@ test('Studio retries explicit provider rejection once and releases the reservati
     return Response.json({jobId:'abc',provider_address:'0x'+'1'.repeat(40)});
    }
    if(++polled===1)return busy();
-   return Response.json({status:'completed',data:{data:[{b64_json:showCover.split(',')[1]}]}});
+   return Response.json({status:'completed',data:{data:[{b64_json:generatedCover.toString('base64')}]}});
   });
   assert(output.image.startsWith('data:image/jpeg;'));
   assert.equal(submitted,2);assert.equal(polled,2);

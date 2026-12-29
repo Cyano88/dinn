@@ -21,11 +21,12 @@ export function mountLogoCreator({host,getContext,onAccept,onDiscard,onPreview=(
 
  const download=el('a','Download PNG','subtle');download.download='token-logo.png';download.hidden=true;
 
- const more=el('details',null,'logo-more'),moreTitle=el('summary','More options');more.append(moreTitle);const info=el('p',null,'logo-model-info'),actions=el('div',null,'logo-actions');actions.append(accept,generate,discard,recover);more.append(refine,download,info);
+ const previous=el('button','Previous logo','subtle');previous.type='button';previous.hidden=true;
+ const more=el('details',null,'logo-more'),moreTitle=el('summary','More options');more.append(moreTitle);const info=el('p',null,'logo-model-info'),actions=el('div',null,'logo-actions');actions.append(accept,generate,discard,recover);more.append(previous,refine,download,info);
 
  box.append(title,intro,label,style,image,actions,status,more);host.prepend(box);
 
- let epoch=0,candidate=null,pending=null,timer=null,busy=false,config=null,contextKey='';
+ let previousId=null,epoch=0,candidate=null,pending=null,timer=null,busy=false,config=null,contextKey='';
 
  const identity=c=>JSON.stringify([c.user,c.name,c.symbol,c.description,...(c.network?[c.network]:[])]);
 
@@ -34,9 +35,9 @@ export function mountLogoCreator({host,getContext,onAccept,onDiscard,onPreview=(
  async function api(path,data={}){const {getAccessToken}=await import('/auth/entry.js');if(!getAccessToken)throw Error('Sign in again to create a logo.');const token=await getAccessToken();if(!token)throw Error('Sign in again to create a logo.');const r=await fetch('/api/logos/'+path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)});const result=await r.json();if(!r.ok)throw Error(result.error||'Logo request failed.');return result;}
 
  const current=(run,c)=>run===epoch&&identity(getContext())===identity(c);
- const setStatus=text=>{status.textContent=text;onStatus(text);};
+ const setStatus=(text,problem=false)=>{status.textContent=text;onStatus(text,problem);};
 
- function buttons(){label.hidden=style.hidden=!!candidate?.preview;generate.textContent=candidate?.preview?'Try another':'Create preview';accept.textContent=candidate?.accepted?'Logo selected':'Use this logo';recover.hidden=!pending&&candidate?.state!=='uncertain';recover.disabled=busy;generate.disabled=busy||!!pending;refine.hidden=!candidate?.preview||!config?.supportsReference;refine.disabled=busy;accept.hidden=!candidate?.preview;accept.disabled=busy||!!candidate?.accepted;discard.hidden=!candidate&&!pending;discard.disabled=busy||!!pending;}
+ function buttons(){previous.hidden=!previousId||!!candidate?.accepted;previous.disabled=busy||!!pending;label.hidden=style.hidden=!!candidate?.preview;generate.textContent=candidate?.preview?'Try another':'Create preview';accept.textContent=candidate?.accepted?'Logo selected':'Use this logo';recover.hidden=!pending&&candidate?.state!=='uncertain';recover.disabled=busy;generate.disabled=busy||!!pending;refine.hidden=!candidate?.preview||!config?.supportsReference;refine.disabled=busy;accept.hidden=!candidate?.preview;accept.disabled=busy||!!candidate?.accepted;discard.hidden=!candidate&&!pending;discard.disabled=busy||!!pending;}
 
  function show(result){candidate=result;image.hidden=!result.preview;if(result.preview){image.src=result.preview;download.href=result.preview;download.hidden=false;onPreview(result);}else{image.removeAttribute('src');download.hidden=true;}buttons();}
 
@@ -46,37 +47,68 @@ export function mountLogoCreator({host,getContext,onAccept,onDiscard,onPreview=(
 
    if(result.state==='generating'){setStatus('Creating your preview.');timer=setTimeout(()=>poll(id,run,c),2500);return;}
 
-   busy=false;pending=null;if(result.accepted&&result.url)await onAccept(result);if(!current(run,c))return;show(result);setStatus(result.accepted&&result.url?'Logo selected. It will be included when you review your launch.':result.state==='ready'?'Select this logo or try another.':result.error||'The result is uncertain. Check before trying again.');
+   busy=false;pending=null;if(result.accepted&&result.url)await onAccept(result);if(!current(run,c))return;show(result);
+   if(!result.preview&&!result.accepted){
+    setStatus((result.error||'The image could not be confirmed. Say "check logo" before trying again.')+(previousId?' Say "previous logo" to switch back.':''),true);
+    return;
+   }
+   setStatus(result.accepted&&result.url?'Logo selected. It will be included when you review your launch.':result.state==='ready'?'Select this logo or try another.':result.error||'The result is uncertain. Check before trying again.');
 
-  }catch(error){if(current(run,c)){busy=false;if(error.message==='Logo not found.'){pending=null;candidate=null;await accountRecords.removeItem(key(c));buttons();setStatus('No saved generation was found for this account. You can create a new preview.');}else{buttons();setStatus(error.message+' Your request is saved; ask me to check it before retrying.');}}}
+  }catch(error){if(current(run,c)){busy=false;if(error.message==='Logo not found.'){pending=null;candidate=null;
+    if(previousId){
+     await accountRecords.setItem(key(c),JSON.stringify({id:previousId}));
+     if(!current(run,c))return;
+     buttons();setStatus('The latest request was not found. Say "previous logo" to restore your last preview.',true);
+    }else{
+     await accountRecords.removeItem(key(c));if(!current(run,c))return;
+     buttons();setStatus('No saved logo was found. Say "create a logo" to start.',true);
+    }}else{buttons();setStatus('Could not load your preview. Say "check logo" to try again.',true);}}}
 
  }
 
  async function start(useReference){
 
-  const c=getContext(),run=epoch;if(busy)return;if(!c.name||!c.symbol){setStatus('Add your token name and ticker first.');return;}
+  const c=getContext(),run=epoch;if(busy||pending)return;if(!c.name||!c.symbol){setStatus('Add your token name and ticker first.');return;}
 
   const data={requestId:crypto.randomUUID(),name:c.name,symbol:c.symbol,description:c.description||'',style:style.value.trim(),...(useReference&&candidate?.id?{referenceId:candidate.id}:{})};
 
+  if(candidate?.preview&&!candidate.accepted)previousId=candidate.id;
   busy=true;pending=data.requestId;buttons();setStatus('Creating your preview…');
 
   // Save before sending so a lost connection can recover the same charged request.
 
-  try{await accountRecords.setItem(key(c),JSON.stringify({id:data.requestId,data}));const result=await api('generate',data);if(!current(run,c))return;await poll(result.id,run,c);}
+  try{await accountRecords.setItem(key(c),JSON.stringify({id:data.requestId,data,previousId}));const result=await api('generate',data);if(!current(run,c))return;await poll(result.id,run,c);}
 
-  catch(error){if(current(run,c)){busy=false;buttons();setStatus(error.message+' No logo has been replaced.');}}
+  catch(error){if(current(run,c)){busy=false;buttons();setStatus(error.message+' Say "check logo" before trying again.',true);}}
 
  }
 
- recover.onclick=()=>{const id=pending||candidate?.id;if(!id)return;busy=true;buttons();void poll(id,epoch,getContext());};
+ async function restorePrevious(){
+  const c=getContext(),run=epoch,id=previousId;
+  if(!id||busy||pending||candidate?.accepted)return false;
+  busy=true;buttons();
+  try{
+   const result=await api('get',{id});
+   if(!current(run,c))return false;
+   if(result.id!==id||!result.preview||result.accepted||result.state!=='ready')throw Error();
+   const alternate=candidate?.preview?candidate.id:null;
+   await accountRecords.setItem(key(c),JSON.stringify({id,previousId:alternate}));
+   if(!current(run,c))return false;
+   previousId=alternate;show(result);setStatus('Previous logo restored.');return true;
+  }catch{if(current(run,c))setStatus('Could not restore that preview. Try again.');return false}
+  finally{if(current(run,c)){busy=false;buttons()}}
+ }
+ previous.onclick=restorePrevious;
+ recover.onclick=()=>{const id=pending||candidate?.id;if(!id||busy)return;pending=id;busy=true;buttons();void poll(id,epoch,getContext());};
 
  generate.onclick=()=>start(false);refine.onclick=()=>start(true);
 
  accept.onclick=async()=>{const c=getContext(),run=epoch,id=candidate?.id;if(!id||busy)return;busy=true;buttons();try{const result=await api('accept',{id});if(!current(run,c))return;await onAccept(result);show(result);setStatus(result.url?'Logo selected. It will be included when you review your launch.':'Saved for this local test. It needs a public image URL before launch.');}catch(error){if(current(run,c))setStatus(error.message);}finally{if(current(run,c)){busy=false;buttons();}}};
 
- discard.onclick=async()=>{clearTimeout(timer);epoch++;busy=false;candidate=null;pending=null;image.hidden=true;download.hidden=true;await accountRecords.removeItem(key(getContext()));onDiscard();setStatus('Your existing logo is unchanged.');buttons();};
+ discard.onclick=async()=>{previousId=null;clearTimeout(timer);epoch++;busy=false;candidate=null;pending=null;image.hidden=true;download.hidden=true;await accountRecords.removeItem(key(getContext()));onDiscard();setStatus('Your existing logo is unchanged.');buttons();};
 
  async function open(){
+  previousId=null;config=null;
 
   const c=getContext();clearTimeout(timer);const run=++epoch;busy=false;candidate=null;pending=null;image.hidden=true;download.hidden=true;contextKey=identity(c);box.hidden=true;buttons();
 
@@ -86,15 +118,15 @@ export function mountLogoCreator({host,getContext,onAccept,onDiscard,onPreview=(
 
    setStatus(config.publicHosting?'Only your accepted logo becomes public.':'This preview is saved on this PC. It needs a public URL before launch.');
 
-   if(saved?.id){busy=true;pending=saved.id;buttons();await poll(saved.id,run,c);}
+   if(saved?.id){previousId=saved.previousId||null;busy=true;pending=saved.id;buttons();await poll(saved.id,run,c);}
 
   }catch(error){if(current(run,c)){box.hidden=false;setStatus(error.message);generate.disabled=true;}}
 
  }
 
- function reset(){clearTimeout(timer);epoch++;busy=false;candidate=null;pending=null;box.hidden=true;image.removeAttribute('src');download.removeAttribute('href');style.value='';}
+ function reset(){previousId=null;config=null;clearTimeout(timer);epoch++;busy=false;candidate=null;pending=null;box.hidden=true;image.removeAttribute('src');download.removeAttribute('href');style.value='';}
 
- return {open,reset,isPending:()=>busy||!!pending,accept:()=>accept.click(),discard:()=>discard.click(),create:description=>{if(config?.enabled&&config?.eligible){style.value=description;void start(false);}else setStatus('Logo creation is unavailable for this account.');},hasUnselected:()=>!!pending||busy||!!candidate?.preview&&!candidate.accepted};
+ return {open,reset,previous:restorePrevious,hasPrevious:()=>!!previousId&&!candidate?.accepted,isPending:()=>busy||!!pending,canRecover:()=>!!(pending||candidate?.id),recover:()=>recover.click(),canRefine:()=>!!(config?.supportsReference&&candidate?.preview&&!candidate.accepted),revise:description=>{style.value=description;void start(true);},accept:()=>accept.click(),discard:()=>discard.click(),create:description=>{if(config?.enabled&&config?.eligible){style.value=description;void start(false);}else setStatus('Logo creation is unavailable for this account.');},hasUnselected:()=>!!pending||busy||!!candidate?.preview&&!candidate.accepted};
 
 }
 

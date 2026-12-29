@@ -19,7 +19,7 @@ import {hasLaunchProgress,launchReturnChoice} from './launch-resume.js';
 import {draftKinds} from './draft-data.js';
 import {createDraftSync} from './draft-sync.js';
 import {usdTotal} from './purchase-usd.js';
-import {launchLinkSteps,parseLaunchLink,previewLimitMessage} from './launch-link-chat.js';
+import {launchLinkSteps,parseLaunchLink} from './launch-link-chat.js';
 import {mountLogoCreator} from './logo-creator.js';
 
 import {cleanSocials,socialFields,socialLabels} from './launch-metadata.js';
@@ -168,7 +168,7 @@ async function launchFromStudio(channel,recover=false){
    const summary='**'+flow.name+' ($'+flow.symbol+') / '+flow.quoteSymbol+' on Base**';
    const body=recordSetupReply('Resume my channel token',summary+'\n\n'+(assets.image?'Logo selected':'No logo')+' \u00b7 '+(assets.website===channelWebsite(flow.channelId)?'Channel page linked':assets.website?'Website added':'No website')+'\n\nYou keep 50% of net creator fees. The other 50% funds community gifts.');
    const actions=document.createElement('div');actions.className='channel-draft-actions';
-   const choices=[[assets.image?'Change logo':'Create logo',assets.image?'Change logo':'Create a logo'],[assets.website?'Change website':'Create website',assets.website?'Change website':'Create a website'],['Review launch','Review my Base launch']];
+   const choices=[[assets.image?'Change logo':'Create logo',assets.image?'Change logo':'Create a logo'],[assets.website?'Change link':'Add link','Change website'],['Review launch','Review my Base launch']];
    if(baseAssets.step()==='logo')choices.splice(1,2,['Skip logo','Skip logo']);
    else if(baseAssets.step()==='website')choices.splice(2,1,['Skip website','Skip website']);
    if(baseAssets.step()!=='logo'&&channelWebsite(flow.channelId)&&!assets.website)choices.splice(1,0,['Use channel page','Use channel page']);
@@ -286,7 +286,6 @@ function say(text){if(!text)return null;return message('assistant',text);}
 function sayLaunch(text){return say(text);}
 
 function showLaunchStage(step,persist=true){
- if(step!=='links')websiteQuestion=null;
 
  const changed=launchConversationStep!==step;launchConversationStep=step;
  for(const id of Object.values(conversationStages))$(id).hidden=true;
@@ -328,12 +327,7 @@ async function feedbackChat(body,token){
  if(!response.ok)throw Error('Feedback unavailable.');return response.json();
 }
 const actionHistoryText=new WeakMap();
-const baseAssets=createBaseAssets({say,onChoice:label=>submitChoice(label),reply:recordSetupReply,records:accountRecords,context:()=>({owner:user,epoch}),websiteRequest:async(action,payload)=>{
- const {getAccessToken}=await import('/auth/entry.js');
- const token=await getAccessToken();if(!token)throw Error('Sign in again to continue.');
- const response=await fetch('/api/creator-pages/'+action,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(65000)});
- const result=await response.json();if(!response.ok)throw Object.assign(Error(result.error||'Could not prepare your website.'),{needsArtwork:result.needsArtwork,needsDirection:result.needsDirection,retryPreview:result.retryPreview});return result;
-}});
+const baseAssets=createBaseAssets({say,reply:recordSetupReply,records:accountRecords,context:()=>({owner:user,epoch})});
 const openingReviewQuestion='Would you like me to refresh your opening-buy estimate?';
 function watchOpeningDeposit(body,purchase,asset,stock){
  const viewer=user,wallet=account,session=epoch,turn=history.at(-1);
@@ -364,75 +358,10 @@ function watchOpeningDeposit(body,purchase,asset,stock){
 }
 function recordSetupReply(text,reply){const state=appendChatState(history,chatResults,text,reply,{});history=state.messages;chatResults=state.results;save('chat',state);message('user',text);const body=message('assistant',reply);actionHistoryText.set(body,reply);return body;}
 
-let creatorRequest=null,websiteQuestion=null;
-async function handleWebsiteRequest(text,action,websiteBrief='',designBrief='',artwork='',revision=''){
- if(creatorRequest){say('Your website request is still in progress.');return;}
- const owner=user,session=epoch,project=JSON.stringify([brief.name,brief.symbol,brief.description]);
- const current=()=>owner===user&&session===epoch&&project===JSON.stringify([brief.name,brief.symbol,brief.description])&&launchConversationStep==='links'&&launchLinkSteps[launchLinkIndex]?.field==='website';
- const slot=key('creator-preview');let previous,description=websiteBrief||brief.description;
- try{const saved=JSON.parse(accountRecords.getItem(slot));if(saved?.project===project){previous=saved.id;description=description||saved.description;}}catch{}
- if(action!=='preview'&&!previous){say('Say "create a website" to see a preview first.');return;}
- if(action==='preview'&&(!description||!designBrief)){
-  websiteQuestion={owner,project,description,step:description?'design':'facts'};
-  recordSetupReply(text,description?'What should visitors see or do? Describe the style, add a memory game or an art gallery, or say "surprise me".':'What should visitors know about your project? A sentence is enough.');
-  return;
- }
- const job={};creatorRequest=job;
- const status=recordSetupReply(text,action==='publish'?'Publishing your website…':action==='saved'?'Opening your saved preview…':action==='revise'?'Updating your website preview…':'Preparing your website preview…');
- const pending=status.querySelector('p')||status;
- pending.classList.add('chat-action-pending');
- status.setAttribute('aria-busy','true');
- try{
-  const {getAccessToken}=await import('/auth/entry.js');const bearer=await getAccessToken();if(!current())return;if(!bearer)throw Error('Sign in again to continue.');
-  const payload=['saved','publish'].includes(action)?{id:previous}:{name:brief.name,symbol:brief.symbol,description,designBrief,artwork,socials:currentSocials(),logo:$('launch-logo').value,previous:action==='revise'?previous:undefined,instruction:action==='revise'?revision||text.slice(text.indexOf(':')+1).trim():''};
-  const r=await fetch('/api/creator-pages/'+(action==='revise'?'preview':action),{method:'POST',headers:{authorization:'Bearer '+bearer,'content-type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(65000)});
-  const result=await r.json();if(!current())return;if(r.status===429&&result.availableAt){say(previewLimitMessage(result,Boolean(previous)));return;}
-  if(result.needsArtwork||result.needsDirection){websiteQuestion={owner,project,description,step:result.needsArtwork?'artwork':'direction',action,designBrief,revision:payload.instruction};say(result.error);return;}if(r.status===503&&result.retryPreview&&['preview','revise'].includes(action)){
-   websiteQuestion={owner,project,description,designBrief,artwork,revision:payload.instruction,action,step:'retry'};
-   say('I could not prepare that preview. Say "retry" to use the same instructions. This attempt did not use your allowance.');return;
-  }
-  if(!r.ok)throw Error(result.error||'Website request failed.');
-  if(action==='publish'){applyLinkReply({action:'set',field:'website',url:result.url},'Use the published website');return;}
-  try{await accountRecords.setItem(slot,JSON.stringify({project,id:result.id,description}));}catch{throw Error('Could not save the preview to your account.');}
-  const body=say(result.headline+'\n\n'+result.story+'\n\nProposed URL: '+result.url+'\n\nSay "use this website", "revise website: your change", or "skip".');
-  const preview=document.createElement('a');const url=URL.createObjectURL(new Blob([result.html],{type:'text/html;charset=utf-8'}));preview.href=url;preview.target='_blank';preview.rel='noopener noreferrer';preview.textContent='Open private preview';body.append(preview);
-  const observer=new MutationObserver(()=>{if(!preview.isConnected){URL.revokeObjectURL(url);observer.disconnect();}});observer.observe($('messages'),{childList:true,subtree:true});
- }catch(e){if(current())say(e.message||'Could not finish the website request.');}finally{
-  pending.classList.remove('chat-action-pending');
-  status.removeAttribute('aria-busy');
-  if(creatorRequest===job)creatorRequest=null;
- }
-}
 async function handleLaunchReply(text){
  if(newChatTask(text)&&!(launchConversationStep==='purchase'&&/^buy\s+\d+(?:\.\d+)?(?:\s+\w+)?$/i.test(text.trim()))){
   if(launchConversationStep)showLaunchStage(null,false);
   return false;
- }
- if(launchConversationStep==='links'&&launchLinkSteps[launchLinkIndex]?.field==='website'){
-  if(websiteQuestion){
-   const q=websiteQuestion;
-   websiteQuestion=null;
-   const reply=text.trim();
-   const leaveQuestion=/^(?:skip(?: all(?: links)?)?|keep|cancel|pause(?: setup)?|continue|(?:show|open) (?:my |the )?(?:website )?preview|(?:use|publish) (?:this|my|the) (?:website|site|page)|create one|create a website)[.!]?$/i.test(reply);
-   if(q.step==='retry'&&q.owner===user&&q.project===JSON.stringify([brief.name,brief.symbol,brief.description])&&/^(?:retry|try again)(?: please)?[.!]?$/i.test(reply)){
-    void handleWebsiteRequest(text,q.action,q.description,q.designBrief,q.artwork,q.revision);return true;
-   }
-   if(q.step==='direction'&&q.owner===user&&q.project===JSON.stringify([brief.name,brief.symbol,brief.description])&&!leaveQuestion){
-    void handleWebsiteRequest(text,q.action,q.description,reply,'',reply);return true;
-   }
-   if(q.step==='artwork'&&q.owner===user&&q.project===JSON.stringify([brief.name,brief.symbol,brief.description])&&!leaveQuestion){
-    void handleWebsiteRequest(text,q.action,q.description,q.designBrief,reply,q.revision);return true;
-   }
-   const command=leaveQuestion||/^https?:\/\//i.test(reply);
-   if(['facts','design'].includes(q.step)&&q.owner===user&&q.project===JSON.stringify([brief.name,brief.symbol,brief.description])&&!command){
-    const answer=reply.replace(/^website brief:\s*/i,'');
-    if(answer.length>(q.step==='design'?1000:2000)){websiteQuestion=q;say('Please shorten that to '+(q.step==='design'?1000:2000)+' characters.');return true;}
-    void handleWebsiteRequest(text,'preview',q.step==='facts'?answer:q.description,q.step==='design'?answer:'');
-    return true;
-   }
-  }
-  const supplied=text.trim().match(/^website brief:\s*(\S[\s\S]*)$/i);
-  if(supplied){void handleWebsiteRequest(text,'preview',supplied[1]);return true;}
  }
  const trimmed=text.trim(),explicitLaunchReply=/^(?:set|change|update|add|use|skip|continue|next|resume|pause|cancel)\b/i.test(trimmed),question=/^(?:what|why|how|explain|suggest|recommend|should|is|are|does|do)\b/i.test(trimmed)||/\?$/.test(trimmed)&&!explicitLaunchReply;
  if(question||/\b(?:balance|balances|portfolio|wallet assets|bridge|swap|send tokens|send|transfer)\b/i.test(trimmed))return false;
@@ -465,18 +394,7 @@ async function handleLaunchReply(text){
  }
 
  if(launchConversationStep==='links'){
-  if(launchLinkSteps[launchLinkIndex].field==='website'){
-   const command=text.trim();
-   const referenceUrl=command.match(/https?:\/\/\S+/i)?.[0];
-   if(referenceUrl&&/^(?:create|build|generate|revise)\b/i.test(command)){
-    if(referenceUrl.replace(/\/$/,'')!=='https://www.framer.com/marketplace/templates/buildinaday'){
-     say('I can use your description for the design. Say "create one", then tell me what you like about that reference.');return true;
-    }
-    if(!/^revise/i.test(command)){void handleWebsiteRequest(command,'preview');return true;}
-   }
-   const action=/^(?:create|build|generate)(?: me)? (?:one|(?:a |my )?(?:website|web page|site))[.!]?$/i.test(command)?'preview':/^(?:use|publish) (?:this|my|the) (?:website|site|page)[.!]?$/i.test(command)?'publish':/^(?:show|open) (?:my |the )?(?:website )?preview[.!]?$/i.test(command)?'saved':/^revise (?:website|site|page):\s*\S/i.test(command)?'revise':null;
-   if(action){void handleWebsiteRequest(command,action);return true;}
-  }
+  if(launchLinkSteps[launchLinkIndex].field==='website'&&/^(?:create|make|build|generate|revise|publish|show|open)\b/i.test(text.trim())){recordSetupReply(text,launchLinkSteps[launchLinkIndex].prompt);return true;}
   const parsed=parseLaunchLink(text,launchLinkSteps[launchLinkIndex].field);
   if(parsed){applyLinkReply(parsed,text);return true;}
   return false;

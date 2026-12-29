@@ -11,7 +11,7 @@ import {generateLogoImage,normaliseLogo,fetchProviderImage} from '../src/logo-pr
 const req=id=>({headers:{authorization:'Bearer '+id}});
 const input=()=>({requestId:randomUUID(),name:'Diana',symbol:'DAN',description:'Ecommerce launchpad',style:'Green geometric mark'});
 const env={NODE_ENV:'development',DINN_LOGO_LOCAL_TEST:'true',DINN_LOGOS_ENABLED:'true',DINN_LOGO_LOCAL_DB:'memory://',DINN_LOGO_DAILY_LIMIT:'2',OG_IMAGE_MODEL:'bytedance/seedream-5.0-lite'};
-const png=()=>sharp({create:{width:64,height:64,channels:3,background:'#234834'}}).png().toBuffer();
+const png=()=>sharp({create:{width:384,height:384,channels:3,background:'#234834'}}).composite([{input:{create:{width:160,height:160,channels:3,background:'#def'}}}]).png().toBuffer();
 const settle=async(s,id,owner='alice')=>{for(let i=0;i<50;i++){const r=await s.handle(req(owner),'/api/logos/get',{id});if(r.state!=='generating')return r;await new Promise(r=>setTimeout(r,10));}throw Error('Job did not finish');};
 test('database persists image and acceptance across restart; idempotency, quotas and ownership are enforced',async()=>{
  const path=await mkdtemp(join(tmpdir(),'dinn-logo-'));let db=await createLogoStore({...env,DINN_LOGO_LOCAL_DB:path});
@@ -84,4 +84,45 @@ test('image diagnostics distinguish a refused submission from a failed poll with
  }
  assert.deepEqual(events.map(e=>[e[1].stage,e[1].status]),[['submit',503],['poll',503]]);
  assert.doesNotMatch(JSON.stringify(events),/private-/);
+});
+
+test('blank, transparent and low resolution generations never become previews',async()=>{
+ for(const [side,background] of [[512,'white'],[512,'transparent'],[64,'red']]){
+  const bytes=await sharp({create:{width:side,height:side,channels:4,background}}).png().toBuffer();
+  await assert.rejects(normaliseLogo(bytes),e=>e.invalidArtwork);
+ }
+});
+test('a saved async fallback job cannot submit again under a synchronous primary',async()=>{
+ const bytes=await png();
+ let polls=0;
+ const result=await generateLogoImage({model:'minimax-image-01',prompt:'test'},{
+  env:{OG_API_KEY:'test'},resume:{jobId:'saved',provider_address:'0x'+'a'.repeat(40)},
+  fetcher:async(url,opts)=>{
+   assert.notEqual(opts.method,'POST');assert.match(url,/async\/jobs\/saved/);polls++;
+   return Response.json({status:'completed',data:[{b64_json:bytes.toString('base64')}]});
+  }});
+ assert.equal(polls,1);assert.ok(result.length>0);
+});
+test('a refused submit releases one daily slot, ambiguous failures keep theirs',async()=>{
+ const db=await createLogoStore({...env,DINN_LOGO_DAILY_LIMIT:'1'});
+ const reserve=()=>db.reserve({id:randomUUID(),owner:'tester',fingerprint:'test',model:'test',prompt:'test',limit:1});
+ try{
+  const {job}=await reserve();
+  await db.fail(job.id,'Unavailable',{rejected:true});
+  const other=await reserve();
+  await db.fail(job.id,'Unavailable',{rejected:true});
+  await db.fail(other.job.id,'Unknown');
+  await assert.rejects(reserve());
+ }finally{await db.close()}
+});
+
+test('image instructions keep interface vocabulary out of the subject',()=>{
+ const data={...input(),name:'Panic Pigeon',description:'A comic pigeon with one fry.',style:''};
+ const mascot=logoPrompt(data);
+ assert.match(mascot,/comic pigeon/);
+ assert.match(mascot,/character portrait/);
+ assert.doesNotMatch(mascot,/wallet|Dinn|requestId|DAN|Panic Pigeon/);
+ assert.match(logoPrompt({...data,description:'Ship cut from a wave',style:'Use a ticker'}),/DAN/);
+ assert.doesNotMatch(logoPrompt({...data,style:'No ticker'}),/DAN/);
+ assert.match(logoPrompt({...data,description:'',referenceId:randomUUID()}),/Panic Pigeon.*same subject/);
 });
