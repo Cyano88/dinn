@@ -62,9 +62,9 @@ const url='https://studio.test/';
  assert.equal(calls.filter(c=>c.action==='generate').length,3);
  assert.equal(calls.filter(c=>c.action==='accept').length,0);
  await send('use this logo');
- await page.waitForFunction(()=>flow.step()==='website',null,{timeout:3500});
+ await page.waitForFunction(()=>flow.step()==='ready',null,{timeout:3500});
  assert.equal(calls.at(-1).id,first.requestId);
- await send('use channel page');
+ assert.match(await page.locator('main').innerText(),/find your next stream/);
  assert.equal(await page.evaluate(()=>flow.assets().website),url.replace('studio.test/','dinnlabs.com/live/channels/45000000-1111-4222-8333-000000000009'));
  console.log('Passed: channel prompt, unsupported revision, second design, reopen, restore, lost request, check logo, explicit selection, channel link');
  }finally{await browser.close()}

@@ -190,7 +190,9 @@ test('public channel launches keep URL choices without offering generation',asyn
  flow.bind({...project,channelId});
  await flow.handle('Bankr',true);
  await flow.handle('https://example.org/logo.png',false);
- assert.match(messages.at(-1),/use channel page/i);
+ assert.equal(flow.step(),'ready');
+ assert.equal(flow.assets().website,'https://dinnlabs.com/live/channels/'+channelId);
+ assert.match(messages.at(-1),/find your next stream/);
  assert.doesNotMatch(messages.at(-1),/create a website/i);
  for(const text of ['create a website','design it around my launch','publish this website']){
   await flow.handle(text,true);
@@ -209,4 +211,23 @@ test('logo revision and new generation are distinct requests',()=>{
  assert.deepEqual(assetCommand('logo','Revise logo: make the moon blue'),{kind:'refine',style:'make the moon blue'});
  assert.deepEqual(assetCommand('logo','Create another logo'),{kind:'generate',style:''});
  assert.equal(assetCommand('website','Revise logo: make the moon blue'),null);
+});
+
+test('channel defaults survive reopens without leaking into matching ordinary launches or overriding an opt-out',async()=>{
+ const {flow,project}=harness();
+ const channelId='45000000-1111-4222-8333-000000000009';
+ flow.bind({...project,channelId});
+ await flow.handle('skip logo',true);
+ assert.equal(flow.assets().website,'https://dinnlabs.com/live/channels/'+channelId);
+ flow.bind(project);
+ assert.equal(flow.assets().website,'');
+ assert.equal(flow.step(),'logo');
+ flow.bind({...project,channelId});
+ assert.equal(flow.step(),'ready');
+ await flow.handle('change website',true);
+ await flow.handle('skip website',true);
+ await flow.handle('change logo',true);
+ await flow.handle('https://example.org/logo.png',true);
+ assert.equal(flow.assets().website,'');
+ assert.equal(flow.step(),'ready');
 });

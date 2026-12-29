@@ -44,14 +44,24 @@ export function brandingRequest(text){
 }
 const readyPrompt='Your draft is ready. Say "review my Base launch", "change logo" or "change website".';
 export function createBaseAssets({say,reply,records,context,websiteRequest,onChoice}){
- let project,key,logo,busy=false,generation=0;
+ let project,key,legacyKey,logo,busy=false,generation=0;
  const active=()=>project&&context().owner===project.owner&&context().epoch===project.epoch;
- const load=()=>JSON.parse(records.getItem(key)||'{"step":"logo","image":"","website":""}');
+ const load=()=>{
+  const saved=records.getItem(key);
+  if(saved)return JSON.parse(saved);
+  const prior=JSON.parse(records.getItem(legacyKey)||'null');
+  const channel=channelWebsite(project.channelId);
+  // Legacy drafts shared a key. A matching public URL identifies an existing channel draft.
+  if(prior&&(channel?prior.website===channel:!prior.website?.startsWith('https://dinnlabs.com/live/channels/')))return prior;
+  return {step:'logo',image:'',website:''};
+ };
  const save=async state=>records.setItem(key,JSON.stringify(state));
  const resetLogo=()=>{generation++;logo?.reset();logo=null;};
  const reset=()=>{resetLogo();project=null;busy=false;};
  function bind(next){
-  const id='dinn.multi.base-assets.v1:'+JSON.stringify([next.owner,next.ticker,next.name,next.symbol,next.source]);
+  const fields=[next.owner,next.ticker,next.name,next.symbol,next.source];
+  legacyKey='dinn.multi.base-assets.v1:'+JSON.stringify(fields);
+  const id='dinn.multi.base-assets.v1:'+JSON.stringify([...fields,channelWebsite(next.channelId)||'ordinary']);
   if(id===key&&active()&&next.channelId===project.channelId)return;
   reset();project=next;key=id;
  }
@@ -103,9 +113,14 @@ export function createBaseAssets({say,reply,records,context,websiteRequest,onCho
   const run=generation,current=()=>run===generation&&active();
   const advance=async(url)=>{
    if(!current())return;
-   if(state.step==='logo'&&state.editingReady&&state.website){
+   if(state.step==='logo'&&channel&&!websiteRequest&&!state.editingReady&&!state.website){
+    await save({...state,image:url,website:channel,step:'ready',replacing:false});
+    if(current())say('Your channel token will link to your Dinn channel so people can find your next stream. Say "review my Base launch" or "change website".');
+    return;
+   }
+   if(state.step==='logo'&&state.editingReady&&(state.website||channel)){
     await save({...state,image:url,step:'ready',editingReady:false,replacing:false});
-    if(current())say('Your existing website is unchanged. '+readyPrompt);return;
+    if(current())say((state.website?'Your existing website is unchanged. ':'')+readyPrompt);return;
    }
    if(state.step==='logo'){await save({...state,...(state.replacing&&url!==state.image?{preview:null,suggestion:false,artwork:null,direction:false}:{}),replacing:false,image:url,step:'website'});if(current())say(websitePrompt);}
    else{await save({...state,website:url,step:'ready',editingReady:false});if(current())say(readyPrompt);}
