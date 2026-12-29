@@ -20,7 +20,9 @@ export function liveFunding({env=process.env,approved=approvedReserve,read=liveR
  let signer;
  // Only the pinned verifier may attest to an audience. Never sign creator transactions.
  function enabled(session){
-  if(!session?.vault||env.DINN_LIVE_FUNDING!=='1')return false;
+  // Enabling the pilot must never opt future channel vaults into funding.
+  if(!session?.vault||env.DINN_LIVE_FUNDING!=='1'||!env.PILOT_CHANNEL_ID||
+     session.id!==env.PILOT_CHANNEL_ID)return false;
   const entry=approved(session.id,session.stock);
   if(!entry||lower(entry.address)!==session.vault||lower(entry.stock)!==session.stock||
      lower(entry.creator)!==session.creator||lower(entry.verifier)===session.creator)return false;

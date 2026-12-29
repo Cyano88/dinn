@@ -15,7 +15,7 @@ function fixture(sql){
  const session={id:'channel',vault,creator,owner,token,stock,symbol:'NFLXc',hash};
  const row={id:session.id,token,pair_address:stock,pair:session.symbol,viewer_vault:vault,launch_hash:hash};
  const state={available:'0.00000003',regularDue:100n,reserved:'987',poolId:hash,decimals:8,symbol:session.symbol};
- const env={DINN_LIVE_FUNDING:'1',DINN_LIVE_VERIFIER_KEY:key};
+ const env={PILOT_CHANNEL_ID:session.id,DINN_LIVE_FUNDING:'1',DINN_LIVE_VERIFIER_KEY:key};
  const now=Date.now(),list={people:Array.from({length:25},(_,n)=>({id:String(n),wallet:addr(n+10)})),until:Array(25).fill(now+600000)};
  const options={env,verifyDeployment:async(_,entry)=>assert.equal(entry.address,vault),approved:()=>({creator,address:vault,stock,verifier}),read:async()=>state,
   client:{getChainId:async()=>8453,call:async request=>{assert.equal(request.account,creator);assert.equal(request.to,vault)}},
@@ -49,6 +49,20 @@ test('fund everyone persists before signing, binds the whole list, serializes an
   assert.equal(submitted,0);
   assert.equal(await fundChannelAudience(plan,wallet),plan.root);assert.equal(submitted,1);
  }finally{await db.close()}
+});
+test('only the configured pilot can fund and disabling it cancels outstanding reviews',async()=>{
+ const f=fixture({});
+ assert.equal(f.service.enabled(f.session),true);
+ assert.equal(f.service.enabled({...f.session,vault:null}),false);
+ assert.equal(f.service.enabled({...f.session,id:'another'}),false);
+ const plan=await f.review();
+ delete f.env.PILOT_CHANNEL_ID;
+ assert.equal(f.service.enabled(f.session),false);
+ await assert.rejects(f.fund(plan.nonce),{status:409});
+ f.env.PILOT_CHANNEL_ID=f.session.id;
+ f.env.DINN_LIVE_FUNDING='0';
+ assert.equal(f.service.enabled(f.session),false);
+ await assert.rejects(f.review(),{status:409});
 });
 test('accept the same verifier with or without the hex prefix and reject malformed keys',()=>{
  const f=fixture({});

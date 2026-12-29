@@ -1,6 +1,6 @@
 # First Dinn LIVE creator pilot on Base
 
-**Hold funding.** This release has no approved vault. A passing rehearsal does not authorize a deployment or a payment. Start with one host, one channel and a small group of consenting test viewers. Streaming and the older STACK pilot remain separate.
+**Pilot scope.** The server accepts new funding requests only for the channel identified by PILOT_CHANNEL_ID when DINN_LIVE_FUNDING=1. Without a verified vault, bound channel token and matching verifier, the switch alone cannot enable a distribution. The creator approves each funding transaction in their wallet. A passing rehearsal does not authorize a deployment or a payment. Start with one host, one channel and a small group of consenting test viewers. Streaming and the older STACK pilot remain separate.
 
 ## Before a deployment
 
@@ -61,3 +61,7 @@ For this embedded flow PILOT_DEPLOYER must be the channel owner's primary Dinn w
 Creator earnings at /?manage=vault is read-only. Start in Creator Studio and choose Launch channel token. Complete the supply, valuation and opening buy questions. A successful simulation gives a separate setup review in chat. Only after explicit approval does Privy request the one-time vault creation fee. The fee covers execution and estimated L1 data. An estimate increase over 20% triggers another review. After Base finality Dinn verifies the receipt and roles and requests fresh launch terms. The token requires its own approval. No setup transaction runs on channel creation.
 
 The server reserves one attempt per channel before requesting a signature. A cancelled or interrupted request stays on hold. Reconcile the creator wallet's nonce, pending activity and receipts before an operator clears an unused reservation. Never clear a reservation for a submitted transaction. If recording failed, reopen in the same browser to retry saving the transaction hash or set PILOT_DEPLOYMENT_TX after independent recovery. The verification screen checks the confirmed creation and roles. Verified deployments are restored from the exact creation receipt and immutable roles. Funding is separately controlled. Complete the post-deployment review above.
+
+## Pausing new distributions
+
+Set DINN_LIVE_FUNDING=0 and redeploy the service. This stops new funding authorizations. It cannot revoke a signature already issued before its onchain deadline. Keep existing claims, receipts and the private audience records available.
