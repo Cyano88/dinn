@@ -1,3 +1,4 @@
+import {launchText,checkLaunchWallet} from './xlayer-preview.js';
 import {channelDraft,channelPrompt,explainValue,suggestedValuation,acceptsValuation,isSupplyPrompt,retrySupply} from './channel-draft.js';
 import {followVault,savedVaultHash} from '../ui/channel-vault-recovery.js';
 import {mountGuestChannel} from './guest-channel.js';
@@ -140,10 +141,60 @@ mountGiftInbox($('gift-inbox'),()=>({user,wallet:account,provider,source:walletS
  const {signature}=await walletSignTypedData(typed,{address:account});
  return signature;
 });
-async function launchFromStudio(channel,recover=false){
+let xlayerEnabled=false,xlayerBusy=false;
+async function readXlayer(channelId){
+ const owner=user,address=account,run=epoch;
+ if(!address||walletSource!=='embedded')throw Error('Select your Dinn wallet to preview X Layer.');
+ const connection=provider;
+ if(channelId){
+  await checkLaunchWallet({provider:connection,address,sendTransaction:walletSendTransaction});
+  if(owner!==user||address!==account||epoch!==run||provider!==connection)return null;
+ }
+ const data=await accountRequest('xlayer-preview',{address,...(channelId?{channelId}:{})},owner);
+ if(owner!==user||address!==account||epoch!==run||walletSource!=='embedded'||provider!==connection)return null;
+ return data;
+}
+async function previewXlayer(text,id='mine'){
+ if(xlayerBusy||controller||setupBusy||launchBusy||chatPendingApproval||chatApprovalBusy){
+  say('Finish the current request first.');return;
+ }
+ if(!xlayerEnabled){recordSetupReply(text,'X Layer launches are unavailable. No transaction was prepared.');return;}
+ const run=epoch,owner=user;
+ xlayerBusy=true;
+ const progress=say('Checking X Layer…');
+ progress?.classList.add('thinking');
+ try{
+  const data=await readXlayer(id);
+  if(data)recordSetupReply(text,launchText(data));
+ }catch(e){if(run===epoch&&owner===user)recordSetupReply(text,e.message);}
+ finally{xlayerBusy=false;progress?.closest('.message')?.remove();}
+}
+function chooseLaunchNetwork(channel){
+ const run=epoch,owner=user;
+ view('assistant');
+ const body=recordSetupReply('Set up my channel token','Choose a network for your channel token.');
+ const actions=document.createElement('div');
+ actions.className='channel-draft-actions';
+ for(const [label,base] of [['Continue on Base',true],['Preview X Layer',false]]){
+  const button=document.createElement('button');
+  button.type='button';button.textContent=label;
+  button.onclick=async()=>{
+   if(run!==epoch||owner!==user||!body.isConnected)return;
+   actions.remove();
+   try{
+    if(base)await launchFromStudio(channel,false,true);
+    else await previewXlayer(label,channel.id);
+   }catch(e){if(run===epoch)say(e.message);}
+  };
+  actions.append(button);
+ }
+ body.append(actions);scrollChat();
+}
+async function launchFromStudio(channel,recover=false,baseChosen=false){
  const owner=user,run=epoch;
  if(!owner||!channel?.id||!channel.pair||!channel.pair_address)throw Error('Reopen Creator Studio to check your channel.');
- if(controller||setupBusy||launchBusy||chatApprovalBusy||chatPendingApproval)throw Error('Finish your current review in Dinn Chat first.');
+ if(controller||setupBusy||launchBusy||chatApprovalBusy||chatPendingApproval||xlayerBusy)throw Error('Finish your current review in Dinn Chat first.');
+ if(xlayerEnabled&&!recover&&!baseChosen&&!channel.viewer_vault&&!channel.launch_pending)return chooseLaunchNetwork(channel);
  setupBusy=true;
  try{
   const storage=accountRecords.scope();
@@ -522,6 +573,10 @@ function startFreshTokenSetup(){
 function savedSetupWasLaunched(){try{const record=JSON.parse(accountRecords.getItem(launchKey())||'null');return record?.phase==='verified'&&record.result?.state==='verified'&&record.configuration?.name===brief.name&&record.configuration?.symbol===brief.symbol;}catch{return false;}}
 $('chat').onsubmit=async e=>{
  e.preventDefault();if(!user)return;const text=$('prompt').value.trim();if(!text)return;if(chatApprovalBusy||claimBusy){say('Dinn is still checking or processing the current wallet action. Please wait before starting another one.');$('prompt').value='';return;}
+ if(xlayerBusy){say('Wait for the X Layer preview.');return;}
+ if(/\bx[ -]?layer\b/i.test(text)&&/\b(?:launch|launching|deploy|channel token)\b/i.test(text)){
+  $('prompt').value='';await previewXlayer(text);return;
+ }
  if(new URLSearchParams(location.search).get('wallet-check')==='base' && /^check (?:my )?wallet signing[.!]?$/i.test(text)){
   $('prompt').value='';
   if(chatPendingApproval){recordSetupReply(text,'Finish or cancel the current review before starting this check.');return;}
@@ -1714,6 +1769,8 @@ async function startSignIn(){
  let reloading=false;
  try{
   const config=await loadAuthConfig(()=>fetch('/api/auth/config',{signal:AbortSignal.timeout(8000)}),wait);
+  xlayerEnabled=config.xlayerPreview===true;
+
   if(config.enabled===false){
    clearAuthBootTimer();authBootResolved=true;
    $('session-loading').hidden=true;$('auth-gate').hidden=false;
@@ -1735,7 +1792,7 @@ let servicesStarted=false;
 function startWorkspaceServices(){
  if(servicesStarted)return;servicesStarted=true;
 void fetch('/api/status').then(r=>{if(!r.ok)throw Error();return r.json();}).then(status=>{renderToolDirectory(status.capabilities);renderAgentAccess(null,true);fetch('/.well-known/dinn.json').then(r=>r.ok?r.json():null).then(data=>renderAgentAccess(data,false)).catch(()=>renderAgentAccess(null,false));if(status.legalLinks){$('terms-link').href=policyLink(status.legalLinks.terms,location.origin);$('privacy-link').href=policyLink(status.legalLinks.privacy,location.origin);}}).catch(()=>renderAgentAccess(null,false));
-void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');walletUI=mountRobinhoodWallet({api,giftRequest,openFeeGift,shareGift,getSwapAssets:async()=>{
+void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');walletUI=mountRobinhoodWallet({readXlayer:xlayerEnabled?readXlayer:null,api,giftRequest,openFeeGift,shareGift,getSwapAssets:async()=>{
  const {getAccessToken}=await import('/auth/entry.js');
  const token=await getAccessToken();
  const response=await fetch('/api/dinn/launches/swap-assets',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:'{}',signal:AbortSignal.timeout(15000)});

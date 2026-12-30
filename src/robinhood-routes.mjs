@@ -1,3 +1,4 @@
+import {bridgePair} from './robinhood-wallet-call.mjs';
 import {relayQuoteRequest,normalizedRelayQuote} from './relay-quote-api.mjs';
 import {blockscoutRead} from './blockscout.mjs';
 ﻿import {formatUnits,decodeEventLog,parseAbi} from 'viem';
@@ -43,10 +44,12 @@ export async function walletSwapEstimate(input,o={}){
 }
 export async function robinhoodRouteQuote(input,o={}){
  const {account,chainId,amount,asset:token,outputAsset=ZERO}=input||{},accountOptionalForBaseQuote=input?.kind==='swap'&&chainId===8453;if((!address(account)&&!accountOptionalForBaseQuote)||!networks[chainId]||!/^0x[0-9a-f]{40}$/i.test(token||'')||!/^0x[0-9a-f]{40}$/i.test(outputAsset))throw Error('Choose a source network, asset and destination asset.');
- const kind=input.kind==='swap'||chainId===4663?'swap':'bridge',destinationChainId=kind==='swap'?chainId:4663;if(input.kind&&!['swap','bridge'].includes(input.kind))throw Error('Unsupported route action.');if(kind==='swap'&&same(token,outputAsset))throw Error('Choose different swap assets.');
+ const kind=input.kind==='swap'||chainId===4663?'swap':'bridge',destinationChainId=kind==='swap'?chainId:input.destinationChainId??4663;if(input.kind&&!['swap','bridge'].includes(input.kind))throw Error('Unsupported route action.');if(kind==='swap'&&same(token,outputAsset))throw Error('Choose different swap assets.');
+ const pair=kind==='bridge'&&bridgePair(chainId,destinationChainId,token,outputAsset);
+ if((chainId===196||destinationChainId===196)&&(!pair||(o.env||process.env).DINN_XLAYER_PREVIEW!=='1')||kind==='bridge'&&!pair&&destinationChainId!==4663)throw Error('Unsupported bridge route.');
  const allowed=kind==='swap'?swapAssets(chainId):assets[8453];
  const isBaseCore=a=>allowed.some(x=>same(x.address,a)),sourceCore=chainId===4663||isBaseCore(token),outputCore=chainId===4663||isBaseCore(outputAsset);let baseStockPair=null,baseStockPoolKey=null;
- if(chainId!==4663&&kind!=='swap'&&(!sourceCore||!outputCore))throw Error('Bridge only supports ETH, USDC or USDT on Base or Arbitrum.');
+ if(!pair&&chainId!==4663&&kind!=='swap'&&(!sourceCore||!outputCore))throw Error('Bridge only supports ETH, USDC or USDT on Base or Arbitrum.');
  if(chainId!==4663&&kind==='swap'&&(!sourceCore||!outputCore)){
   if(chainId!==8453||sourceCore||outputCore)throw Error('Base token swaps require a Dinn-verified Bankr stock-paired token and its exact stock pair.');
   let report=null,candidate=null;
@@ -63,7 +66,7 @@ export async function robinhoodRouteQuote(input,o={}){
  const i={kind,destinationChainId,chainId,account,amount,asset,outputAsset:out,...(baseStockPair?{baseStockPair,baseStockPoolKey}:{})};
  if(baseStockPair)return quoteBaseStockPool(i,c,b,o);
  if(!address(account))throw Error('A connected wallet is needed for this route quote.');
- const request=relayQuoteRequest({user:account,recipient:account,originChainId:chainId,destinationChainId,originCurrency:asset.address,destinationCurrency:out.address,amount:String(units(amount,asset.decimals)),tradeType:'EXACT_INPUT',useDepositAddress:true,strict:true,refundTo:account,recoveryAddress:account,slippageTolerance:'100'},o.env||process.env,kind);
+ const request=relayQuoteRequest({user:account,recipient:account,originChainId:chainId,destinationChainId,originCurrency:asset.address,destinationCurrency:out.address,amount:String(units(amount,asset.decimals)),tradeType:'EXACT_INPUT',useDepositAddress:true,strict:true,refundTo:account,recoveryAddress:account,slippageTolerance:pair?'50':'100'},o.env||process.env,kind);
  const raw=await readJson(request.url,request.options,o.fetcher).catch(error=>{if([400,404,422].includes(error.status))throw Error('No executable route is available for this pair and amount. Try another pair or amount.');throw error;});return validateRobinhoodRoute(normalizedRelayQuote(raw,request.version,account,request.appFeeBps),i,(o.now||Date.now)());
 }
 async function quoteBaseStockPool(i,c,b,o={}){

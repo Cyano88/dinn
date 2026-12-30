@@ -861,7 +861,7 @@ button.live-pending[aria-busy=true]::before{
 .air-grid .delete-show{background:transparent;color:#a22b37}
 
 /* Retained for draft migration only. Never paint legacy launch forms or bridge controls. */
-#launch-settings,#drafts-view,#wallet-bridge,#pons-review-dialog{display:none!important}
+#launch-settings,#drafts-view,#pons-review-dialog{display:none!important}
 
 #live-view.expanded,#live-view:fullscreen{position:fixed;inset:0;z-index:1000;width:100%;height:100dvh;background:#fcfdfb}
 .stream-bar .stream-expand{background:#eff3ef;color:#1c3326;margin-right:12px;min-height:44px}
@@ -1485,3 +1485,23 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .discover-channel .show-intro .stack-position{grid-area:2/1;text-align:left}
 .discover-channel .show-intro .show-actions-row{grid-area:1/2/3/3;align-self:center}
 .discover-channel .stacked .show-open{border-radius:14px}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+.wallet-badged{position:relative;display:inline-flex;width:38px;height:38px;flex:none}
+.wallet-badged .wallet-chain-badge{position:absolute;right:-3px;bottom:-2px;width:17px;height:17px;border:2px solid white;border-radius:50%;background:white;box-sizing:border-box}
+.wallet-network-choice img,.wallet-badged .wallet-token-icon{border-radius:50%}
+#wallet-view:has(#wallet-operation:not([hidden])) #wallet-network-picker{display:none}
+.wallet-actions button[hidden]{display:none!important}
+@media(max-width:600px){.wallet-actions:has(#wallet-bridge:not([hidden])){display:flex;gap:6px;flex-wrap:wrap}.wallet-actions:has(#wallet-bridge:not([hidden])) button:not([hidden]){flex:1 1 auto;padding:7px;font-size:12px;gap:4px}}

@@ -44,8 +44,8 @@ export function restoreChatState(raw){
  });return {messages,results};
 }
 
-const explorers={8453:'https://basescan.org',4663:'https://robinhoodchain.blockscout.com'};
-const networks={8453:'Base',4663:'Robinhood Chain'};
+const explorers={196:'https://www.oklink.com/x-layer',8453:'https://basescan.org',4663:'https://robinhoodchain.blockscout.com'};
+const networks={196:'X Layer',8453:'Base',4663:'Robinhood Chain'};
 const hash=value=>/^0x[0-9a-f]{64}$/i.test(value||'');
 export function walletActionConfirmed(review,result){return result?.state==='verified'||review?.kind==='send'&&(result?.state==='confirmed'||result?.receiptVerified===true);}
 export const walletActionKey=(account,chainId)=>'dinn.wallet.action.v1:'+chainId+':'+account.toLowerCase();

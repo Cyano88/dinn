@@ -1,4 +1,5 @@
 const rpcNetworks={
+ 196:{envKey:'XLAYER_RPC_URL',fallback:'https://rpc.xlayer.tech'},
  4663:{envKey:'ROBINHOOD_RPC_URL',fallback:'https://rpc.mainnet.chain.robinhood.com'},
  8453:{envKey:'BASE_RPC_URL',fallback:'https://mainnet.base.org'},
  42161:{envKey:'ARBITRUM_RPC_URL',fallback:'https://arb1.arbitrum.io/rpc'}

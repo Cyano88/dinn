@@ -22,10 +22,11 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
   pending||=storeFactory({env}).catch(error=>{pending=null;throw error;});
   return (await pending).findings(id);
  },async handle(req,path,data){
-  if(!['/api/drafts/channel-vault','/api/drafts/vault-pilot','/api/drafts/policy-status','/api/drafts/policy-accept','/api/drafts/get','/api/drafts/save','/api/drafts/records','/api/drafts/record','/api/drafts/creator-idea','/api/drafts/channel-issue','/api/drafts/channel-recover','/api/drafts/bankr-preview','/api/drafts/bankr-pairs','/api/drafts/bankr-register','/api/drafts/bankr-receipt','/api/drafts/open-idea'].includes(path))return {status:404,body:{error:'Unknown draft action.'}};
+  if(path==='/api/drafts/xlayer-preview'&&env.DINN_XLAYER_PREVIEW!=='1')return {status:404,body:{error:'Preview unavailable.'}};
+  if(!['/api/drafts/xlayer-preview','/api/drafts/channel-vault','/api/drafts/vault-pilot','/api/drafts/policy-status','/api/drafts/policy-accept','/api/drafts/get','/api/drafts/save','/api/drafts/records','/api/drafts/record','/api/drafts/creator-idea','/api/drafts/channel-issue','/api/drafts/channel-recover','/api/drafts/bankr-preview','/api/drafts/bankr-pairs','/api/drafts/bankr-register','/api/drafts/bankr-receipt','/api/drafts/open-idea'].includes(path))return {status:404,body:{error:'Unknown draft action.'}};
   if(!enabled())return {status:503,body:{error:'Account draft storage is unavailable.'}};
   const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token||token.length>12000)return {status:401,body:{error:'Sign in to sync your draft.'}};
-  if(Object.keys(data).some(k=>!(path.endsWith('/channel-vault')?['channelId','step','initHash','budget','hash','ticket']:path.endsWith('/vault-pilot')?['step','initHash','hash','budget']:path.endsWith('/policy-accept')?['owner','version','terms','privacy']:path.endsWith('/save')?['revision','data']:path.endsWith('/record')?['key','revision','value']:path.endsWith('/open-idea')?['id']:path.endsWith('/bankr-receipt')?['hash','token','poolId','launcher','quote','callHash']:path.endsWith('/bankr-register')?['address']:path.endsWith('/bankr-pairs')?['ticker','expectedPair']:path.endsWith('/channel-issue')?['channelId','key']:path.endsWith('/channel-recover')?['channelId','hash']:path.endsWith('/bankr-preview')?['channelId','ticker','name','symbol','launcher','startFdv','supply','expectedPair','quoteKind','quoteAddress','assets','openingPurchase']:path.endsWith('/creator-idea')?['ticker','url']:[]).includes(k)))return {status:400,body:{error:'Unexpected draft request field.'}};
+  if(Object.keys(data).some(k=>!(path.endsWith('/xlayer-preview')?['channelId','address']:path.endsWith('/channel-vault')?['channelId','step','initHash','budget','hash','ticket']:path.endsWith('/vault-pilot')?['step','initHash','hash','budget']:path.endsWith('/policy-accept')?['owner','version','terms','privacy']:path.endsWith('/save')?['revision','data']:path.endsWith('/record')?['key','revision','value']:path.endsWith('/open-idea')?['id']:path.endsWith('/bankr-receipt')?['hash','token','poolId','launcher','quote','callHash']:path.endsWith('/bankr-register')?['address']:path.endsWith('/bankr-pairs')?['ticker','expectedPair']:path.endsWith('/channel-issue')?['channelId','key']:path.endsWith('/channel-recover')?['channelId','hash']:path.endsWith('/bankr-preview')?['channelId','ticker','name','symbol','launcher','startFdv','supply','expectedPair','quoteKind','quoteAddress','assets','openingPurchase']:path.endsWith('/creator-idea')?['ticker','url']:[]).includes(k)))return {status:400,body:{error:'Unexpected draft request field.'}};
   if(path.endsWith('/save')){if(!Number.isSafeInteger(data.revision)||data.revision<0)return {status:400,body:{error:'Invalid draft revision.'}};try{data={revision:data.revision,data:validateDraft(data.data)};}catch(e){return {status:400,body:{error:e.message}};}}
   // Local development forwards the verified user's bearer token to this app's hosted API.
   // It never opens the production database to the browser or to the local network.
@@ -45,6 +46,11 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
    return {status:200,body:{...policy,acceptedAt}};
   }
   if(await needsAcceptance(owner))return {status:428,body:{error:'Review the current terms to continue.'}};
+  if(path.endsWith('/xlayer-preview')){
+   const {xlayerPreview}=await import('./xlayer-preview.mjs');
+   const {creatorShows,channelOwnerWallet}=await import('./community.mjs');
+   return xlayerPreview(owner,data,{wallet:channelOwnerWallet,channel:id=>creatorShows.channel(id)});
+  }
   if(path.endsWith('/vault-pilot')){
    if(data.step!=='review')return {status:403,body:{error:'Continue in your channel launch.'}};
    try{

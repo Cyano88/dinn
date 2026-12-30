@@ -4,7 +4,7 @@ import {PolicyGate} from './policy-gate.jsx';
 import PonsConnect from './pons-connect.jsx';
 import {getAccessToken} from '@privy-io/react-auth';
 export {getAccessToken};
-import {base,arbitrum} from 'viem/chains';
+import {base,arbitrum,xLayer} from 'viem/chains';
 import {walletKey,selectDeployer,connectDeployer,walletConnectionFailureText} from '../src/deployer-wallet.mjs';
 import {checkWalletSigning} from '../src/signing-probe.mjs';
 ﻿import React,{useEffect,useState,useRef,Component} from 'react';
@@ -212,7 +212,7 @@ export function mountEmbeddedAuth(element,config,accountHost){
  const root=createRoot(element);
  root.render(<Boundary><PrivyProvider appId={config.appId} config={{
  loginMethods:['twitter','google'],appearance:{theme:'light',accentColor:'#344b3b',logo:'/favicon.svg',landingHeader:'Sign in to Dinn',loginMessage:'Access your account and embedded wallet.'},
- embeddedWallets:{showWalletUIs:true,ethereum:{createOnLogin:'off'}},defaultChain:network,supportedChains:network.id===base.id?[network,arbitrum]:[network,base,arbitrum]
+ embeddedWallets:{showWalletUIs:true,ethereum:{createOnLogin:'off'}},defaultChain:network,supportedChains:network.id===base.id?[network,arbitrum,...(config.xlayerPreview===true?[xLayer]:[])]:[network,base,arbitrum]
  }}><PolicyGate policy={config.policyRelease}><Account accountHost={accountHost} networkName={config.chainName} networkId={config.chainId} walletConnectProjectId={config.walletConnectProjectId}/></PolicyGate></PrivyProvider></Boundary>);
  return ()=>root.unmount();
 }
