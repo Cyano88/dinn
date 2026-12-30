@@ -1576,7 +1576,10 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .wallet-holdings .wallet-asset-amount{font-variant-numeric:tabular-nums;max-width:48vw}
 @media(max-width:600px){
  #wallet-view:not([hidden]):has(>#wallet-operation[hidden]){padding:10px 16px 14px}
- #wallet-view>.wallet-summary-head{margin:0;gap:8px;flex-wrap:wrap}
+ #wallet-view>.wallet-summary-head{display:grid;grid-template-columns:minmax(0,1fr) auto;margin:0;gap:4px 8px}
+ #wallet-view .wallet-total-block{display:contents}
+ #wallet-view .wallet-summary-actions{grid-column:2;grid-row:1}
+ #wallet-view #wallet-total-note{grid-column:1/-1;grid-row:2;margin:0}
  #wallet-view .wallet-summary-actions{flex:none;margin-left:auto}
  #wallet-view .wallet-total-block{max-width:100%;overflow-wrap:anywhere}
  #wallet-view .wallet-summary-head #wallet-total{font-size:clamp(24px,8vw,32px);margin:0;line-height:1.25;letter-spacing:-.04em}
