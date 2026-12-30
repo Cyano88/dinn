@@ -22,6 +22,7 @@ export function mountRobinhoodWallet({readXlayer,api,giftRequest,openFeeGift,sha
  const operation=$('wallet-operation');operation.hidden=true;
  function leaveAction(restoreFocus=false){
   if(busy||operation.hidden)return;
+  operation.querySelector('dialog[open] .asset-dismiss')?.click();
   const trigger=$('wallet-'+operation.dataset.kind)||$('wallet-recover');
   generation++;clearTimeout(timer);historyRun++;
   operation.hidden=true;
@@ -589,5 +590,5 @@ async function approveChat(review){changed();validatedWalletReview(review);if(!o
  $('refresh-balance')?.remove();$('wallet-bridge').hidden=true;
  $('wallet-send').onclick=()=>open('send');$('wallet-swap').onclick=()=>open('swap');$('wallet-recover').onclick=()=>recover();
  const visibility=()=>{if(!doc.hidden&&!$('wallet-view').hidden&&operation.hidden)void refresh(true);};doc.addEventListener('visibilitychange',visibility);doc.defaultView?.addEventListener('focus',visibility);const autoRefresh=setInterval(visibility,45000);
- return {changed,switching,refresh,open,approveChat,leaveAction,openRecovery(chainId){if(walletChains.includes(Number(chainId))||Number(chainId)===4663)activate(Number(chainId));record=readRecord(activeChain);$('wallet-recover').hidden=!record;if(record)$('wallet-recover').textContent=recoveryLabel();operation.hidden=false;recover();},reset(){generation++;balanceRun++;clearTimeout(timer);operation.hidden=true;}};
+ return {changed,switching,refresh,open,approveChat,leaveAction,openRecovery(chainId){if(walletChains.includes(Number(chainId))||Number(chainId)===4663)activate(Number(chainId));record=readRecord(activeChain);$('wallet-recover').hidden=!record;if(record)$('wallet-recover').textContent=recoveryLabel();operation.hidden=false;recover();},reset(){operation.querySelector('dialog[open] .asset-dismiss')?.click();generation++;balanceRun++;clearTimeout(timer);operation.hidden=true;}};
 }

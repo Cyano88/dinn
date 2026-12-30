@@ -1528,18 +1528,33 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 /* Use the wallet's scroll area for the entire picker, including short screens. */
 #wallet-view{max-width:none;overflow-y:auto;min-height:0;overscroll-behavior-y:contain;scroll-padding-block:12px}
 @media(min-width:761px){#wallet-view{padding-inline:max(40px, calc(50% - 340px))}}
-#wallet-view:has(.swap-asset-panel:not([hidden])){padding-top:0}
-#wallet-view:has(.swap-asset-panel:not([hidden])) #wallet-back,
-#wallet-operation:has(.swap-asset-panel:not([hidden]))>:not(form),
-.wallet-action-form:has(.swap-asset-panel:not([hidden]))>:not(.swap-asset-field:has(.swap-asset-panel:not([hidden]))),
-.swap-asset-field:has(.swap-asset-panel:not([hidden]))>:not(.swap-asset-panel){display:none!important}
-#wallet-operation:has(.swap-asset-panel:not([hidden])){margin-top:0}
-.wallet-action-form .swap-asset-panel{border:0;padding:0}
-.wallet-action-form .swap-asset-list{max-height:none;overflow:visible;grid-template-columns:minmax(0,1fr)}
-.wallet-action-form .asset-search-bar{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:2;background:white;padding:13px 0 10px}
-.asset-search-bar input{min-width:0;flex:1}
-.wallet-action-form .asset-search-bar button{padding:6px 0;border:0;background:transparent;color:#355040;font-size:13px}
-.wallet-action-form .swap-asset-option{padding:10px 4px}
-.wallet-action-form .swap-asset-option:disabled{cursor:default}
-.asset-route-hint{display:block;color:#46644f;font-size:11px}
-@media(max-width:600px){.wallet-action-form .asset-search-bar input{font-size:16px}}
+/* Keep the Convert form in place. Only the asset list scrolls inside the sheet. */
+#wallet-view:has(.swap-asset-panel[open]){overflow:hidden}
+.wallet-action-form dialog.swap-asset-panel{
+ width:min(460px,calc(100vw - 32px));max-width:none;height:min(620px,82dvh);max-height:calc(100dvh - 32px);
+ margin:auto;padding:0;border:1px solid #dde4df;border-radius:20px;color:#1c2b22;overflow:hidden;
+ box-shadow:0 24px 72px #15241c26;background:white;
+}
+.wallet-action-form dialog.swap-asset-panel[open]{display:flex;flex-direction:column}
+.swap-asset-panel::backdrop{background:#10251952}
+.swap-asset-panel .asset-search-bar{flex:none;padding:14px 20px 12px;border-bottom:1px solid #edf0ed}
+.swap-asset-panel .asset-sheet-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:18px;letter-spacing:-.4px}
+.swap-asset-panel button.asset-dismiss{display:grid;place-items:center;min-width:40px;height:40px;padding:0;margin-right:-8px;font:400 24px/1 sans-serif;border:0;border-radius:10px;color:#45544b;background:transparent}
+.swap-asset-panel button.asset-dismiss:hover{background:#f2f5f2}
+.swap-asset-panel .asset-search-bar input{display:block;min-width:0;font-size:14px;background:#f7f9f7;border-color:transparent;outline-offset:0}
+#workspace .swap-asset-panel .asset-search-bar input:focus-visible{outline:1px solid #67766c;outline-offset:-1px;border-color:transparent}
+.wallet-action-form .swap-asset-list{display:block;min-height:0;flex:1;max-height:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding:4px 10px 0}
+.wallet-action-form .swap-asset-list.collection-empty{display:grid;place-items:center}
+.wallet-action-form .swap-asset-list .swap-asset-option{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px;font-size:14px;text-align:left}
+.swap-asset-option .convert-identity{min-width:0;display:grid;gap:2px}
+.swap-asset-option .convert-identity strong{overflow-wrap:anywhere}
+.wallet-action-form .swap-asset-option .convert-identity small{margin:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+.wallet-action-form .swap-asset-list .swap-asset-option>small:last-child{margin:0;max-width:156px;font-size:13px;color:#263c2e;line-height:1.45;font-variant-numeric:tabular-nums}
+.asset-balance-usd,.asset-route-hint{display:block;color:#64736a;font-size:11px}
+.swap-asset-option:disabled{cursor:default}
+.asset-list-end{margin:6px 10px 0;padding:15px 0 18px;border-top:1px solid #e7ede8;text-align:center;color:#65736a;font-size:12px}
+@media(max-width:600px){
+ .wallet-action-form dialog.swap-asset-panel{width:100%;height:80dvh;max-height:calc(100dvh - 12px);margin:auto 0 0;border:0;border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+ .swap-asset-panel .asset-search-bar input{font-size:16px}
+ .wallet-action-form .swap-asset-list .swap-asset-option>small:last-child{max-width:36vw}
+}

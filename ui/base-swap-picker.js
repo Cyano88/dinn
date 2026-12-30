@@ -109,21 +109,37 @@ export function mountSwapChoices({isHeld=()=>false,preferredOutput,doc,from,out,
   const label=select.parentElement,title=select.getAttribute('aria-label');
   label.hidden=true;const root=doc.createElement('div');root.className='swap-asset-field';label.after(root);
   const caption=doc.createElement('span');caption.textContent=title;
-  const trigger=button(),panel=doc.createElement('div'),search=doc.createElement('input'),list=doc.createElement('div');
+  const trigger=button(),panel=doc.createElement('dialog'),search=doc.createElement('input'),list=doc.createElement('div');
   trigger.className='swap-asset-trigger';panel.className='swap-asset-panel';panel.hidden=true;list.className='swap-asset-list';
   search.autocomplete='off';search.type='search';search.placeholder='Search name, ticker or address';search.setAttribute('aria-label',search.placeholder);
   const toolbar=doc.createElement('div'),cancel=button();
-  toolbar.className='asset-search-bar';cancel.textContent='Cancel';cancel.className='subtle';
-  cancel.onclick=()=>{close();trigger.focus({preventScroll:true});};
-  toolbar.append(search,cancel);root.append(caption,trigger,panel);panel.append(toolbar,list);
+  const header=doc.createElement('div'),heading=doc.createElement('strong');
+  heading.textContent=out?(select===from?'Convert from':'Convert to'):'Send asset';
+  header.className='asset-sheet-heading';toolbar.className='asset-search-bar';
+  panel.setAttribute('aria-label',heading.textContent);trigger.setAttribute('aria-haspopup','dialog');
+  cancel.className='asset-dismiss';cancel.textContent='×';cancel.setAttribute('aria-label','Close asset list');
+  cancel.onclick=close;header.append(heading,cancel);toolbar.append(header,search);
+  root.append(caption,trigger,panel);panel.append(toolbar,list);
+  panel.oncancel=e=>{e.preventDefault();close();};
+  panel.onclick=e=>{
+   if(e.target!==panel)return;
+   const box=panel.getBoundingClientRect();
+   if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)close();
+  };
   function selected(){const a=lookup(select);if(!a){trigger.textContent='No supported pair';trigger.disabled=true;return;}trigger.disabled=false;trigger.replaceChildren(identity(a));const held=doc.createElement('small');held.textContent=balance(a);trigger.append(held);trigger.setAttribute('aria-label',title+': '+a.symbol+' on '+networks[a.chainId||chainId].name);}
   function render(){const query=search.value.trim().toLowerCase();list.replaceChildren();
    const local=[...catalog.values()],extras=[...otherSources(),...baseSources];
    const items=out?conversionMenu({catalog:[...local,...extras],chainId,allowCross,pay:catalog.get(from.value.toLowerCase()),receiving:select===out,held:isHeld}):[...local,...extras].sort((a,b)=>Number(isHeld(b))-Number(isHeld(a)));
    for(const a of items){
     if(![a.symbol,a.name,a.address,networks[a.chainId||chainId].name].some(v=>v?.toLowerCase().includes(query)))continue;
-    const row=button();row.className='swap-asset-option';row.append(identity(a));if(a.name&&a.name!==a.symbol){const name=doc.createElement('small');name.textContent=a.name;row.append(name);}
-    const right=doc.createElement('small');right.textContent=balance(a);
+    const row=button();row.className='swap-asset-option';row.append(identity(a));
+    if(a.name&&a.name!==a.symbol)row.querySelector('.convert-identity small').append(' · '+a.name);
+    const right=doc.createElement('small'),value=balance(a),split=value.indexOf(' (');
+    right.textContent=split<0?value:value.slice(0,split);
+    if(split>=0){
+     const usd=doc.createElement('span');usd.className='asset-balance-usd';
+     usd.textContent=value.slice(split+2,-1);right.append(usd);
+    }
     if(a.reason||a.via){
      const hint=doc.createElement('span');hint.className='asset-route-hint';
      hint.textContent=a.reason||'From '+a.via.symbol+' · Base';right.append(hint);
@@ -143,23 +159,31 @@ export function mountSwapChoices({isHeld=()=>false,preferredOutput,doc,from,out,
    }
    list.classList.toggle("collection-empty",!list.childElementCount);
    if(!list.childElementCount)list.textContent='No matching assets.';
+   else{
+    const end=doc.createElement('div'),count=list.childElementCount;
+    end.className='asset-list-end';end.textContent=count+(count===1?' asset':' assets');
+    list.append(end);
+   }
   }
-  const wallet=root.closest('#wallet-view');let top=0;
   function close(){
    if(panel.hidden)return;
-   panel.hidden=true;trigger.setAttribute('aria-expanded','false');
-   if(wallet)wallet.scrollTop=top;
+   panel.close();panel.hidden=true;trigger.setAttribute('aria-expanded','false');
+   trigger.focus({preventScroll:true});
   }
   trigger.setAttribute('aria-expanded','false');
   selected();trigger.onclick=()=>{
    if(!panel.hidden){close();return;}
-   opened?.();opened=close;top=wallet?.scrollTop||0;
+   opened?.();opened=close;
+   const touch=doc.defaultView?.matchMedia('(pointer: coarse)').matches;
+   search.autofocus=!touch;cancel.autofocus=!!touch;
    panel.hidden=false;trigger.setAttribute('aria-expanded','true');search.value='';render();
-   if(wallet)wallet.scrollTop=0;
-   if(!doc.defaultView?.matchMedia('(pointer: coarse)').matches)search.focus({preventScroll:true});else cancel.focus({preventScroll:true});
+   panel.showModal();list.scrollTop=0;
   };
-  root.onkeydown=e=>{if(e.key==='Escape'&&!panel.hidden){e.preventDefault();close();trigger.focus({preventScroll:true});}else if(e.key==='Enter'&&e.target===search)e.preventDefault();};
-  search.oninput=()=>{render();if(wallet)wallet.scrollTop=0;};return ()=>{selected();const existing=new Set(Array.from(select.options,o=>o.value));for(const a of options(select))if(!existing.has(key(a)))select.add(new Option(a.symbol,key(a)));if(!panel.hidden)render();};
+  panel.onkeydown=e=>{
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}
+   else if(e.target===search&&e.key==='Enter')e.preventDefault();
+  };
+  search.oninput=()=>{render();list.scrollTop=0;};return ()=>{selected();const existing=new Set(Array.from(select.options,o=>o.value));for(const a of options(select))if(!existing.has(key(a)))select.add(new Option(a.symbol,key(a)));if(!panel.hidden)render();};
  }
  const refresh=[picker(from)],status=doc.createElement('small');if(out)refresh.push(picker(out));(out||from).parentElement.nextElementSibling.after(status);
  function matchReceive(){
