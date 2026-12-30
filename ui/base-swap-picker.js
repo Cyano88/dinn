@@ -6,7 +6,7 @@ export function exceedsBalance(amount,balance){
  return BigInt(whole+fraction.padEnd(precision,'0'))>BigInt(held+remainder.padEnd(precision,'0'));
 }
 
-import {bridgePairs,networks,same} from '../src/robinhood-wallet-call.mjs';
+import {assets,swapAssets,bridgePairs,networks,same} from '../src/robinhood-wallet-call.mjs';
 import {assetLogo} from '../public/dinn-launches.js';
 
 export function stockSwapOrder(pay,receive,amount){
@@ -28,6 +28,15 @@ export function receiveChoices(pay,assets){
  });
 }
 
+export function walletSources(chainId,converting,holdings=[]){
+ if(chainId===196)return converting?bridgePairs.filter(p=>p.from===196).map(p=>p.pay):assets[196];
+ if(chainId!==8453)return [];
+ const core=swapAssets(8453);
+ if(converting)return core;
+ const tokens=holdings.filter(a=>a.holdingType&&a.raw&&BigInt(a.raw)>0n);
+ return [...new Map([...core,...tokens].map(a=>[a.address.toLowerCase(),a])).values()];
+}
+
 export function conversionChoices(pay,catalog,chainId,allowCross){
  if(!pay)return [];
  const local=chainId===8453?receiveChoices(pay,catalog):[];
@@ -37,12 +46,13 @@ export function conversionChoices(pay,catalog,chainId,allowCross){
  return [...cross,...local];
 }
 
-export function mountSwapChoices({doc,from,out,core,load,balance,held,chainId=8453,allowCross=false}){
+export function mountSwapChoices({doc,from,out,core,load,balance,held,chainId=8453,allowCross=false,otherSources=()=>[],onSource}){
  const key=a=>a.key||a.address;
  const outputs=()=>conversionChoices(catalog.get(from.value.toLowerCase()),[...catalog.values()],chainId,allowCross);
  const options=select=>select===out?outputs():[...catalog.values()];
  const lookup=select=>options(select).find(a=>same(key(a),select.value));
 
+ let baseSources=[];
  const catalog=new Map(core.map(a=>[a.address.toLowerCase(),a]));
  function button(){const b=doc.createElement('button');b.type='button';return b;}
  function identity(asset){
@@ -70,10 +80,12 @@ export function mountSwapChoices({doc,from,out,core,load,balance,held,chainId=84
   root.append(caption,trigger,panel);panel.append(search,list);
   function selected(){const a=lookup(select);if(!a){trigger.textContent='No supported pair';trigger.disabled=true;return;}trigger.disabled=false;trigger.replaceChildren(identity(a));const held=doc.createElement('small');held.textContent=balance(a);trigger.append(held);trigger.setAttribute('aria-label',title+': '+a.symbol+' on '+networks[a.chainId||chainId].name);}
   function render(){const query=search.value.trim().toLowerCase();list.replaceChildren();
-   for(const a of options(select)){
+   const items=options(select);
+   if(select===from)items.splice(Math.min(items.length,4),0,...otherSources(),...baseSources);
+   for(const a of items){
     if(![a.symbol,a.name,a.address,networks[a.chainId||chainId].name].some(v=>v?.toLowerCase().includes(query)))continue;
     const row=button();row.className='swap-asset-option';row.append(identity(a));if(a.name&&a.name!==a.symbol){const name=doc.createElement('small');name.textContent=a.name;row.append(name);}
-    const held=doc.createElement('small');held.textContent=balance(a);row.append(held);row.onclick=()=>{select.value=key(a);select.dispatchEvent(new Event('change',{bubbles:true}));selected();close();trigger.focus();};list.append(row);
+    const held=doc.createElement('small');held.textContent=balance(a);row.append(held);row.onclick=()=>{if(select===from&&a.key&&onSource){close();onSource(a);return;}select.value=key(a);select.dispatchEvent(new Event('change',{bubbles:true}));selected();close();trigger.focus();};list.append(row);
    }
    if(!out&&chainId===8453&&!list.childElementCount&&/^0x[a-f0-9]{40}$/.test(query)){
     const token={address:query,symbol:query.slice(0,6)+'…'+query.slice(-4),kind:'custom'};
@@ -100,10 +112,12 @@ export function mountSwapChoices({doc,from,out,core,load,balance,held,chainId=84
  }
  from.addEventListener('change',matchReceive);
  async function update(){status.textContent='';status.className='launch-skeleton-value swap-estimate-shimmer';status.setAttribute('aria-label','Loading assets');try{
-  const result=await load();for(const a of result.assets.sort((a,b)=>a.symbol.localeCompare(b.symbol))){const key=a.address.toLowerCase();catalog.set(key,{...catalog.get(key),...a});}
+  const result=await load(),sorted=result.assets.sort((a,b)=>a.symbol.localeCompare(b.symbol));
+  if(chainId===196)baseSources=sorted.filter(a=>a.kind).map(a=>({...a,chainId:8453,key:'8453:'+a.address}));
+  else for(const a of sorted){const key=a.address.toLowerCase();catalog.set(key,{...catalog.get(key),...a});}
   refresh.forEach(fn=>fn());matchReceive();status.className='';status.removeAttribute('aria-label');if(!result.partial){status.textContent='';return;}
  }catch{}status.className='';status.removeAttribute('aria-label');status.replaceChildren('Some assets could not load. ');const retry=button();retry.textContent='Retry';retry.onclick=update;status.append(retry);}
- matchReceive();if(out&&chainId===8453)void update();
+ matchReceive();if(out&&(chainId===8453||chainId===196&&onSource))void update();
  return {refreshBalances:()=>{
   if(!out&&held)for(const a of held())catalog.set(a.address.toLowerCase(),a);
   refresh.forEach(fn=>fn());

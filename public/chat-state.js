@@ -64,7 +64,7 @@ export function archiveWalletAction(storage,account,chainId,record){
  if(!record||record.review?.account?.toLowerCase()!==account.toLowerCase()||Number(record.review.chainId)!==Number(chainId))return;
  if(Number(chainId)===8453&&hash(record.hash))return saveBaseAction(storage,account,record.hash,record.review.kind,record.state,record.detail,record);
  const key=walletActionHistoryKey(account,chainId);let rows=[];try{const saved=JSON.parse(storage.getItem(key)||'[]');if(Array.isArray(saved))rows=saved;}catch{}
- rows.push({...record,archiveId:record.archiveId||Math.random().toString(36).slice(2),archivedAt:new Date().toISOString()});
+ rows.push({...record,archiveId:record.archiveId||Math.random().toString(36).slice(2),archivedAt:record.submittedAt||new Date().toISOString()});
  return storage.setItem(key,JSON.stringify(rows.slice(-25)));
 }
 const historyWrites=globalThis[Symbol.for('dinn.history.writes')]??=new Map();

@@ -32,7 +32,7 @@ test('launch sales bind the chosen core asset and exact typed amount',()=>{
  }
 });
 
-import {conversionChoices} from '../ui/base-swap-picker.js';
+import {conversionChoices,walletSources} from '../ui/base-swap-picker.js';
 import {assets,swapAssets,ZERO} from '../src/robinhood-wallet-call.mjs';
 
 test('native assets with the same address are distinct by destination network',()=>{
@@ -53,4 +53,14 @@ test('X Layer USDC has one available output and cannot enter Base-only swaps',()
  assert.ok(forward.includes(stock));
  assert.deepEqual(conversionChoices(x,[native,x],196,false),[]);
  assert.ok(!conversionChoices(stock,[base,stock],8453,true).some(a=>a.key));
+});
+
+test('unified sources distinguish spendable tokens from supported conversions',()=>{
+ const held={...stock,holdingType:'stock',raw:'1'};
+ assert.deepEqual(walletSources(196,false,[held]).map(a=>a.symbol),['OKB','USDC']);
+ assert.deepEqual(walletSources(196,true).map(a=>a.symbol),['USDC']);
+ assert.ok(walletSources(8453,false,[held]).includes(held));
+ assert.ok(!walletSources(8453,false,[{...held,raw:'0'}]).some(a=>a.address===held.address));
+ assert.deepEqual(walletSources(8453,true,[held]),swapAssets(8453));
+ assert.deepEqual(walletSources(1,true),[]);
 });
