@@ -8,7 +8,7 @@ import {pairs,topicsService} from './live-topics.mjs';
 import {calendarRoute} from './live-pages.mjs';
 import {readFile} from 'node:fs/promises';
 import {randomBytes} from 'node:crypto';
-import {liveOperatorId} from './waitlist.mjs';
+import {liveOperatorId,verifySession} from './waitlist.mjs';
 import {liveMembers} from './live-members.mjs';
 import {chatPass} from './live-chat.mjs';
 import {createRooms} from '../scripts/live/rooms.mjs';
@@ -20,7 +20,7 @@ async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
 }
-export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,verify=liveOperatorId,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
+export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,verify=liveOperatorId,verifyViewer=verifySession,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
  funding??=liveFunding({env,now,verifyCreator:async owner=>(await import('./community.mjs')).channelOwnerWallet(owner)});
  const configured=new URL(env.DINN_PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://dinnlabs.com');
  if(configured.protocol!=='https:'||configured.username||configured.password)throw Error('LIVE requires an HTTPS public URL.');
@@ -106,6 +106,10 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
   // The browser preserves the private stream fragment across this same-origin redirect.
   if(!post&&path==='/live/watch/'&&!dashboard)return redirect('/?live=watch');
   const guest=path.startsWith('/live/watch/');
+  if(guest&&post&&/\/(?:vote|join|chat-react)$/.test(path)){
+   const bearer=req.headers.authorization?.match(/^Bearer (\S{1,12000})$/)?.[1];
+   if(!bearer||!await verifyViewer(bearer).catch(()=>null))return reject(401);
+  }
   const file=path.slice('/live/'.length);
   const asset=assets.has(file);
   if(!guest&&!asset&&!(sessions.get(cookie)?.until>now())){

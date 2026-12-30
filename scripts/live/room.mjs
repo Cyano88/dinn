@@ -74,7 +74,7 @@ if(!host){
   const frame=window.frameElement,id=key;
   if(!frame?.streamLike){
    if(value!==undefined){
-    if(frame?.openChatSignIn)frame.openChatSignIn();
+    if(frame?.openChatSignIn)frame.openChatSignIn('like');
     else $('likeNote').textContent='Sign in to Dinn to like this stream.';
    }
    return;
@@ -412,6 +412,7 @@ if(host){
   };
  }
  $('participate').onclick=$('join').onclick=async()=>{
+  if(window.frameElement?.openChatSignIn)return window.frameElement.openChatSignIn('gifts');
   $('participate').disabled=$('join').disabled=true;
   const stream=source;
   try{await post(key+'/join',{join:!seat})}
@@ -622,7 +623,9 @@ function subscribe(id,retries=0){
  };
 }
 async function post(path,data){
- const r=await fetch(prefix+(host&&path==='start'&&$('settings').dataset.roomStatus==='verified'?'/twitch':'')+'/rooms/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(8000)});
+ const action=path.split('/')[1];
+ const useViewer=hosted&&!host&&window.frameElement?.viewerAction&&['vote','chat-react','join'].includes(action);
+ const r=useViewer?await window.frameElement.viewerAction(action,data):await fetch(prefix+(host&&path==='start'&&$('settings').dataset.roomStatus==='verified'?'/twitch':'')+'/rooms/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(8000)});
  if(!r.ok)throw Object.assign(Error((await r.json().catch(()=>null))?.error||'Request failed'),{status:r.status});
  return r.json();
 }
@@ -689,6 +692,7 @@ if(host){
 }else{
 
  for(const i of [0,1])$('pick'+i).onclick=async()=>{
+  if(window.frameElement?.openChatSignIn)return window.frameElement.openChatSignIn('vote');
   const stream=source;
   const buttons=[$('pick0'),$('pick1')],before=buttons.map(b=>b.getAttribute('aria-pressed'));
   buttons.forEach((b,n)=>b.setAttribute('aria-pressed',String(i===n)));

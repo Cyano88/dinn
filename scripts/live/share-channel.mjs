@@ -12,9 +12,3 @@ export async function shareChannel(button,id,title){
   button.after(input);input.select();input.onblur=()=>input.remove();
  }
 }
-const page=document.querySelector('.public-channel');
-if(page){
- const button=page.querySelector('button');
- button.onclick=()=>shareChannel(button,location.pathname.split('/').pop(),document.title);
- for(const time of page.querySelectorAll('time'))time.textContent=new Date(time.dateTime).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
-}

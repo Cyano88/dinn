@@ -42,7 +42,7 @@ export function mountChat(root,host,post){
  try{welcome.hidden=localStorage.getItem('dinn-chat-welcome')==='off'}catch{}
  dismiss.onclick=()=>{welcome.hidden=true;try{localStorage.setItem('dinn-chat-welcome','off')}catch{}};
  const reactions={wave:'\u{1f44b}',fire:'\u{1f525}',cheer:"Let's go!"};
- for(const [id,label] of Object.entries(reactions))chips.append(button(label,()=>post('chat-react',{reaction:id})));
+ for(const [id,label] of Object.entries(reactions))chips.append(button(label,()=>guest()?window.frameElement.openChatSignIn():post('chat-react',{reaction:id})));
  log.before(welcome);footer.before(chips,reaction);
  function activity(empty=false){
   clearTimeout(quiet);chips.hidden=!empty||muted;

@@ -10,7 +10,7 @@ import {liveRouter} from '../../src/hosted-live.mjs';
 
 const site='https://dinnlabs.com';
 function harness(config={},host="dinnlabs.com",online=false,options={}){
- const router=liveRouter({store:{startEvent:async()=>({id:"broadcast"}),list:async()=>[],start:async(owner,data)=>({...data,id:'test'})},canGift:async()=>false,verify:async t=>t==='operator',env:{...config,TWITCH_CLIENT_ID:'demo',TWITCH_CLIENT_SECRET:'private'},
+ const router=liveRouter({store:{startEvent:async()=>({id:"broadcast"}),list:async()=>[],start:async(owner,data)=>({...data,id:'test'})},canGift:async()=>false,verify:async t=>t==='operator',verifyViewer:async t=>t==='viewer'?'alice':null,env:{...config,TWITCH_CLIENT_ID:'demo',TWITCH_CLIENT_SECRET:'private'},
  ...options,request:async(url,opts)=>{
   if(url.endsWith('/token')){
    assert.equal(opts.body.get('redirect_uri'),site+'/live/twitch/callback');
@@ -371,7 +371,8 @@ test('channel gifts are bound to the live host, verified stock and currently lin
   const v=await call(path+'/events');
   assert.equal(last(v).channelGift,'NFLXc');
   assert(!v.stream.includes(entry.creator));
-  await call(path+'/join',{cookie:v.cookie,body:{join:true}});
+  for(const action of ['vote','join','chat-react'])assert.equal((await call(path+'/'+action,{cookie:v.cookie,body:{join:true}})).status,401);
+  await call(path+'/join',{cookie:v.cookie,token:'viewer',body:{join:true}});
   await call.router.review('gift-live-join',{code:last(v).code},context(owner));
   return v;
  };

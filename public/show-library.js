@@ -21,8 +21,12 @@ function control(label,dir){
  return b;
 }
 
-export function showTile(tile,item,{prepare,listing,selectedEpisode,current,action,edit,archive,follow,watch}={}){
+export function showTile(tile,item,{coverFirst=false,prepare,listing,selectedEpisode,current,action,edit,archive,follow,watch}={}){
  const episodes=[...(item.episodes||[])].sort((a,b)=>b.season-a.season||b.episode-a.episode);
+ if(coverFirst&&episodes.length){
+  episodes.reverse();
+  episodes.unshift({intro:true});
+ }
  const many=episodes.length>1;
  tile.classList.add('show-tile');
  tile.dataset.showId=item.id;
@@ -50,6 +54,13 @@ export function showTile(tile,item,{prepare,listing,selectedEpisode,current,acti
   slides.append(cover);
  }
  for(const [i,e] of episodes.entries()){
+  if(e.intro){
+   const intro=make('button','stack-frame');intro.type='button';
+   intro.setAttribute('aria-label','First episode of '+item.title);
+   const first=episodes.find(ep=>ep.cover);
+   intro.append(picture(item.title,art||(first?media(first.id,'cover'):null)));
+   intro.onclick=()=>{if(index===0)next.click()};slides.append(intro);continue;
+  }
   const code='S'+String(e.season).padStart(2,'0')+' \u00b7 EP '+String(e.episode).padStart(2,'0');
 
   const live=e.live||e.active||(current?.eventId&&current.eventId===e.id);
@@ -84,8 +95,12 @@ export function showTile(tile,item,{prepare,listing,selectedEpisode,current,acti
   frame.tabIndex=0;
   if(old&&document.activeElement===old)frame.focus({preventScroll:true});
   index=i;updateListing?.();
-  episodeCaption(details,{...e,show:item},!!prepare);
-  position.textContent=(i+1)+' of '+episodes.length;
+  caption.classList.toggle('show-intro',!!e.intro);
+  if(e.intro)details.replaceChildren(name);
+  else episodeCaption(details,{...e,show:item},!!prepare);
+  const total=episodes.length-Number(coverFirst);
+  position.textContent=e.intro?total+' episode'+(total===1?'':'s'):(i+1-Number(coverFirst))+' of '+total;
+  prev.setAttribute('aria-label',coverFirst&&i===1?'Show cover':'Previous episode');
   if(i===0&&document.activeElement===prev)next.focus({preventScroll:true});
   if(i===episodes.length-1&&document.activeElement===next)prev.focus({preventScroll:true});
   prev.hidden=i===0;

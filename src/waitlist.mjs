@@ -18,7 +18,7 @@ async function db() {
 // Fingerprint of the confirmed Dinn operator's permanent Privy user ID.
 const adminFingerprint = '3285f70c63a6f402a3897086a51b09f73e58dcc11de5336618f8f5ec7c0261bc';
 let privy;
-async function verifySession(token) {
+export async function verifySession(token) {
   privy ??= new PrivyClient({appId:process.env.PRIVY_APP_ID,appSecret:process.env.PRIVY_APP_SECRET});
   return (await privy.utils().auth().verifyAccessToken(token)).user_id;
 }

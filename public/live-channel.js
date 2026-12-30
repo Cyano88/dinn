@@ -87,7 +87,10 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
  if(!manage||data.id&&episodes.some(e=>e.listed))actions.append(share);
  header.append(avatar,info,actions);
  const mast=el('div','','channel-masthead'),profile=el('div');
- profile.append(header);mast.append(cover,profile);page.replaceChildren(mast);
+ profile.append(header);
+ page.classList.toggle('discover-channel',!manage);
+ if(manage)mast.append(cover,profile);else mast.append(profile);
+ page.replaceChildren(mast);
  if(data.description)profile.append(el('p',data.description,'channel-description'));
  const tabs=el('nav','','channel-switch'),body=el('div','','channel-body');
  tabs.setAttribute('aria-label','Channel sections');page.append(tabs,body);
@@ -143,19 +146,20 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
   if(tab==='Home'||tab==='Live'){
    if(live.length)body.append(tile(live[0],true));
    section('Upcoming',upcoming);
-   if(tab==='Home')section('Recent episodes',recent);
-  }else if(tab==='Shows'){
+   if(manage&&tab==='Home')section('Recent episodes',recent);
+  }
+  if(!manage&&(tab==='Home'||tab==='Shows')){
    const grid=el('div','','air-grid show-grid channel-shows');
    for(const show of data.shows){
     const listed=show.episodes.filter(e=>e.listed!==false);
     if(!listed.length)continue;
     const card=el('article');
     const action=!own&&!following.hosted?.includes(show.id)?follow(show.id,'show',following.ids.includes(show.id)):null;
-    showTile(card,{...show,episodes:listed},{follow:action,watch});
+    showTile(card,{...show,episodes:listed},{follow:action,watch,coverFirst:true});
     grid.append(card);
    }
    if(grid.childElementCount)body.append(grid);
-  }else section('Replays',replays);
+  }else if(tab==='Replays')section('Replays',replays);
   if(tab==='Live'&&!live.length&&!upcoming.length&&!manage?.resume)body.prepend(el('p','No live or upcoming streams.','channel-empty-live'));
   else if(!body.children.length)body.append(el('p',tab==='Live'?'No live or upcoming streams.':tab==='Replays'?'No replays yet.':'No episodes yet.','collection-empty'));
  }

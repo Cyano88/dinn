@@ -1,5 +1,6 @@
 import {channelDraft,channelPrompt,explainValue,suggestedValuation,acceptsValuation,isSupplyPrompt,retrySupply} from './channel-draft.js';
 import {followVault,savedVaultHash} from '../ui/channel-vault-recovery.js';
+import {mountGuestChannel} from './guest-channel.js';
 import {mountGuestWatch} from './guest-watch.js';
 import {mountLive} from './live-hub.js';
 import {mountRail} from './rail.js';
@@ -1705,6 +1706,7 @@ function renderAgentAccess(manifest,checking=false){
   marketCard('OKX AI Marketplace','Coming soon','Dinn research is coming to OKX AI.','','okx');if(selectedAgentMarketplace)showDetail(selectedAgentMarketplace);
 }
 
+mountGuestChannel(showLive);
 mountGuestWatch();
 startAuthBootTimer();
 async function startSignIn(){
@@ -1807,9 +1809,21 @@ let launchesOwner=user;window.addEventListener('launchflow:auth',event=>{const d
 
 let restoredPageOwner=null;
 window.addEventListener('launchflow:auth',()=>{
- if(!user){showLive(false);restoredPageOwner=null;return;}
+ if(!user){if(!$('live-view').guestSignIn)showLive(false);restoredPageOwner=null;return;}
  if(restoredPageOwner===user)return;
+ const destination=$('live-view').afterGuestLogin;
+ delete $('live-view').afterGuestLogin;
+ const guestChannel=new URLSearchParams(location.search).get('channel');
  restoredPageOwner=user;showLive(false);
+ if(destination){
+  linkedMember=null;
+  if(destination!=='live'){
+   const url=new URL(location.href);url.searchParams.delete('channel');url.searchParams.delete('live');
+   window.history.replaceState(window.history.state,'',url);
+  }
+  view(destination,destination==='live'&&/^[a-f0-9-]{36}$/.test(guestChannel||'')?'channel:'+guestChannel:null);
+  return;
+ }
  if(new URLSearchParams(location.search).get('studioError')==='session'){
   linkedMember=null;view('assistant');
   recordSetupReply('Open Dinn LIVE','Your studio session could not start. Allow site cookies and reopen the studio.');

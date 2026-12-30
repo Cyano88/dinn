@@ -10,16 +10,9 @@ function channelPage(channel,site,path){
  const upcoming=all.filter(e=>!e.live&&!e.active&&e.state==='scheduled'&&e.starts>Date.now()-900000).sort((a,b)=>a.starts-b.starts);
  const replays=all.filter(e=>!e.active&&!e.live&&e.replay).sort((a,b)=>b.starts-a.starts);
  const hero=[...live,...upcoming,...replays,...all].find(e=>e.cover);
- const image=e=>e.cover?'<img loading="lazy" alt="" src="/live/shows/'+e.id+'/cover">':'';
- const section=(title,items)=>items.length?'<section><h2>'+title+'</h2><div class="channel-grid">'+items.map(e=>
-  '<a href="/live/shows/'+e.id+'">'+image(e)+'<span>'+escape(e.series)+' &middot; S'+String(e.season).padStart(2,'0')+' &middot; EP '+String(e.episode).padStart(2,'0')+'</span><b>'+escape(e.title)+'</b>'+
-  (e.live?'<em>Live now</em>':e.state==='scheduled'?'<time datetime="'+new Date(e.starts).toISOString()+'">'+new Date(e.starts).toUTCString()+'</time>':'')+'</a>').join('')+'</div></section>':'';
- const shows=channel.shows.map(s=>'<details><summary>'+escape(s.title)+' <span>'+s.episodes.length+' episode'+(s.episodes.length===1?'':'s')+'</span></summary>'+
-  s.episodes.map(e=>'<a href="/live/shows/'+e.id+'"><span>S'+String(e.season).padStart(2,'0')+' &middot; EP '+String(e.episode).padStart(2,'0')+'</span>'+escape(e.title)+'</a>').join('')+'</details>').join('');
  return start+'<title>'+name+' &middot; Dinn LIVE</title><meta property="og:title" content="'+name+' on Dinn LIVE"><meta property="og:url" content="'+url+'"><meta property="og:description" content="'+description+'">'+
   (hero?'<meta property="og:image" content="'+site+'/live/shows/'+hero.id+'/cover"><meta name="twitter:card" content="summary_large_image">':'')+
-  '<body><main class="public-channel">'+brand+'<header><div><h1>'+name+'</h1>'+(description?'<p>'+description+'</p>':'')+'</div><footer><a href="/?live=discover&amp;channel='+channel.id+'">Open in Dinn</a><button>Share channel</button></footer></header>'+
-  section('Live now',live)+section('Upcoming',upcoming)+section('Replays',replays)+'<section><h2>Shows</h2>'+shows+'</section></main><script type="module" src="/live/share-channel.mjs"></script></body></html>';
+  '<meta http-equiv="refresh" content="0;url=/?live=discover&amp;channel='+encodeURIComponent(channel.id)+'"></html>';
 }
 async function body(req){
  const chunks=[];let size=0;
