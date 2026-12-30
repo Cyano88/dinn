@@ -78,9 +78,26 @@ async function quoteBaseStockPool(i,c,b,o={}){
  return {...i,provider:'Uniswap V4 pool reference',poolKey:key,poolId:proof.bankrPoolId,amountRaw:amount.toString(),amountOutRaw:outputRaw.toString(),minimumRaw:minimum.toString(),minimumAmount:formatUnits(minimum,i.outputAsset.decimals),expectedAmount:formatUnits(outputRaw,i.outputAsset.decimals),minimumOutput:formatUnits(minimum,i.outputAsset.decimals),impactPercent:null,slippageBps:100,quoteBlockNumber:String(blockNumber),quoteExpiresAt:now+60000,quoterGas:quote.result[1].toString(),fee:null,executionEnabled:false,executionNote:'Bankr must verify location eligibility and provide the executable trade quote.'};
 }
 export async function prepareRobinhoodRoute(input,o={}){const review=await robinhoodRouteQuote(input,o);if(review.baseStockPair)throw Error('Dinn can show a read-only pool reference quote for this Base stock pair, but Bankr must perform its location check and provide the executable trade.');return prepareWalletCall(review,o);}
+// X Layer public RPCs can omit call traces. Accept only the observed Relay
+// payout path, corroborated by the exact balance change across this block.
+async function verifiedOkbPayment(client,receipt,tx,review){
+ if(review.kind!=='bridge'||review.chainId!==8453||review.destinationChainId!==196||
+    !same(review.asset.address,ZERO)||!same(tx.to,'0x5567954cd026cebfe486062cb75848e0f1c12e58')||
+    receipt.blockNumber<1n||!same(tx.blockHash,receipt.blockHash))return false;
+ const recipient=review.account.slice(2).toLowerCase().padStart(64,'0');
+ const payments=receipt.logs.filter(log=>!log.removed&&same(log.address,'0x0729e2a4716d9f7dd17858d5d504426d228697f7')&&
+   log.topics?.length===1&&same(log.topics[0],'0xd35467972d1fda5b63c735f59d3974fa51785a41a92aa3ed1b70832836f8dba6')&&
+   /^0x[0-9a-f]{128}$/i.test(log.data)&&log.data.slice(2,66).toLowerCase()===recipient);
+ if(payments.length!==1)return false;
+ const amount=BigInt('0x'+payments[0].data.slice(66));
+ if(amount<BigInt(review.minimumRaw))return false;
+ const balance=blockNumber=>client.getBalance({address:review.account,blockNumber});
+ const [before,after]=await Promise.all([balance(receipt.blockNumber-1n),balance(receipt.blockNumber)]);
+ return after-before===amount&&same((await client.getBlock({blockNumber:receipt.blockNumber})).hash,receipt.blockHash);
+}
 async function payoutProof(txHash,q,o,chainId=q.destinationChainId||4663){const c=walletClient(chainId,chainId===(q.destinationChainId||4663)?(o.destination?{client:o.destination}:chainId===q.chainId?o:{}):o),b=await walletSnapshot(c,chainId,o.now),r=await c.getTransactionReceipt({hash:txHash});if(!same(r.transactionHash,txHash)||r.status!=='success'||(await c.getBlock({blockNumber:r.blockNumber})).hash!==r.blockHash||b.number-r.blockNumber+1n<2n)return false;let amount=0n;
  if(!same(q.outputAsset.address,ZERO)){for(const l of r.logs)try{const e=decodeEventLog({abi:erc20,data:l.data,topics:l.topics});if(!l.removed&&same(l.address,q.outputAsset.address)&&e.eventName==='Transfer'&&same(e.args.to,q.account))amount+=e.args.value;}catch{}}
- else{const tx=await c.getTransaction({hash:txHash});if(same(tx.to,q.account))amount+=tx.value;if(amount>=BigInt(q.minimumRaw))return true;const directAmount=amount;try{const trace=await c.request({method:'debug_traceTransaction',params:[txHash,{tracer:'callTracer'}]});const walk=(t,root=false)=>{if(t.error)return;if(!root&&['CALL','SELFDESTRUCT'].includes(t.type)&&same(t.to,q.account)&&/^0x[0-9a-f]+$/i.test(t.value||''))amount+=BigInt(t.value);for(const child of t.calls||[])walk(child);};walk(trace,true);}catch{amount=directAmount;try{const traces=await (o.traceRead||blockscoutRead)('transactions/'+txHash+'/internal-transactions',{chainId,fetchImpl:o.fetcher||fetch});if(!Array.isArray(traces.items)||traces.next_page_params)return false;for(const t of traces.items)if(t.success===true&&t.type==='call'&&same(t.to?.hash,q.account)&&uint(t.value))amount+=BigInt(t.value);}catch{return false;}}}
+ else{const tx=await c.getTransaction({hash:txHash});if(same(tx.to,q.account))amount+=tx.value;if(amount>=BigInt(q.minimumRaw))return true;const directAmount=amount;try{const trace=await c.request({method:'debug_traceTransaction',params:[txHash,{tracer:'callTracer'}]});const walk=(t,root=false)=>{if(t.error)return;if(!root&&['CALL','SELFDESTRUCT'].includes(t.type)&&same(t.to,q.account)&&/^0x[0-9a-f]+$/i.test(t.value||''))amount+=BigInt(t.value);for(const child of t.calls||[])walk(child);};walk(trace,true);}catch{amount=directAmount;if(chainId===196)return verifiedOkbPayment(c,r,tx,q);try{const traces=await (o.traceRead||blockscoutRead)('transactions/'+txHash+'/internal-transactions',{chainId,fetchImpl:o.fetcher||fetch});if(!Array.isArray(traces.items)||traces.next_page_params)return false;for(const t of traces.items)if(t.success===true&&t.type==='call'&&same(t.to?.hash,q.account)&&uint(t.value))amount+=BigInt(t.value);}catch{return false;}}}
  return amount>=BigInt(q.minimumRaw);
 }
 // Runtime-verified Base DepositAddressFactory and RelayDepository deployments.

@@ -65,6 +65,20 @@ for(const pair of bridgePairs)test('delivery proof '+pair.from+' '+pair.pay.symb
  assert.equal((await check()).state,'pending');
  status.destinationChainId=pair.to;
  const done=await check();assert.equal(done.state,'verified');assert.equal(done.destinationHash,destHash);
+ if(pair.receive.symbol==='OKB'){
+  const payment={address:'0x0729e2a4716d9f7dd17858d5d504426d228697f7',
+   topics:['0xd35467972d1fda5b63c735f59d3974fa51785a41a92aa3ed1b70832836f8dba6'],
+   data:encodeAbiParameters([{type:'address'},{type:'uint256'}],[account,value])};
+  destination.getTransaction=async()=>({blockHash,to:'0x5567954cd026cebfe486062cb75848e0f1c12e58',value:0n});
+  destination.getTransactionReceipt=async()=>({status:'success',blockHash,blockNumber:11n,transactionHash:destHash,logs:[payment]});
+  destination.request=async()=>{throw Error('Trace unavailable')};
+  let delta=value;
+  destination.getBalance=async({blockNumber})=>blockNumber===11n?77n+delta:77n;
+  assert.equal((await check()).state,'verified');
+  delta++;assert.equal((await check()).state,'confirming');delta--;
+  payment.removed=true;assert.equal((await check()).state,'confirming');payment.removed=false;
+  payment.address=account;assert.equal((await check()).state,'confirming');
+ }
 });
 test('bridge labels distinguish source receipts, verified payouts and refunds',()=>{
  for(const state of ['submitted','confirmed','confirming','pending'])assert.equal(bridgeHistoryStatus(state),'In progress');
