@@ -1406,7 +1406,7 @@ function applyLaunchDraft(d){
 
 function appendChatActionNote(body,text,{success=false,pending=false,hash,chainId=4663}={}){
  const p=document.createElement('p');p.textContent=text;if(success)p.className='operation-success';if(pending)p.classList.add('chat-action-pending');body.append(p);
- const explorers={4663:'https://robinhoodchain.blockscout.com',8453:'https://basescan.org',42161:'https://arbiscan.io'};if(hash&&/^0x[0-9a-f]{64}$/i.test(hash)&&explorers[chainId]){const a=document.createElement('a');a.href=explorers[chainId]+'/tx/'+hash;a.target='_blank';a.rel='noopener noreferrer';a.textContent='View transaction';body.append(a);text+=' [View transaction]('+a.href+')';}
+ const explorers={196:'https://www.oklink.com/x-layer',4663:'https://robinhoodchain.blockscout.com',8453:'https://basescan.org',42161:'https://arbiscan.io'};if(hash&&/^0x[0-9a-f]{64}$/i.test(hash)&&explorers[chainId]){const a=document.createElement('a');a.href=explorers[chainId]+'/tx/'+hash;a.target='_blank';a.rel='noopener noreferrer';a.textContent='View transaction';body.append(a);text+=' [View transaction]('+a.href+')';}
  const previous=actionHistoryText.get(body);
  const latest=history.at(-1);
  const matches=$('messages').lastElementChild?.contains(body)&&latest?.role==='assistant'&&latest.content===previous?[latest]:history.filter(m=>m.role==='assistant'&&m.content===previous);
@@ -1459,9 +1459,9 @@ function resumeChatSwap(){
 function resumeRestoredWalletActions(){
  if(!account||!user)return;
  const viewer=user,bodies=Array.from($('messages').querySelectorAll('.message.assistant .message-body'));
- const chainNames={4663:'Robinhood Chain',8453:'Base',42161:'Arbitrum'},explorers={4663:'https://robinhoodchain.blockscout.com',8453:'https://basescan.org',42161:'https://arbiscan.io'};
+ const chainNames={196:'X Layer',4663:'Robinhood Chain',8453:'Base',42161:'Arbitrum'},explorers={196:'https://www.oklink.com/x-layer',4663:'https://robinhoodchain.blockscout.com',8453:'https://basescan.org',42161:'https://arbiscan.io'};
  const update=(body,text,success=false)=>{const index=Number(body.dataset.historyIndex);if(!Number.isInteger(index)||!history[index])return;history[index]={...history[index],content:text};body.replaceChildren();renderAssistantText(body,text);if(success)body.classList.add('operation-success');save('chat',{messages:history,results:chatResults});};
- for(const chainId of [4663,8453,42161]){
+ for(const chainId of [196,4663,8453,42161]){
   let record;try{record=JSON.parse(accountRecords.getItem(walletActionKey(account,chainId))||'null');}catch{continue;}
   const review=record?.review;if(!review||review.account?.toLowerCase()!==account.toLowerCase()||review.chainId!==chainId||!['send','bridge','swap'].includes(review.kind))continue;
   if(!/^0x[0-9a-f]{64}$/i.test(record.hash||''))continue;

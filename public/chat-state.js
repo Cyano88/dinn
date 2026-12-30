@@ -77,7 +77,7 @@ export function saveBaseClaim(storage,account,hash,state,detail){return saveBase
 export function readWalletActionHistory(storage,account,chainId){try{const rows=JSON.parse(storage.getItem(walletActionHistoryKey(account,chainId))||'[]');return Array.isArray(rows)?rows.filter(row=>row?.review?.account?.toLowerCase()===account.toLowerCase()&&row.review.chainId===Number(chainId)).slice(-25):[];}catch{return[];}}
 export function updateWalletActionHistory(storage,account,chainId,record){if(!record?.archiveId)return false;const rows=readWalletActionHistory(storage,account,chainId),index=rows.findIndex(row=>row.archiveId===record.archiveId);if(index<0)return false;rows[index]=record;storage.setItem(walletActionHistoryKey(account,chainId),JSON.stringify(rows));return true;}
 export function readWalletAction(storage,account,chainId){
- if(!/^0x[0-9a-f]{40}$/i.test(account||'')||![4663,8453,42161].includes(Number(chainId)))return null;
+ if(!/^0x[0-9a-f]{40}$/i.test(account||'')||![196,4663,8453,42161].includes(Number(chainId)))return null;
  try{const current=JSON.parse(storage.getItem(walletActionKey(account,chainId))||'null');if(current?.review?.account?.toLowerCase()===account.toLowerCase()&&current.review.chainId===Number(chainId))return current;const legacy=JSON.parse(storage.getItem('dinn.robinhood.wallet.v1:'+account.toLowerCase())||'null');return legacy?.review?.account?.toLowerCase()===account.toLowerCase()&&legacy.review.chainId===Number(chainId)?legacy:null;}catch{return null;}
 }
 export function isSwapStatusQuestion(text){

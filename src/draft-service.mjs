@@ -164,7 +164,7 @@ export function createDraftService({env=process.env,verify,recordBankr,storeFact
   if(path.endsWith('/record')){
    const {key,revision,value}=data;
    const legacyRecordKey=typeof key==='string'&&/^dinn\.(?:multi\.|logo\.preview\.|pons\.|pons-request\.|robinhood\.wallet\.)/.test(key);
-   const walletActionRecordKey=typeof key==='string'&&/^dinn\.wallet\.(?:action|history)\.v1:(?:4663|8453|42161):0x[0-9a-f]{40}$/i.test(key);
+   const walletActionRecordKey=typeof key==='string'&&/^dinn\.wallet\.(?:action|history)\.v1:(?:196|4663|8453|42161):0x[0-9a-f]{40}$/i.test(key);
    if(typeof key!=='string'||!(legacyRecordKey||walletActionRecordKey)||key.length>1800||!Number.isSafeInteger(revision)||revision<0||!(value===null||typeof value==='string'&&value.length<=300000))return {status:400,body:{error:'Invalid account record.'}};
    const saved=await store.writeRecord(owner,key,revision,value);
    return saved?{status:200,body:saved}:{status:409,body:{error:'This record changed in another session. Refresh before continuing.'}};

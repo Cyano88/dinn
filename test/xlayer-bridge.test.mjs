@@ -29,3 +29,11 @@ test('X Layer USDC bridge requires OKB for gas',async()=>{
  const client={getChainId:async()=>196,getBlock:async()=>({number:1n,timestamp:BigInt(Math.floor(Date.now()/1000)),hash:'0x1'}),getBalance:async()=>0n,readContract:async({functionName:f})=>f==='symbol'?'USDC':f==='decimals'?6:1000000n,call:async()=>({data:'0x'}),estimateGas:async()=>45000n,getGasPrice:async()=>10000n};
  await assert.rejects(prepareWalletCall(review(bridgePairs[2]),{client}),/more OKB on X Layer/);
 });
+import {readWalletAction,walletActionKey} from '../public/chat-state.js';
+test('X Layer pending bridge is recoverable only for the right account and network',()=>{
+ const pending={state:'submitted',review:review(bridgePairs[2])};
+ const storage={getItem:key=>key===walletActionKey(account,196)?JSON.stringify(pending):null};
+ assert.deepEqual(readWalletAction(storage,account,196),pending);
+ assert.equal(readWalletAction(storage,account,8453),null);
+ assert.equal(readWalletAction(storage,depositAddress,196),null);
+});

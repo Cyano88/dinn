@@ -225,7 +225,7 @@ export function mountRobinhoodWallet({readXlayer,api,giftRequest,openFeeGift,sha
     if(id===196&&getWalletSource()==='embedded'){
      const x=await readXlayer();
      if(x?.chainId!==id||!same(x.address,account))throw Error('Wallet changed.');
-     const rows=[{...assets[id][0],balance:x.okb},...x.assets];
+     const rows=[{...assets[id][0],balance:x.okb},...x.assets.filter(a=>a.symbol==='USDC'),...x.assets.filter(a=>a.symbol!=='USDC')];
      return {chainId:id,account,assets:rows.map(a=>({...a,priceUsd:null,holdingType:a.symbol.startsWith('w')?'wrapped':null}))};
     }
     const snapshot=await api('/api/robinhood/wallet/balances',{account,chainId:id},AbortSignal.timeout(20000));
