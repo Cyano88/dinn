@@ -1524,3 +1524,22 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 #wallet-operation .swap-review-rows dd small{display:block;color:#56625a;margin-top:1px;font-size:12px}
 #wallet-operation>button.primary+button.subtle{margin-inline-start:10px}
 #wallet-operation .swap-review-rows{align-items:baseline;gap:12px}
+
+/* Use the wallet's scroll area for the entire picker, including short screens. */
+#wallet-view{max-width:none;overflow-y:auto;min-height:0;overscroll-behavior-y:contain;scroll-padding-block:12px}
+@media(min-width:761px){#wallet-view{padding-inline:max(40px, calc(50% - 340px))}}
+#wallet-view:has(.swap-asset-panel:not([hidden])){padding-top:0}
+#wallet-view:has(.swap-asset-panel:not([hidden])) #wallet-back,
+#wallet-operation:has(.swap-asset-panel:not([hidden]))>:not(form),
+.wallet-action-form:has(.swap-asset-panel:not([hidden]))>:not(.swap-asset-field:has(.swap-asset-panel:not([hidden]))),
+.swap-asset-field:has(.swap-asset-panel:not([hidden]))>:not(.swap-asset-panel){display:none!important}
+#wallet-operation:has(.swap-asset-panel:not([hidden])){margin-top:0}
+.wallet-action-form .swap-asset-panel{border:0;padding:0}
+.wallet-action-form .swap-asset-list{max-height:none;overflow:visible;grid-template-columns:minmax(0,1fr)}
+.wallet-action-form .asset-search-bar{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:2;background:white;padding:13px 0 10px}
+.asset-search-bar input{min-width:0;flex:1}
+.wallet-action-form .asset-search-bar button{padding:6px 0;border:0;background:transparent;color:#355040;font-size:13px}
+.wallet-action-form .swap-asset-option{padding:10px 4px}
+.wallet-action-form .swap-asset-option:disabled{cursor:default}
+.asset-route-hint{display:block;color:#46644f;font-size:11px}
+@media(max-width:600px){.wallet-action-form .asset-search-bar input{font-size:16px}}

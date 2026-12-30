@@ -46,7 +46,42 @@ export function conversionChoices(pay,catalog,chainId,allowCross){
  return [...cross,...local];
 }
 
-export function mountSwapChoices({doc,from,out,core,load,balance,held,chainId=8453,allowCross=false,otherSources=()=>[],onSource}){
+const assetId=(a,chain)=>[a.chainId||chain,a.address.toLowerCase()].join(':');
+
+// The menu can show a different funding route. Only conversionChoices authorizes outputs.
+export function conversionMenu({catalog,chainId,allowCross,pay,receiving,held}){
+ const all=new Map();
+ for(const a of catalog)all.set(assetId(a,chainId),a);
+ if(allowCross)for(const a of assets[196]){
+  const id=assetId(a,196);
+  if(!all.has(id))all.set(id,{...a,chainId:196,key:id});
+ }
+ const direct=new Map(conversionChoices(pay,catalog.filter(a=>(a.chainId||chainId)===chainId),chainId,allowCross).map(a=>[assetId(a,chainId),a]));
+ const base=catalog.filter(a=>(a.chainId||chainId)===8453);
+ const rows=[];
+ for(const [id,a] of all){
+  const chain=a.chainId||chainId;
+  if(!receiving){
+   const receiveOnly=chain===196&&!bridgePairs.some(p=>p.from===196&&same(p.pay.address,a.address));
+   rows.push(receiveOnly?{...a,reason:'Receive only'}:a);
+   continue;
+  }
+  if(id===assetId(pay,chainId))continue;
+  if(direct.has(id)){rows.push(direct.get(id));continue;}
+  let via;
+  if(chain===196)via=bridgePairs.find(p=>p.to===196&&same(p.receive.address,a.address))?.pay;
+  else if(a.kind==='launch')via=base.find(p=>p.kind==='stock'&&a.pairAddress&&same(p.address,a.pairAddress));
+  else via=base.find(p=>!p.kind&&p.symbol===(a.symbol==='USDC'?'ETH':'USDC'));
+  if(!via){rows.push({...a,reason:'No route'});continue;}
+  const {key,chainId:unused,...source}=via;
+  const {key:destKey,chainId:destId,...destination}=a;
+  rows.push({...a,via:source,destination,destinationChain:chain});
+ }
+ const owned=new Set(rows.filter(held));
+ return rows.sort((a,b)=>Number(owned.has(b))-Number(owned.has(a)));
+}
+
+export function mountSwapChoices({isHeld=()=>false,preferredOutput,doc,from,out,core,load,balance,held,chainId=8453,allowCross=false,otherSources=()=>[],onSource}){
  const key=a=>a.key||a.address;
  const outputs=()=>conversionChoices(catalog.get(from.value.toLowerCase()),[...catalog.values()],chainId,allowCross);
  const options=select=>select===out?outputs():[...catalog.values()];
@@ -76,16 +111,30 @@ export function mountSwapChoices({doc,from,out,core,load,balance,held,chainId=84
   const caption=doc.createElement('span');caption.textContent=title;
   const trigger=button(),panel=doc.createElement('div'),search=doc.createElement('input'),list=doc.createElement('div');
   trigger.className='swap-asset-trigger';panel.className='swap-asset-panel';panel.hidden=true;list.className='swap-asset-list';
-  search.type='search';search.placeholder='Search name, ticker or address';search.setAttribute('aria-label',search.placeholder);
-  root.append(caption,trigger,panel);panel.append(search,list);
+  search.autocomplete='off';search.type='search';search.placeholder='Search name, ticker or address';search.setAttribute('aria-label',search.placeholder);
+  const toolbar=doc.createElement('div'),cancel=button();
+  toolbar.className='asset-search-bar';cancel.textContent='Cancel';cancel.className='subtle';
+  cancel.onclick=()=>{close();trigger.focus({preventScroll:true});};
+  toolbar.append(search,cancel);root.append(caption,trigger,panel);panel.append(toolbar,list);
   function selected(){const a=lookup(select);if(!a){trigger.textContent='No supported pair';trigger.disabled=true;return;}trigger.disabled=false;trigger.replaceChildren(identity(a));const held=doc.createElement('small');held.textContent=balance(a);trigger.append(held);trigger.setAttribute('aria-label',title+': '+a.symbol+' on '+networks[a.chainId||chainId].name);}
   function render(){const query=search.value.trim().toLowerCase();list.replaceChildren();
-   const items=options(select);
-   if(select===from)items.splice(Math.min(items.length,4),0,...otherSources(),...baseSources);
+   const local=[...catalog.values()],extras=[...otherSources(),...baseSources];
+   const items=out?conversionMenu({catalog:[...local,...extras],chainId,allowCross,pay:catalog.get(from.value.toLowerCase()),receiving:select===out,held:isHeld}):[...local,...extras].sort((a,b)=>Number(isHeld(b))-Number(isHeld(a)));
    for(const a of items){
     if(![a.symbol,a.name,a.address,networks[a.chainId||chainId].name].some(v=>v?.toLowerCase().includes(query)))continue;
     const row=button();row.className='swap-asset-option';row.append(identity(a));if(a.name&&a.name!==a.symbol){const name=doc.createElement('small');name.textContent=a.name;row.append(name);}
-    const held=doc.createElement('small');held.textContent=balance(a);row.append(held);row.onclick=()=>{if(select===from&&a.key&&onSource){close();onSource(a);return;}select.value=key(a);select.dispatchEvent(new Event('change',{bubbles:true}));selected();close();trigger.focus();};list.append(row);
+    const right=doc.createElement('small');right.textContent=balance(a);
+    if(a.reason||a.via){
+     const hint=doc.createElement('span');hint.className='asset-route-hint';
+     hint.textContent=a.reason||'From '+a.via.symbol+' · Base';right.append(hint);
+    }
+    row.append(right);row.disabled=!!a.reason;
+    row.onclick=()=>{
+     close();
+     if(a.via){onSource({...a.via,chainId:8453},a.destination,a.destinationChain);return;}
+     if(select===from&&a.key&&onSource){onSource(a);return;}
+     select.value=key(a);select.dispatchEvent(new Event('change',{bubbles:true}));selected();trigger.focus({preventScroll:true});
+    };list.append(row);
    }
    if(!out&&chainId===8453&&!list.childElementCount&&/^0x[a-f0-9]{40}$/.test(query)){
     const token={address:query,symbol:query.slice(0,6)+'…'+query.slice(-4),kind:'custom'};
@@ -95,18 +144,30 @@ export function mountSwapChoices({doc,from,out,core,load,balance,held,chainId=84
    list.classList.toggle("collection-empty",!list.childElementCount);
    if(!list.childElementCount)list.textContent='No matching assets.';
   }
-  function close(){panel.hidden=true;trigger.setAttribute('aria-expanded','false');}
-  close();selected();trigger.onclick=()=>{if(!panel.hidden){close();return;}opened?.();opened=close;panel.hidden=false;trigger.setAttribute('aria-expanded','true');search.value='';render();search.focus();};
-  root.onkeydown=e=>{if(e.key==='Escape'){close();trigger.focus();}else if(e.key==='Enter'&&e.target===search)e.preventDefault();};
-  search.oninput=render;return ()=>{selected();const existing=new Set(Array.from(select.options,o=>o.value));for(const a of options(select))if(!existing.has(key(a)))select.add(new Option(a.symbol,key(a)));if(!panel.hidden)render();};
+  const wallet=root.closest('#wallet-view');let top=0;
+  function close(){
+   if(panel.hidden)return;
+   panel.hidden=true;trigger.setAttribute('aria-expanded','false');
+   if(wallet)wallet.scrollTop=top;
+  }
+  trigger.setAttribute('aria-expanded','false');
+  selected();trigger.onclick=()=>{
+   if(!panel.hidden){close();return;}
+   opened?.();opened=close;top=wallet?.scrollTop||0;
+   panel.hidden=false;trigger.setAttribute('aria-expanded','true');search.value='';render();
+   if(wallet)wallet.scrollTop=0;
+   if(!doc.defaultView?.matchMedia('(pointer: coarse)').matches)search.focus({preventScroll:true});else cancel.focus({preventScroll:true});
+  };
+  root.onkeydown=e=>{if(e.key==='Escape'&&!panel.hidden){e.preventDefault();close();trigger.focus({preventScroll:true});}else if(e.key==='Enter'&&e.target===search)e.preventDefault();};
+  search.oninput=()=>{render();if(wallet)wallet.scrollTop=0;};return ()=>{selected();const existing=new Set(Array.from(select.options,o=>o.value));for(const a of options(select))if(!existing.has(key(a)))select.add(new Option(a.symbol,key(a)));if(!panel.hidden)render();};
  }
  const refresh=[picker(from)],status=doc.createElement('small');if(out)refresh.push(picker(out));(out||from).parentElement.nextElementSibling.after(status);
  function matchReceive(){
   if(!out)return;
   const choices=outputs(),old=out.value;
-  const best=choices.find(a=>same(key(a),old))||choices.find(a=>!a.key&&a.symbol==='USDC')||choices.find(a=>!a.key)||choices[0];
+  const best=choices.find(a=>preferredOutput===assetId(a,chainId))||choices.find(a=>same(key(a),old))||choices.find(a=>!a.key&&a.symbol==='USDC')||choices.find(a=>!a.key)||choices[0];
   out.replaceChildren(...choices.map(a=>new Option(a.symbol,key(a))));
-  out.value=best?key(best):'';
+  out.value=best?key(best):'';preferredOutput=null;
   refresh[1]();
   if(old!==out.value)out.dispatchEvent(new Event('change',{bubbles:true}));
  }

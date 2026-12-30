@@ -32,7 +32,7 @@ test('launch sales bind the chosen core asset and exact typed amount',()=>{
  }
 });
 
-import {conversionChoices,walletSources} from '../ui/base-swap-picker.js';
+import {conversionChoices,walletSources,conversionMenu} from '../ui/base-swap-picker.js';
 import {assets,swapAssets,ZERO} from '../src/robinhood-wallet-call.mjs';
 
 test('native assets with the same address are distinct by destination network',()=>{
@@ -63,4 +63,32 @@ test('unified sources distinguish spendable tokens from supported conversions',(
  assert.ok(!walletSources(8453,false,[{...held,raw:'0'}]).some(a=>a.address===held.address));
  assert.deepEqual(walletSources(8453,true,[held]),swapAssets(8453));
  assert.deepEqual(walletSources(1,true),[]);
+});
+
+test('both conversion menus include unheld stocks and retain network identity',()=>{
+ const core=swapAssets(8453);
+ const params={chainId:8453,allowCross:true,pay:core[0],catalog:[...core,stock,launch],held:a=>a.symbol==='STACK'};
+ const sources=conversionMenu({...params,receiving:false});
+ assert.equal(sources[0].symbol,'STACK');
+ assert.equal(sources.filter(a=>a.symbol==='USDC').length,2);
+ assert.equal(sources.find(a=>a.symbol==='OKB').reason,'Receive only');
+ assert.ok(sources.includes(stock));
+ const targets=conversionMenu({...params,receiving:true});
+ assert.equal(targets[0].via.symbol,'GOOGLc');
+ assert.equal(targets.find(a=>a.symbol==='GOOGLc').via.symbol,'USDC');
+ assert.equal(targets.find(a=>a.symbol==='OKB').key,'196:'+ZERO);
+ assert.ok(!targets.some(a=>a.symbol==='ETH'));
+ assert.ok(!conversionMenu({...params,allowCross:false,receiving:true}).some(a=>a.chainId===196));
+});
+test('alternate funding options resolve to permitted routes and never invent unsupported pairs',()=>{
+ const core=swapAssets(8453),x=assets[196][1];
+ const base=[...core,stock,launch].map(a=>({...a,key:'8453:'+a.address,chainId:8453}));
+ const missing={...launch,address:'0x'+'7'.repeat(40),pairAddress:ZERO,chainId:8453};
+ const options=conversionMenu({catalog:[x,...base,missing],chainId:196,allowCross:true,pay:x,receiving:true,held:()=>false});
+ assert.equal(options.find(a=>a.address===missing.address).reason,'No route');
+ assert.equal(options.find(a=>a.symbol==='OKB').via.symbol,'ETH');
+ for(const a of options.filter(row=>row.via)){
+  assert.ok(!a.via.key);
+  assert.ok(conversionChoices(a.via,[...core,stock,launch],8453,true).some(t=>t.address===a.address&&(t.chainId||8453)===a.destinationChain));
+ }
 });

@@ -351,7 +351,7 @@ export function mountRobinhoodWallet({readXlayer,api,giftRequest,openFeeGift,sha
  const robinhoodAssets=()=>[...new Map([...assets[4663],...pairCandidates,...(knownChain===4663?known.filter(a=>a.raw&&BigInt(a.raw)>0n):[])].map(a=>[a.address.toLowerCase(),a])).values()];const available=()=>{
   if(sourceChainId===4663)return robinhoodAssets();
   const sources=walletSources(sourceChainId,converting,known);
-  return baseSwap&&choice?.baseAsset?[...sources,choice.baseAsset]:sources;
+  return baseSwap?[...sources,...(choice?.baseExtras||[])]:sources;
  };const from=select(kind==='send'?'Asset to send':'From',available().map(a=>[a.address,a.symbol]),form);let customFrom;if(kind!=='bridge'){customFrom=input('Token address',form,'0x…');customFrom.parentElement.hidden=true;from.onchange=()=>customFrom.parentElement.hidden=from.value!=='custom';}
  const amount=input(kind==='send'?'Amount to send':'Amount',form,'0.00');amount.inputMode='decimal';amount.required=true;let recipient,out,customOut;if(kind==='send'){recipient=input('Recipient wallet address',form,'0x…');recipient.required=true;if(gift){recipient.value=gift.wallet;recipient.readOnly=true;}form.insertBefore(recipient.parentElement,amount.parentElement);}else{out=select('To',[],form);if(kind==='swap'){customOut=input('Token address',form,'0x…');customOut.parentElement.hidden=true;out.onchange=()=>customOut.parentElement.hidden=out.value!=='custom';}}
  const dollars=node('span');
@@ -366,6 +366,7 @@ export function mountRobinhoodWallet({readXlayer,api,giftRequest,openFeeGift,sha
  if(giftNote)giftNote.maxLength=180;
  function choices(){const chainId=sourceChainId;from.replaceChildren();for(const a of available()){const o=node('option',a.symbol);o.value=a.address;from.append(o);}if(customFrom){customFrom.parentElement.hidden=true;if(chainId===4663){const o=node('option','Enter token address');o.value='custom';from.append(o);}}if(out){out.replaceChildren();const output=kind==='bridge'?[]:chainId===4663?robinhoodAssets():available();for(const a of output){const o=node('option',a.symbol);o.value=a.address;out.append(o);}if(output[1])out.value=output[1].address;if(customOut){customOut.parentElement.hidden=true;if(chainId===4663){const o=node('option','Enter token address');o.value='custom';out.append(o);}}}}choices();
  if(choice){
+  $('wallet-view').scrollTop=0;
   from.value=choice.address;
   if(recipient&&!gift)recipient.value=choice.recipient||'';
  }
@@ -373,10 +374,14 @@ export function mountRobinhoodWallet({readXlayer,api,giftRequest,openFeeGift,sha
  const otherSources=()=>!readXlayer||gift||!walletChains.includes(sourceChainId)?[]:
   walletSources(otherChain,converting,snapshotFor(otherChain)?.assets)
    .map(a=>({...a,chainId:otherChain,key:otherChain+':'+a.address}));
- const assetPicker=mountSwapChoices({otherSources,onSource:a=>{
+ const assetPicker=mountSwapChoices({otherSources,preferredOutput:choice?.preferredOutput,
+  isHeld:a=>Number(snapshotFor(a.chainId||sourceChainId)?.assets.find(item=>same(item.address,a.address))?.balance)>0,
+  onSource:(a,target,targetChain)=>{
   if(!current()||reviewing||busy)return;
   const {chainId,key:ignored,...asset}=a;
-  void open(kind,null,{chainId,address:a.address,recipient:recipient?.value,baseAsset:chainId===8453&&a.kind?asset:null});
+  const baseExtras=[asset,target].filter(row=>row?.kind);
+  void open(kind,null,{chainId,address:a.address,recipient:recipient?.value,baseExtras,
+   preferredOutput:target?targetChain+':'+target.address.toLowerCase():null});
  },doc,from,out,core:available(),held:available,load:getSwapAssets,chainId:sourceChainId,allowCross:!!readXlayer,balance:a=>{
    const chain=a.chainId||sourceChainId,snapshot=snapshotFor(chain);
    const row=snapshot?.assets.find(item=>same(item.address,a.address));
