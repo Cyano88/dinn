@@ -31,3 +31,26 @@ test('launch sales bind the chosen core asset and exact typed amount',()=>{
   assert.deepEqual(stockSwapOrder(launch,{address,symbol},'10000'),{asset:launch.address,outputAsset:address,amount:'10000'});
  }
 });
+
+import {conversionChoices} from '../ui/base-swap-picker.js';
+import {assets,swapAssets,ZERO} from '../src/robinhood-wallet-call.mjs';
+
+test('native assets with the same address are distinct by destination network',()=>{
+ const base=swapAssets(8453);
+ const options=conversionChoices(base[0],base,8453,true);
+ assert.deepEqual(options.filter(a=>a.address===ZERO).map(a=>[a.symbol,a.key]),[['OKB','196:'+ZERO]]);
+ assert.ok(options.some(a=>a.symbol==='USDC'&&!a.key));
+ assert.ok(!conversionChoices(base[0],base,8453,false).some(a=>a.key));
+ assert.deepEqual(conversionChoices(assets[196][0],assets[196],196,true),[]);
+});
+
+test('X Layer USDC has one available output and cannot enter Base-only swaps',()=>{
+ const [native,x]=assets[196],base=assets[8453][1];
+ const reverse=conversionChoices(x,[native,x,stock],196,true);
+ assert.deepEqual(reverse,[{...base,chainId:8453,key:'8453:'+base.address}]);
+ const forward=conversionChoices(base,[...swapAssets(8453),stock],8453,true);
+ assert.ok(forward.some(a=>a.key==='196:'+x.address));
+ assert.ok(forward.includes(stock));
+ assert.deepEqual(conversionChoices(x,[native,x],196,false),[]);
+ assert.ok(!conversionChoices(stock,[base,stock],8453,true).some(a=>a.key));
+});

@@ -1802,9 +1802,9 @@ void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');wall
   const token=await getAccessToken();
   const response=await fetch('/api/dinn/launches/swap-sale',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({...order,account,review}),signal:signal||AbortSignal.timeout(45000)});
   const result=await response.json();if(!response.ok)throw Error(result.error||'Swap quote unavailable.');return result;
- },reviewStockOrder:requestStockSaleReview,executeStockOrder:async(review,current,onSubmitted)=>{
+ },reviewStockOrder:requestStockSaleReview,executeStockOrder:async(review,current,onSubmitted,receiptDetail)=>{
   const {executeStockSale}=await import('/pons/entry.js');
-  return executeStockSale(review,{provider,current,onSubmitted,sendTransaction:walletSendTransaction,signTypedData:walletSignTypedData});
+  return executeStockSale(review,{provider,current,onSubmitted,receiptDetail,sendTransaction:walletSendTransaction,signTypedData:walletSignTypedData});
  },getActivity:async (account,cursor)=>{
  const storage=accountRecords.scope(),key='dinn.multi.base-activity.v1:'+account.toLowerCase();
  const gifts=cursor?Promise.resolve({rows:[]}):giftRequest('gift-history',{wallet:account}).catch(()=>({rows:[]}));

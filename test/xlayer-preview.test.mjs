@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {snapshot,makePreview,pairs} from '../src/xlayer-preview.mjs';
+import {snapshot,makePreview,pairs,createXlayerBalances} from '../src/xlayer-preview.mjs';
 import {embeddedAuthConfig,contentSecurityPolicy} from '../src/auth-config.mjs';
 import {launchText,checkLaunchWallet} from '../public/xlayer-preview.js';
 import {createDraftService} from '../src/draft-service.mjs';
@@ -89,4 +89,31 @@ test('launch preview warns when balance cannot cover the fee plus gas',()=>{
  for(const amount of ['0','0.009999999999999999','0.01'])assert.match(text(amount),/Insufficient OKB/);
  assert.doesNotMatch(text('1'),/Insufficient/);
  assert.match(text(null),/Balance unavailable/);
+});
+
+test('X Layer wallet skips launch queries, batches balances and omits empty stocks',async()=>{
+ const client={getChainId:async()=>196,multicall:async({contracts})=>{
+  assert.equal(contracts.length,22);
+  assert.equal(contracts.some(c=>c.functionName==='launchFee'),false);
+  return [10n**18n,...pairs.flatMap(({symbol})=>[symbol,18,symbol==='wAAPLx'?1n:0n]),'USDC',6,0n].map(result=>({result}));
+ }};
+ let calls=0;
+ const balances=createXlayerBalances({read:(a,c,only)=>{calls++;return snapshot(a,client,only)},price:async()=>null});
+ const [a,b]=await Promise.all([balances({account:address}),balances({account:address})]);
+ assert.equal(calls,1);assert.deepEqual(a,b);
+ assert.deepEqual(a.assets.map(r=>r.symbol),['OKB','USDC','wAAPLx']);
+ assert.equal(a.assets[0].balance,'1');assert.equal(a.assets[2].holdingType,'wrapped');
+});
+test('X Layer wallet retries failed reads, isolates accounts and survives missing prices',async()=>{
+ let calls=0;
+ const balances=createXlayerBalances({read:async a=>{
+  if(++calls===1)throw Error();
+  return {chainId:196,address:a,okb:'0.03',assets:[{symbol:'USDC',balance:null}]};
+ },price:async()=>{throw Error()}});
+ const r=await balances({account:address});
+ assert.equal(r.discovery,'partial');assert.equal(r.assets[0].priceUsd,null);
+ assert.equal(r.assets[0].balance,'0.03');
+ const other='0x'+'1'.repeat(40);
+ assert.equal((await balances({account:other})).account,other);
+ assert.equal(calls,3);
 });

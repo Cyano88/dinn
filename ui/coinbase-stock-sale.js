@@ -24,15 +24,16 @@ export function netTransfer(receipt, token, account) {
 
 export async function executeStockSale(review, options) {
   const storage=accountRecords.scope(),account=review.pool?.account,kind=review.step==='allowance'?'approval':'swap';
-  let hash;
+  let hash,received;
   try{
-    const note=await submitStockSale(review,{...options,onSubmitted:id=>{
+    const note=await submitStockSale(review,{...options,onReceived:amount=>{received=amount;},onSubmitted:id=>{
       hash=id;
       void saveBaseAction(storage,account,id,kind,'submitted').catch(()=>{});
       options.onSubmitted(id);
     }});
     const confirmed=note==='Spending permission confirmed.'||note.startsWith('✓')||note.startsWith('Swap confirmed on Base.');
-    if(hash&&(confirmed||note==='The transaction reverted on Base.'))await saveBaseAction(storage,account,hash,kind,confirmed?'confirmed':'reverted').catch(()=>{});
+    const detail=confirmed&&kind==='swap'&&options.receiptDetail?options.receiptDetail(received):undefined;
+    if(hash&&(confirmed||note==='The transaction reverted on Base.'))await saveBaseAction(storage,account,hash,kind,confirmed?'confirmed':'reverted',detail).catch(()=>{});
     return note;
   }
   catch(error){
@@ -43,7 +44,7 @@ export async function executeStockSale(review, options) {
     throw error;
   }
 }
-async function submitStockSale({pool, quote, step, expiresAt, allowanceFeeEth,display}, {provider, current, onSubmitted, sendTransaction, signTypedData}) {
+async function submitStockSale({pool, quote, step, expiresAt, allowanceFeeEth,display}, {provider, current, onSubmitted, onReceived, sendTransaction, signTypedData}) {
   if (!['allowance','sale'].includes(step) || !Number.isFinite(expiresAt) ||
       !quote || ![pool?.asset,pool?.outputAsset].every(asset=>Number.isInteger(asset?.decimals) && asset.decimals>=0 && asset.decimals<=255) ||
       !isSupportedSale({chainId:8453,asset:pool.asset.address,outputAsset:pool.outputAsset.address},pool.amountRaw)) throw Error('Request a fresh sale review.');
@@ -124,5 +125,6 @@ async function submitStockSale({pool, quote, step, expiresAt, allowanceFeeEth,di
   }
   const received = netTransfer(receipt,pool.outputAsset.address,pool.account);
   if (netTransfer(receipt,pool.asset.address,pool.account)!==-amount || received<BigInt(quote.minToAmount)) throw Error('Could not verify the token amounts.');
+  onReceived(formatUnits(received,pool.outputAsset.decimals));
   return '✓ '+(pool.kind==='buy'?'Spent ':'Sold ')+formatUnits(amount,pool.asset.decimals)+' '+pool.asset.symbol+' for '+formatUnits(received,pool.outputAsset.decimals)+' '+pool.outputAsset.symbol+' on Base.';
 }

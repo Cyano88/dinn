@@ -64,7 +64,7 @@ for(const pair of bridgePairs)test('delivery proof '+pair.from+' '+pair.pay.symb
  value=900000n;status.destinationChainId=1;
  assert.equal((await check()).state,'pending');
  status.destinationChainId=pair.to;
- const done=await check();assert.equal(done.state,'verified');assert.equal(done.destinationHash,destHash);
+ const done=await check();assert.equal(done.state,'verified');assert.equal(done.destinationHash,destHash);assert.equal(done.receivedAmount,pair.receive.decimals===6?'0.9':'0.0000000000009');
  if(pair.receive.symbol==='OKB'){
   const payment={address:'0x0729e2a4716d9f7dd17858d5d504426d228697f7',
    topics:['0xd35467972d1fda5b63c735f59d3974fa51785a41a92aa3ed1b70832836f8dba6'],

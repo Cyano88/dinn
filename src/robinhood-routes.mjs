@@ -3,7 +3,7 @@ import {relayQuoteRequest,normalizedRelayQuote} from './relay-quote-api.mjs';
 import {blockscoutRead} from './blockscout.mjs';
 ﻿import {formatUnits,decodeEventLog,parseAbi} from 'viem';
 import {networks,assets,swapAssets,ZERO,address,same,hash,units,erc20,walletTransaction} from './robinhood-wallet-call.mjs';
-import {walletClient,walletSnapshot,walletAsset,readJson,prepareWalletCall,walletSourceReceipt} from './robinhood-wallet.mjs';
+import {recentAssetUsd,walletClient,walletSnapshot,walletAsset,readJson,prepareWalletCall,walletSourceReceipt} from './robinhood-wallet.mjs';
 import {researchBaseStockPairedToken} from './base-stock-paired-research.mjs';
 import {BASE_V4_QUOTER,baseV4QuoterAbi,baseV4PoolId} from './base-stock-v4.mjs';
 const uint=v=>typeof v==='string'&&/^\d+$/.test(v);
@@ -37,7 +37,7 @@ export async function walletSwapEstimate(input,o={}){
   const {coinbaseStockPrice}=await import('./coinbase-stock-price.mjs');
   const price=await coinbaseStockPrice({account,asset:pay,outputAsset:receive,amountRaw:String(units(amount,pay.decimals))},{env:o.env||process.env,fetchImpl:o.fetcher||fetch});
   if(!price)throw Error('No current quote for this amount.');
-  return {expectedAmount:price.expectedAmount,expiresAt:Date.now()+30000};
+  const stockUsd=await (o.price||recentAssetUsd)(8453,stockAddress);return {expectedAmount:price.expectedAmount,expiresAt:Date.now()+30000,stockUsd,stockAddress};
  }
  const q=await robinhoodRouteQuote(input,o);
  return {expectedAmount:q.expectedAmount,expiresAt:q.quoteExpiresAt||q.expiresAt};
@@ -93,12 +93,12 @@ async function verifiedOkbPayment(client,receipt,tx,review){
  if(amount<BigInt(review.minimumRaw))return false;
  const balance=blockNumber=>client.getBalance({address:review.account,blockNumber});
  const [before,after]=await Promise.all([balance(receipt.blockNumber-1n),balance(receipt.blockNumber)]);
- return after-before===amount&&same((await client.getBlock({blockNumber:receipt.blockNumber})).hash,receipt.blockHash);
+ return after-before===amount&&same((await client.getBlock({blockNumber:receipt.blockNumber})).hash,receipt.blockHash)?amount:false;
 }
 async function payoutProof(txHash,q,o,chainId=q.destinationChainId||4663){const c=walletClient(chainId,chainId===(q.destinationChainId||4663)?(o.destination?{client:o.destination}:chainId===q.chainId?o:{}):o),b=await walletSnapshot(c,chainId,o.now),r=await c.getTransactionReceipt({hash:txHash});if(!same(r.transactionHash,txHash)||r.status!=='success'||(await c.getBlock({blockNumber:r.blockNumber})).hash!==r.blockHash||b.number-r.blockNumber+1n<2n)return false;let amount=0n;
  if(!same(q.outputAsset.address,ZERO)){for(const l of r.logs)try{const e=decodeEventLog({abi:erc20,data:l.data,topics:l.topics});if(!l.removed&&same(l.address,q.outputAsset.address)&&e.eventName==='Transfer'&&same(e.args.to,q.account))amount+=e.args.value;}catch{}}
- else{const tx=await c.getTransaction({hash:txHash});if(same(tx.to,q.account))amount+=tx.value;if(amount>=BigInt(q.minimumRaw))return true;const directAmount=amount;try{const trace=await c.request({method:'debug_traceTransaction',params:[txHash,{tracer:'callTracer'}]});const walk=(t,root=false)=>{if(t.error)return;if(!root&&['CALL','SELFDESTRUCT'].includes(t.type)&&same(t.to,q.account)&&/^0x[0-9a-f]+$/i.test(t.value||''))amount+=BigInt(t.value);for(const child of t.calls||[])walk(child);};walk(trace,true);}catch{amount=directAmount;if(chainId===196)return verifiedOkbPayment(c,r,tx,q);try{const traces=await (o.traceRead||blockscoutRead)('transactions/'+txHash+'/internal-transactions',{chainId,fetchImpl:o.fetcher||fetch});if(!Array.isArray(traces.items)||traces.next_page_params)return false;for(const t of traces.items)if(t.success===true&&t.type==='call'&&same(t.to?.hash,q.account)&&uint(t.value))amount+=BigInt(t.value);}catch{return false;}}}
- return amount>=BigInt(q.minimumRaw);
+ else{const tx=await c.getTransaction({hash:txHash});if(same(tx.to,q.account))amount+=tx.value;if(amount>=BigInt(q.minimumRaw))return amount;const directAmount=amount;try{const trace=await c.request({method:'debug_traceTransaction',params:[txHash,{tracer:'callTracer'}]});const walk=(t,root=false)=>{if(t.error)return;if(!root&&['CALL','SELFDESTRUCT'].includes(t.type)&&same(t.to,q.account)&&/^0x[0-9a-f]+$/i.test(t.value||''))amount+=BigInt(t.value);for(const child of t.calls||[])walk(child);};walk(trace,true);}catch{amount=directAmount;if(chainId===196)return verifiedOkbPayment(c,r,tx,q);try{const traces=await (o.traceRead||blockscoutRead)('transactions/'+txHash+'/internal-transactions',{chainId,fetchImpl:o.fetcher||fetch});if(!Array.isArray(traces.items)||traces.next_page_params)return false;for(const t of traces.items)if(t.success===true&&t.type==='call'&&same(t.to?.hash,q.account)&&uint(t.value))amount+=BigInt(t.value);}catch{return false;}}}
+ return amount>=BigInt(q.minimumRaw)?amount:false;
 }
 // Runtime-verified Base DepositAddressFactory and RelayDepository deployments.
 const baseDepositFactory='0x1df43ab501f8b0d604f9a58a41a51744f2f8cd22';
@@ -132,7 +132,7 @@ export async function robinhoodRouteStatus(input,o={}){
  if(!matchedInput&&s.originChainId===q.chainId)for(const h of reportedInputs)try{if(await relayDepositProof(h,q,o)){matchedInput=true;break;}}catch{}
  if(s.originChainId!==q.chainId||s.status!=='refund'&&s.destinationChainId!==q.destinationChainId||!matchedInput)return {state:'pending',stage:'route',message:'Source payment verified; waiting for the matching route.',hash:input.hash};
  const txHashes=[...new Set((s.txHashes||[]).filter(hash))].slice(0,5);
- if(s.status==='success'){for(const h of txHashes)try{if(await payoutProof(h,q,o))return {state:'verified',stage:'destination',hash:input.hash,destinationHash:h,requestId};}catch{}return {state:'confirming',stage:'destination',hash:input.hash,message:'Relay reports delivery. Destination payout verification is still pending.',destinationHash:txHashes[0]};}
+ if(s.status==='success'){for(const h of txHashes)try{const paid=await payoutProof(h,q,o);if(paid)return {state:'verified',stage:'destination',hash:input.hash,destinationHash:h,requestId,receivedAmount:formatUnits(paid,q.outputAsset.decimals)};}catch{}return {state:'confirming',stage:'destination',hash:input.hash,message:'Relay reports delivery. Destination payout verification is still pending.',destinationHash:txHashes[0]};}
  if(s.status==='refund'){for(const h of txHashes)for(const [chainId,asset] of [[q.chainId,q.asset],[q.destinationChainId,q.outputAsset]])try{if(await payoutProof(h,{...q,outputAsset:asset,minimumRaw:'1'},o,chainId))return {state:'refunded',hash:input.hash,destinationHash:h,refundChainId:chainId,requestId,message:'Refund confirmed. Network and provider fees may have been deducted.'};}catch{}return {state:'refund-reported',hash:input.hash,message:'Relay reports a refund. Payout verification is pending; do not send again.',requestId};}
  return {state:'pending',stage:'route',hash:input.hash,requestId,message:s.refundFailReason?'Route needs recovery. Check Relay recovery; do not send again.':'Source payment confirmed. Waiting for destination delivery.',needsRecovery:!!s.refundFailReason};
 }

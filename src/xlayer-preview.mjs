@@ -1,3 +1,5 @@
+import {serverRpcUrl} from './rpc-config.mjs';
+import {recentAssetUsd} from './robinhood-wallet.mjs';
 import {assets as walletAssets} from './robinhood-wallet-call.mjs';
 import {createPublicClient, http, erc20Abi, parseAbi, formatUnits, isAddress, zeroAddress} from 'viem';
 
@@ -36,25 +38,63 @@ const abi=parseAbi(['function getEthBalance(address) view returns(uint256)',
  'function locker() view returns(address)','function PROTOCOL_FEE_SHARE_BPS() view returns(uint256)']);
 const call=(address,functionName,...args)=>({address,abi,functionName,args});
 const rpc=createPublicClient({transport:http('https://rpc.xlayer.tech',{timeout:6500,retryCount:0})});
-export async function snapshot(address,client=rpc){
+export async function snapshot(address,client=rpc,walletOnly=false){
  if(!isAddress(address)||address===zeroAddress||await client.getChainId()!==196)throw Error('Invalid X Layer context');
- const [balance,fee,enabled,destination,bps,...rows]=await client.multicall({
+ const results=await client.multicall({
   multicallAddress,batchSize:0,allowFailure:true,contracts:[
-   call(multicallAddress,'getEthBalance',address),call(factory,'launchFee'),call(factory,'launchEnabled'),
-   call(factory,'locker'),call(locker,'PROTOCOL_FEE_SHARE_BPS'),
+   call(multicallAddress,'getEthBalance',address),...(walletOnly?[]:[call(factory,'launchFee'),call(factory,'launchEnabled'),
+   call(factory,'locker'),call(locker,'PROTOCOL_FEE_SHARE_BPS')]),
    ...[...pairs,walletAssets[196][1]].flatMap(p=>['symbol','decimals','balanceOf'].map(functionName=>({
     address:p.address,abi:erc20Abi,functionName,args:functionName==='balanceOf'?[address]:[]
    })))
   ]
  });
+ const [balance,fee,enabled,destination,bps]=results;
+ const rows=results.slice(walletOnly?1:5);
  const assets=[...pairs,walletAssets[196][1]].map((p,i)=>{
   const [name,decimals,raw]=rows.slice(3*i,3*i+3).map(x=>x.result);
   return {...p,balance:name===p.symbol&&Number.isInteger(decimals)&&(!p.decimals||decimals===p.decimals)&&typeof raw==='bigint'?formatUnits(raw,decimals):null};
  });
- const ready=enabled.result===true&&destination.result===locker&&bps.result===3000n&&typeof fee.result==='bigint';
+ if(!walletOnly&&client===rpc)await Promise.all(assets.filter(a=>a.symbol!=='USDC'&&Number(a.balance)>0).map(async a=>{a.priceUsd=await recentAssetUsd(196,a.address);}));
+ const ready=!walletOnly&&enabled.result===true&&destination.result===locker&&bps.result===3000n&&typeof fee.result==='bigint';
  return {chainId:196,address,okb:balance.result===undefined?null:formatUnits(balance.result,18),
   launchFee:ready?formatUnits(fee.result,18):null,assets};
 }
+
+// Read holdings independently of creator identity, launch terms and session state.
+export function createXlayerBalances({read=snapshot,price=recentAssetUsd,now=Date.now}={}){
+ const cache=new Map();
+ async function fetchBalances(account){
+  let result;
+  const primary=serverRpcUrl(196);
+  for(const url of new Set([primary,new URL('https://xlayerrpc.okx.com').href])){
+   try{
+    const client=createPublicClient({transport:http(url,{timeout:3800,retryCount:0})});
+    const data=await read(account,client,true);
+    if(data.chainId===196&&data.address===account&&data.okb!=null){result=data;break;}
+   }catch{}
+  }
+  if(!result)throw Error('Could not refresh X Layer.');
+  const rows=[{...walletAssets[196][0],balance:result.okb},...result.assets.filter(a=>a.symbol==='USDC'),...result.assets.filter(a=>a.symbol!=='USDC'&&Number(a.balance)>0)];
+  await Promise.all(rows.map(async a=>{
+   a.priceUsd=await price(196,a.address).catch(()=>null);
+   if(a.symbol.startsWith('w'))a.holdingType='wrapped';
+  }));
+  return {chainId:196,account,assets:rows,discovery:result.assets.some(a=>a.balance==null)?'partial':'verified'};
+ }
+ return async function balances({account}){
+  if(!isAddress(account)||account===zeroAddress)throw Error('Invalid wallet address.');
+  account=account.toLowerCase();
+  const saved=cache.get(account);
+  if(saved?.until>now())return saved.task;
+  if(cache.size>=300)cache.delete(cache.keys().next().value);
+  const entry={until:now()+20000,task:fetchBalances(account)};
+  cache.set(account,entry);
+  try{return await entry.task;}
+  catch(e){if(cache.get(account)===entry)cache.delete(account);throw e;}
+ };
+}
+export const xlayerBalances=createXlayerBalances();
 
 export function makePreview(read=snapshot,now=Date.now){
  const cache=new Map();
