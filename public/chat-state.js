@@ -47,6 +47,16 @@ export function restoreChatState(raw){
 const explorers={196:'https://www.oklink.com/x-layer',8453:'https://basescan.org',4663:'https://robinhoodchain.blockscout.com'};
 const networks={196:'X Layer',8453:'Base',4663:'Robinhood Chain'};
 const hash=value=>/^0x[0-9a-f]{64}$/i.test(value||'');
+export function bridgeHistoryStatus(state){
+ switch(state){
+  case 'verified':return 'Confirmed';
+  case 'refunded':return 'Refunded';
+  case 'refund-reported':return 'Verifying refund';
+  case 'reverted':case 'rejected':return 'Failed';
+  case 'unknown':case 'awaiting-wallet':return 'Needs review';
+  default:return 'In progress';
+ }
+}
 export function walletActionConfirmed(review,result){return result?.state==='verified'||review?.kind==='send'&&(result?.state==='confirmed'||result?.receiptVerified===true);}
 export const walletActionKey=(account,chainId)=>'dinn.wallet.action.v1:'+chainId+':'+account.toLowerCase();
 export const walletActionHistoryKey=(account,chainId)=>'dinn.wallet.history.v1:'+chainId+':'+account.toLowerCase();
@@ -55,7 +65,7 @@ export function archiveWalletAction(storage,account,chainId,record){
  if(Number(chainId)===8453&&hash(record.hash))return saveBaseAction(storage,account,record.hash,record.review.kind,record.state,record.detail,record);
  const key=walletActionHistoryKey(account,chainId);let rows=[];try{const saved=JSON.parse(storage.getItem(key)||'[]');if(Array.isArray(saved))rows=saved;}catch{}
  rows.push({...record,archiveId:record.archiveId||Math.random().toString(36).slice(2),archivedAt:new Date().toISOString()});
- storage.setItem(key,JSON.stringify(rows.slice(-25)));
+ return storage.setItem(key,JSON.stringify(rows.slice(-25)));
 }
 const historyWrites=globalThis[Symbol.for('dinn.history.writes')]??=new Map();
 export function saveBaseAction(storage,account,txHash,kind,state,detail='',original){
@@ -75,7 +85,7 @@ export function saveBaseAction(storage,account,txHash,kind,state,detail='',origi
 }
 export function saveBaseClaim(storage,account,hash,state,detail){return saveBaseAction(storage,account,hash,'fee-claim',state,detail);}
 export function readWalletActionHistory(storage,account,chainId){try{const rows=JSON.parse(storage.getItem(walletActionHistoryKey(account,chainId))||'[]');return Array.isArray(rows)?rows.filter(row=>row?.review?.account?.toLowerCase()===account.toLowerCase()&&row.review.chainId===Number(chainId)).slice(-25):[];}catch{return[];}}
-export function updateWalletActionHistory(storage,account,chainId,record){if(!record?.archiveId)return false;const rows=readWalletActionHistory(storage,account,chainId),index=rows.findIndex(row=>row.archiveId===record.archiveId);if(index<0)return false;rows[index]=record;storage.setItem(walletActionHistoryKey(account,chainId),JSON.stringify(rows));return true;}
+export async function updateWalletActionHistory(storage,account,chainId,record){if(!record?.archiveId)return false;const rows=readWalletActionHistory(storage,account,chainId),index=rows.findIndex(row=>row.archiveId===record.archiveId);if(index<0)return false;rows[index]=record;await storage.setItem(walletActionHistoryKey(account,chainId),JSON.stringify(rows));return true;}
 export function readWalletAction(storage,account,chainId){
  if(!/^0x[0-9a-f]{40}$/i.test(account||'')||![196,4663,8453,42161].includes(Number(chainId)))return null;
  try{const current=JSON.parse(storage.getItem(walletActionKey(account,chainId))||'null');if(current?.review?.account?.toLowerCase()===account.toLowerCase()&&current.review.chainId===Number(chainId))return current;const legacy=JSON.parse(storage.getItem('dinn.robinhood.wallet.v1:'+account.toLowerCase())||'null');return legacy?.review?.account?.toLowerCase()===account.toLowerCase()&&legacy.review.chainId===Number(chainId)?legacy:null;}catch{return null;}

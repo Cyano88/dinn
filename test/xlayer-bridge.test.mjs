@@ -37,3 +37,48 @@ test('X Layer pending bridge is recoverable only for the right account and netwo
  assert.equal(readWalletAction(storage,account,8453),null);
  assert.equal(readWalletAction(storage,depositAddress,196),null);
 });
+
+import {robinhoodRouteStatus} from '../src/robinhood-routes.mjs';
+import {encodeEventTopics,encodeAbiParameters} from 'viem';
+import {bridgeHistoryStatus,archiveWalletAction,updateWalletActionHistory,readWalletActionHistory} from '../public/chat-state.js';
+
+const hash='0x'+'a'.repeat(64),destHash='0x'+'b'.repeat(64),blockHash='0x'+'c'.repeat(64);
+function transfer(token,from,to,value){
+ return {address:token,topics:encodeEventTopics({abi:erc20Abi,eventName:'Transfer',args:{from,to}}),data:encodeAbiParameters([{type:'uint256'}],[value])};
+}
+for(const pair of bridgePairs)test('delivery proof '+pair.from+' '+pair.pay.symbol+' to '+pair.receive.symbol,async()=>{
+ const q={...review(pair),minimumRaw:'900000'},tx=walletTransaction(q),input={hash,review:q};
+ const block={number:12n,hash:blockHash,timestamp:BigInt(Math.floor(Date.now()/1000))};
+ const rpc=id=>({getChainId:async()=>id,getBlock:async()=>block});
+ const paid={status:'success',blockHash,blockNumber:12n,transactionHash:hash,logs:[transfer(pair.pay.address,account,depositAddress,1000000n)]};
+ const client={...rpc(pair.from),getTransaction:async()=>({...tx,value:BigInt(tx.value),input:tx.data,blockHash}),getTransactionReceipt:async()=>paid};
+ let recipient=depositAddress,value=900000n,reads=0;
+ const destination={...rpc(pair.to),getTransactionReceipt:async()=>({status:'success',blockHash,blockNumber:11n,transactionHash:destHash,logs:[transfer(pair.receive.address,depositAddress,recipient,value)]}),getTransaction:async()=>({to:recipient,value}),request:async()=>({calls:[]})};
+ const status={originChainId:pair.from,destinationChainId:pair.to,status:'success',inTxHashes:[hash],txHashes:[destHash]};
+ const check=()=>robinhoodRouteStatus(input,{client,destination,fetcher:async()=>{reads++;return {ok:true,text:async()=>JSON.stringify(status)};}});
+ assert.equal((await check()).stage,'source');assert.equal(reads,0);
+ paid.blockNumber=11n;
+ assert.equal((await check()).state,'confirming');
+ recipient=account;value=899999n;
+ assert.equal((await check()).state,'confirming');
+ value=900000n;status.destinationChainId=1;
+ assert.equal((await check()).state,'pending');
+ status.destinationChainId=pair.to;
+ const done=await check();assert.equal(done.state,'verified');assert.equal(done.destinationHash,destHash);
+});
+test('bridge labels distinguish source receipts, verified payouts and refunds',()=>{
+ for(const state of ['submitted','confirmed','confirming','pending'])assert.equal(bridgeHistoryStatus(state),'In progress');
+ assert.equal(bridgeHistoryStatus('verified'),'Confirmed');
+ assert.equal(bridgeHistoryStatus('refund-reported'),'Verifying refund');
+ assert.equal(bridgeHistoryStatus('refunded'),'Refunded');
+});
+test('settling a saved bridge waits for durable storage and leaves newer transfers alone',async()=>{
+ const key=walletActionKey(account,196),rows=new Map([[key,'newer']]);
+ const storage={getItem:k=>rows.get(k),setItem:async(k,v)=>{await new Promise(resolve=>setImmediate(resolve));rows.set(k,v);}};
+ const read=()=>readWalletActionHistory(storage,account,196)[0];
+ await archiveWalletAction(storage,account,196,{hash,state:'submitted',review:review(bridgePairs[2])});
+ assert.equal(read().state,'submitted');
+ assert.equal(await updateWalletActionHistory(storage,account,196,{...read(),state:'verified',destinationHash:destHash}),true);
+ assert.equal(read().destinationHash,destHash);assert.equal(rows.get(key),'newer');
+ assert.equal(await updateWalletActionHistory(storage,account,196,{...read(),archiveId:'unknown'}),false);
+});
