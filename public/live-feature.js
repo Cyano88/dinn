@@ -23,7 +23,14 @@ export function featuredLive(watch,channel,mountFollow){
   return b;
  }
  const prev=control('Previous broadcast','left'),next=control('Next broadcast','right');
- const sides=[node('div','feature-side'),node('div','feature-side')];
+ const sides=[-1,1,-2,2].map(offset=>{
+  const side=node('button','feature-side');
+  side.type='button';side.dataset.offset=offset;
+  side.onclick=()=>move(offset);
+  return side;
+ });
+ let program;
+ const extras=node('div','feature-extras');
  const controls=node('div','feature-controls'),position=node('span','');
  const pause=node('button','feature-pause');
  pause.type='button';
@@ -34,11 +41,12 @@ export function featuredLive(watch,channel,mountFollow){
  const meta=node('div','feature-meta');
  meta.append(live,host,count);info.append(meta,title);
  let follow=node('div','feature-follow');
- details.append(info,controls,follow,open);root.append(stage,details);
+ details.append(info,controls,follow,extras,open);root.append(stage,details);
  host.onclick=()=>channel(current.showId);
  for(const link of [poster,open])link.onclick=e=>{
+  if(current?.episode?.replay)return;
   if(e.ctrlKey||e.shiftKey||e.altKey||e.metaKey)return;
-  e.preventDefault();watch(current.link.split('#')[1]);
+  e.preventDefault();if(current.episode)return channel(current.showId);watch(current.link.split('#')[1]);
  };
  function stop(){
   player?.remove();player=null;poster.hidden=false;
@@ -47,7 +55,7 @@ export function featuredLive(watch,channel,mountFollow){
   clearTimeout(timer);
   if(!current||root.hidden||!visible||document.hidden||document.querySelector('dialog[open]')||root.closest('.replay-open')){stop();return}
   const allowed=!mobile()&&!motion.matches&&!navigator.connection?.saveData;
-  if(allowed&&center.clientWidth>=400&&center.clientHeight>=300&&!failed.has(current.link)){
+  if(!current.episode&&allowed&&center.clientWidth>=400&&center.clientHeight>=300&&!failed.has(current.link)){
    if(!player){
     player=node('iframe','feature-player');
     player.title='Live preview of '+current.title;
@@ -62,14 +70,15 @@ export function featuredLive(watch,channel,mountFollow){
   if(items.length>1&&allowed&&!hover&&!stopped&&!root.contains(document.activeElement))timer=setTimeout(()=>move(1),12000);
  }
  function paint(box,r){
-  if(!r){box.replaceChildren();return}
-  const url=r.thumbnail+'?preview='+Math.floor(Date.now()/60000);
+  if(!r){box.replaceChildren();delete box.dataset.image;return}
+  const url=r.episode?r.thumbnail:r.thumbnail+'?preview='+Math.floor(Date.now()/60000);
   if(box.dataset.image===url)return;
   box.dataset.image=url;
+  box.textContent=r.channelTitle||r.title;
   const img=new Image();img.alt='';
   img.onload=()=>{if(box.dataset.image===url)box.replaceChildren(img)};
   img.onerror=()=>{if(box.dataset.image===url){box.replaceChildren();box.textContent=r.channelTitle||'@'+r.channel;delete box.dataset.image}};
-  img.src=url;
+  img.src=url;if(img.complete&&img.naturalWidth)box.replaceChildren(img);
  }
  function display(index){
   const r=items[index],changed=current?.link!==r.link||current?.channel!==r.channel;
@@ -77,30 +86,56 @@ export function featuredLive(watch,channel,mountFollow){
   if(changed||current.channelId!==r.channelId){
    const next=node('div','feature-follow');
    follow.replaceWith(next);follow=next;
-   void mountFollow(r,follow);
+   if(!r.episode)void mountFollow(r,follow);
   }
   current=r;root.hidden=false;
   const many=items.length>1;
   controls.hidden=!many;
   root.classList.toggle('multiple',many);
   root.classList.toggle('pair',items.length===2);
-  if(many){
-   paint(sides[0],items[(index+items.length-1)%items.length]);
-   paint(sides[1],items[(index+1)%items.length]);
+  root.dataset.size=items.length;
+  for(const side of sides){
+   const offset=Number(side.dataset.offset);
+   const show=offset>0?offset<=Math.floor(items.length/2):-offset<=Math.floor((items.length-1)/2);
+   side.hidden=!show;
+   const neighbor=show?items[(index+offset+items.length)%items.length]:null;
+   paint(side,neighbor);
+   if(show)side.setAttribute('aria-label','Preview '+neighbor.title);
   }
   position.textContent=(index+1)+' / '+items.length;
   paint(poster,r);
   poster.href=open.href=r.link;
-  poster.setAttribute('aria-label','Watch '+r.title);
-  host.disabled=!r.showId;host.textContent='@'+(r.handle||r.channel);
+  const episode=r.episode;
+  live.textContent=episode?(episode.replay?'Replay':'Upcoming'):'Live';
+  live.classList.toggle('recorded',!!episode);
+  open.textContent=episode?(episode.replay?'Watch replay':'View channel'):'Watch live';
+  poster.setAttribute('aria-label',open.textContent+' - '+r.title);
+  for(const link of [open,poster]){
+   if(episode?.replay){link.dataset.replay=episode.title;link.dataset.episodeId=episode.id}
+   else{delete link.dataset.replay;delete link.dataset.episodeId}
+  }
+  if(changed){
+   extras.replaceChildren();
+   if(episode&&!episode.replay){
+    extras.append(program.card(episode).querySelector('.episode-actions'));program.sync();
+   }
+  }
+  host.disabled=!r.showId;host.textContent=r.handle?'@'+r.handle:r.channelTitle||'@'+r.channel;
   title.textContent=r.title;
   const viewers=Number.isInteger(r.attendance)&&r.attendance>=0?number.format(r.attendance)+' watching':Number.isInteger(r.twitchViewers)&&r.twitchViewers>=0?number.format(r.twitchViewers)+' watching on Twitch':'';
-  count.textContent=[r.category,viewers].filter(Boolean).join(' · ');
+  count.textContent=[r.category,episode&&!episode.replay?new Date(episode.starts).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):viewers].filter(Boolean).join(' · ');
   if(changed&&!motion.matches)info.animate([{opacity:.3,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:250});
   sync();
  }
  function move(direction){
-  if(items.length>1)display((items.indexOf(current)+direction+items.length)%items.length);
+  if(items.length<2)return;
+  display((items.indexOf(current)+direction+items.length)%items.length);
+  if(!motion.matches){
+   for(const box of [center,...sides.filter(s=>!s.hidden)]){
+    box.getAnimations().forEach(a=>a.cancel());
+    box.animate([{translate:(Math.sign(direction)*(box===center?9:5))+'% 0',scale:box===center ? .94 : 1,opacity:.68},{translate:'0 0',scale:1,opacity:1}],{duration:420,easing:'cubic-bezier(.2,.75,.2,1)'});
+   }
+  }
  }
  stage.addEventListener('touchstart',e=>{touch=e.touches.length===1?e.touches[0]:null},{passive:true});
  stage.addEventListener('touchend',e=>{
@@ -128,12 +163,20 @@ export function featuredLive(watch,channel,mountFollow){
  function clear(){
   clearTimeout(timer);stop();root.hidden=true;current=null;items=[];hover=false;
  }
- function update(rooms){
+ function update(rooms,data,ui){
+  program=ui;
   failed=new Set([...failed].filter(key=>rooms.some(r=>r.link===key)));
-  // Keep a useful row below the stage even with a small live directory.
   const available=rooms.filter(r=>!failed.has(r.link));
-  const limit=available.length<=3?available.length:Math.min(5,Math.max(2,available.length-3));
-  items=available.filter(r=>/^[a-z0-9_]{1,25}$/i.test(r.channel)&&r.thumbnail?.startsWith('https://static-cdn.jtvnw.net/')).slice(0,limit);
+  items=available.filter(r=>/^[a-z0-9_]{1,25}$/i.test(r.channel)&&r.thumbnail?.startsWith('https://static-cdn.jtvnw.net/')).slice(0,5);
+  if(!available.length){
+   const upcoming=data.upcoming.filter(e=>e.cover&&e.listed&&e.showId&&e.state==='scheduled'&&e.starts>Date.now());
+   const past=data.recent.filter(e=>e.cover&&e.listed&&e.showId&&/^https:\/\/www\.twitch\.tv\/videos\/\d+$/.test(e.replay)).sort((a,b)=>(b.stats?.peak||0)-(a.stats?.peak||0));
+   items=[...upcoming,...past].slice(0,5).map(e=>({
+    episode:e,showId:e.showId,title:e.title,handle:e.handle,channel:e.channel,channelTitle:e.showName,category:e.categoryName,
+    link:e.replay||'/live/shows/'+e.id,thumbnail:'/live/shows/'+e.id+'/cover'
+   }));
+   data.featured=new Set(items.map(r=>r.episode.id));
+  }
   if(!items.length){clear();return available}
   display(Math.max(0,items.findIndex(r=>r.link===current?.link)));
   return available.filter(r=>!items.includes(r));

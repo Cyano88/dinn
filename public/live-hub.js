@@ -1049,9 +1049,9 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     if(signature&&scroll===null)scroll=root.scrollTop;
     const focused=grid.contains(document.activeElement)?document.activeElement.href:null;
     const home=!directory&&!onlyFollowing&&!query&&!filter&&!pageIndex&&!data.shared;
-    const remainder=home?feature.update(rooms):rooms;
+    const remainder=home?feature.update(rooms,data,program):rooms;
     if(!home)feature.clear();
-    data.spotlight=home&&!rooms.length;
+
     list=remainder;listedTotal=rooms.length;signature=next;
     drawGrid();
     data.filtered=!!(query||filter||pageIndex);
@@ -1083,7 +1083,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     }
     if(onlyFollowing&&!rooms.length&&!program.filter.value&&(data.recommendations.length||!program.sections.childElementCount))suggestChannels(data.recommendations,run);
     if(focused)Array.from(grid.children).find(a=>a.href===focused)?.focus({preventScroll:true});
-    if(!rooms.length&&!program.sections.childElementCount&&!onlyFollowing){
+    if(feature.root.hidden&&!rooms.length&&!program.sections.childElementCount&&!onlyFollowing){
      if(directory&&!query&&!filter)status.replaceChildren(el('strong','','No one is live right now.'));
      else if(query||filter){
       const reset=el('button','first-stream','Clear filters');

@@ -1885,27 +1885,31 @@ async function showConnections(refresh=false){
   if(refresh===true&&root.dataset.apps===status&&root.children.length)return;
   root.dataset.apps=status;
   root.replaceChildren();
-  root.append(node('p','Ask who’s live from the channels you follow, find upcoming shows or catch up on recaps.'));
+  const clients=node('div','','ai-clients');
+  root.append(clients,node('p','Find live shows and recaps from the channels you follow.'));
   for(const app of ['ChatGPT','Claude']){
-   const row=node('div','','ai-row'),linked=apps.includes(app);
-   const label=node('strong',app);
-   if(linked)label.append(node('small',' · Connected'));
+   const linked=apps.includes(app);
    const guide=node('div','','ai-guide');
-   const action=button(linked?'Disconnect':'Connect',async()=>{
-    if(linked){
-     action.disabled=true;
-     try{await request('disconnect',{app});await showConnections()}catch(e){fail(e)}
-     return;
-    }
+   const action=button('',async()=>{
+
     const wasOpen=guide.isConnected;
     root.querySelectorAll('.ai-guide').forEach(g=>g.remove());
     root.querySelectorAll('[aria-expanded]').forEach(b=>b.setAttribute('aria-expanded','false'));
     if(wasOpen)return;
     action.setAttribute('aria-expanded','true');
-    row.after(guide);
-   },linked?'ai-secondary':'');
-   if(!linked){
-    action.setAttribute('aria-expanded','false');
+    root.append(guide);
+   },'ai-client');
+   action.append($('logo-'+app).content.cloneNode(true),node('span',app));
+   action.setAttribute('aria-expanded','false');
+   action.setAttribute('aria-label',linked?'Manage '+app:'Connect '+app);
+   if(linked){
+    action.append(node('small','Connected'));
+    const disconnect=button('Disconnect',async()=>{
+     disconnect.disabled=true;
+     try{await request('disconnect',{app});await showConnections()}catch(e){fail(e)}
+    },'ai-secondary');
+    guide.append(node('strong',app+' is connected'),disconnect);
+   }else{
     const field=node('input'),copyRow=node('div','','ai-row');
     field.readOnly=true;field.value=new URL('/live/mcp/account',location.origin).href;
     field.setAttribute('aria-label',app+' connector URL');
@@ -1919,7 +1923,7 @@ async function showConnections(refresh=false){
     link.target='_blank';link.rel='noopener noreferrer';
     guide.append(node('p',app==='Claude'?'In Connectors, add a custom connector. Paste this link and choose OAuth with automatic registration.':'Add a custom MCP plugin in ChatGPT, paste this link and choose OAuth. Your workspace must allow custom plugins.'),copyRow,node('p','Approve read-only access in Dinn.'),link);
    }
-   row.append(label,action);root.append(row);
+   clients.append(action);
   }
  }catch(e){fail(e)}
 }

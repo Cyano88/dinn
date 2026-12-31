@@ -142,6 +142,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    await page.locator('.ai-connect').waitFor();
    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>window.copied=value}}));
 
+   await page.locator('#ai-accounts button').first().waitFor();
+   assert.deepEqual(await page.locator('#ai-accounts .ai-client path').evaluateAll(paths=>paths.map(p=>getComputedStyle(p).fill)),['rgb(16, 18, 16)','rgb(217, 119, 87)']);
    await page.locator('#ai-accounts button').first().click();
    await page.locator('#ai-accounts input').waitFor();
    assert.equal(await page.locator('#ai-accounts input').inputValue(),'https://dinnlabs.com/live/mcp/account');
@@ -152,6 +154,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    await page.locator('#ai-advanced summary').click();
    connected=true;
    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await page.getByRole('button',{name:'Manage ChatGPT'}).click();
    await page.getByRole('button',{name:'Disconnect',exact:true}).click();
    await page.locator('#ai-accounts button').first().waitFor();
    await page.waitForFunction(()=>document.querySelectorAll('#ai-accounts button[aria-expanded]').length===2);

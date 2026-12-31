@@ -45,8 +45,8 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
  let subscribed=false,hosted=new Set();
  let owner,alerts=[],saved=new Set(),seq=0;
  function sync(){
-  for(const b of sections.querySelectorAll('[data-host-show]'))b.hidden=!hosted.has(b.dataset.hostShow);
-  for(const n of sections.querySelectorAll('[data-reminder]')){
+  for(const b of root.querySelectorAll('.episode-actions [data-host-show]'))b.hidden=!hosted.has(b.dataset.hostShow);
+  for(const n of root.querySelectorAll('.episode-actions [data-reminder]')){
    const enabled=saved.has(n.dataset.reminder);
    n.setAttribute('aria-label',enabled?'Turn off reminder':'Remind me');
    n.setAttribute('aria-pressed',String(enabled));
@@ -209,14 +209,7 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
   const shared=!following&&data.shared;
   if(shared?.missing)sections.append(node('p','This shared show is unavailable.'));
   if(shared?.event)group(shared.event.showName||'Episode',[card(shared.event,false,shared.watch,shared.active,shared.replay)]);
-  const feature=data.spotlight&&(data.upcoming.find(e=>e.cover&&e.listed&&e.state==='scheduled'&&e.starts>Date.now())||data.recent.find(e=>e.cover&&e.replay));
-  if(feature){
-   const lead=card(feature,!!feature.replay);
-   lead.classList.add('discover-lead');
-   const spotlight=node('div','','air-grid discover-spotlight');
-   spotlight.append(lead);sections.append(spotlight);
-  }
-  const available=e=>e!==feature&&e.id!==shared?.event?.id;
+  const available=e=>!data.featured?.has(e.id)&&e.id!==shared?.event?.id;
   group('Upcoming',data.upcoming.filter(available).map(e=>card(e)));
   const past=data.recent.filter(available);
   const showPast=(title,items)=>group(title,items.map(e=>card(e,true)),true);
@@ -281,5 +274,5 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
   }));
   sync();
  }
- return {sections,filter,account,read,render,catalogue,refreshAlerts:poll};
+ return {sections,filter,account,read,render,catalogue,card,sync,refreshAlerts:poll};
 }
