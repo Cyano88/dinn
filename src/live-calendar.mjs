@@ -165,7 +165,7 @@ export function calendar(db,now=Date.now,attachRewards){
    return rows.length===1;
   },
   async forAssistant(replays,query,limit){
-   const condition=replays?"e.state='started' AND e.ai_recap IS NOT NULL AND e.stream_id IS NOT NULL AND (e.live_until IS NULL OR e.live_until<=$1)":"e.state='scheduled' AND e.starts>$1";
+   const condition=replays?"e.state='started' AND e.stream_id IS NOT NULL AND (e.live_until IS NULL OR e.live_until<=$1)":"e.state='scheduled' AND e.starts>$1";
    const {rows}=await (await db()).query(`SELECT e.id,e.title,e.starts,e.state,e.revision,e.ai_recap,s.title AS "showName",s.category,c.name AS channel
     FROM dinn_live_events e JOIN dinn_live_shows s ON s.id=e.show_id
     LEFT JOIN dinn_live_channels c ON c.owner=s.owner

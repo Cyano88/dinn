@@ -113,9 +113,12 @@ test('one channel has several shows, seasonal numbering, private episodes and in
   assert.equal((await store.discover({query:'reunion'})).recent.length,0);
   assert(!(await store.publicCatalogue(showId)).shows.flatMap(s=>s.episodes).some(e=>e.id===change.id));
   assert.equal((await store.event(change.id)).listed,false);
+  assert.deepEqual(await store.forAssistant(true,'reunion',12),[]);
   assert.equal(await store.setEpisodeListing('host',{...change,listed:true}),false);
   assert.equal(await store.setEpisodeListing('host',{...change,listed:true,revision:change.revision+1}),true);
-  assert.deepEqual(await store.forAssistant(true,'reunion',12),[]);
+  const relisted=await store.forAssistant(true,'reunion',12);
+  assert.equal(relisted.length,1);
+  assert.equal(relisted[0].ai_recap,null);
   assert.equal(await store.publicRecap(change.id,change.revision+2),null);
   const discovery=await store.discover({query:'reunion'});
   assert.deepEqual(discovery.recent[0].stats,{peak:16,likes:1,comments:102});
