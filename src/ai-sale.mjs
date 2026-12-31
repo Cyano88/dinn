@@ -71,14 +71,29 @@ async function confirmed(client,q,tx){
  assert.equal((await client.getBlock({blockNumber:receipt.blockNumber})).hash,receipt.blockHash);
  return receipt;
 }
-export async function prepareDistribution(client,q,paymentTx,nonce){
+function verifyPaymentEvents(receipt,q,nonce){
  assert(bytes32.test(nonce));
- const receipt=await confirmed(client,q,paymentTx);
  const {asset,payTo,amount}=q.requirements;
  const auth=events(receipt,asset,'AuthorizationUsed').filter(({args:a})=>lower(a.authorizer)===q.payer);
  assert(auth.length===1&&auth[0].args.nonce===nonce);
  assert(transfer(events(receipt,asset,'Transfer'),q.payer,payTo,amount));
- return {block:receipt.blockNumber,index:receipt.transactionIndex,to:q.factory,chainId:q.chainId,data:encodeFunctionData({abi,functionName:'distribute',args:[q.order,q.creator,q.payer,BigInt(amount),q.refundAt]})};
+}
+
+// Reading a paid episode has no authority to release or account for funds.
+// Re-check canonical inclusion on each early access, including after a reorg.
+export async function verifyBuyerReceipt(client,q,tx,nonce,start){
+ assert(q.chainId===8453&&bytes32.test(tx)&&await client.getChainId()===q.chainId);
+ const receipt=await client.getTransactionReceipt({hash:tx});
+ assert(receipt.transactionHash===tx&&receipt.blockNumber>=start);
+ verifyPaymentEvents(receipt,q,nonce);
+ const block=await client.getBlock({blockNumber:receipt.blockNumber});
+ assert(block.hash&&block.hash===receipt.blockHash);
+}
+
+export async function prepareDistribution(client,q,paymentTx,nonce){
+ const receipt=await confirmed(client,q,paymentTx);
+ verifyPaymentEvents(receipt,q,nonce);
+ return {block:receipt.blockNumber,index:receipt.transactionIndex,to:q.factory,chainId:q.chainId,data:encodeFunctionData({abi,functionName:'distribute',args:[q.order,q.creator,q.payer,BigInt(q.requirements.amount),q.refundAt]})};
 }
 export async function verifyDistribution(client,q,tx){
  const receipt=await confirmed(client,q,tx);

@@ -58,3 +58,51 @@ test('wallet sees only a temporary challenge and receipt, never private delivery
  assert.equal((await run()).code,401);
  assert((await run(privateHeaders,'/status')).body.includes('private content'));
 });
+
+test('wallet gets a payment receipt without private content while creator distribution is pending',async()=>{
+ const {decodePaymentResponseHeader}=await import('@x402/core/http');
+ const agent={wallet,episode,amount:'500000',revision:1,order:'fixed',active:()=>true,accepts:t=>t==='b'.repeat(64)};
+ const receipt={success:true,transaction:'0x'+'1'.repeat(64),payer:wallet,network:'eip155:8453',amount:'500000'};
+ let settlement=receipt;
+ const sales={async purchase(b,q){
+  if(!q.payment)return {state:'quoted',header:'challenge'};
+  return {state:'pending',analysis:'private',nonce:'hidden',settlement};
+ }};
+ async function request(headers){
+  const out={};
+  await checkout({headers,url:'/live/paid/episodes/fixed',method:'POST'},
+   {setHeader(k,v){out[k]=v},writeHead(n){out.code=n},end(body){out.body=body}}, {agent,sales},()=>true);
+  return out;
+ }
+ const auth={authorization:'Bearer '+'b'.repeat(64)},signed={'payment-signature':Buffer.from('{}').toString('base64')};
+ await request(auth);
+ const response=await request(signed);
+ assert.equal(response.code,202);
+ assert.deepEqual(decodePaymentResponseHeader(response['PAYMENT-RESPONSE']),receipt);
+ assert.equal(JSON.parse(response.body).state,'pending');
+ assert.doesNotMatch(response.body,/private|hidden|settlement|transaction/);
+ settlement=undefined;
+ await request(auth);
+ assert.equal((await request(signed))['PAYMENT-RESPONSE'],undefined);
+});
+
+test('early access checks original transfer, receipt and canonical block without finalizing revenue',async()=>{
+ const {verifyBuyerReceipt}=await import('../../src/ai-sale.mjs');
+ const {encodeEventTopics,encodeAbiParameters,parseAbiParameters}=await import('viem');
+ const {saleEvents}=await import('../../src/ai-sale.mjs');
+ const nonce='0x'+'11'.repeat(32),tx='0x'+'33'.repeat(32);
+ const asset='0x'+'aa'.repeat(20),payTo='0x'+'cc'.repeat(20);
+ const q={payer:wallet,chainId:8453,requirements:{asset,payTo,amount:'500000'}};
+ const log=(event,args,data='0x')=>({address:asset,topics:encodeEventTopics({abi:[saleEvents[event]],eventName:event,args}),data});
+ const receipt={status:'success',blockHash:'hash',blockNumber:20n,transactionHash:tx,
+  logs:[log('AuthorizationUsed',{authorizer:wallet,nonce}),log('Transfer',{from:wallet,to:payTo},encodeAbiParameters(parseAbiParameters('uint256'),[500000n]))]};
+ const c={getChainId:async()=>8453,getBlock:async()=>({hash:'hash'}),getTransactionReceipt:async()=>receipt};
+ await verifyBuyerReceipt(c,q,tx,nonce,10n);
+ for(const change of [{amount:'500001'},{payTo:wallet},{asset:payTo}])
+  await assert.rejects(verifyBuyerReceipt(c,{...q,requirements:{...q.requirements,...change}},tx,nonce,10n));
+ await assert.rejects(verifyBuyerReceipt(c,q,tx,tx,10n));
+ await assert.rejects(verifyBuyerReceipt(c,q,tx,nonce,21n));
+ await assert.rejects(verifyBuyerReceipt({...c,getBlock:async()=>({hash:'reorg'})},q,tx,nonce,10n));
+ receipt.status='reverted';
+ await assert.rejects(verifyBuyerReceipt(c,q,tx,nonce,10n));
+});

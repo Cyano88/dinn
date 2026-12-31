@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
-import {prepareDistribution,verifyDistribution,refundCall,verifyRefund} from './ai-sale.mjs';
+import {verifyBuyerReceipt,saleEvents,prepareDistribution,verifyDistribution,refundCall,verifyRefund} from './ai-sale.mjs';
 
 // Deliberately separate from stock research and community reserves.
 // The immutable quote is server-created. Store no transcript or plaintext question.
@@ -109,6 +109,35 @@ export function saleLedger(db,clientFor){
   const row=await load(id);
   return !!row.payout&&row.quote.payer===authenticatedBuyer.toLowerCase()&&isDeepStrictEqual(row.quote,freshQuote);
  }
+ // Only the authenticated Base pilot can read before distribution finality.
+ // One pilot order per process. Cache a transaction hint, never access rights.
+ let hint,scan;
+ async function buyerPaid(q,buyer){
+  const row=await load(q.id);
+  if(q.chainId!==8453||row.refund||row.expired_at||row.start_block==null||!row.reserved_nonce||
+    q.payer!==buyer||!isDeepStrictEqual(q,row.quote))return false;
+  if(row.payment)return true; // recordPayment already verified finalized inclusion
+  const client=clientFor(q.chainId),start=BigInt(row.start_block);
+  try{
+   if(hint?.id!==q.id){
+    if(scan?.id!==q.id||Date.now()>=scan.until){
+     const lookup=async()=>{
+      const head=await client.getBlockNumber({cacheTime:0});
+      if(head<start)return;
+      const hits=await client.getLogs({address:q.requirements.asset,event:saleEvents.AuthorizationUsed,
+       args:{authorizer:q.payer,nonce:row.reserved_nonce},fromBlock:start,
+       toBlock:head>start+499n?start+499n:head,strict:true});
+      if(hits.length===1)return {id:q.id,tx:hits[0].transactionHash};
+     };
+     scan={id:q.id,until:Date.now()+1500,promise:lookup()};
+    }
+    hint=await scan.promise;
+   }
+   if(!hint||hint.id!==q.id)return false;
+   await verifyBuyerReceipt(client,q,hint.tx,row.reserved_nonce,start);
+   return true;
+  }catch{hint=undefined;return false}
+ }
  async function earnings(verifiedWallet){
   return (await db.query(`SELECT chain_id AS chain,quote->'requirements'->>'asset' AS asset,
     count(*)::int AS purchases,sum((quote->>'creatorAmount')::numeric)::text AS earned,
@@ -122,5 +151,5 @@ export function saleLedger(db,clientFor){
   assert.equal(quote.payer,buyer.toLowerCase());
   return quote;
  }
- return {order,open,reserve,recordPayment,settle,recordRefund,canDeliver,earnings};
+ return {order,open,reserve,buyerPaid,recordPayment,settle,recordRefund,canDeliver,earnings};
 }

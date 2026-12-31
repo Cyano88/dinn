@@ -34,7 +34,7 @@ export async function checkout(req,res,pilot,watchable){
  const scopedSales={async purchase(...args){
   const result=await sales.purchase(...args);
   if(result.state!=='quoted')windows.delete(agent);
-  if(walletOnly)return {state:result.state};
+  if(walletOnly)return {state:result.state,settlement:result.settlement};
   if(!status&&!signature&&result.header&&result.state==='quoted'){
    windows.set(agent,{header:result.header,until:Date.now()+90000});
   }

@@ -45,8 +45,9 @@ export async function submitSale(server,origin,quote,payment,ledger){
  if(!await ledger.reserve(quote,nonce,Number(auth.validBefore)))return ledger.open(quote);
  try{
   const receipt=await server.settlePayment(signed,terms);
-  if(receipt.success&&receipt.network===terms.network&&receipt.payer?.toLowerCase()===quote.payer&&/^0x[a-f0-9]{64}$/.test(receipt.transaction))
-   return {state:'pending',transaction:receipt.transaction,nonce};
+  if(receipt.success===true&&(receipt.amount===undefined||receipt.amount===terms.amount)&&receipt.network===terms.network&&receipt.payer?.toLowerCase()===quote.payer&&/^0x[a-f0-9]{64}$/.test(receipt.transaction))
+   return {state:'pending',transaction:receipt.transaction,nonce,
+    settlement:{success:true,transaction:receipt.transaction,network:terms.network,payer:quote.payer,amount:terms.amount}};
  }catch{/* The facilitator may have broadcast the payment. Reconcile from start_block. */}
  return {state:'pending'};
 }

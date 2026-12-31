@@ -84,6 +84,11 @@ export function studioSales({db,config,clientFor,wallet,servers,prices,origin,no
    if(agent)assert(agent.matches(stored));
    const state=await ledger.open(stored);
    if(input.statusOnly&&state.state==='quoted')return {state:state.state};
+   if(agent&&input.statusOnly&&!input.payment&&['paid','pending'].includes(state.state)){
+    if(now()>=stored.refundAt*1000||!await ledger.buyerPaid(stored,buyer))return state;
+    assert(await canDistribute(stored,watchable)&&agent.active());
+    return {state:'delivered',payoutFinalized:false,analysis:await authorized(stored)};
+   }
    if(!['settled','quoted'].includes(state.state))return state;
   }else {
    assert(!input.payment&&!input.statusOnly);
