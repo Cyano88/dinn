@@ -436,8 +436,18 @@ const fs=require('fs'),assert=require('node:assert/strict');
   await unlinked.waitForFunction(()=>window.previewFilled());
   await unlinked.click('#fillLandscape');
   await unlinked.waitForFunction(()=>!window.previewFilled());
+  await p.setViewportSize({width:852,height:243});
   await unlinked.evaluate(()=>window.rotateFixture(640,360));
   await unlinked.waitForSelector('#portraitCamera',{state:'hidden'});
+  await unlinked.locator('#broadcastTools').evaluate(e=>e.scrollIntoView({block:'start',behavior:'instant'}));
+  const bounds=await unlinked.evaluate(()=>['localPreview','sceneMic','stopPreview'].map(id=>{
+   const {left,top,right,bottom}=document.getElementById(id).getBoundingClientRect();
+   return {left,top,right,bottom};
+  }));
+  assert(bounds.every(b=>b.left>=0&&b.top>=-1&&b.right<=852&&b.bottom<=243),JSON.stringify(bounds));
+  assert(bounds[0].right<=bounds[1].left);
+  await shot('camera-landscape',unlinked);
+  await p.setViewportSize({width:390,height:844});
   await unlinked.waitForFunction(()=>window.previewFilled());
  }
  await unlinked.click('#previewDevices summary');
