@@ -1,5 +1,5 @@
 // Local speech only. The host chooses separately whether to send text for a recap.
-export function liveTranscript({engine:Engine,fallback,button,label,save}){
+export function liveTranscript({engine:Engine,fallback,button,label,save,clock=()=>performance.now()}){
  const options={langs:['en-US'],processLocally:true};
  const noop={sync(){},begin(){},close(){}};
  if(!button||!label||!save)return noop;
@@ -23,6 +23,9 @@ export function liveTranscript({engine:Engine,fallback,button,label,save}){
   if(reader)return;
   try{
    const r=new Engine();reader=r;
+   const origin=clock();
+   let speechStart;
+   r.onspeechstart=()=>{speechStart=clock()};
    r.lang='en-US';r.processLocally=true;r.continuous=true;r.interimResults=false;
    r.onresult=e=>{
     if(reader!==r||!track?.enabled||track.muted||track.readyState!=='live')return;
@@ -30,9 +33,13 @@ export function liveTranscript({engine:Engine,fallback,button,label,save}){
      if(!e.results[i].isFinal)continue;
      const words=e.results[i][0].transcript.trim().replace(/\s+/g,' ');
      if(!words)continue;
-     // Approximate end time of each finalized utterance, relative to confirmed live.
-     const stamp=new Date(performance.now()-started).toISOString().slice(11,19);
-     const line='['+stamp+'] '+words;
+     const offset=e.results[i][0].start;
+     const at=Number.isFinite(offset)&&offset>=0?origin+offset*1000:speechStart??clock();
+     speechStart=undefined;
+     const stamp=new Date(Math.max(0,Math.min(at,clock())-started)).toISOString().slice(11,19);
+     const confidence=e.results[i][0].confidence;
+     const uncertain=Engine===fallback||!Number.isFinite(confidence)||confidence<0.8;
+     const line='['+stamp+'] '+(uncertain?'[?] ':'')+words;
      attempts=0;
      if(text.length+line.length+1>64000){
       full=true;disable('Transcript full · First 64,000 characters kept');button.hidden=true;return;
@@ -95,6 +102,6 @@ export function liveTranscript({engine:Engine,fallback,button,label,save}){
   button.setAttribute('aria-pressed','true');listen();
  };
  available().catch(offerOffline);
- return {sync,begin(id){if(!closed&&!eventId&&id){eventId=id;started=performance.now();listen()}},
+ return {sync,begin(id,elapsed=0){if(!closed&&!eventId&&id){eventId=id;started=clock()-elapsed;listen()}},
   close(){closed=true;stop();fallback?.close();text='';track=null;button.onclick=null;button.disabled=false;button.hidden=true;button.disabled=false;button.removeAttribute('aria-pressed');show('')}};
 }

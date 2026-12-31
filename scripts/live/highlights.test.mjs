@@ -14,5 +14,5 @@ test('only source words survive selection, in time order',async()=>{
 test('requires timed cues and preserves timestamped speech',()=>{
  assert.deepEqual(cues('[00:00:10] '+text[0]+'\n[00:00:21] '+text[1]),rows);
  assert.deepEqual(cues('1\n00:00:10,100 --> 00:00:15,000\n'+text[0]+'\n\n2\n00:00:21,000 --> 00:00:27,000\n'+text[1]),rows);
- for(const raw of ['00:00:10,000 --> 00:00:02,000\nOne\n\n00:00:11,000 --> 00:00:15,000\nTwo','arbitrary article','[00:00:12] one\n[00:00:01] two','[00:44:70] one\n[00:55:21] two'])assert.throws(()=>cues(raw));
+ for(const raw of ['00:00:10,000 --> 00:00:02,000\nOne\n\n00:00:11,000 --> 00:00:15,000\nTwo','[00:00:01] [?] doubtful\n[00:00:02] other','arbitrary article','[00:00:12] one\n[00:00:01] two','[00:44:70] one\n[00:55:21] two'])assert.throws(()=>cues(raw));
 });

@@ -12,16 +12,32 @@ export function tabTranscripts(getOwner,now=Date.now){
   if(!owner||item.owner!==owner||owner!==getOwner()||item.until<=now()){drop(id);return ''}
   return item.text;
  }
+ // Preserve the original expiry when reviewing captions. A stale dialog
+ // must never replace a more recent capture.
+ function correct(owner,id,original,text){
+  if(!original||get(owner,id)!==original||!text.trim()||text.length>64000)return false;
+  const item=entries.get(id);
+  if(text!==original){item.text=text;item.draft=''}
+  return true;
+ }
  function writer(owner){
-  let id,prior='';
+  let id,prior='',origin;
   return (episode,text)=>{
    if(!owner||owner!==getOwner()||!episode||typeof text!=='string'||!text.trim())return;
-   if(id!==episode){id=episode;prior=get(owner,id)}
+   if(id!==episode){
+    id=episode;prior=get(owner,id);
+    const first=text.match(/^\[(\d{2}):(\d{2}):(\d{2})\]/);
+    const seconds=first?Number(first[1])*3600+Number(first[2])*60+Number(first[3]):0;
+    origin=entries.get(id)?.origin??(now()-seconds*1000);
+   }else if(!get(owner,id)){
+    // Deleted or expired captions must not be resurrected by the next cumulative update.
+    return;
+   }
    drop(id);
    const ttl=7200000;
    const timer=setTimeout(()=>drop(episode),ttl);
    timer.unref?.();
-   entries.set(id,{owner,until:now()+ttl,timer,text:(prior?prior+'\n'+text:text).slice(0,64000)});
+   entries.set(id,{owner,origin,until:now()+ttl,timer,text:(prior?prior+'\n'+text:text).slice(0,64000)});
   };
  }
  function draft(owner,id,value){
@@ -30,5 +46,8 @@ export function tabTranscripts(getOwner,now=Date.now){
   if(typeof value==='string')item.draft=value.slice(0,800);
   return item.draft||'';
  }
- return {get,writer,drop,clear,draft};
+ function elapsed(owner,id){
+  return get(owner,id)?Math.max(0,now()-entries.get(id).origin):0;
+ }
+ return {get,writer,drop,clear,draft,correct,elapsed};
 }

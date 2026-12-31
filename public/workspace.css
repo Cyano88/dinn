@@ -1983,6 +1983,9 @@ dialog>.grip-bar{display:none}
 .recap-editor textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;max-height:32dvh;padding:12px;border:1px solid #cbd4cf;border-radius:12px;font:inherit;font-size:16px;line-height:1.45}
 .recap-editor .recap-remove{display:block;margin:8px auto 0;background:transparent;color:#92351b;min-height:44px;font-size:14px}
 
+.recap-editor .speech-confirm{display:flex;align-items:flex-start;gap:9px;font-size:14px;line-height:1.45;margin:8px 0;cursor:pointer}
+.recap-editor .speech-confirm input[type=checkbox]{width:17px;height:17px;min-height:0;flex:none;margin:2px 0 0;accent-color:var(--ink,#1c2b22)}
+.recap-editor .speech-help{display:block;color:#455c4e;font-size:13px;line-height:1.5}
 .recap-source{margin:12px 0;font-size:14px}
 .recap-source summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;list-style:none;cursor:pointer;font-weight:600}
 .recap-source summary::-webkit-details-marker{display:none}

@@ -28,7 +28,10 @@ export function offlineSpeech(audio){
      if(m.event==='error')return shutdown();
      if(m.event==='result'||m.event==='partialresult')current.pending=Math.max(0,current.pending-1);
      if(m.event==='result'&&m.result?.text){
-      current.onresult({resultIndex:0,results:[{isFinal:true,0:{transcript:m.result.text}}]});
+      const words=m.result.result||[];
+      const start=words[0]?.start;
+      const confidence=words.length?Math.min(...words.map(word=>word.conf)):undefined;
+      current.onresult({resultIndex:0,results:[{isFinal:true,0:{transcript:m.result.text,start,confidence}}]});
      }
     };
     worker.postMessage({action:'load',modelUrl:'/live/english-015.tgz'});
@@ -48,6 +51,7 @@ export function offlineSpeech(audio){
    active=this;this.id=String(++sequence);this.pending=0;
    const sampleRate=audio.sampleRate,recognizerId=this.id;
    worker.postMessage({action:'create',recognizerId,sampleRate});
+   worker.postMessage({action:'set',key:'words',value:true,recognizerId});
    this.input=audio.createMediaStreamSource(new MediaStream([track]));
    this.node=new AudioWorkletNode(audio,'dinn-speech',{numberOfOutputs:0,channelCount:1,channelCountMode:'explicit'});
    this.node.port.onmessage=({data})=>{

@@ -342,6 +342,23 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     const items=document.createDocumentFragment();
     const edit=el('button','episode-recap',e.aiRecap?'Edit recap':'Publish recap');
     items.append(action,edit);
+    function reviewSpeech(container,field,original){
+     const label=el('label','speech-confirm'),checked=el('input','');
+     checked.type='checkbox';
+     const flagged=original.includes('[?]');
+     label.append(checked,flagged?' I checked the marked lines against the replay.':' I checked the transcript against the replay.');
+     if(flagged)container.append(el('small','speech-help','[?] means the words may be wrong. Correct or remove unclear lines.'));
+     container.append(label);
+     field.addEventListener('input',()=>{checked.checked=false});
+     let last=original;
+     return ()=>{
+      if(!checked.checked){checked.focus();return ''}
+      const cleaned=field.value.replace(/\[\?\] */g,'').trim();
+      if(!transcripts.correct(owner,e.id,last,cleaned))return '';
+      last=field.value=cleaned;
+      return cleaned;
+     };
+    }
     if(e.analysisReview){
      const review=el('button','episode-recap','AI earnings');
      items.append(review);
@@ -389,18 +406,27 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
         const file=el('input',''),generate=el('button','',pilot?'Preview highlights':'Find highlights');
         file.type='file';file.accept='.vtt,.srt';file.setAttribute('aria-label','Timestamped captions');
         const captured=transcripts.get(owner,e.id);
+        const speech=el('div',''),words=el('textarea','');
+        let reviewed;
+        if(captured){
+         words.rows=5;words.value=captured;words.maxLength=64000;
+         words.setAttribute('aria-label','Review mic transcript');
+         speech.append(words);reviewed=reviewSpeech(speech,words,captured);
+        }
         generate.disabled=!captured;
-        file.onchange=()=>{generate.disabled=!captured&&!file.files.length};
-        form.append(el('p','',captured?'Use the mic transcript or choose captions from the replay.':'Choose SRT or VTT captions from this replay.'),file,
+        file.onchange=()=>{speech.hidden=!!file.files.length;generate.disabled=!captured&&!file.files.length};
+        form.append(el('p','',captured?'Use the mic transcript or choose captions from the replay.':'Choose SRT or VTT captions from this replay.'),speech,file,
          el('small','','0G selects excerpts from these captions. Check each one against the replay.'),generate);
         generate.onclick=async()=>{
          if(!current()||generate.disabled)return;
-         file.disabled=generate.disabled=submit.disabled=true;
+         const speechText=file.files.length?'':reviewed?.();
+         if(!file.files.length&&!speechText){note.textContent='Check the transcript first. If it expired, choose a caption file.';return}
+         file.disabled=generate.disabled=submit.disabled=words.disabled=true;
          note.textContent='Finding highlights...';
          try{
           const upload=file.files[0];
           if(upload&&upload.size>128000)throw Error();
-          const captions=upload?await upload.text():captured;
+          const captions=upload?await upload.text():speechText;
           const data=await send('draft',{episodeRevision:e.revision,captions});
           if(!current()||!data.analysis||!data.draftId)throw Error();
           draftId=data.draftId;
@@ -418,7 +444,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
           submit.disabled=true;submit.hidden=false;
          }catch{
           if(!current())return;
-          file.disabled=generate.disabled=false;submit.disabled=!approved;
+          file.disabled=generate.disabled=words.disabled=false;submit.disabled=!approved;
           note.textContent='Could not select enough highlights. Check the captions (128 KB max) or retry in 90 seconds.';
          }
         };
@@ -466,7 +492,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      source.append(el('summary','','Draft from transcript'),text,picker,note,draft,status);
      const captured=transcripts.get(owner,e.id);
      const cached=!e.aiRecap&&transcripts.draft(owner,e.id);
-     let discard;
+     let discard,reviewed;
      function reviewDraft(value){
       input.value=value;
       const review=el('small','draft-note','AI draft · Check the details before sharing.');
@@ -478,23 +504,24 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
       }
      }
      if(cached)reviewDraft(cached);
-     if(captured&&!e.aiRecap){
+     if(captured){
       text.value=captured;source.open=true;
+      const review=el('div','');draft.before(review);reviewed=reviewSpeech(review,text,captured);
       source.querySelector('summary').textContent='Live transcript';
       picker.hidden=true;
       discard=el('button','','Delete transcript');
       discard.type='button';
       discard.onclick=()=>{
-       transcripts.drop(e.id);text.value='';discard.remove();picker.hidden=false;
+       transcripts.drop(e.id);reviewed=null;review.remove();text.value='';discard.remove();picker.hidden=false;
        source.open=false;source.querySelector('summary').textContent='Draft from transcript';
       };
       source.append(discard);
      }
      input.before(source);
      const syncSource=()=>{
-      source.hidden=!!input.value.trim();
-      if(source.hidden)source.open=false;
-      else dialog.querySelector('.draft-note')?.remove();
+      source.hidden=!!input.value.trim()&&!reviewed;
+      if(input.value.trim()){if(draft.hidden===false)source.open=false;draft.hidden=true}
+      else{draft.hidden=false;if(input.previousElementSibling?.matches('small.draft-note'))input.previousElementSibling.remove()}
      };
      input.oninput=()=>{
       if(captured&&dialog.querySelector('.draft-note')){
@@ -520,6 +547,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      draft.onclick=async()=>{
       if(!text.value.trim()){status.textContent='Paste a transcript or choose a file.';return}
       if(run!==version||owner!==getOwner()||input.value.trim())return;
+      if(reviewed&&!reviewed()){status.textContent='Check the transcript first. If it expired, choose a caption file.';return}
       input.readOnly=true;status.textContent='';error.textContent='';
       try{
        const res=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -544,7 +572,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
         body:JSON.stringify({action:'episode-recap',id:e.id,revision:e.revision,recap:recap??''}),signal:AbortSignal.timeout(12000)});
        const result=await response.json();
        if(!response.ok||!result.ok){error.textContent=result.error||'Could not save your recap.';return}
-       transcripts.drop(e.id);
+       transcripts.draft(owner,e.id,'');
        dialog.close();
        if(run===version&&owner===getOwner())await myShows(run,true,e.id);
       }catch{error.textContent='Could not confirm the change. Refresh My channel.'}
@@ -553,16 +581,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      save.onclick=()=>update(input.value.trim());remove.onclick=()=>update(null);
      spin(save,[cancel,remove,draft]);spin(remove,[cancel,save,draft]);
      root.append(dialog);dialog.showModal();
-     if(fromEnd&&captured&&!cached&&!e.aiRecap){
-      source.open=false;
-      status.setAttribute('aria-live','polite');
-      const progress=el('p','draft-progress','Drafting recap…');
-      progress.setAttribute('role','status');input.before(progress);
-      void draft.onclick().finally(()=>{
-       progress.remove();
-       if(dialog.open&&!input.value)source.open=true;
-      });
-     }
+     if(fromEnd&&captured&&!cached&&!e.aiRecap)text.focus();
     }
     edit.onclick=openRecap;
     if(fromEnd)openRecap();
@@ -1363,6 +1382,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     return renewal;
    };
    const save=transcripts.writer(account);
+   current.transcriptElapsed=id=>account===getOwner()?transcripts.elapsed(account,id):0;
    let episode;
    current.canDraftRecap=id=>!!id&&id===episode&&current===frame&&run===version&&active&&account===getOwner()&&transcripts.get(account,id).trim().length>=40;
    current.startRecap=id=>{

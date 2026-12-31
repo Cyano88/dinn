@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {liveTranscript} from './transcript.mjs';
 import {tabTranscripts} from '../../public/tab-transcripts.js';
 
-function fixture(){
+function fixture(clock=()=>0){
  const readers=[],saved=[];
  let state='downloadable';
  class Engine {
@@ -12,12 +12,12 @@ function fixture(){
   start(track){this.track=track;readers.push(this)}
   abort(){this.stopped=true}
   speak(transcript,isFinal=true){
-   this.onresult({resultIndex:0,results:[Object.assign([{transcript}],{isFinal})]});
+   this.onresult({resultIndex:0,results:[Object.assign([{transcript,confidence:0.95}],{isFinal})]});
   }
  }
  Engine.prototype.processLocally=false;
  const button={hidden:true,setAttribute(){},removeAttribute(){}},label={};
- const control=liveTranscript({engine:Engine,button,label,save:(...a)=>saved.push(a)});
+ const control=liveTranscript({engine:Engine,button,label,clock,save:(...a)=>saved.push(a)});
  const mic={enabled:true,muted:false,readyState:'live'};
  return {control,mic,button,label,readers,saved};
 }
@@ -94,7 +94,7 @@ test('unavailable native pack offers local download, then requires separate cons
  await button.onclick();assert.equal(reader.track,track);
  const line={resultIndex:0,results:[{isFinal:true,0:{transcript:'English test'}}]};
  reader.onresult(line);c.sync(null);reader.onresult(line);
- assert(reader.stopped);assert.deepEqual(saved,[['ep','[00:00:00] English test']]);
+ assert(reader.stopped);assert.deepEqual(saved,[['ep','[00:00:00] [?] English test']]);
  c.close();assert(closed);assert(button.hidden);
 });
 test('closing the preview while the speech pack loads releases the worker',async()=>{
@@ -109,4 +109,41 @@ test('closing the preview while the speech pack loads releases the worker',async
  await Promise.resolve();
  const pending=button.onclick();c.close();complete(true);await pending;
  assert(closed);assert(button.hidden);assert.equal(button.onclick,null);
+});
+
+test('timestamps follow speech, not recognition latency, and mark uncertain words',async()=>{
+ let now=100;
+ const {control,button,mic,readers,saved}=fixture(()=>now);
+ await Promise.resolve();await button.onclick();await button.onclick();
+ control.begin('ep');now+=2000;control.sync(mic);
+ const reader=readers[0];
+ now+=3000;reader.onspeechstart();now+=5000;reader.speak('early words');
+ reader.onresult({resultIndex:0,results:[{isFinal:true,0:{transcript:'uncertain words',confidence:0.2,start:6}}]});
+ assert.equal(saved.at(-1)[1],'[00:00:05] early words\n[00:00:08] [?] uncertain words');
+ control.close();
+});
+test('corrections invalidate cached drafts and neither revive nor extend private captions',()=>{
+ let now=0;
+ const t=tabTranscripts(()=>'a',()=>now);
+ t.writer('a')('ep','original');t.draft('a','ep','outdated');
+ now=7200000-1;
+ assert(t.correct('a','ep','original','corrected'));
+ assert.equal(t.draft('a','ep'),'');
+ assert(!t.correct('a','ep','original','stale overwrite'));
+ assert.equal(t.get('a','ep'),'corrected');
+ now++;
+ assert(!t.correct('a','ep','corrected','expired'));
+ assert.equal(t.get('a','ep'),'');
+});
+
+test('resuming an episode keeps its timeline and a deleted capture stays deleted',()=>{
+ let now=5000;
+ const tab=tabTranscripts(()=>'host',()=>now);
+ const write=tab.writer('host');
+ write('episode','[00:00:04] first');
+ now+=10000;
+ assert.equal(tab.elapsed('host','episode'),14000);
+ assert.equal(tab.elapsed('host','another'),0);
+ tab.drop('episode');write('episode','[00:00:04] first\n[00:00:18] second');
+ assert.equal(tab.get('host','episode'),'');
 });

@@ -396,7 +396,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
  timer.postMessage(1);
  return {stream,prepare,ready,beginTranscript(id){
    if(transcriptPanel)transcriptPanel.hidden=!id;
-   if(id)transcript.begin(id);
+   if(id)transcript.begin(id,window.frameElement?.transcriptElapsed?.(id));
   },get portrait(){return canvas.height>canvas.width},get layout(){return layout},get holding(){return !!hold},
   device:key=>sources[key]?.stream.getTracks()[0].getSettings().deviceId,
   beforeRecording(){
