@@ -1259,6 +1259,12 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
   frame=existing||el('iframe','stream-frame');
   const current=frame,account=getOwner();
   if(target==='studio'){
+   let renewal;
+   current.renewStudio=()=>{
+    if(current!==frame||run!==version||!active||account!==getOwner())return false;
+    renewal??=access(true,run).finally(()=>{renewal=null});
+    return renewal;
+   };
    const save=transcripts.writer(account);
    let episode;
    current.canDraftRecap=id=>!!id&&id===episode&&current===frame&&run===version&&active&&account===getOwner()&&transcripts.get(account,id).trim().length>=40;

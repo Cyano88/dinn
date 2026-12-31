@@ -2,8 +2,10 @@
 export function intermission(ctx,scene,seconds,title,topic,art,countdown,clip){
  const x=ctx;
  x.save();
- x.scale(x.canvas.width/1280,x.canvas.height/720);
- x.fillStyle='#f6f4e9';x.fillRect(0,0,1280,720);
+ const portrait=x.canvas.height>x.canvas.width;
+ const scale=x.canvas.width/(portrait?720:1280);
+ x.scale(scale,scale);
+ x.fillStyle='#f6f4e9';x.fillRect(0,0,portrait?720:1280,portrait?1280:720);
  const ink='#142f25',mint='#a0e1ba',orange='#ff916a';
  function box(a,b,w,h,r,c){
   x.beginPath();x.roundRect(a,b,w,h,r);x.fillStyle=c;x.fill();
@@ -20,6 +22,7 @@ export function intermission(ctx,scene,seconds,title,topic,art,countdown,clip){
  if(start)text(countdown?'0'+Math.floor(countdown/60)+':'+String(countdown%60).padStart(2,'0'):'Getting ready',86,470,48);
  else for(let i=0;i<3;i++)dot(100+i*34,442+6*Math.sin(t*2-i),9,ink);
  x.save();
+ if(portrait)x.translate(-597,510);
  const square=clip?.readyState>=2&&clip.videoWidth===clip.videoHeight;
  box(695,square?97.5:60,525,square?525:600,78,'#c7e9d6');x.clip();
  if(clip?.readyState>=2){

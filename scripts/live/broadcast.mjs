@@ -129,8 +129,10 @@ export function mountBroadcast(form,refresh,authorize){
    note.textContent='Connecting to Twitch. Keep Studio open.';
    return new Promise((resolve,reject)=>{
     const {width,height}=stream.getVideoTracks()[0].getSettings();
-    const fullHD=width>=1920&&height>=1080;
+    const fullHD=Math.max(width,height)>=1920&&Math.min(width,height)>=1080;
+    data.portrait=mixer.portrait;
     const params=new URLSearchParams({quality:fullHD?'1080':'720',channel:data.channel,listed:Number(data.listed),show:data.showId||'',cover:data.showCover?1:0,category:data.category});
+    if(data.portrait)params.set('format','portrait');
     if(data.resumeKey)params.set('resume',data.resumeKey);
     else if(data.eventId){params.set('event',data.eventId);params.set('revision',data.revision)}
     const current=session={reject,timer:setTimeout(()=>failed('Twitch did not confirm the stream. Try again.'),95000)};

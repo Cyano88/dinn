@@ -127,23 +127,23 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
   if(v){v.pause();URL.revokeObjectURL(v.src);v.removeAttribute('src');v.load()}
  }
  const clear=s=>s?.getTracks().forEach(t=>t.stop());
- let cropPortrait=false;
- const framing=$('portraitCamera'),fill=$('fillLandscape');
+ // Pick the camera's actual frame orientation, independent of the page or keyboard.
+ // Keep dimensions fixed once MediaRecorder starts, including through breaks.
  function syncFraming(){
+  if(closed||connecting||armed)return;
   const video=sources.camera?.video;
-  const portrait=video?.videoWidth>0&&video.videoHeight>video.videoWidth;
-  if(!portrait)cropPortrait=false;
-  framing.hidden=closed||layout!=='camera'||!!hold||!portrait;
-  fill.setAttribute('aria-pressed',String(cropPortrait));
-  fill.textContent=cropPortrait?'Show full view':'Crop to fill';
-  framing.firstElementChild.textContent=cropPortrait?'Landscape crop':'Turn your phone sideways for landscape.';
+  const portrait=layout==='camera'&&video?.videoWidth>0&&video.videoHeight>video.videoWidth;
+  const width=portrait?1080:1920;
+  if(canvas.width!==width){
+   canvas.width=width;canvas.height=portrait?1920:1080;
+  }
+  $('localPreview').toggleAttribute('data-portrait',portrait);
  }
- fill.onclick=()=>{cropPortrait=!cropPortrait;syncFraming();paint()};
  function release(key){
   const source=sources[key];
   if(!source)return;
   delete sources[key];
-  if(key==='camera'){source.video.onresize=null;syncFraming()}
+  if(key==='camera'){source.video.onresize=null}
   if(key==="mic"){level=0;source.meter?.disconnect();displayLevel(0)}
   source.node?.disconnect();source.gain?.disconnect();
   clear(source.stream);
@@ -257,7 +257,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
      }else ended(key,s);
     };
     release(key);sources[key]=s;delete pending[key];
-    if(key==='camera')s.video.onresize=syncFraming;
+    if(key==='camera')s.video.onresize=()=>{syncFraming();paint()};
    }
    if(kind==='camera'){release('screen');tabOn=false}
    if(kind==='screen')release('camera');
@@ -267,8 +267,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
  }
  function fit(video,x,y,w,h){
   if(!video?.videoWidth||video.readyState<2)return;
-  const fillFrame=cropPortrait&&layout==='camera'&&video.videoHeight>video.videoWidth;
-  const ratio=(fillFrame?Math.max:Math.min)(w/video.videoWidth,h/video.videoHeight);
+  const ratio=Math.min(w/video.videoWidth,h/video.videoHeight);
   const a=video.videoWidth*ratio,b=video.videoHeight*ratio;
   ctx.drawImage(video,x+(w-a)/2,y+(h-b)/2,a,b);
  }
@@ -285,10 +284,10 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
    intermission(ctx,hold,(now-sceneStart)/1000,title,title+' '+description,art,Math.max(0,Math.ceil((until-now)/1000)),hold==='intro'?(armed?clip:candidate||clip):null);
    return;
   }
-  ctx.fillStyle='#101412';ctx.fillRect(0,0,1920,1080);
-  fit(sources[layout==='camera'?'camera':'screen']?.video,0,0,1920,1080);
+  ctx.fillStyle='#101412';ctx.fillRect(0,0,canvas.width,canvas.height);
+  fit(sources[layout==='camera'?'camera':'screen']?.video,0,0,canvas.width,canvas.height);
   if(layout==='both'){
-   const x=position%2?1456:32,y=position>1?805:32;
+   const x=position%2?canvas.width-464:32,y=position>1?canvas.height-275:32;
    ctx.save();ctx.beginPath();ctx.roundRect(x,y,432,243,24);ctx.clip();
    ctx.fillStyle='#101412';ctx.fill();fit(sources.camera.video,x,y,432,243);ctx.restore();
   }
@@ -398,7 +397,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
  return {stream,prepare,ready,beginTranscript(id){
    if(transcriptPanel)transcriptPanel.hidden=!id;
    if(id)transcript.begin(id);
-  },get layout(){return layout},get holding(){return !!hold},
+  },get portrait(){return canvas.height>canvas.width},get layout(){return layout},get holding(){return !!hold},
   device:key=>sources[key]?.stream.getTracks()[0].getSettings().deviceId,
   beforeRecording(){
    if(audio.state!=='running')throw Error('Resume audio before going live.');
@@ -406,7 +405,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
    if(clip&&selectedScope!==scopeKey())throw Error('Preview again for this show.');
    if(candidate)throw Error('Use or discard the animation before going live.');
    if(request)throw Error('Wait for the scene to finish generating.');
-   connecting=true;sync();paint();
+   syncFraming();connecting=true;sync();paint();
   },
   arm(){
    request?.abort();releaseClip(candidate);candidate=null;show=info();armed=true;connecting=false;

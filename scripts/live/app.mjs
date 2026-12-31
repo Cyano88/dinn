@@ -413,8 +413,12 @@ if(result){
   if(shows[id])fields.category.value=id;
  }
 }
-async function request(action){
+async function request(action,retried=false){
  const r=await fetch((hostedRoom?'/live':'')+'/twitch/'+action,{cache:'no-store',method:action==='status'?'GET':'POST',signal:AbortSignal.timeout(10000)});
+ if(action==='status'&&hostedRoom&&r.status===403){
+  if(!retried&&await window.frameElement?.renewStudio?.())return request(action,true);
+  throw Object.assign(Error('Studio session expired'),{expired:true});
+ }
  if(!r.ok)throw Error('Twitch unavailable');
  return r.json();
 }
@@ -497,10 +501,10 @@ async function poll(initial=false){
   streamState=s.status;
   if(channel&&channel===s.login)layout();
   if(!s.login)return;
- }catch{
+ }catch(error){
   if(run!==version)return;
   if(!$('viewer').hidden)$('viewerInfo').textContent='@'+channel+' · Status unavailable';
-  identity.dataset.live='false';identity.textContent='Twitch status unavailable';readiness({login:linked,failed:true});
+  identity.dataset.live='false';identity.textContent=error.expired?'Reopen Studio to refresh your session.':'Twitch status unavailable';readiness({login:linked,failed:true});
  }
  if(!document.hidden)timer=setTimeout(poll,30000);
 }

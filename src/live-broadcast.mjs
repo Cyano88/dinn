@@ -2,8 +2,9 @@ import {spawn} from 'node:child_process';
 import {WebSocketServer} from 'ws';
 
 // One encoder per broadcaster. Only WebM media enters stdin. No user-provided URLs.
-export function encoderArgs(destination,fullHD=false){
- const size=fullHD?'1920:1080':'1280:720',rate=fullHD?'4500k':'3000k';
+export function encoderArgs(destination,fullHD=false,portrait=false){
+ const size=portrait?(fullHD?'1080:1920':'720:1280'):(fullHD?'1920:1080':'1280:720');
+ const rate=fullHD?'4500k':'3000k';
  return ['-nostdin','-hide_banner','-loglevel','error','-max_alloc','67108864',
   '-protocol_whitelist','pipe','-f','webm','-probesize','128k','-analyzeduration','500000',
   '-threads','2','-i','pipe:0','-map','0:v:0','-map','0:a:0',
@@ -15,9 +16,9 @@ export function encoderArgs(destination,fullHD=false){
   ...(destination.startsWith('rtmps:')?['-tls_verify','1','-rw_timeout','10000000']:[]),destination];
 }
 
-function encode(key,fullHD){
+function encode(key,fullHD,portrait){
  const url='rtmps://ingest.global-contribute.live-video.net:443/app/'+key;
- return spawn('ffmpeg',encoderArgs(url,fullHD),{stdio:['pipe','ignore','pipe'],windowsHide:true,
+ return spawn('ffmpeg',encoderArgs(url,fullHD,portrait),{stdio:['pipe','ignore','pipe'],windowsHide:true,
   env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,OPENBLAS_NUM_THREADS:'1'}});
 }
 export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,encoder=encode}){
@@ -54,7 +55,7 @@ export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,
     }
     if(proc&&reason==='finished'){
      proc.stdin.end();
-     const timeout=setTimeout(()=>proc.kill('SIGKILL'),2000);
+     const timeout=setTimeout(()=>proc.kill('SIGKILL'),8000);
      proc.once('exit',()=>clearTimeout(timeout));
     }else if(proc){proc.stdin.destroy();proc.kill('SIGKILL')}
     if(ws.readyState===1)ws.close(4000,reason);
@@ -106,7 +107,7 @@ export function broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor,
     if(closed||!valid())return stop();
     const key=await twitch.broadcastKey(owner,login);
     if(closed||!valid()||rooms.current(owner))return stop();
-    proc=encoder(key,query.get('quality')==='1080');
+    proc=encoder(key,query.get('quality')==='1080',query.get('format')==='portrait');
     proc.stderr?.on('data',classify);
     proc.once('error',()=>{encoderIssue='spawn';stop('encoder')});proc.once('exit',()=>stop('encoder'));
     proc.stdin.on('error',()=>stop('encoder'));

@@ -54,6 +54,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
    assert.equal(r.request().postDataJSON().resumeKey,'d'.repeat(36));
    return json({key:'c'.repeat(36),link:'https://dinnlabs.com/live/watch/#'+'d'.repeat(36)});
   }
+  if(path.endsWith('/status')&&mode==='expired')return r.fulfill({status:403});
   if(path.endsWith('/status')&&mode==='offline')return json({configured:true,roomStatus:true,login:'studio_test',broadcast:true,status:'offline'});
   if(path.endsWith('/status')&&mode==='unlinked')return json({configured:true,roomStatus:false,login:null,status:'unverified'});
   if(path.endsWith('/status'))return json({configured:true,roomStatus:true,login:'studio_test',status:'live'});
@@ -358,6 +359,14 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await unlinked.locator('#streamArtwork').screenshot({path:output+'/'+width+'-art.png'});
  assert.ok(await unlinked.evaluate(()=>document.querySelector('#settings').artwork.read().showCover.startsWith('data:image/jpeg')));
  await shot('unlinked',unlinked);
+ mode='expired';
+ await unlinked.evaluate(()=>{
+  window.frameElement.renewStudio=()=>{window.retries=(window.retries||0)+1;return true};
+  document.querySelector('#settings').dispatchEvent(new Event('refresh-broadcast'));
+ });
+ await unlinked.waitForFunction(()=>document.querySelector('#identity').textContent.includes('Reopen Studio'));
+ assert.equal(await unlinked.evaluate(()=>window.retries),1);
+ assert.equal(await unlinked.inputValue('[name=title]'),'Weekly roundup');
  mode='draft-start';
  await unlinked.evaluate(()=>document.querySelector('#settings').dispatchEvent(new Event('refresh-broadcast')));
  await unlinked.waitForSelector('#startRoom:enabled');
@@ -427,18 +436,14 @@ const fs=require('fs'),assert=require('node:assert/strict');
    };
   });
   await unlinked.click('#previewCamera');
-  await unlinked.waitForSelector('#fillLandscape:visible',{timeout:7000}).catch(async e=>{
-   console.log(await unlinked.evaluate(()=>['previewState','mediaNote','portraitCamera','sceneControls'].map(id=>[id,document.getElementById(id).hidden,document.getElementById(id).innerText.slice(0,80)])));
-   throw e;
+  await unlinked.waitForFunction(()=>{
+   const v=document.querySelector('#localPreview');
+   return v.videoWidth===1080&&v.videoHeight===1920&&window.previewFilled();
   });
-  await unlinked.waitForFunction(()=>document.querySelector('#localPreview').readyState>=2&&!window.previewFilled());
-  await unlinked.click('#fillLandscape');
-  await unlinked.waitForFunction(()=>window.previewFilled());
-  await unlinked.click('#fillLandscape');
-  await unlinked.waitForFunction(()=>!window.previewFilled());
+  await shot('camera-portrait',unlinked);
   await p.setViewportSize({width:852,height:243});
   await unlinked.evaluate(()=>window.rotateFixture(640,360));
-  await unlinked.waitForSelector('#portraitCamera',{state:'hidden'});
+  await unlinked.waitForFunction(()=>document.querySelector('#localPreview').videoWidth===1920&&document.querySelector('#localPreview').videoHeight===1080);
   await unlinked.locator('#broadcastTools').evaluate(e=>e.scrollIntoView({block:'start',behavior:'instant'}));
   const bounds=await unlinked.evaluate(()=>['localPreview','sceneMic','stopPreview'].map(id=>{
    const {left,top,right,bottom}=document.getElementById(id).getBoundingClientRect();

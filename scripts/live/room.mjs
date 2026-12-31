@@ -628,6 +628,7 @@ function subscribe(id,retries=0){
   }
   support?.update(s.channelGift&&!s.canFundEveryone?{...s,liveGifts:false}:s);
   displayExample(s);
+  $('video').toggleAttribute('data-portrait',s.portrait===true);
   $('roomTitle').textContent=s.title;
   const description=[s.channelTitle,s.showName!==s.title?s.showName:null,s.category].filter(Boolean).join(' · ');
   const hasPoll=s.choices.length>0;

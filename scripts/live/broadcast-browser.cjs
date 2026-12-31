@@ -8,7 +8,7 @@ const WS=require('ws');
 (async()=>{
  const {broadcastRelay,encoderArgs}=await import('../../src/live-broadcast.mjs');
  const server=createServer((req,res)=>{
-  if(['/broadcast.mjs','/scene-clock.mjs','/scenes.mjs','/transcript.mjs','/intermission.mjs'].includes(req.url)){
+  if(['/broadcast.mjs','/scene-clock.mjs','/scenes.mjs','/transcript.mjs','/offline-speech.mjs','/intermission.mjs'].includes(req.url)){
    res.setHeader('content-type','text/javascript');res.end(fs.readFileSync('scripts/live'+req.url));return;
   }
   res.setHeader('content-type','text/html');
@@ -21,9 +21,9 @@ const WS=require('ws');
  let proc,exit,starts=0;
  const relay=broadcastRelay({site,now:Date.now,sessions:new Map([[id,{owner:'host',until:Date.now()+60000}]]),
   twitch:{broadcastKey:async()=>{starts++;return 'fake'},broadcastLive:async()=>true,broadcastEnded:()=>finished++},
-  shows:async()=>({channel:async()=>true}),rooms:{current:()=>null},encoder:(_key,fullHD)=>{
+  shows:async()=>({channel:async()=>true}),rooms:{current:()=>null},encoder:(_key,fullHD,portrait)=>{
    console.log('Full HD input',fullHD);
-   proc=spawn('ffmpeg',encoderArgs(out,fullHD),{stdio:['pipe','ignore','inherit'],windowsHide:true});
+   proc=spawn('ffmpeg',encoderArgs(out,fullHD,portrait),{stdio:['pipe','ignore','inherit'],windowsHide:true});
    exit=once(proc,'exit');return proc;
   }});
  let dropHandshake=false,dropped=0,finished=0;
@@ -126,6 +126,17 @@ const WS=require('ws');
   assert.equal(await page.getAttribute('#sceneMic','data-level'),'-1');
   await page.click('#stopPreview');
   assert.equal(await page.getAttribute('#sceneMic','data-level'),null);
+  if(process.env.TEST_PORTRAIT)await page.evaluate(()=>{
+   const devices=navigator.mediaDevices,open=devices.getUserMedia.bind(devices);
+   devices.getUserMedia=async opts=>{
+    if(!opts.video||opts.audio)return open(opts);
+    const canvas=document.createElement('canvas');
+    canvas.width=360;canvas.height=640;
+    const ctx=canvas.getContext('2d');
+    setInterval(()=>{ctx.fillStyle='orange';ctx.fillRect(0,0,360,640)},40);
+    return canvas.captureStream(30);
+   };
+  });
   // Feed a continuous reference signal through the real mixer, recorder and relay.
   // The browser's default fake microphone beeps intermittently, masking dropouts.
   await page.evaluate(()=>{
@@ -258,13 +269,13 @@ const WS=require('ws');
    window.media.stop();return tracks.every(t=>t.readyState==='ended');
   }),true);
   await page.evaluate(()=>testAudio.close());
-  await exit;assert.equal(starts,1);assert.equal(finished,1);
+  assert.deepEqual(await exit,[0,null],'Encoder must flush the complete broadcast');assert.equal(starts,1);assert.equal(finished,1);
   const streams=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name,width,height,avg_frame_rate,sample_rate,start_time','-of','json',out])).streams;
   assert.deepEqual(streams.map(s=>s.codec_name).sort(),['aac','h264']);
   const video=streams.find(s=>s.codec_name==='h264'),audio=streams.find(s=>s.codec_name==='aac');
   assert.equal(audio.sample_rate,'48000');
-  assert.equal(video.width,process.env.TEST_720?1280:1920);
-  assert.equal(video.height,process.env.TEST_720?720:1080);
+  assert.equal(video.width,process.env.TEST_PORTRAIT?1080:process.env.TEST_720?1280:1920);
+  assert.equal(video.height,process.env.TEST_PORTRAIT?1920:process.env.TEST_720?720:1080);
   assert.equal(video.avg_frame_rate,'30/1');
   assert.ok(Math.abs(Number(video.start_time)-Number(audio.start_time))<0.1);
   const levels=execFileSync('ffmpeg',['-v','error','-i',out,'-map','0:a:0','-af','astats=metadata=1:reset=0,ametadata=print:file=-','-f','null','-'],{encoding:'utf8',maxBuffer:8388608});

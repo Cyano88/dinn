@@ -174,6 +174,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
   if(owner&&req.url==='/rooms/start'&&post){
    if(rooms.size>=10)return reply(429);
    let prior;
+   const portrait=data.portrait===true;
    if(data.resumeKey!==undefined){
     if(!host?.owner||!host.valid()||typeof data.resumeKey!=='string'||!/^[a-f0-9]{36}$/.test(data.resumeKey))return reply(403);
     prior=await recovery?.interrupted(host.owner,data.resumeKey);
@@ -188,7 +189,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
    if(!title||!show||(poll&&(!prompt||choices.includes('')||choices[0].toLowerCase()===choices[1].toLowerCase())))return reply(400);
    let channel;try{channel=channelName(data.channel)}catch{return reply(400)}
    const key=prior?.resumeKey??id();
-   const room={key,admin:id(),show:{title,prompt,choices,channel,category:show.category,stock:show.stock},
+   const room={key,admin:id(),show:{title,prompt,choices,channel,...(portrait?{portrait:true}:{}),category:show.category,stock:show.stock},
     counts:[0,0],votes:new Map(),codes:new Map(),seats:new Map(),next:1,listeners:new Map(),until:prior?.until??now()+3600000};
    const stats=prior?await recovery.engagement?.(host.owner,key):null;
    room.peak=stats?.peak??0;room.comments=stats?.comments??0;room.likeRevision=0;
