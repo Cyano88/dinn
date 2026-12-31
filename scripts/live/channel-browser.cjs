@@ -125,7 +125,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await f.click('.channelExtras summary');
  await f.selectOption('.channelEdit select','6');
  await f.getByText('Netflix · NFLXc',{exact:true}).waitFor();
- await f.locator('[data-chain="196"]').click();
+ await f.getByRole('button',{name:'X Layer',exact:true}).click();
  await f.getByText('Apple · wAAPLx',{exact:true}).waitFor();
  await f.getByRole('button',{name:'Choose Apple'}).click();
  await f.waitForFunction(()=>[...document.querySelectorAll('.stockNetworks img')].filter(i=>i.naturalWidth>0).length===2);

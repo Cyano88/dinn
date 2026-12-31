@@ -160,7 +160,7 @@ export function mountChannel(root,prepare){
   const icon=new Image(18,18);icon.alt='';
   icon.src=id===196?'/brand/wallet/xlayer.png':'/brand/wallet/base.svg';
   tab.prepend(icon);
-  if(id===196)tab.append(node('small','','Preview'));
+
   tab.dataset.chain=String(id);networks.append(tab);
  }
  networkRow.hidden=true;
@@ -258,7 +258,7 @@ export function mountChannel(root,prepare){
   const id=++generation;
   choices=[];expanded=false;stockHeading.querySelector('button')?.remove();
   for(const tab of networks.children)tab.setAttribute('aria-pressed',String(Number(tab.dataset.chain)===chain));
-  stockHelp.textContent=chain===196?'Choose a stock to preview your launch.':'You can pick a stock later.';
+  stockHelp.textContent='You can pick a stock later.';
   selected=Number(category.value)===channel?.category&&chain===(channel?.pairChain||8453)?channel.pair_address:null;
   panel.hidden=!!(channel?.token||channel?.vault_started);
   if(channel?.vault_started&&!channel.token){stockHeading.lastChild.textContent='Locked';stockHelp.textContent='Your community vault uses '+channel.pair+'. Continue your launch in Dinn Chat.';return}
@@ -322,7 +322,7 @@ export function mountChannel(root,prepare){
   const frame=window.frameElement;
   if(!channel.token&&channel.pair_address&&frame?.channelLaunch){
    const pending=!!channel.launch_pending;
-   const launch=button(pending?'Check launch':channel.pairChain===196?'Preview X Layer':channel.reserveReady?'Launch channel token':'Plan channel token',async()=>{
+   const launch=button(pending?'Check launch':channel.pairChain===196?'Preview launch':channel.reserveReady?'Launch channel token':'Plan channel token',async()=>{
     if(launch.disabled)return;
     launch.disabled=true;change.disabled=true;
     launch.setAttribute('aria-busy','true');
