@@ -1,3 +1,4 @@
+import {reviewService,reviewEpisode} from './episode-review.mjs';
 import {createReadStream as speechStream} from 'node:fs';
 import {pipeline as sendSpeechAsset} from 'node:stream/promises';
 import {liveOAuth} from './live-oauth.mjs';
@@ -59,6 +60,16 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
  });
  let reader;
  const shows=async()=>store??(await import('./community.mjs')).creatorShows;
+ const reviewer=reviewService({env,now,
+  database:async()=>(await import('./community.mjs')).pilotDatabase(),
+  wallet:async owner=>(await import('./community.mjs')).channelOwnerWallet(owner),
+  watchable:async id=>{
+   const db=await shows(),e={id,state:'started'};
+   await twitch.replays({recordings:()=>db.publicRecordings([id])},[{episodes:[e]}],rooms.activeEvent);
+   return !!e.replay&&!rooms.activeEvent(id);
+  }
+ });
+ if(reviewEpisode(env))void reviewer.start().catch(()=>console.error('Episode review initialization failed'));
  const videos=sceneVideos({env,request,now});
  const listingAllowed=async owner=>canPublishWithoutX(owner)||Boolean(await profileFor(owner));
  const relay=broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor:listingAllowed});
@@ -157,6 +168,22 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    await recovery.closeLive(owner,key);waiting.delete(key);
    res.writeHead(204);return res.end();
   }
+  if(!guest&&local==='/studio/ai-sales'){
+   if(!post||!reviewEpisode(env))return reject(404);
+   res.setHeader('Cache-Control','no-store');
+   try{
+    if(!req.headers['content-type']?.startsWith('application/json'))return reject(415);
+    const chunks=[];let size=0;
+    for await(const part of req){
+     size+=Buffer.byteLength(part);
+     if(size>32768)return reject(413);
+     chunks.push(Buffer.from(part));
+    }
+    const result=await reviewer.review(sessions.get(cookie).owner,JSON.parse(Buffer.concat(chunks).toString()));
+    res.writeHead(200,{'Content-Type':'application/json'});
+    return res.end(JSON.stringify(result));
+   }catch{return reject(409)}
+  }
   if(!guest&&local==='/studio/pairs'){
    if(post)return reject(405);
    const raw=new URL(req.url,site).searchParams.get('category');
@@ -241,6 +268,7 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
     for(const show of list)for(const ep of show.episodes||[]){
      ep.watch=rooms.liveEvent(ep.id);ep.live=!!ep.watch;
      if(catalogue)ep.active=rooms.activeEvent(ep.id);
+     if(catalogue&&ep.id===reviewEpisode(env)&&ep.listed&&!ep.active)ep.analysisReview=true;
     }
     const identity=await db.channel?.(owner);
     const channel=identity?{id:identity.id,name:identity.name,category:identity.category,pair:identity.pair,token:identity.token,earnings:!!identity.viewer_vault,description:identity.description}:null;

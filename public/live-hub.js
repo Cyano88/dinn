@@ -338,10 +338,74 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      };
      spin(save,[cancel]);root.append(dialog);dialog.showModal();
     };
-    if(!e.listed||(!e.replay&&!e.aiRecap&&!transcripts.get(owner,e.id)))return action;
+    if(!e.listed||(!e.analysisReview&&!e.replay&&!e.aiRecap&&!transcripts.get(owner,e.id)))return action;
     const items=document.createDocumentFragment();
     const edit=el('button','episode-recap',e.aiRecap?'Edit recap':'Publish recap');
     items.append(action,edit);
+    if(e.analysisReview){
+     const review=el('button','episode-recap','AI earnings');
+     items.append(review);
+     review.onclick=()=>{
+      const menu=review.closest('details');
+      if(menu)menu.open=false;
+      const dialog=el('dialog','air-dialog show-review recap-editor');
+      dialog.setAttribute('aria-label','Review episode analysis');
+      const note=el('p','','Checking approval...');
+      note.setAttribute('role','status');
+      const close=el('button','','Cancel'),submit=el('button','','Approve analysis');
+      const controls=el('footer','sheet-actions'),form=el('div','');
+      controls.append(close,submit);submit.hidden=true;
+      dialog.append(el('h2','','AI earnings'),el('strong','',e.title),form,note,controls);
+      dialog.onclose=()=>{dialog.remove();menu?.querySelector('summary')?.focus({preventScroll:true})};
+      close.onclick=()=>dialog.close();
+      dialog.oncancel=event=>{if(close.disabled)event.preventDefault()};
+      root.append(dialog);dialog.showModal();
+      const current=()=>dialog.open&&run===version&&getOwner()===owner;
+      async function send(action,fields={}){
+       if(!current())throw Error();
+       const res=await fetch('/live/studio/ai-sales',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({episode:e.id,action,...fields}),signal:AbortSignal.timeout(15000)});
+       if(!res.ok||!current())throw Error();
+       return res.json();
+      }
+      function failed(){
+       note.textContent='Could not verify approval. Reopen AI earnings to check.';
+       close.disabled=false;close.textContent='Close';submit.hidden=true;
+      }
+      send('status').then(({approved,used,expiresAt})=>{
+       if(!current())return;
+       if(!approved&&!e.replay){note.textContent='Replay unavailable. Try again later.';close.textContent='Done';return}
+       if(used&&!approved){note.textContent='This approval has ended.';close.textContent='Done';return}
+       const input=el('textarea',''),consent=el('label',''),check=el('input','');
+       note.textContent='';
+       if(approved){
+        submit.textContent='Revoke approval';
+        form.append(el('p','','Approved until '+new Date(expiresAt).toLocaleString()+'. Purchases are off. Revoking removes the saved analysis.'));
+       }else{
+        input.placeholder='Write the analysis you want to sell';input.rows=5;input.maxLength=6000;
+        input.setAttribute('aria-label','Episode analysis');
+        check.type='checkbox';
+        consent.append(check,' I have the rights to sell this text.');
+        const update=()=>{submit.disabled=!check.checked||input.value.trim().length<80};
+        input.oninput=check.onchange=update;update();
+        form.append(el('p','','One buyer can pay 0.50 USDC on Base. You receive 0.35 USDC and Dinn receives 0.15 USDC. Your replay stays free.'),
+         input,el('small','draft-note','80 to 6,000 characters. Approval lasts 7 days. The buyer can keep a copy. Making this episode link only removes approval. Leave out private details.'),consent);
+       }
+       submit.hidden=false;
+       submit.onclick=async()=>{
+        if(submit.disabled)return;
+        submit.disabled=close.disabled=input.disabled=check.disabled=true;
+        note.textContent='Saving...';
+        try{
+         await send(approved?'revoke':'authorize',approved?{}:{episodeRevision:e.revision,analysis:input.value,confirmed:check.checked});
+         form.replaceChildren();submit.hidden=true;
+         note.textContent=approved?'Approval revoked.':'Analysis approved. Purchases are still off.';
+         close.disabled=false;close.textContent='Done';
+        }catch{failed()}
+       };
+      }).catch(failed);
+     };
+    }
     function openRecap(){
      if(run!==version||getOwner()!==owner)return;
      const menu=edit.closest('details');
