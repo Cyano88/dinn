@@ -6,7 +6,7 @@ Dinn processes up to 90 seconds of mono PCM per request using a local English sm
 
 ## Install on the application host
 
-Use Python 3.11 or 3.12 with venv support. Run the following at build time in the final runtime environment, using a private directory outside the served app files.
+Railway provisions the model in .dinn-speech during the build and checks inference at startup. For a standalone deployment, use Python 3.11 or 3.12 with venv support. Run the following at build time in the final runtime environment, using a private directory outside the served app files.
 
 ```sh
 python3 scripts/live/install-captions.py /opt/dinn-speech

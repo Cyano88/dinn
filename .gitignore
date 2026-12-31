@@ -19,3 +19,5 @@ output/
 public/pons/
 
 public/workspace-build/
+
+.dinn-speech/

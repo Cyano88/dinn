@@ -35,7 +35,16 @@ export function recognizeMic(pcm,env,signal){
  });
 }
 
+export function captionPaths(env){
+ if(!env.RAILWAY_SERVICE_ID)return env;
+ return {
+  DINN_CAPTION_MODEL:env.DINN_CAPTION_MODEL||join(process.cwd(),'.dinn-speech','small.en'),
+  DINN_CAPTION_PYTHON:env.DINN_CAPTION_PYTHON||join(process.cwd(),'.dinn-speech','env','bin','python')
+ };
+}
+
 export function captionService({env,shows,now=Date.now,recognize=recognizeMic}){
+ env=captionPaths(env);
  const model=env.DINN_CAPTION_MODEL,python=env.DINN_CAPTION_PYTHON;
  const ready=!!(model&&python&&isAbsolute(model)&&isAbsolute(python)&&existsSync(python)&&
   ['model.bin','config.json','tokenizer.json','vocabulary.txt'].every(name=>existsSync(join(model,name))));

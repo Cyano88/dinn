@@ -2,7 +2,14 @@
   "deploy": {
     "aptPackages": [
       "...",
-      "ffmpeg"
+      "ffmpeg",
+      "python3",
+      "libgomp1"
     ]
-  }
+  },
+  "buildAptPackages": [
+    "...",
+    "python3-venv",
+    "libgomp1"
+  ]
 }
