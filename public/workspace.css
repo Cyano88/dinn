@@ -1914,7 +1914,8 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .air-dialog .sheet-actions{display:flex;align-items:stretch;gap:10px;margin-top:22px}
 .air-dialog .sheet-actions button{display:flex;align-items:center;justify-content:center;flex:1;min-height:44px;padding:10px 14px;margin:0;border-radius:14px;font-size:14px;line-height:1.25}
 .air-dialog .sheet-actions button:first-child{flex:0 0 34%;background:#edf2ee;color:#263d2e}
-.air-dialog .sheet-actions button:only-child{flex:1}
+.air-dialog .sheet-actions button:only-child,
+.air-dialog .sheet-actions button:first-child:has(+ button[hidden]:last-child){flex:1}
 .air-dialog .sheet-actions .destructive{background:#a22134;color:white}
 .show-review [role=alert]:empty{display:none}
 .show-review>p{line-height:1.5}
