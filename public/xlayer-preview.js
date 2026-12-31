@@ -20,10 +20,20 @@ function units(value){
  return BigInt(whole+fraction.padEnd(18,'0'));
 }
 
-export function launchText({stock,okb,launchFee}){
+function okbAmount(value,price){
+ const amount=value+' OKB';
+ if(units(value)===null||!Number.isFinite(price)||price<=0)return amount;
+ const usd=Number(value)*price;
+ if(!Number.isFinite(usd))return amount;
+ if(usd===0)return amount+' ($0.00)';
+ if(usd<0.01)return amount+' (under $0.01)';
+ return amount+' (about '+usd.toLocaleString('en-US',{style:'currency',currency:'USD'})+')';
+}
+
+export function launchText({stock,okb,launchFee,okbUsd}){
  const balance=units(okb),fee=units(launchFee);
  const short=balance!==null&&fee!==null&&balance<=fee;
- return '**X Layer · Preview only**\n\nChannel token paired with '+stock+' on Size.fun.\nLaunch fee: '+launchFee+' OKB plus gas.\nWallet: '+(okb===null?'Balance unavailable':okb+' OKB')+(short?'\nInsufficient OKB for the launch fee and gas.':'')+
+ return '**X Layer · Preview only**\n\nChannel token paired with '+stock+' on Size.fun.\nLaunch fee: '+okbAmount(launchFee,okbUsd)+' plus gas.\nWallet: '+(okb===null?'Balance unavailable':okbAmount(okb,okbUsd))+(short?'\nInsufficient OKB for the launch fee and gas.':'')+
  '\n\nNet creator fees · 50% for you · 50% for eligible viewers\n\nLaunching on X Layer is not available yet.';
 }
 

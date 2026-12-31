@@ -40,6 +40,7 @@ const call=(address,functionName,...args)=>({address,abi,functionName,args});
 const rpc=createPublicClient({transport:http('https://rpc.xlayer.tech',{timeout:6500,retryCount:0})});
 export async function snapshot(address,client=rpc,walletOnly=false){
  if(!isAddress(address)||address===zeroAddress||await client.getChainId()!==196)throw Error('Invalid X Layer context');
+ const okbPrice=!walletOnly&&client===rpc?recentAssetUsd(196,walletAssets[196][0].address).catch(()=>null):null;
  const results=await client.multicall({
   multicallAddress,batchSize:0,allowFailure:true,contracts:[
    call(multicallAddress,'getEthBalance',address),...(walletOnly?[]:[call(factory,'launchFee'),call(factory,'launchEnabled'),
@@ -57,7 +58,7 @@ export async function snapshot(address,client=rpc,walletOnly=false){
  });
  if(!walletOnly&&client===rpc)await Promise.all(assets.filter(a=>a.symbol!=='USDC'&&Number(a.balance)>0).map(async a=>{a.priceUsd=await recentAssetUsd(196,a.address);}));
  const ready=!walletOnly&&enabled.result===true&&destination.result===locker&&bps.result===3000n&&typeof fee.result==='bigint';
- return {chainId:196,address,okb:balance.result===undefined?null:formatUnits(balance.result,18),
+ return {chainId:196,address,okbUsd:await okbPrice,okb:balance.result===undefined?null:formatUnits(balance.result,18),
   launchFee:ready?formatUnits(fee.result,18):null,assets};
 }
 
@@ -126,7 +127,7 @@ export function makePreview(read=snapshot,now=Date.now){
    const stock=result.assets.find(x=>x.address===pair.address);
    if(!stock||stock.balance===null||result.launchFee===null)
     return fail(503,'X Layer launch terms are unavailable. Try again later.');
-   return {status:200,body:{chainId:196,previewOnly:true,stock:stock.symbol,okb:result.okb,launchFee:result.launchFee}};
+   return {status:200,body:{chainId:196,previewOnly:true,stock:stock.symbol,...(Number.isFinite(result.okbUsd)&&result.okbUsd>0?{okbUsd:result.okbUsd}:{}),okb:result.okb,launchFee:result.launchFee}};
   }catch{
    if(cache.get(owner)?.pending===pending)cache.delete(owner);
    return fail(503,'X Layer is unavailable. Try again later.');

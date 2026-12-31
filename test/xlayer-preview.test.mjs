@@ -118,3 +118,14 @@ test('X Layer wallet retries failed reads, isolates accounts and survives missin
  assert.equal((await balances({account:other})).account,other);
  assert.equal(calls,3);
 });
+
+test('X Layer shows estimated USD where priced and still checks exact OKB amounts',async()=>{
+ const preview=makePreview(async a=>({...await snapshot(a,mock()),okbUsd:87.25}));
+ const {body}=await preview('a',data,ctx);
+ const text=launchText(body);
+ assert.ok(text.includes('0.01 OKB (about $0.87) plus gas'));
+ assert.ok(text.includes('0 OKB ($0.00)'));
+ assert.ok(launchText({...body,okb:'0.00001'}).includes('under $0.01'));
+ assert.match(launchText({...body,okb:'0.01'}),/Insufficient OKB/);
+ for(const okbUsd of [null,undefined,0,-1,Infinity])assert.ok(!launchText({...body,okbUsd}).includes('$'));
+});
