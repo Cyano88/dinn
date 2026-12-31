@@ -1159,3 +1159,13 @@ html[data-pointer] #studio :is(select,input:not([type=checkbox],[type=radio]),te
 #sceneControls #sceneMic[data-level="3"]::before{transform:scaleY(.68)}
 #sceneControls #sceneMic[data-level="4"]::before{transform:scaleY(.85)}
 @media(prefers-reduced-motion:reduce){#sceneControls #sceneMic[data-level]::before{transition:none;transform:none}}
+
+.audience .roomFoot:has(.stream-end a){justify-content:center;min-height:calc(100dvh - 104px)}
+#roomInfo.stream-end:has(a){display:flex;align-items:center;flex-direction:column;text-align:center;gap:7px;padding:26px 12px;margin:0 auto;color:#59665d;font-size:14px}
+#roomInfo.stream-end strong{color:#1c2b22;font-size:clamp(23px,3vw,31px);line-height:1.25;letter-spacing:-.04em;font-weight:750}
+#roomInfo.stream-end a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;margin-top:14px;border-radius:24px;background:#1c372b;color:white;text-decoration:none;font-weight:600}
+#roomInfo.stream-end a:hover{background:#27523e}
+#roomInfo.stream-end a:focus-visible{outline:2px solid #357454;outline-offset:4px}
+#roomInfo.stream-end:has(a)::before{content:"";height:38px;width:48px;margin-bottom:10px;background:linear-gradient(#88b89b 0 0) center/5px 100%,linear-gradient(#38775a 0 0) 23% center/5px 68%,linear-gradient(#38775a 0 0) 77% center/5px 68%,linear-gradient(#1c372b 0 0) left center/5px 32%,linear-gradient(#1c372b 0 0) right center/5px 32%;background-repeat:no-repeat}
+@media(prefers-reduced-motion:no-preference){#roomInfo.stream-end:has(a)::before{animation:signoff .48s ease-out}}
+@keyframes signoff{from{transform:scaleY(.3)}60%{transform:scaleY(1.1)}}

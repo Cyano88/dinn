@@ -39,7 +39,8 @@ test('one shared snapshot across wallet and preview, rechecking owner and channe
  const [,r]=await Promise.all([preview('a',{address},ctx),preview('a',data,ctx)]);
  assert.equal(calls,1);
  assert.deepEqual(r.body,{chainId:196,previewOnly:true,stock:'wGOOGLx',okb:'0',launchFee:'0.01'});
- assert.match(launchText(r.body),/10% Dinn/);
+ assert.match(launchText(r.body),/Net creator fees · 50% for you · 50% for eligible viewers/);
+ assert.doesNotMatch(launchText(r.body),/10% Dinn|30% Size/);
  assert.equal((await preview('a',data,{...ctx,wallet:async()=>null})).status,403);
  for(const fields of [{id:'different'},{launch_pending:true},{token:address},{viewer_vault:address},{pair:'AMDc'}]){
   assert.equal((await preview('a',data,{...ctx,channel:async()=>({...await channel(),...fields})})).status,409);

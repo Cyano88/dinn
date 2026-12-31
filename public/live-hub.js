@@ -831,6 +831,20 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
   const existing=keyPattern.test(target)&&takeGuestWatch(root,target);
   frame=existing||el('iframe','stream-frame');
   const current=frame,account=getOwner();
+  current.finishLive=()=>{
+   if(current!==frame||run!==version)return;
+   collapse();
+   if(target==='studio')return navigate('mine');
+   onlyFollowing=mineOpen=feesOpen=false;
+   for(const item of [following,mine,fees])item.setAttribute('aria-pressed','false');
+   discover.setAttribute('aria-pressed','true');
+   program.filter.value='';search.value='';pageIndex=0;
+   navigate(null);
+  };
+  current.liveEnded=()=>{
+   if(current!==frame||run!==version)return;
+   collapse();expand.remove();
+  };
   if(keyPattern.test(target)){
    const url=new URL(location.href),id=mention?.target===target?mention.id:url.hash==='#'+target?url.searchParams.get('mention'):null;
    if(keyPattern.test(id||''))current.mentionId=id;

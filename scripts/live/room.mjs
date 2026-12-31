@@ -49,15 +49,41 @@ function player(){
   frame.style.marginBottom=scale<1?(300*(scale-1))+'px':'';
  }
 }
-let directoryTimer;
+let directoryTimer,finished=false;
+function finishScreen(){
+ finished=true;
+ clearTimeout(directoryTimer);
+ const status=$('roomInfo');
+ const title=document.createElement('strong'),caption=document.createElement('span'),link=document.createElement('a');
+ title.textContent=host?'That’s a wrap!':'Thanks for watching!';
+ caption.textContent=host?'Your stream has ended.':'This stream has ended.';
+ link.textContent=host?'My channel':'Explore streams';
+ link.href=host?'/?live=mine':'/?live=discover';
+ link.target='_top';
+ link.onclick=event=>{
+  if(!window.frameElement?.finishLive)return;
+  event.preventDefault();window.frameElement.finishLive();
+ };
+ status.classList.add('stream-end');
+ status.replaceChildren(title,caption,link);
+ if(!host){
+  $('nextRoom').hidden=true;
+  $('expandWatch').hidden=true;
+  document.body.classList.remove('chat-expanded');
+  window.frameElement?.liveEnded?.();
+  const page=window.frameElement?.openChatSignIn?parent.document:document;
+  if(page.fullscreenElement)void page.exitFullscreen().catch(()=>{});
+  window.scrollTo(0,0);
+ }
+}
 async function alternatives(id){
  clearTimeout(directoryTimer);
- if(!hosted||host||id!==key||document.hidden)return;
+ if(finished||!hosted||host||id!==key||document.hidden)return;
  const next=$('nextRoom');
  try{
   const res=await fetch('/live/directory',{cache:'no-store',signal:AbortSignal.timeout(5000)});
   const rooms=res.ok?(await res.json()).rooms:[];
-  if(id!==key)return;
+  if(id!==key||finished)return;
   const here=rooms.findIndex(r=>r.link==='/live/watch/#'+id);
   const other=rooms[(here+1)%rooms.length];
   next.hidden=true;
@@ -65,7 +91,7 @@ async function alternatives(id){
    next.href=other.link;next.hidden=false;next.setAttribute('aria-label','Next stream: '+other.title);
   }
  }catch{if(id===key)next.hidden=true}
- if(id===key&&!document.hidden)directoryTimer=setTimeout(()=>alternatives(id),30000);
+ if(!finished&&id===key&&!document.hidden)directoryTimer=setTimeout(()=>alternatives(id),30000);
 }
 if(!host){
  const heart=$('heart'),toggle=$('summaryToggle'),drawer=$('expandChat');
@@ -175,7 +201,8 @@ function ended(message){
  connected();
  source?.close();source=null;chat.reset();
  $('pollRoom').hidden=true;
- $('roomInfo').textContent=typeof message==='string'?message:'This stream has ended on Dinn.';
+ if(typeof message==='string')$('roomInfo').textContent=message;
+ else finishScreen();
  if(host){
   recipients.clear();$('liveRecipients').hidden=true;giftLink();
   delete $('studio').dataset.resuming;
@@ -479,7 +506,9 @@ function subscribe(id,retries=0){
  support?.reset();
  stock='';viewers=[];picked.clear();lastExample=null;
  key=id;source?.close();
+ finished=false;$('roomInfo').classList.remove('stream-end');
  if(!host){
+  $('expandWatch').hidden=!hosted||(!window.frameElement?.openChatSignIn&&window.parent!==window)||!document.fullscreenEnabled;
   $('joinNote').textContent='';$('nextRoom').hidden=true;$('unread').hidden=true;$('example').hidden=true;
   const preview=$('mobileWatch');preview.hidden=true;preview.querySelector('img').onload=null;preview.querySelector('img').removeAttribute('src');
   void alternatives(id);
@@ -639,7 +668,7 @@ if(host){
  }
  $('settings').addEventListener('resume-broadcast',e=>{if(!source){$('studio').dataset.resuming='true';open(e.detail)}});
  const saved=!hosted&&sessionStorage.getItem('activeRoom');
- if(saved){try{open(JSON.parse(saved))}catch{ended()}}
+ if(saved){try{open(JSON.parse(saved))}catch{ended('Could not restore your stream.')}}
  $('settings').addEventListener('room-start',async()=>{
   let data=Object.fromEntries(new FormData($('settings')));
   if(!data.showId&&data.pilot?.trim()){data.showName=data.title;data.title=data.pilot.trim()}
@@ -705,7 +734,7 @@ if(host){
  };
  spin($('pick0'),[$('pick1')]);spin($('pick1'),[$('pick0')]);
  spin($('join'),[$('participate')]);spin($('participate'),[$('join')]);
- window.addEventListener('hashchange',()=>{ended();window.scrollTo(0,0);seat=null;$('chatTab').click();subscribe(location.hash.slice(1))});
+ window.addEventListener('hashchange',()=>{ended('');window.scrollTo(0,0);seat=null;$('chatTab').click();subscribe(location.hash.slice(1))});
  subscribe(location.hash.slice(1));
 }
 

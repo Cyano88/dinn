@@ -24,6 +24,6 @@ export function launchText({stock,okb,launchFee}){
  const balance=units(okb),fee=units(launchFee);
  const short=balance!==null&&fee!==null&&balance<=fee;
  return '**X Layer · Preview only**\n\nChannel token paired with '+stock+' on Size.fun.\nLaunch fee: '+launchFee+' OKB plus gas.\nWallet: '+(okb===null?'Balance unavailable':okb+' OKB')+(short?'\nInsufficient OKB for the launch fee and gas.':'')+
- '\n\nProposed trading fee split\n30% creator · 30% community gifts\n10% Dinn · 30% Size.fun\n\nLaunching on X Layer is not available yet.';
+ '\n\nNet creator fees · 50% for you · 50% for eligible viewers\n\nLaunching on X Layer is not available yet.';
 }
 
