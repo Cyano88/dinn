@@ -47,7 +47,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
    return json({ok:true});
   }
   if(path==='/')return r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:100%;border:0}</style><iframe src="/live/?dashboard=1#studio"></iframe><script>document.querySelector("iframe").researchStock=s=>window.chosen=s;document.querySelector("iframe").channelLaunch=c=>window.launch=c.id</script>'});
-  if(path.startsWith('/brand/stocks/')||path.startsWith('/fonts/'))return r.fulfill({path:'public'+path});
+  if(path.startsWith('/brand/stocks/')||path.startsWith('/brand/wallet/')||path.startsWith('/fonts/'))return r.fulfill({path:'public'+path});
   if(path.endsWith('/shows')&&mode==='interrupted')return json({shows:[],interrupted:{resumeKey:'d'.repeat(36),eventId:'event',showId:'weekly',title:'Meet the team',category:3,listed:true,channel:'studio_test',until:Date.now()+60000}});
   if(path.endsWith('/rooms/start')&&mode==='interrupted'){
    assert.equal(r.request().postDataJSON().resumeKey,'d'.repeat(36));
@@ -57,12 +57,13 @@ const fs=require('fs'),assert=require('node:assert/strict');
   if(path.endsWith('/status')&&mode==='unlinked')return json({configured:true,roomStatus:false,login:null,status:'unverified'});
   if(path.endsWith('/status'))return json({configured:true,roomStatus:true,login:'studio_test',status:'live'});
   if(path.endsWith('/pairs')){
+   if(u.searchParams.get('chain')==='196')return json({options:u.searchParams.get('category')==='6'?[{symbol:'AAPLc',ticker:'wAAPLx',address:'0x'+'9'.repeat(40)}]:[]});
    const symbols=u.searchParams.get('category')==='6'?['NFLXc','AMZNc']:['NVDAc','GOOGLc','MSFTc'];
    return json({options:symbols.map((symbol,i)=>({symbol,address:'0x'+String(i+1).repeat(40)}))});
   }
   if(path.endsWith('/channel')){
    if(r.request().method()==='POST'){channel=r.request().postDataJSON();Object.assign(channel,{id:'studio-test',pair:'NVDAc',pair_address:channel.pairAddress})}
-   return json({channel});
+   return json({channel,xPreview:true});
   }
   if(path.endsWith('/rewards')&&mode==='reward-error')return r.fulfill({status:503});
   if(path.endsWith('/rewards'))return json({symbol:'NVDAc',walletDue:'0.052',viewerDue:'0.02',available:'0.012',reserved:'0.02',block:'123'});
@@ -124,6 +125,14 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await f.click('.channelExtras summary');
  await f.selectOption('.channelEdit select','6');
  await f.getByText('Netflix · NFLXc',{exact:true}).waitFor();
+ await f.locator('[data-chain="196"]').click();
+ await f.getByText('Apple · wAAPLx',{exact:true}).waitFor();
+ await f.getByRole('button',{name:'Choose Apple'}).click();
+ await f.waitForFunction(()=>[...document.querySelectorAll('.stockNetworks img')].filter(i=>i.naturalWidth>0).length===2);
+ await shot('apple-preview');
+ await f.selectOption('.channelEdit select','0');
+ await f.getByText(/No verified X Layer/).waitFor();
+ await f.locator('[data-chain="8453"]').click();
  await f.selectOption('.channelEdit select','3');
  await f.getByText('NVIDIA · NVDAc',{exact:true}).waitFor();
  await f.fill('.channelBio input','AI projects with Gemini');

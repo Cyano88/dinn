@@ -401,3 +401,26 @@ test('channel gifts are bound to the live host, verified stock and currently lin
  onRead=()=>{};time+=600001;await assert.rejects(plan('host',[keys[0]]));
  a.disconnect();host.disconnect();
 });
+
+test('creator can save X Layer before picking a stock, rejecting network mismatches and unsupported categories',async()=>{
+ const db=new PGlite();
+ try{
+  const store=showStore(async()=>({query:(q,args)=>args?db.query(q,args):db.exec(q)}));
+  const address='0x943bf64d566c32a2bcd41ac92fb63c111cc9de8f';
+  const call=harness({DINN_XLAYER_PREVIEW:'1'},'dinnlabs.com',false,{store,verify:async()=> 'owner',
+   suggestX:async cat=>cat===6?[{address,symbol:'AAPLc',ticker:'wAAPLx'}]:[],suggestPairs:async()=>[]});
+  const {cookie}=await call('/live/access',{token:'operator',body:{}});
+  const save=body=>call('/live/studio/channel',{cookie,body:{category:6,name:'Show',pairChain:196,...body}});
+  assert.equal((await save({})).status,200);
+  assert.equal((await store.channel('owner')).pairChain,196);
+  assert.equal((await save({pairChain:1})).status,400);
+  assert.equal((await save({pairChain:8453,pairAddress:address})).status,409);
+  assert.equal((await save({category:0,pairAddress:address})).status,409);
+  const result=JSON.parse((await save({pairAddress:address})).body);
+  assert.equal(result.channel.pairTicker,'wAAPLx');
+  assert.equal(result.channel.pairChain,196);
+  assert.equal((await store.channel('owner')).pair_address,address);
+  assert.equal((await save({pairChain:8453,pairAddress:null})).status,200);
+  assert.equal((await store.channel('owner')).pairChain,8453);
+ }finally{await db.close()}
+});

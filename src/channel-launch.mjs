@@ -46,7 +46,7 @@ export function channelLaunchService({store,wallet,env,client,setup,reserve=rese
  }
  async function prepare(owner,data,preview){
   const channel=await store.channel(owner);
-  if(!channel||channel.id!==data.channelId||!channel.pair_address||channel.token)fail(changed);
+  if(!channel||channel.id!==data.channelId||!channel.pair_address||channel.token||xStock(channel.pair_address))fail(changed);
   if(channel.launch_pending)fail(busy);
   if(data.quoteKind!=='stock'||data.quoteAddress?.toLowerCase()!==channel.pair_address||
      data.ticker+'c'!==channel.pair)fail(changed);
@@ -136,3 +136,5 @@ export function channelLaunchService({store,wallet,env,client,setup,reserve=rese
  }
  return {prepare,issue,recover};
 }
+
+import {xStock} from './xlayer-pairs.mjs';

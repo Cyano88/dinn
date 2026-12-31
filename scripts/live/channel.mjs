@@ -148,10 +148,26 @@ export function mountChannel(root,prepare){
  const stockHeading=node('div','stockHeading');
  stockHeading.append(node('h3','','Channel stock'),node('span','','Optional'));
  const stockHelp=node('p','stockHelp','You can pick a stock later.');
+ const networkRow=node('div','networkRow'),networks=node('div','stockNetworks');
+ networkRow.append(node('span','','Launch network'),networks);
+ networks.setAttribute('role','group');networks.setAttribute('aria-label','Launch network');
+ let chain=8453;
+ for(const [id,title] of [[8453,'Base'],[196,'X Layer']]){
+  const tab=button(title,()=>{
+   if(id===chain)return;
+   chain=id;note.textContent='';void recommend();
+  });
+  const icon=new Image(18,18);icon.alt='';
+  icon.src=id===196?'/brand/wallet/xlayer.png':'/brand/wallet/base.svg';
+  tab.prepend(icon);
+  if(id===196)tab.append(node('small','','Preview'));
+  tab.dataset.chain=String(id);networks.append(tab);
+ }
+ networkRow.hidden=true;
  stockSection.append(stockHeading,stockHelp,panel);
  const extras=node('details','channelExtras');
  extras.append(node('summary','','About and stock pair (optional)'),bio,stockSection);
- editor.append(label,focus,extras,controls);
+ editor.append(label,focus,networkRow,extras,controls);
  const topics=button('',()=>{
   const open=topics.getAttribute('aria-expanded')!=='true';
   topics.setAttribute('aria-expanded',String(open));
@@ -205,6 +221,10 @@ export function mountChannel(root,prepare){
    if(choices.length)panel.append(button('Change stock',()=>{selected=null;expanded=true;renderOptions()}));
    return;
   }
+  if(!choices.length&&chain===196){
+   panel.replaceChildren(node('span','','No verified X Layer pair for this category right now. You can still stream.'),button('Retry',recommend));
+   return;
+  }
   if(!choices.length){
    panel.replaceChildren(node('span','','Stock suggestions unavailable. You can still stream.'),button('Retry',recommend));
    return;
@@ -213,7 +233,7 @@ export function mountChannel(root,prepare){
   const item=choices.find(p=>p.address===selected)||preferred||choices[0];
   const info=node('div','pairInfo'),actions=node('div','pairActions');
   info.append(node('span','',selected?'Selected':'Suggested'),
-   node('strong','',pairName(item)+' · '+item.symbol),
+   node('strong','',pairName(item)+' · '+(item.ticker||item.symbol)),
    node('span','',reasons[category.value]?.[item.symbol]||descriptions[item.symbol]?.[1]||'Matches your channel specialty'));
   const pick=button(selected?'Remove':'Choose',()=>{
    selected=selected?null:item.address;expanded=false;renderOptions();
@@ -228,7 +248,7 @@ export function mountChannel(root,prepare){
   if(expanded){
    const list=node('div','otherPairs');
    for(const other of choices.filter(p=>p!==item)){
-    const choose=button(pairName(other)+' · '+other.symbol,()=>{selected=other.address;expanded=false;renderOptions()});
+    const choose=button(pairName(other)+' · '+(other.ticker||other.symbol),()=>{selected=other.address;expanded=false;renderOptions()});
     choose.prepend(stockMark(other.symbol));list.append(choose);
    }
    panel.append(list);
@@ -237,7 +257,9 @@ export function mountChannel(root,prepare){
  async function recommend(){
   const id=++generation;
   choices=[];expanded=false;stockHeading.querySelector('button')?.remove();
-  selected=Number(category.value)===channel?.category?channel.pair_address:null;
+  for(const tab of networks.children)tab.setAttribute('aria-pressed',String(Number(tab.dataset.chain)===chain));
+  stockHelp.textContent=chain===196?'Choose a stock to preview your launch.':'You can pick a stock later.';
+  selected=Number(category.value)===channel?.category&&chain===(channel?.pairChain||8453)?channel.pair_address:null;
   panel.hidden=!!(channel?.token||channel?.vault_started);
   if(channel?.vault_started&&!channel.token){stockHeading.lastChild.textContent='Locked';stockHelp.textContent='Your community vault uses '+channel.pair+'. Continue your launch in Dinn Chat.';return}
   if(panel.hidden){stockHeading.lastChild.textContent='Locked';stockHelp.textContent='Your token is paired with '+channel.pair+'. This can’t change after launch.';return}
@@ -245,7 +267,7 @@ export function mountChannel(root,prepare){
   placeholder.setAttribute('aria-label','Checking stock pairs');
   panel.replaceChildren(placeholder);
   try{
-   const {options}=await request('pairs?category='+category.value);
+   const {options}=await request('pairs?category='+category.value+(chain===196?'&chain=196':''));
    if(id!==generation||editor.hidden)return;
    choices=options;renderOptions();
   }catch{
@@ -278,7 +300,7 @@ export function mountChannel(root,prepare){
   meta.append(node('span','channelGenre',shows[channel.category].category));
   identity.append(title,meta);
   if(channel.pair){
-   const saved=node('span','savedPair',channel.pair);
+   const saved=node('span','savedPair',channel.pairTicker||channel.pair);
    saved.prepend(stockMark(channel.pair));saved.title='Channel stock pair';meta.append(saved);
   }
   if(channel.token)meta.append(node('span','','Channel token · '+channel.token.slice(0,6)+'…'+channel.token.slice(-4)));
@@ -286,6 +308,7 @@ export function mountChannel(root,prepare){
    change.hidden=true;
    editor.hidden=false;feed.hidden=true;top.replaceChildren(node('h2','','Edit channel'));
    name.value=channel.name;category.value=String(channel.category);about.value=channel.description||'';
+   chain=channel.pairChain||8453;
    category.disabled=!!(channel.token||channel.vault_started);
    note.textContent='';
    extras.open=true;void recommend();name.focus();
@@ -299,7 +322,7 @@ export function mountChannel(root,prepare){
   const frame=window.frameElement;
   if(!channel.token&&channel.pair_address&&frame?.channelLaunch){
    const pending=!!channel.launch_pending;
-   const launch=button(pending?'Check launch':channel.reserveReady?'Launch channel token':'Plan channel token',async()=>{
+   const launch=button(pending?'Check launch':channel.pairChain===196?'Preview X Layer':channel.reserveReady?'Launch channel token':'Plan channel token',async()=>{
     if(launch.disabled)return;
     launch.disabled=true;change.disabled=true;
     launch.setAttribute('aria-busy','true');
@@ -428,7 +451,7 @@ export function mountChannel(root,prepare){
   e.preventDefault();
   if(!name.value.trim()){name.focus();return}
   submit.disabled=cancel.disabled=true;submit.setAttribute('aria-busy','true');note.textContent='';
-  const payload={name:name.value.trim(),category:Number(category.value),description:about.value.trim(),pairAddress:selected};
+  const payload={name:name.value.trim(),category:Number(category.value),description:about.value.trim(),pairAddress:selected,...(!networkRow.hidden?{pairChain:chain}:{})};
   editor.inert=true;
   try{
    ({channel}=await request('channel',payload));
@@ -443,7 +466,11 @@ export function mountChannel(root,prepare){
  async function load(){
   editor.hidden=true;root.setAttribute('aria-busy','true');top.replaceChildren(node('div','channelSkeleton'));
   try{
-   ({channel}=await request('channel'));display();
+   const result=await request('channel');
+   channel=result.channel;
+   chain=channel?.pairChain||8453;
+   networkRow.hidden=!result.xPreview||!!(channel?.token||channel?.vault_started);
+   display();
    if(channel)void refresh();
   }catch{top.replaceChildren(node('span','','Channel unavailable.'),button('Retry',load))}finally{root.removeAttribute('aria-busy')}
  }

@@ -4,6 +4,7 @@ import {liveFunding} from './live-funding.mjs';
 import {channelGifts} from './live-channel-gifts.mjs';
 import {pairService} from './live-pairs.mjs';
 import {imageCsp} from './live-images.mjs';
+import {xStock,xSuggestions} from './xlayer-pairs.mjs';
 import {pairs,topicsService} from './live-topics.mjs';
 import {calendarRoute} from './live-pages.mjs';
 import {readFile} from 'node:fs/promises';
@@ -20,12 +21,13 @@ async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
 }
-export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,verify=studioCreatorId,verifyViewer=verifySession,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
+export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,suggestX,verify=studioCreatorId,verifyViewer=verifySession,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
  funding??=liveFunding({env,now,verifyCreator:async owner=>(await import('./community.mjs')).channelOwnerWallet(owner)});
  const configured=new URL(env.DINN_PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://dinnlabs.com');
  if(configured.protocol!=='https:'||configured.username||configured.password)throw Error('LIVE requires an HTTPS public URL.');
  const site=configured.origin;
  const topics=topicsService(undefined,undefined,Date.now,undefined,scanner);
+ const xPairs=suggestX??xSuggestions(env);
  const suggestions=suggestPairs??pairService(topics.markets,{env,now});
  const sessions=new Map();
  const twitch=twitchApi({env,request,now,site,base:'/live',links:()=>shows()});
@@ -131,7 +133,9 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
    const raw=new URL(req.url,site).searchParams.get('category');
    if(!raw||!/^(?:0|[1-9]\d?)$/.test(raw)||!pairs[Number(raw)])return reject(400);
    try{
-    const options=await suggestions(Number(raw));
+    const chain=new URL(req.url,site).searchParams.get('chain')??'8453';
+    if(chain!=='8453'&&(chain!=='196'||env.DINN_XLAYER_PREVIEW!=='1'))return reject(400);
+    const options=await (chain==='196'?xPairs:suggestions)(Number(raw));
     res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
     return res.end(JSON.stringify({options}));
    }catch{return reject(503)}
@@ -159,13 +163,18 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
      let input;
      try{input=JSON.parse(body)}catch{return reject(400)}
      const name=typeof input?.name==='string'?input.name.trim():'';
-     if(!name||name.length>42||/[\x00-\x1f]/.test(name)||!Number.isInteger(input.category)||!pairs[input.category]||Object.keys(input).some(k=>!['name','category','description','pairAddress'].includes(k)))return reject(400);
+     if(!name||name.length>42||/[\x00-\x1f]/.test(name)||!Number.isInteger(input.category)||!pairs[input.category]||Object.keys(input).some(k=>!['name','category','description','pairAddress','pairChain'].includes(k)))return reject(400);
      const previous=await db.channel(owner);
+     if(input.pairChain!==undefined&&![196,8453].includes(input.pairChain))return reject(400);
      const description=input.description===undefined?previous?.description||'':input.description;
      if(typeof description!=='string'||description.length>160||/[\x00-\x1f\x7f]/.test(description))return reject(400);
      settings={name,category:input.category,description:description.trim()};
      const selected=input.pairAddress===undefined?previous?.pair_address??null:input.pairAddress;
      if(selected!==null&&(typeof selected!=='string'||!/^0x[a-f0-9]{40}$/.test(selected)))return reject(400);
+     const onX=!!xStock(selected);
+     settings.pairChain=input.pairChain??previous?.pairChain??8453;
+     if(selected&&settings.pairChain!==(onX?196:8453))return reject(409);
+     if(settings.pairChain===196&&env.DINN_XLAYER_PREVIEW!=='1')return reject(409);
      if(previous?.token){
       if(previous.category!==settings.category||selected!==previous.pair_address)return reject(409);
       settings.pair=previous.pair;settings.pair_address=previous.pair_address;
@@ -173,7 +182,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
       // Preserve a preference when only editing metadata. Never treat it as launch authorization.
       settings.pair=previous.pair;settings.pair_address=previous.pair_address;
      }else if(selected){
-      const option=(await suggestions(input.category)).find(p=>p.address===selected);
+      const option=(await (onX?xPairs:suggestions)(input.category)).find(p=>p.address===selected);
       if(!option)return reject(409);
       settings.pair=option.symbol;settings.pair_address=option.address;
      }
@@ -181,11 +190,14 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
     let channel=await db.channel(owner,settings);
     if(post&&channel)channel=await db.channel(owner);
     if(settings&&!channel)return reject(409);
-    if(channel?.pair_address&&!channel.token&&local==='/studio/channel'){
+    if(channel&&xStock(channel.pair_address)){
+     channel.pairChain=196;
+     channel.pairTicker=xStock(channel.pair_address).ticker;
+    }else if(channel?.pair_address&&!channel.token&&local==='/studio/channel'){
      const {approvedReserve}=await import('./channel-reserve.mjs');
      channel.reserveReady=!!approvedReserve(channel.id,channel.pair_address)||env.DINN_CHANNEL_VAULTS==='1'||!!(env.PILOT_INIT_HASH&&channel.id===env.PILOT_CHANNEL_ID);
     }
-    const result=local==='/studio/channel'?{channel}:channel?await topics(channel.category):{markets:[],stories:[]};
+    const result=local==='/studio/channel'?{channel,xPreview:env.DINN_XLAYER_PREVIEW==='1'}:channel?await topics(channel.category):{markets:[],stories:[]};
     res.writeHead(200,{'Content-Type':'application/json'});
     return res.end(JSON.stringify(result));
    }catch{return reject(503)}

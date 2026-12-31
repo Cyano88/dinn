@@ -194,7 +194,8 @@ async function launchFromStudio(channel,recover=false,baseChosen=false){
  const owner=user,run=epoch;
  if(!owner||!channel?.id||!channel.pair||!channel.pair_address)throw Error('Reopen Creator Studio to check your channel.');
  if(controller||setupBusy||launchBusy||chatApprovalBusy||chatPendingApproval||xlayerBusy)throw Error('Finish your current review in Dinn Chat first.');
- if(xlayerEnabled&&!recover&&!baseChosen&&!channel.viewer_vault&&!channel.launch_pending)return chooseLaunchNetwork(channel);
+ if(channel.pairChain===196&&!recover)return previewXlayer('Preview X Layer',channel.id);
+ if(!channel.pairChain&&xlayerEnabled&&!recover&&!baseChosen&&!channel.viewer_vault&&!channel.launch_pending&&['AAPLc','TSLAc'].includes(channel.pair))return chooseLaunchNetwork(channel);
  setupBusy=true;
  try{
   const storage=accountRecords.scope();

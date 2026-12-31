@@ -17,6 +17,7 @@ export const showSchema=introSchema+`
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS pair text;
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS pair_address text;
+ ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS pair_chain integer CHECK (pair_chain IN (8453,196));
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS launch_review jsonb;
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS launch_hash text;
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS viewer_vault text;
@@ -80,16 +81,17 @@ export function showStore(database,now=Date.now,attachRewards){
   },
   async channel(owner,settings){
    const sql=await db();
-   if(!settings)return (await sql.query('SELECT id,name,category,token,description,pair,pair_address,launch_pending,viewer_vault,launch_hash, EXISTS(SELECT 1 FROM dinn_vault_deployments WHERE channel=dinn_live_channels.id) AS vault_started FROM dinn_live_channels WHERE owner=$1',[owner])).rows[0]??null;
-   return (await sql.query(`INSERT INTO dinn_live_channels(owner,id,name,category,description,pair,pair_address)
-    VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(owner) DO UPDATE SET
+   if(!settings)return (await sql.query('SELECT id,name,category,token,description,pair,pair_address,pair_chain AS "pairChain",launch_pending,viewer_vault,launch_hash, EXISTS(SELECT 1 FROM dinn_vault_deployments WHERE channel=dinn_live_channels.id) AS vault_started FROM dinn_live_channels WHERE owner=$1',[owner])).rows[0]??null;
+   return (await sql.query(`INSERT INTO dinn_live_channels(owner,id,name,category,description,pair,pair_address,pair_chain)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(owner) DO UPDATE SET
     name=excluded.name,description=excluded.description,category=excluded.category,
-    pair=excluded.pair,pair_address=excluded.pair_address,launch_review=NULL
+    pair=excluded.pair,pair_address=excluded.pair_address,pair_chain=excluded.pair_chain,launch_review=NULL
     WHERE NOT dinn_live_channels.launch_pending AND ((dinn_live_channels.token IS NULL AND NOT EXISTS (SELECT 1 FROM dinn_vault_deployments WHERE channel=dinn_live_channels.id)) OR (dinn_live_channels.category=excluded.category
+     AND COALESCE(dinn_live_channels.pair_chain,8453)=COALESCE(excluded.pair_chain,8453)
      AND dinn_live_channels.pair IS NOT DISTINCT FROM excluded.pair
      AND dinn_live_channels.pair_address IS NOT DISTINCT FROM excluded.pair_address))
-    RETURNING id,name,category,token,description,pair,pair_address,launch_pending,viewer_vault,launch_hash`,
-    [owner,randomUUID(),settings.name,settings.category,settings.description||'',settings.pair??null,settings.pair_address??null])).rows[0]??null;
+    RETURNING id,name,category,token,description,pair,pair_address,pair_chain AS "pairChain",launch_pending,viewer_vault,launch_hash`,
+    [owner,randomUUID(),settings.name,settings.category,settings.description||'',settings.pair??null,settings.pair_address??null,settings.pairChain??null])).rows[0]??null;
   },
   async stageLaunch(owner,id,address,review){
    const sql=await db();
