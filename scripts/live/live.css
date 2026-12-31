@@ -1331,7 +1331,7 @@ dialog>.grip-bar{display:none}
 #sceneControls #audioRecovery:not([hidden]){display:flex;align-items:center;justify-content:center;gap:10px;flex:1 0 100%;font-size:13px;color:#92351b}
 #sceneControls #audioRecovery button{min-height:44px;background:#edf3ee;color:#1c3326}
 
-#micTranscript:has(button[hidden]):has(small:empty){display:none}
+#micTranscript:has(#autoMic[hidden]):has(#transcribeMic[hidden]):has(#transcriptStatus:empty){display:none}
 #micTranscript{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;flex:1 0 100%}
 #micTranscript small{color:inherit;font-size:12px}
 #micTranscript button{min-height:40px;border-radius:10px;padding:0 12px}

@@ -18,7 +18,7 @@ async function deviceIntro(channel,value){
 ﻿import {intermission} from './intermission.mjs';
 
 import {offlineSpeech} from './offline-speech.mjs';
-import {liveTranscript} from './transcript.mjs';
+import {liveTranscript,studioMic} from './transcript.mjs';
 // Keep the same two recorder tracks for the entire broadcast.
 export function createScenes(form,changed,audioPreferences={micOn:true}){
  const $=id=>document.getElementById(id);
@@ -29,9 +29,11 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
  const sources={},controls=$('sceneControls');
  const transcript=liveTranscript({fallback:offlineSpeech(audio),engine:window.SpeechRecognition||window.webkitSpeechRecognition,
   button:$('transcribeMic'),label:$('transcriptStatus'),save:window.frameElement?.saveTranscript});
+ const auto=studioMic({audio,button:$('autoMic'),local:$('transcribeMic'),label:$('transcriptStatus'),startJob:window.frameElement?.startCaptions});
  function syncTranscript(){
   const track=sources.mic?.stream.getAudioTracks()[0];
-  transcript.sync(audio.state==='running'&&!hold&&audioPreferences.micOn&&track?.enabled&&!track.muted&&track.readyState==='live'?track:null);
+  const allowed=audio.state==='running'&&!hold&&audioPreferences.micOn&&track?.enabled&&!track.muted&&track.readyState==='live'?track:null;
+  transcript.sync(allowed);auto.sync(allowed);
  }
  const transcriptPanel=$('micTranscript');
  function visibility(){
@@ -396,7 +398,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
  timer.postMessage(1);
  return {stream,prepare,ready,beginTranscript(id){
    if(transcriptPanel)transcriptPanel.hidden=!id;
-   if(id)transcript.begin(id,window.frameElement?.transcriptElapsed?.(id));
+   if(id){const elapsed=window.frameElement?.transcriptElapsed?.(id);transcript.begin(id,elapsed);auto.begin(id,elapsed)}
   },get portrait(){return canvas.height>canvas.width},get layout(){return layout},get holding(){return !!hold},
   device:key=>sources[key]?.stream.getTracks()[0].getSettings().deviceId,
   beforeRecording(){
@@ -417,7 +419,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
    form.elements.title.removeEventListener('change',checkIntro);
    form.elements.showId.removeEventListener('change',checkIntro);
    form.elements.category.removeEventListener('change',checkIntro);
-   closed=true;form.removeEventListener('change',visibility);transcript.close();releaseClip(clip);releaseClip(candidate);revision++;request?.abort();timer.terminate();
+   closed=true;form.removeEventListener('change',visibility);auto.close();transcript.close();releaseClip(clip);releaseClip(candidate);revision++;request?.abort();timer.terminate();
    for(const key of Object.keys(sources))release(key);
    delete micButton.dataset.level;micButton.removeAttribute('aria-description');
    audio.onstatechange=null;resume.onclick=null;recovery.hidden=true;

@@ -105,3 +105,77 @@ export function liveTranscript({engine:Engine,fallback,button,label,save,clock=(
  return {sync,begin(id,elapsed=0){if(!closed&&!eventId&&id){eventId=id;started=clock()-elapsed;listen()}},
   close(){closed=true;stop();fallback?.close();text='';track=null;button.onclick=null;button.disabled=false;button.hidden=true;button.disabled=false;button.removeAttribute('aria-pressed');show('')}};
 }
+
+// Independent of browser speech support. The parent owns delivery jobs so
+// switching from the end screen to My channel does not interrupt processing.
+export function studioMic({audio,button,local,label,startJob,request=fetch,clock=()=>performance.now()}){
+ const noop={sync(){},begin(){},close(){}};
+ if(!button||!startJob||!audio.audioWorklet||audio.sampleRate!==48000)return noop;
+ let track,id,origin,job,source,node,filter,enabled=false,closed=false,loaded=false;
+ let buffer,used=0,start=0;
+ function flush(){
+  if(used)job.push(start,buffer.slice(0,used));
+  used=0;buffer=null;
+ }
+ function detach(){
+  if(node){node.port.onmessage=null;node.port.close();node.disconnect()}
+  source?.disconnect();filter?.disconnect();source=node=filter=null;
+  flush();
+ }
+ function capture(){
+  if(closed||!enabled||!id||node)return;
+  job??=startJob(id);
+  if(!job||!track)return;
+  try{
+   source=audio.createMediaStreamSource(new MediaStream([track]));
+   filter=audio.createBiquadFilter();filter.type='lowpass';filter.frequency.value=7200;
+   const input=node=new AudioWorkletNode(audio,'dinn-speech',{numberOfOutputs:0,channelCount:1,channelCountMode:'explicit'});
+   input.port.onmessage=({data})=>{
+    if(closed||node!==input||!track.enabled||track.muted||track.readyState!=='live')return;
+    if(!buffer){
+     start=Math.max(0,clock()-origin-250);
+     buffer=new Int16Array(16000*90);
+    }
+    for(let i=0;i<data.length;i+=3)buffer[used++]=Math.max(-32768,Math.min(32767,Math.round(data[i])));
+    if(used===buffer.length)flush();
+   };
+   source.connect(filter);filter.connect(input);
+   label.textContent='Dinn is transcribing your mic';
+  }catch{detach();label.textContent='Mic captions paused. Check your microphone.'}
+ }
+ request('/live/studio/captions',{cache:'no-store'}).then(r=>r.ok&&r.json()).then(data=>{
+  if(!closed&&data?.available){
+   button.hidden=false;
+   button.nextElementSibling.hidden=false;
+  }
+ }).catch(()=>{});
+ button.onclick=async()=>{
+  if(closed||button.disabled)return;
+  if(!enabled&&local.getAttribute('aria-pressed')==='true'){
+   label.textContent='Stop on-device transcription first.';return;
+  }
+  if(!enabled&&!loaded){
+   button.disabled=true;
+   try{await audio.audioWorklet.addModule('/live/speech-input.mjs');loaded=true}
+   catch{if(!closed)label.textContent='Could not start auto captions.';return}
+   finally{button.disabled=false}
+  }
+  if(closed)return;
+  enabled=!enabled;
+  local.disabled=enabled;
+  button.setAttribute('aria-pressed',String(enabled));
+  button.textContent=enabled?'Stop auto captions':'Auto captions';
+  if(enabled){label.textContent='Starts when live';capture()}
+  else{detach();label.textContent='Auto captions stopped.'}
+ };
+ return {
+  sync(next){if(closed||track===next)return;detach();track=next;capture()},
+  begin(episode,elapsed=0){if(closed||id||!episode)return;id=episode;origin=clock()-elapsed;capture()},
+  close(){
+   if(closed)return;
+   closed=true;detach();job?.end();track=null;
+   button.onclick=null;button.hidden=button.nextElementSibling.hidden=true;
+   button.textContent='Auto captions';button.removeAttribute('aria-pressed');local.disabled=false;
+  }
+ };
+}

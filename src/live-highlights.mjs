@@ -22,7 +22,7 @@ export function cues(raw){
  function add(stamp,value){
   const time=stamp.length===5?'00:'+stamp:stamp;
   const text=value.replace(/<[^>\n]{1,160}>/g,'').replace(/\s+/g,' ').trim();
-  assert(text&&!text.includes('[?]')&&text.length<=1200&&(!rows.length||time>=rows.at(-1).time));
+  assert(text&&!text.includes('[?]')&&!text.includes('[speech missing]')&&text.length<=1200&&(!rows.length||time>=rows.at(-1).time));
   rows.push({time,text});
  }
  assert(rows.length>=2&&rows.length<=2000&&rows.map(r=>r.text).join('').length<=64000);

@@ -153,6 +153,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  }),[false,true]);
  assert.equal(draftCount,prior);
  assert.equal(await planFrame.evaluate(frame=>frame.startRecap('one')),true);
+ await page.locator('.recap-editor .speech-confirm input').check();
+ await page.getByRole('button',{name:'Draft recap',exact:true}).click();
  await page.locator('.recap-editor .draft-note').waitFor();
  assert.equal(draftCount,prior+1);
  assert.equal(aiRecap,'');

@@ -222,7 +222,7 @@ const WS=require('ws');
   assert.equal(await page.textContent('#sceneHold'),'Start presenting');
   await page.click('#sceneHold');
   await page.evaluate(()=>media.beginTranscript('episode'));
-  assert.deepEqual(await page.evaluate(()=>transcribed),[{id:'episode',text:'studio'}]);
+  assert.deepEqual(await page.evaluate(()=>transcribed),[{id:'episode',text:'[00:00:00] [?] studio'}]);
   const dup=new WS(url,{headers:{cookie,origin:site}});
   assert.equal((await once(dup,'close'))[0],1013);
   await page.waitForTimeout(1600);
@@ -304,7 +304,7 @@ const WS=require('ws');
   const packets=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','packet=codec_type,pts_time,duration_time','-of','json',out])).packets;
   const end=type=>Math.max(...packets.filter(p=>p.codec_type===type).map(p=>Number(p.pts_time)+Number(p.duration_time||0)));
   const drift=Math.abs(end('audio')-end('video'));
-  console.log('End offset (ms)',Math.round(drift*1000));
+  console.log('End offset (ms)',Math.round(drift*1000),'audio',end('audio'),'video',end('video'));
   assert.ok(drift<0.2,'Audio/video end timestamps differ by 200 ms or more');
   // Remux without changing the encoded AAC, then decode silently in Chrome.
   const aacFile=out+'.m4a';

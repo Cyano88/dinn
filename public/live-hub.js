@@ -338,20 +338,30 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      };
      spin(save,[cancel]);root.append(dialog);dialog.showModal();
     };
-    if(!e.listed||(!e.analysisReview&&!e.replay&&!e.aiRecap&&!transcripts.get(owner,e.id)))return action;
+    const processing=transcripts.job(e.id);
+    if(!e.listed||(!processing&&!e.analysisReview&&!e.replay&&!e.aiRecap&&!transcripts.get(owner,e.id)))return action;
     const items=document.createDocumentFragment();
     const edit=el('button','episode-recap',e.aiRecap?'Edit recap':'Publish recap');
     items.append(action,edit);
+    if(processing?.done){
+     edit.disabled=true;edit.textContent='Finishing captions...';
+     processing.done.then(result=>{
+      if(run!==version||getOwner()!==owner)return;
+      edit.disabled=false;
+      edit.textContent=result?.available?(result.partial?'Review partial captions':'Review captions'):(e.aiRecap?'Edit recap':'Publish recap');
+     });
+    }
     function reviewSpeech(container,field,original){
      const label=el('label','speech-confirm'),checked=el('input','');
      checked.type='checkbox';
-     const flagged=original.includes('[?]');
+     const flagged=original.includes('[?]')||original.includes('[speech missing]');
      label.append(checked,flagged?' I checked the marked lines against the replay.':' I checked the transcript against the replay.');
-     if(flagged)container.append(el('small','speech-help','[?] means the words may be wrong. Correct or remove unclear lines.'));
+     if(flagged)container.append(el('small','speech-help','Check uncertain words and replace or remove any [speech missing] lines.'));
      container.append(label);
      field.addEventListener('input',()=>{checked.checked=false});
      let last=original;
      return ()=>{
+      if(field.value.includes('[speech missing]')){field.focus();return ''}
       if(!checked.checked){checked.focus();return ''}
       const cleaned=field.value.replace(/\[\?\] */g,'').trim();
       if(!transcripts.correct(owner,e.id,last,cleaned))return '';
@@ -1391,6 +1401,12 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     current.finishLive();
     return true;
    };
+   current.startCaptions=id=>{
+    if(current!==frame||!active||account!==getOwner())return;
+    episode=id;
+    return transcripts.start(account,id,fetch,()=>account===getOwner()&&current.renewStudio());
+   };
+   current.captionResult=id=>account===getOwner()?transcripts.job(id)?.done:null;
    current.saveTranscript=(id,text)=>{
     if(current===frame&&active&&account===getOwner()){episode=id;save(id,text)}
    };

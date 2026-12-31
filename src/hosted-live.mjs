@@ -1,3 +1,4 @@
+import {captionService} from './live-captions.mjs';
 import {purchaseConnector} from './purchase-connector.mjs';
 import {checkout,scoped} from './episode-checkout.mjs';
 import {reviewService,reviewEpisode} from './episode-review.mjs';
@@ -62,6 +63,7 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
  });
  let reader;
  const shows=async()=>store??(await import('./community.mjs')).creatorShows;
+ const captions=captionService({env,shows,now});
  const single=scoped(env);
  const reviewEnv=single?{...env,DINN_AI_SALES_REVIEW:'1',DINN_AI_SALES_ENABLED:'0',DINN_AI_SALES_RECOVERY:'0'}:env;
  const reviewer=reviewService({env:reviewEnv,now,
@@ -135,6 +137,10 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    sessions.set(id,{until:now()+3600000,owner});
    res.setHeader('Set-Cookie','dinn_studio='+id+'; Secure; HttpOnly; SameSite=Lax; Path=/live; Max-Age=3600');
    return reject(204);
+  }
+  if(path==='/live/studio/captions'){
+   const session=sessions.get(cookie);
+   return captions(req,res,session,()=>!!session&&sessions.get(cookie)===session&&session.until>now());
   }
   if(await calendarRoute({req,res,path,site,post,videos,shows,env,request,replays:twitch.replays,session:sessions.get(cookie),now,rooms,reject,profileFor:listingAllowed}))return;
   if(path==='/live/directory'&&!post){

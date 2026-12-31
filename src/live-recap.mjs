@@ -2,7 +2,7 @@
 function invalid(message){throw Object.assign(Error(message),{status:400})}
 export function transcriptText(input){
  if(typeof input!=='string'||input.length>500000||input.includes('\0'))invalid('Choose a text or caption file under 500 KB.');
- if(input.includes('[?]'))invalid('Review the flagged speech before drafting.');
+ if(input.includes('[?]')||input.includes('[speech missing]'))invalid('Review the flagged speech before drafting.');
  const blocks=input.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim().split(/\n[ \t]*\n/);
  const lines=[];
  for(const block of blocks){

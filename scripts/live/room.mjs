@@ -72,11 +72,14 @@ function finishScreen(){
   status.scrollIntoView({block:'start',behavior:'instant'});
  }
  const studio=host&&window.frameElement;
- if(studio?.canDraftRecap?.(hostEpisode)){
+ const processing=studio?.captionResult?.(hostEpisode);
+ function offerRecap(partial=false){
+  if(!studio?.canDraftRecap?.(hostEpisode))return;
+  caption.textContent=partial?'Some audio could not be transcribed. Check the gaps before sharing.':'Review your private transcript before sharing.';
   const episode=hostEpisode;
-  caption.textContent='Your stream has ended. Create a private recap with 0G using your transcript.';
+
   const draft=document.createElement('button');
-  draft.type='button';draft.className='recap-start';draft.textContent='Create recap';
+  draft.type='button';draft.className='recap-start';draft.textContent='Review transcript';
   draft.onclick=()=>{
    if(!studio.startRecap(episode)){
     draft.remove();link.classList.remove('end-secondary');
@@ -86,6 +89,16 @@ function finishScreen(){
   link.classList.add('end-secondary');
   link.before(draft);
  }
+ if(processing){
+  caption.textContent='Finishing captions. Keep this tab open.';
+  processing.then(result=>{
+   if(!caption.isConnected)return;
+   if(!result?.available||!studio.canDraftRecap(hostEpisode)){
+    caption.textContent=result?.partial?'Transcription interrupted. Add a recap in My channel.':'Not enough speech for a recap.';return;
+   }
+   offerRecap(result.partial);
+  });
+ }else offerRecap();
  if(!host){
   $('nextRoom').hidden=true;
   $('expandWatch').hidden=true;

@@ -258,6 +258,13 @@ export function calendar(db,now=Date.now,attachRewards){
    await recentStats(sql,recent);
    return {upcoming,recent};
   },
+  async captionOwner(owner,id){
+   if(!owner||!valid(id))return false;
+   const {rows}=await (await db()).query(`SELECT 1 FROM dinn_live_events e
+    JOIN dinn_live_shows s ON e.show_id=s.id WHERE s.owner=$1 AND e.id=$2
+    AND NOT s.archived AND e.listed AND e.state='started' AND e.stream_id IS NOT NULL`,[owner,id]);
+   return rows.length===1;
+  },
   async event(id){
    if(!valid(id))return null;
    const row=(await (await db()).query('SELECT '+fields+join+'WHERE e.id=$1 AND NOT s.archived',[id])).rows[0]??null;
