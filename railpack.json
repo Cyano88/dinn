@@ -11,5 +11,13 @@
     "...",
     "python3-venv",
     "libgomp1"
-  ]
+  ],
+  "steps": {
+    "build": {
+      "commands": [
+        "...",
+        "/usr/bin/python3 scripts/live/install-captions.py .dinn-speech"
+      ]
+    }
+  }
 }

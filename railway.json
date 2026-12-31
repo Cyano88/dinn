@@ -1,9 +1,9 @@
 {
   "build": {
-    "buildCommand": "npm ci --include=dev && npm run build && /usr/bin/python3 scripts/live/install-captions.py .dinn-speech"
+    "buildCommand": "npm ci --include=dev && npm run build"
   },
   "deploy": {
-    "startCommand": "node scripts/start-captions.mjs && npm start",
+    "startCommand": "npm start",
     "healthcheckPath": "/api/status"
   }
 }
