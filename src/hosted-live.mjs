@@ -1,3 +1,4 @@
+import {checkout,scoped} from './episode-checkout.mjs';
 import {reviewService,reviewEpisode} from './episode-review.mjs';
 import {createReadStream as speechStream} from 'node:fs';
 import {pipeline as sendSpeechAsset} from 'node:stream/promises';
@@ -60,7 +61,9 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
  });
  let reader;
  const shows=async()=>store??(await import('./community.mjs')).creatorShows;
- const reviewer=reviewService({env,now,
+ const single=scoped(env);
+ const reviewEnv=single?{...env,DINN_AI_SALES_REVIEW:'1',DINN_AI_SALES_ENABLED:'0',DINN_AI_SALES_RECOVERY:'0'}:env;
+ const reviewer=reviewService({env:reviewEnv,now,
   database:async()=>(await import('./community.mjs')).pilotDatabase(),
   wallet:async owner=>(await import('./community.mjs')).channelOwnerWallet(owner),
   watchable:async id=>{
@@ -69,7 +72,12 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    return !!e.replay&&!rooms.activeEvent(id);
   }
  });
- if(reviewEpisode(env))void reviewer.start().catch(()=>console.error('Episode review initialization failed'));
+ let pilot;
+ if(reviewEpisode(reviewEnv))void reviewer.start().then(async()=>{
+  if(!single)return;
+  const {startBasePilot}=await import('./ai-sale-runtime.mjs');
+  pilot=await startBasePilot({env,site,shows,watchable:reviewer.watchable,now});
+ }).catch(()=>console.error('Episode review initialization failed'));
  const videos=sceneVideos({env,request,now});
  const listingAllowed=async owner=>canPublishWithoutX(owner)||Boolean(await profileFor(owner));
  const relay=broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor:listingAllowed});
@@ -92,6 +100,7 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    return reject(403);
   }
   const path=req.url.split('?')[0];
+  if(path.startsWith('/live/paid/episodes/'))return checkout(req,res,pilot,reviewer.watchable);
   if(path.startsWith('/live/oauth/')||path.startsWith('/.well-known/')||path==='/live/mcp/account'){
    return oauth(req,res,path,async viewer=>{
     const {serveDiscovery}=await import('./live-mcp.mjs');
@@ -169,7 +178,7 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    res.writeHead(204);return res.end();
   }
   if(!guest&&local==='/studio/ai-sales'){
-   if(!post||!reviewEpisode(env))return reject(404);
+   if(!post||!reviewEpisode(reviewEnv))return reject(404);
    res.setHeader('Cache-Control','no-store');
    try{
     if(!req.headers['content-type']?.startsWith('application/json'))return reject(415);
@@ -179,7 +188,10 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
      if(size>32768)return reject(413);
      chunks.push(Buffer.from(part));
     }
-    const result=await reviewer.review(sessions.get(cookie).owner,JSON.parse(Buffer.concat(chunks).toString()));
+    const input=JSON.parse(Buffer.concat(chunks).toString());
+    if(single&&input.action==='authorize')return reject(403);
+    const result=await reviewer.review(sessions.get(cookie).owner,input);
+    if(single)result.pilot=true;
     res.writeHead(200,{'Content-Type':'application/json'});
     return res.end(JSON.stringify(result));
    }catch{return reject(409)}
@@ -268,7 +280,7 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
     for(const show of list)for(const ep of show.episodes||[]){
      ep.watch=rooms.liveEvent(ep.id);ep.live=!!ep.watch;
      if(catalogue)ep.active=rooms.activeEvent(ep.id);
-     if(catalogue&&ep.id===reviewEpisode(env)&&ep.listed&&!ep.active)ep.analysisReview=true;
+     if(catalogue&&ep.id===reviewEpisode(reviewEnv)&&ep.listed&&!ep.active)ep.analysisReview=true;
     }
     const identity=await db.channel?.(owner);
     const channel=identity?{id:identity.id,name:identity.name,category:identity.category,pair:identity.pair,token:identity.token,earnings:!!identity.viewer_vault,description:identity.description}:null;
@@ -424,7 +436,10 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
  return route;
 }
 let active,scanner;
-export function useScanner(service){scanner=service}
+export function useScanner(service){
+ scanner=service;
+ if(process.env.DINN_HOSTED_LIVE==='1'&&scoped(process.env))active??=liveRouter({scanner});
+}
 export const activeEvent=id=>active?.activeEvent(id)===true;
 export const liveEvent=id=>active?.liveEvent(id)||null;
 export const publicShow=id=>active?.publicShow(id)===true;

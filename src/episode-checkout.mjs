@@ -1,0 +1,21 @@
+import {paidRequest} from './ai-sale-http.mjs';
+export const episode='dc49d2f9-46e5-45ad-8920-72f3e81dbfbc';
+const payer='0x95e33d013bd87ca1ea662f05edd88a46c9376229';
+export function scoped(env){
+ return env.DINN_AI_SALES_REVIEW==='0'&&env.DINN_AI_SALES_RECOVERY==='1'&&
+  env.DINN_AI_SALES_EPISODE===episode&&env.DINN_AI_SALES_PAYER?.toLowerCase()===payer&&
+  env.DINN_AI_SALES_REVISION==='1'&&env.DINN_AI_SALES_8453_PRICE==='500000';
+}
+export async function checkout(req,res,pilot,watchable){
+ const fail=code=>{res.writeHead(code);res.end()};
+ const {agent,sales}=pilot??{};
+ if(!agent||!sales||agent.wallet!==payer||agent.episode!==episode||agent.amount!=='500000'||agent.revision!==1)return fail(404);
+ const url='/live/paid/episodes/'+agent.order;
+ const status=req.url===url+'/status';
+ if(req.method!=='POST'||(!status&&req.url!==url))return fail(404);
+ const token=req.headers.authorization?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
+ if(!agent.accepts(token))return fail(401);
+ if(req.headers['payment-signature']?.length>12000||status&&req.headers['payment-signature'])return fail(400);
+ try{await paidRequest(req,res,sales,payer,agent.order,agent,watchable,status)}
+ catch{if(!res.headersSent)return fail(409);res.end()}
+}

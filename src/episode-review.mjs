@@ -65,5 +65,5 @@ export function reviewService({env,database,wallet,watchable,now=Date.now}){
   await rights.authorize(owner,{...key,episodeRevision:row.revision,revision:0,expiresAt},500000n,input.analysis.trim());
   return {approved:true,expiresAt};
  }
- return {review,start,close:async()=>clearInterval(await ready)};
+ return {watchable,review,start,close:async()=>clearInterval(await ready)};
 }

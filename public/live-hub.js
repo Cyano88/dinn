@@ -372,15 +372,16 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
        note.textContent='Could not verify approval. Reopen AI earnings to check.';
        close.disabled=false;close.textContent='Close';submit.hidden=true;
       }
-      send('status').then(({approved,used,expiresAt})=>{
+      send('status').then(({approved,used,expiresAt,pilot})=>{
        if(!current())return;
+       if(pilot&&!approved){note.textContent='No active approval.';close.textContent='Done';return}
        if(!approved&&!e.replay){note.textContent='Replay unavailable. Try again later.';close.textContent='Done';return}
        if(used&&!approved){note.textContent='This approval has ended.';close.textContent='Done';return}
        const input=el('textarea',''),consent=el('label',''),check=el('input','');
        note.textContent='';
        if(approved){
         submit.textContent='Revoke approval';
-        form.append(el('p','','Approved until '+new Date(expiresAt).toLocaleString()+'. Purchases are off. Revoking removes the saved analysis.'));
+        form.append(el('p','','Approved until '+new Date(expiresAt).toLocaleString()+(pilot?'. One buyer - 0.50 USDC.':'. Purchases are off.')+' Revoking removes the saved analysis.'));
        }else{
         input.placeholder='Write the analysis you want to sell';input.rows=5;input.maxLength=6000;
         input.setAttribute('aria-label','Episode analysis');
