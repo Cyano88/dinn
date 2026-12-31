@@ -25,3 +25,36 @@ test('one episode, agent, order and credential only',async()=>{
  assert.equal(await run(),200);
  assert.equal(calls,1);
 });
+
+test('wallet sees only a temporary challenge and receipt, never private delivery',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:500});
+ const token='b'.repeat(64),privateHeaders={authorization:'Bearer '+token};
+ const agent={wallet,episode,amount:'500000',revision:1,order:'fixed',active:()=>true,accepts:t=>t===token};
+ let calls=0;
+ const sales={async purchase(b,q){
+  calls++;
+  if(q.payment||q.statusOnly)return {state:'settled',analysis:'private content'};
+  return {state:'quoted',header:'challenge'};
+ }};
+ async function run(headers={},tail=''){
+  const out={};
+  await checkout({headers,url:'/live/paid/episodes/fixed'+tail,method:'POST'},
+   {setHeader(k,v){out[k]=v},writeHead(n){out.code=n},end(body){out.body=body}}, {agent,sales},()=>true);
+  return out;
+ }
+ assert.equal((await run()).code,401);
+ assert.equal((await run(privateHeaders)).code,402);
+ assert.equal((await run()).code,402);
+ assert.equal((await run())['PAYMENT-REQUIRED'],'challenge');
+ assert.equal((await run({},'/status')).code,401);
+ assert.equal((await run({authorization:'Bearer wrong'})).code,401);
+ t.mock.timers.tick(90000);
+ assert.equal((await run()).code,401);
+ assert.equal(calls,1);
+ await run(privateHeaders);
+ const receipt=await run({'payment-signature':Buffer.from('{}').toString('base64')});
+ assert.equal(receipt.code,200);
+ assert(!receipt.body.includes('private content'));
+ assert.equal((await run()).code,401);
+ assert((await run(privateHeaders,'/status')).body.includes('private content'));
+});
