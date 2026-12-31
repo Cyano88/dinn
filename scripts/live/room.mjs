@@ -49,7 +49,7 @@ function player(){
   frame.style.marginBottom=scale<1?(300*(scale-1))+'px':'';
  }
 }
-let directoryTimer,finished=false;
+let directoryTimer,finished=false,hostEpisode;
 function finishScreen(){
  finished=true;
  clearTimeout(directoryTimer);
@@ -66,6 +66,25 @@ function finishScreen(){
  };
  status.classList.add('stream-end');
  status.replaceChildren(title,caption,link);
+ if(host){
+  $('studio').prepend(status);
+  status.scrollIntoView({block:'start',behavior:'instant'});
+ }
+ const studio=host&&window.frameElement;
+ if(studio?.canDraftRecap?.(hostEpisode)){
+  const episode=hostEpisode;
+  caption.textContent='Drafting sends your transcript to 0G. Only you see the draft.';
+  const draft=document.createElement('button');
+  draft.type='button';draft.className='recap-start';draft.textContent='Draft recap';
+  draft.onclick=()=>{
+   if(!studio.startRecap(episode)){
+    draft.remove();link.classList.remove('end-secondary');
+    caption.textContent='Transcript unavailable. You can still add a recap in My channel.';
+   }
+  };
+  link.classList.add('end-secondary');
+  link.before(draft);
+ }
  if(!host){
   $('nextRoom').hidden=true;
   $('expandWatch').hidden=true;
@@ -208,7 +227,7 @@ function ended(message){
   delete $('studio').dataset.resuming;
   starting(false);$('setup').textContent='Creator Studio';sessionStorage.removeItem('activeRoom');$('startRoom').hidden=false;
   if(hosted){$('giftSource').checked=false;$('giftSource').onchange()}
-  $('endDialog').close();$('roomInfo').before($('earnings'));$('fallbackInvite').hidden=true;
+  $('endDialog').close();$('pollRoom').before($('earnings'));$('fallbackInvite').hidden=true;
   $('hostStatus').textContent='';
   if(hosted)$('settings').dispatchEvent(new CustomEvent('refresh-broadcast',{detail:{endingNative}}));
  }
@@ -361,11 +380,12 @@ function displayExample(s){
   $('sampleIntro').hidden=hosted||!!s.liveGifts&&!s.example;
   $('viewerOptIn').hidden=!s.liveGifts&&!profilesReady;
   $('participate').hidden=!!seat||!s.liveGifts;
+  if(hosted)$('participate').textContent=window.frameElement?.openChatSignIn?'Sign in to join':'Join gift list';
   clearInterval(expiryTimer);
   const timer=$('linkClock');
   timer.hidden=!s.linkedUntil;
   link.hidden=!seat||(!profilesReady&&!s.liveGifts)||!!s.linkedUntil;
-  $('viewerStatus').textContent=s.linkedUntil?'Viewer '+seat+' · Stay connected to remain eligible. Gifts aren’t guaranteed.':seat?'Link your profile for 10 minutes. Gifts aren’t guaranteed.':'Join, then link your Dinn profile. Gifts aren’t guaranteed.';
+  $('viewerStatus').textContent=s.linkedUntil?'Viewer '+seat+' · Stay connected to remain eligible. Gifts aren’t guaranteed.':seat?'Link your profile for 10 minutes. Gifts aren’t guaranteed.':'Join the list, then share your profile for 10 minutes. Gifts aren’t guaranteed.';
   if(s.linkedUntil){
    const deadline=performance.now()+Math.max(0,s.linkedUntil-(s.serverTime??Date.now()));
    const update=()=>{
@@ -381,7 +401,7 @@ function displayExample(s){
   $('join').hidden=hosted?(!s.liveGifts||!seat):!!s.liveGifts&&!seat;
   if(hosted){
    link.textContent=window.frameElement?.openChatSignIn?'Sign in to continue':'Share my profile';
-   if(seat&&!s.linkedUntil)$('viewerStatus').textContent='Share your X handle and Base wallet with the creator for 10 minutes. Gifts are optional.';
+   if(seat&&!s.linkedUntil)$('viewerStatus').textContent='Share your X handle and Base wallet with the host for 10 minutes. Gifts aren’t guaranteed.';
   }else if(!seat)link.removeAttribute('href');else link.href=localDinn+'#live-join='+s.code;
   if(s.channelGift&&!s.canFundEveryone)$('viewerStatus').textContent=s.linkedUntil?'Linked for gift planning only. No funds will be sent.':'Share your profile for 10 minutes to help the host plan '+s.channelGift+' gifts. No funds will be sent.';
   $('join').textContent=s.liveGifts?'Leave gift list':seat?'Leave sample':'Try sample gift';
@@ -421,6 +441,7 @@ if(host){
   function resumeGifts(){
    if(!window.frameElement?.openChatSignIn){
     link.textContent='Share my profile';
+    $('participate').textContent='Join gift list';
     if(!$('giftsTab').hidden&&window.frameElement?.resumeChat?.(key,'gifts'))$('giftsTab').click();
    }
   }
@@ -506,6 +527,7 @@ function subscribe(id,retries=0){
  support?.reset();
  stock='';viewers=[];picked.clear();lastExample=null;
  key=id;source?.close();
+ if(host)$('pollRoom').before($('roomInfo'));
  finished=false;$('roomInfo').classList.remove('stream-end');
  if(!host){
   $('expandWatch').hidden=!hosted||(!window.frameElement?.openChatSignIn&&window.parent!==window)||!document.fullscreenEnabled;
@@ -634,12 +656,15 @@ function subscribe(id,retries=0){
   $('attendance').textContent=Number.isInteger(s.twitchViewers)?present+' · '+s.twitchViewers.toLocaleString('en-US')+' watching on Twitch':present;
   if(host){
    $('hostWatch').href='https://www.twitch.tv/'+channel;
-   $('hostStatus').textContent='@'+channel+' · '+state+' · '+description+' \u00b7 '+ending;
+   $('hostState').textContent=state;
+   $('hostState').dataset.live=String(s.broadcast==='live');
+   $('hostStatus').textContent=ending.trim().replace(/^·\s*/,'');
+   $('roomTitle').title=['@'+channel,description].filter(Boolean).join(' · ');
   }else{
    if($('guestFollow'))$('guestFollow').hidden=!s.listed||!s.showId;
    $('broadcast').textContent='@'+channel;
    $('likeCount').textContent=s.likes||0;
-   $('summaryToggle').textContent=state+' \u00b7 '+present;
+   $('summaryToggle').textContent=s.broadcast==='live'?s.attendance.toLocaleString('en-US')+' watching':state;
    $('summaryToggle').dataset.live=String(s.broadcast==='live');
    $('meta').textContent=description;
    const mobile=$('mobileWatch'),image=mobile.querySelector('img');
@@ -660,10 +685,11 @@ async function post(path,data){
 }
 if(host){
  function open(room){
+  hostEpisode=room.eventId;
   if(!hosted)sessionStorage.setItem('activeRoom',JSON.stringify(room));
   $('settings').dispatchEvent(new CustomEvent('show-opened',{detail:room}));
   starting(true);$('setup').textContent='Return to stream';
-  $('invite').value=room.link;
+  $('invite').value=hosted&&/^[a-f0-9-]{36}$/.test(room.eventId)?location.origin+'/live/shows/'+room.eventId:room.link;
   subscribe(room.key);
  }
  $('settings').addEventListener('resume-broadcast',e=>{if(!source){$('studio').dataset.resuming='true';open(e.detail)}});
@@ -689,6 +715,7 @@ if(host){
    const native=media?.active;
    const result=native?await startConfirmedStream(()=>post('start',data),()=>media.active):await post('start',data);
    if(native&&!media.active){await post(result.key+'/end',{});throw Error('Broadcast stopped.')}
+   if(native)media.beginTranscript?.(result.eventId);
    open(result);
    if(data.resumeKey){$('settings').recovery=null;$('settings').removeAttribute('data-recovery');$('streamRecovery').hidden=true}
    $('settings').artwork?.clear();
@@ -701,7 +728,14 @@ if(host){
 
  });
  $('copyRoom').onclick=async()=>{
-  try{await navigator.clipboard.writeText($('invite').value);$('copyRoom').textContent='Copied';setTimeout(()=>$('copyRoom').textContent='Share stream',1600)}
+  try{
+   await navigator.clipboard.writeText($('invite').value);
+   const control=$('copyRoom'),label=control.querySelector('span');
+   $('fallbackInvite').hidden=true;
+   clearTimeout(control.resetCopy);control.dataset.copied='true';label.textContent='Copied';
+   control.setAttribute('aria-label','Link copied');
+   control.resetCopy=setTimeout(()=>{delete control.dataset.copied;label.textContent='Share';control.setAttribute('aria-label','Share stream')},1600);
+  }
   catch{$('fallbackInvite').hidden=false;$('invite').select()}
  };
  $('settings').addEventListener('broadcast-lost',e=>{
@@ -712,6 +746,7 @@ if(host){
   $('endDialog').querySelector('p').textContent=$('settings').broadcast?.active?'This ends your broadcast on Twitch and Dinn.':'Chat and voting will close. Your Twitch broadcast will continue.';
   $('endDialog').showModal();
  };
+ $('endDialog').oncancel=e=>{if($('confirmEnd').disabled)e.preventDefault()};
  $('cancelEnd').onclick=()=>$('endDialog').close();
  $('confirmEnd').onclick=async()=>{
   try{await post(key+'/end',{});ended()}catch{$('endDialog').close();$('roomInfo').textContent='Could not end the stream on Dinn. Try again.'}

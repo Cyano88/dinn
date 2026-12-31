@@ -167,7 +167,7 @@ export function mountSwapChoices({isHeld=()=>false,preferredOutput,doc,from,out,
   }
   function close(){
    if(panel.hidden)return;
-   panel.close();panel.hidden=true;trigger.setAttribute('aria-expanded','false');
+   panel.close();panel.hidden=true;panel.style?.removeProperty('--asset-search-height');trigger.setAttribute('aria-expanded','false');
    trigger.focus({preventScroll:true});
   }
   trigger.setAttribute('aria-expanded','false');
@@ -183,7 +183,13 @@ export function mountSwapChoices({isHeld=()=>false,preferredOutput,doc,from,out,
    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}
    else if(e.target===search&&e.key==='Enter')e.preventDefault();
   };
-  search.oninput=()=>{render();list.scrollTop=0;};return ()=>{selected();const existing=new Set(Array.from(select.options,o=>o.value));for(const a of options(select))if(!existing.has(key(a)))select.add(new Option(a.symbol,key(a)));if(!panel.hidden)render();};
+  search.oninput=()=>{
+   // Keep search in place when filtering a long list down to one match.
+   if(!search.value)panel.style?.removeProperty('--asset-search-height');
+   else if(panel.style&&!panel.style.getPropertyValue('--asset-search-height')&&panel.offsetHeight)
+    panel.style.setProperty('--asset-search-height',panel.offsetHeight+'px');
+   render();list.scrollTop=0;
+  };return ()=>{selected();const existing=new Set(Array.from(select.options,o=>o.value));for(const a of options(select))if(!existing.has(key(a)))select.add(new Option(a.symbol,key(a)));if(!panel.hidden)render();};
  }
  const refresh=[picker(from)],status=doc.createElement('small');if(out)refresh.push(picker(out));(out||from).parentElement.nextElementSibling.after(status);
  function matchReceive(){

@@ -16,7 +16,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
  cookie=(await call('/live/access',true)).headers['Set-Cookie'].split(';')[0];
  const b=await chromium.launch({channel:'chrome',headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  try{
- for(const width of [390,1440]){
+ for(const width of process.env.STUDIO_MOBILE_ONLY?[390]:[390,1440]){
  const p=await b.newPage({...(width===390?devices['Pixel 7']:{}),viewport:{width,height:width===390?844:900}});
  p.setDefaultTimeout(6500);
  if(width===390)assert(await p.evaluate(()=>navigator.maxTouchPoints>0&&navigator.userAgent.includes('Mobile')));
@@ -115,6 +115,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
   console.log(width,label,diff);assert.equal(diff,0);
   await p.screenshot({scale:'css',path:output+'/'+width+'-'+label+'.png'});
  };
+ if(!process.env.LIVE_VIEWER_ONLY){
  await f.waitForSelector('.channelEdit:visible');await shot('empty');
  assert.equal(await f.locator('.editChannel').count(),0);
  assert.equal(await f.isVisible('#settings'),false);
@@ -142,6 +143,8 @@ const fs=require('fs'),assert=require('node:assert/strict');
  assert.equal(await f.locator('.pairInfo strong').innerText(),'NVIDIA · NVDAc');
  mode='slow';await f.click('.channelEdit button.primary');if(width===390){
   await f.waitForSelector('.topicsToggle');
+  assert.equal(await f.isVisible('.topicFeed'),true);
+  await f.tap('.topicsToggle');
   assert.equal(await f.isVisible('.topicFeed'),false);
   await shot('studio-compact');
   assert(await f.locator('#settings .channelName').evaluate(n=>n.getBoundingClientRect().top>=-1&&n.getBoundingClientRect().bottom<innerHeight));
@@ -152,7 +155,37 @@ const fs=require('fs'),assert=require('node:assert/strict');
  assert.equal(channel.pairAddress,'0x'+'1'.repeat(40));assert.equal(await f.locator('#settings > .channelName').count(),1);
  assert.equal(await f.locator('.studio-title:visible,.studioAvatar:visible').count(),0);
  assert.equal(await f.locator('#settings .channelPlan').count(),1);
+ if(width===390)assert(await f.evaluate(()=>{
+  const rect=s=>document.querySelector(s).getBoundingClientRect();
+  return rect('.researchPicker').left>=rect('.topicsToggle').right&&rect('.researchPicker').height>=44&&rect('.marketWrap').bottom<=rect('.topicGrid').top&&rect('.topicGrid').bottom<=rect('#settings').top&&rect('.topicGrid').bottom<innerHeight;
+ }));
  await shot('studio');
+ if(width===390){
+  const visible=f.locator('.topicGrid article:visible');
+  assert.equal(await visible.count(),1);
+  const headline=await visible.locator('h3').innerText();
+  await f.getByRole('button',{name:'Next story'}).tap();
+  assert.notEqual(await visible.locator('h3').innerText(),headline);
+  await f.getByRole('button',{name:'Previous story'}).tap();
+  assert.equal(await visible.locator('h3').innerText(),headline);
+  await p.waitForTimeout(300);
+  const touch=await p.context().newCDPSession(p);
+  const box=await visible.boundingBox();
+  for(const dir of [1,-1]){
+   const point=offset=>({x:box.x+box.width/2+offset*dir,y:box.y+box.height*.37});
+   for(const [type,touchPoints] of [['touchStart',[point(85)]],['touchMove',[point(0)]],['touchMove',[point(-85)]],['touchEnd',[]]]){
+    await touch.send('Input.dispatchTouchEvent',{type,touchPoints});
+   }
+   await p.waitForTimeout(320);
+   assert.equal(await visible.locator('h3').innerText()===headline,dir===-1);
+  }
+  await touch.detach();
+ }
+ if(width===390&&process.env.STUDIO_MOBILE_ONLY){
+  await p.setViewportSize({width:320,height:720});
+  await shot('studio-narrow');
+  await p.setViewportSize({width:390,height:844});
+ }
  const edit=f.getByRole('button',{name:'Edit channel',exact:true});
  assert(await edit.isVisible());
  await edit[width===390?'tap':'click']();
@@ -200,7 +233,39 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await f.getByText('Research with Dinn').first().click();assert.equal(await p.evaluate(()=>window.chosen),'NVDAc');
  await f.locator('.topic.open').getByText('Use topic',{exact:true}).click();
  assert.match(await f.inputValue('input[name=title]'),/^Nvidia/);
+ if(width===390){
+  assert.equal(await f.isVisible('.topicFeed'),false);
+  assert(await f.locator('input[name=title]').evaluate(input=>input===document.activeElement&&input.getBoundingClientRect().bottom<=innerHeight));
+ }
  await shot('draft');
+ if(width===390){
+  await f.tap('.topicsToggle');
+  assert.equal(await f.isVisible('.topicFeed'),true);
+  assert.match(await f.inputValue('input[name=title]'),/^Nvidia/);
+ }
+ if(process.env.STUDIO_MOBILE_ONLY){
+  const name=f.locator('input[name=title]'),pilot=f.locator('input[name=pilot]');
+  const suggested=await name.inputValue();
+  assert(suggested.length<=58&&suggested.endsWith('…'));
+  assert(headlineStartsWith(await detail.locator('.storyContext').innerText(),suggested));
+  function headlineStartsWith(text,title){return text.startsWith(title.slice(0,-1)+' ')}
+  await name.fill('Dinn Weekly');
+  const useTopic=()=>detail.getByText('Use topic',{exact:true}).click();
+  await useTopic();
+  assert.equal(await name.inputValue(),'Dinn Weekly');
+  assert.equal(await pilot.inputValue(),suggested);
+  await pilot.fill('Team recap');
+  await f.tap('.topicsToggle');
+  await useTopic();
+  await detail.getByText('Keep title',{exact:true}).click();
+  assert.equal(await pilot.inputValue(),'Team recap');
+  await useTopic();
+  await detail.getByText('Replace title',{exact:true}).click();
+  assert.equal(await pilot.inputValue(),suggested);
+  assert.equal(await name.inputValue(),'Dinn Weekly');
+  await shot('topic-episode');
+  await p.close();continue
+ }
  const audience=f.locator('input[name=streamAudience]');
  assert.equal(await audience.first().getAttribute('value'),'public');
  assert(await audience.last().isChecked());
@@ -222,7 +287,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await f.locator('.marketRail').evaluate(el=>el.scrollIntoView({block:'center'}));
  await shot('refresh-failure');
  mode='short';await p.reload();let narrow=p.frames()[1];
- if(width===390)await narrow.tap(".topicsToggle");
+ if(width===390)await narrow.waitForSelector(".topicFeed:visible");
  await narrow.waitForFunction(()=>document.querySelector('.marketLine')?.style.animationDuration);
  assert(await narrow.evaluate(()=>{
   const rail=document.querySelector('.marketRail'),group=rail.querySelector('.marketGroup');
@@ -303,20 +368,43 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await unlinked.waitForSelector('#startRoom:enabled');
  assert.equal(await unlinked.evaluate(()=>document.querySelector('#localPreview').srcObject.getTracks().length),2);
  await unlinked.waitForSelector('#previewState:visible');
+ await unlinked.waitForFunction(()=>document.querySelector('#localPreview').videoWidth>0);
+ assert.equal(await unlinked.isVisible('#cameraDevice'),false);
+ if(width===390)assert(await unlinked.evaluate(()=>{
+  const b=document.querySelector('#localPreview').getBoundingClientRect();
+  return b.top>=0&&b.bottom<innerHeight&&document.querySelector('#sceneMic').getBoundingClientRect().bottom<innerHeight;
+ }));
  await shot('camera-preview',unlinked);
+ await unlinked.click('#previewDevices summary');
+ assert(await unlinked.isVisible('#micDevice'));
+ await unlinked.click('#previewDevices summary');
+ assert.equal(await unlinked.evaluate(()=>document.querySelector('#localPreview').srcObject.getTracks().length),2);
  await unlinked.evaluate(()=>{
   const form=document.querySelector('#settings');
+  window.frameElement.canDraftRecap=id=>id==='test-episode';
+  window.frameElement.startRecap=id=>{window.openedRecap=id;return true};
   window.realMedia=form.broadcast;
   form.broadcast={active:true,stop:()=>window.realMedia.stop(),sync:s=>window.realMedia.sync(s)};
-  form.dispatchEvent(new CustomEvent('resume-broadcast',{detail:{key:'c'.repeat(36),link:'https://dinnlabs.com/live/watch/#example'}}));
+  form.dispatchEvent(new CustomEvent('resume-broadcast',{detail:{key:'c'.repeat(36),eventId:'test-episode',link:'https://dinnlabs.com/live/watch/#example'}}));
   window.stream.onmessage({data:JSON.stringify({title:'Meet the team',showName:'Dinn Weekly',category:'AI',channel:'studio_test',attendance:0,broadcast:'live',listed:true,choices:[],counts:[0,0],until:Date.now()+60000,linked:[],keys:{}})});
  });
  await unlinked.waitForFunction(()=>document.querySelector('.host-monitor')?.currentTime>0);
  assert.equal(await unlinked.locator('#video iframe').count(),0);
+ assert(await unlinked.evaluate(()=>{
+  const rect=id=>document.getElementById(id).getBoundingClientRect();
+  return rect('roomTitle').right<=rect('copyRoom').left&&rect('endRoom').bottom<rect('video').top;
+ }));
  await shot('host-monitor',unlinked);
  await unlinked.click('#endRoom');
  await unlinked.waitForSelector('#endDialog[open]');
  await shot('end-confirm',unlinked);
+ if(width===390){
+  const grip=unlinked.locator('#endDialog .sheet-handle');
+  await grip.click();
+  await unlinked.waitForSelector('#endDialog',{state:'hidden'});
+  assert(await unlinked.evaluate(()=>!!document.querySelector('.host-monitor')?.srcObject));
+  await unlinked.click('#endRoom');
+ }
  await unlinked.click('#cancelEnd');
  assert.equal(await unlinked.isVisible('#endDialog'),false);
  assert.equal(await unlinked.evaluate(()=>!!document.querySelector('.host-monitor')?.srcObject),true);
@@ -324,6 +412,11 @@ const fs=require('fs'),assert=require('node:assert/strict');
   document.querySelector('#settings').broadcast=window.realMedia;
   window.stream.dispatchEvent(new Event('ended'));
  });
+ await unlinked.waitForSelector('#roomInfo .recap-start');
+ assert.equal(await unlinked.evaluate(()=>window.openedRecap),undefined);
+ await shot('host-finished',unlinked);
+ await unlinked.locator('#roomInfo .recap-start').click();
+ assert.equal(await unlinked.evaluate(()=>window.openedRecap),'test-episode');
  await unlinked.waitForSelector('#previewCamera:visible');
  await unlinked.click('#previewCamera');
  await unlinked.waitForSelector('#startRoom:enabled');
@@ -397,10 +490,11 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await rewardsFrame.evaluate(()=>location.replace('/live/?dashboard=1&edit=channel#studio'));
  await rewardsFrame.waitForSelector('.channelEdit:not([hidden])');
  assert.equal(await rewardsFrame.locator('.channelEdit select').isDisabled(),true);
- mode='error';await p.reload();let g=p.frames()[1];if(width===390)await g.tap('.topicsToggle');await g.waitForSelector('.topicError');await shot('error',g);
+ mode='error';await p.reload();let g=p.frames()[1];await g.waitForSelector('.topicError');await shot('error',g);
  mode='none';await g.click('.topicError button');await g.waitForSelector('.topicEmpty');await shot('none',g);
- mode='ok';await p.emulateMedia({reducedMotion:'reduce'});await p.reload();g=p.frames()[1];if(width===390)await g.tap('.topicsToggle');await g.waitForSelector('.marketLine');
+ mode='ok';await p.emulateMedia({reducedMotion:'reduce'});await p.reload();g=p.frames()[1];await g.waitForSelector('.marketLine');
  assert.equal(await g.locator('.marketLine').evaluate(el=>getComputedStyle(el).animationName),'none');await shot('reduced',g);
+ }else{mode='ok';await p.emulateMedia({reducedMotion:'reduce'})}
  await p.goto('https://dinnlabs.com/live/watch/?dashboard=1#'+'a'.repeat(36));
  await p.evaluate(()=>window.stream.onmessage({data:JSON.stringify(window.testRoom={title:'Signal Studio',showName:'Signal Studio',category:'AI',channel:'studio_test',attendance:12,broadcast:'live',listed:true,choices:['News','Markets'],selected:-1,counts:[1,2],prompt:'What next?',until:Date.now()+600000,liveGifts:true,linked:[],keys:{}})}));
  await p.evaluate(()=>window.stream.dispatchEvent(new MessageEvent('chat',{data:JSON.stringify({messages:[],me:null})})));
@@ -454,14 +548,21 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await p.waitForSelector('#video iframe');
  assert.equal(await p.locator('.qualityPicker,.qualityToggle').count(),0);
  const player=p.frames().find(f=>f.url().includes('player.html'));
- assert.equal(await player.evaluate(()=>window.sdk.options.autoplay&&window.sdk.options.muted),true);
+ assert.equal(await player.evaluate(()=>window.sdk.options.autoplay),width!==390);
+ assert.equal(await player.evaluate(()=>window.sdk.options.muted),true);
  await player.evaluate(()=>sdk.setQuality('720p60'));
 
  await player.evaluate(()=>{sdk.fire('playing');for(let n=0;n<6;n++)tick()});
  assert.equal(await p.isVisible('.streamHealth'),false);
  await p.click('#pollTab');await p.click('#pick1');
  await p.getByText('Vote recorded.').waitFor();
- await p.click('#giftsTab');await p.click('#chatTab');
+ await p.click('#giftsTab');
+ await p.locator('#participate:visible').waitFor();
+ assert.match(await p.locator('#viewerStatus').textContent(),/10 minutes/);
+ await shot('viewer-gift-list',p);
+ await p.click('#chatTab');
+ assert.equal(p.frames().find(f=>f.url().includes('player.html')),player);
+ assert(await player.evaluate(()=>!!window.sdk));
  await p.evaluate(()=>window.stream.dispatchEvent(new MessageEvent('chat',{data:JSON.stringify({messages:Array.from({length:65},(_,i)=>({handle:'viewer',text:'Test '+i,id:i})),me:'host_test'})})));
  assert.equal(await p.locator('.chatRow').count(),60);
  await p.fill('[aria-label="Live message"]','Hello live');

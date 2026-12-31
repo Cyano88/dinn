@@ -40,7 +40,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.getByRole('button',{name:'Remind me',exact:true}).click();
   await page.getByRole('button',{name:'Turn off reminder'}).waitFor();
   await page.getByRole('button',{name:'Share episode'}).click();
-  assert.equal(await page.evaluate(()=>window.shared),'https://dinnlabs.com/?live=discover&episode='+id);
+  assert.equal(await page.evaluate(()=>window.shared),'https://dinnlabs.com/live/shows/'+id);
   const card=page.locator('.air-grid article').first();
   assert.equal(await card.locator('.episode-icon svg:visible').count(),3);
   await card.screenshot({path:'output/upcoming'+width+'.png'});

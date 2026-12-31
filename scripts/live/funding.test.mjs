@@ -124,17 +124,18 @@ test('fund selected viewers, verified followers and self-claiming holders from s
  const db=new PGlite();
  try{
   await db.exec(await readFile(new URL('../../campaigns/live-rewards/manifests.sql',import.meta.url),'utf8'));
-  for(const scope of ['selected','channel','token','holders']){
+  for(const scope of ['selected','channel','loyal','combined','holders']){
    const f=fixture(db);
    const count=scope==='holders'?25:4;
    f.list.people.length=f.list.until.length=count;
    const input={scope,channelId:'channel',budget:scope==='holders'?'0.0000005':'0.0000004',reserve:'0.00000103',revision:audienceRevision(f.list),selected:[1,3]};
    const review=extra=>f.service.run('gift-live-everyone',{...input,...extra},f.context);
+   await assert.rejects(review({scope:'token'}));
    let fresh=false;
    if(scope!=='selected'){
     f.context.audience=()=>{throw Error('Should work between streams')};
     f.context.group=async(kind,check)=>{
-     assert.equal(scope,kind);fresh=check;return {session:{...f.session},list:f.list};
+     assert.equal(scope,kind);fresh=check;return {session:{...f.session},list:f.list,live:scope==='loyal'?f.list:null};
     };
    }else{
     for(const selected of [[1,1],[],[9],[-1],['2']])await assert.rejects(review({selected}));
@@ -158,5 +159,42 @@ test('fund selected viewers, verified followers and self-claiming holders from s
    assert.equal(await fundChannelAudience(plan,wallet),plan.nonce);
    await db.query('DELETE FROM dinn_live_funding_locks');
   }
+ }finally{await db.close()}
+});
+
+test('the bonus must fit the reserve, divide exactly and match the same verified wallets before signing',async()=>{
+ const f=fixture({});
+ const list={people:f.list.people.slice(0,2),until:f.list.until.slice(0,2)};
+ const extra={count:2,revision:audienceRevision(list),total:'0.00000002'};
+ const review=changes=>f.service.run('gift-live-everyone',{scope:'everyone',budget:'0.000001',reserve:'0.00000103',
+  revision:audienceRevision(f.list),channelId:'channel',extra:{...extra,...changes}},f.context);
+ f.context.bonus=async()=>({list,revision:audienceRevision(list),validate(){}});
+ await assert.rejects(review({total:'0.00000004'}));
+ await assert.rejects(review({total:'0.00000003'}));
+ await assert.rejects(review({count:1}));
+ const plan=await review();
+ assert.deepEqual(plan.extra,extra);
+ list.people[0]=f.list.people[3];
+ await assert.rejects(f.fund(plan.nonce),/audience or reserve changed/);
+});
+
+test('bonus approval binds the confirmed parent and rechecks its eligible subset',async()=>{
+ const db=new PGlite();
+ try{
+  await db.exec(await readFile(new URL('../../campaigns/live-rewards/manifests.sql',import.meta.url),'utf8'));
+  const f=fixture(db),parent='0x'+'a'.repeat(64);
+  const list={people:f.list.people.slice(0,2),until:f.list.until.slice(0,2)};
+  const checks=[];
+  f.context.group=async(scope,fresh,nonce)=>{
+   assert.equal(scope,'bonus');assert.equal(nonce,parent);checks.push(fresh);
+   return {session:f.session,list,live:list,validate(){}};
+  };
+  const plan=await f.service.run('gift-live-everyone',{scope:'bonus',parent,revision:audienceRevision(list),
+   budget:'0.00000002',reserve:'0.00000103',channelId:'channel'},f.context);
+  assert.equal(plan.each,'0.00000001');
+  await f.fund(plan.nonce);
+  assert.deepEqual(checks,[false,true]);
+  const stored=(await db.query('SELECT wallets FROM dinn_live_manifests WHERE nonce=$1',[plan.nonce])).rows[0].wallets;
+  assert.deepEqual(stored.map(w=>w.toLowerCase()),list.people.map(p=>p.wallet));
  }finally{await db.close()}
 });

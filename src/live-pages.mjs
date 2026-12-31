@@ -14,6 +14,24 @@ function channelPage(channel,site,path){
   (hero?'<meta property="og:image" content="'+site+'/live/shows/'+hero.id+'/cover"><meta name="twitter:card" content="summary_large_image">':'')+
   '<meta http-equiv="refresh" content="0;url=/?live=discover&amp;channel='+encodeURIComponent(channel.id)+'"></html>';
 }
+function episodePage(event,site,path,{watch,replay,recap}){
+ const creator=event.handle?'@'+event.handle.replace(/^@/,''):event.showName;
+ const title=[event.title,creator].filter(Boolean).join(' · ');
+ const url=site+path;
+ const target=watch||'/?live=discover&episode='+event.id+(replay?'&play=1':'');
+ const when=event.state==='scheduled'?new Date(event.starts).toLocaleString('en-GB',{timeZone:'UTC',dateStyle:'medium',timeStyle:'short'})+' UTC':null;
+ const context=[event.showName!==creator?event.showName:null,watch?'Live now':replay?'Replay':when].filter(Boolean).join(' · ');
+ const text=[context,recap||event.description||'Watch on Dinn LIVE'].filter(Boolean).join(' — ').replace(/\s+/g,' ').trim();
+ const description=text.length>220?text.slice(0,217).trimEnd()+'…':text;
+ const image=event.cover?url+'/preview.jpg?v='+event.revision:null;
+ const tags={'og:site_name':'Dinn LIVE','og:type':'website','og:url':url,'og:title':title,'og:description':description,
+  'twitter:card':image?'summary_large_image':'summary','twitter:title':title,'twitter:description':description,
+  ...(image?{'og:image':image,'og:image:type':'image/jpeg','og:image:alt':title,'twitter:image':image,'twitter:image:alt':title}:{})};
+ const metadata=Object.entries(tags).map(([key,value])=>'<meta '+(key.startsWith('og:')?'property':'name')+'="'+key+'" content="'+escape(value)+'">').join('');
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+  '<title>'+escape(title)+' · Dinn LIVE</title>'+metadata+'<link rel="canonical" href="'+escape(url)+'">'+
+  '<meta http-equiv="refresh" content="0;url='+escape(target)+'"></head><body><a href="'+escape(target)+'">Open episode on Dinn LIVE</a></body></html>';
+}
 async function body(req){
  const chunks=[];let size=0;
  for await(const chunk of req){
@@ -24,13 +42,14 @@ async function body(req){
  try{return JSON.parse(Buffer.concat(chunks))}catch{return null}
 }
 const editing=new Set();
-export async function calendarRoute({req,res,path,site,post,videos,shows,replays,session,now,rooms,reject,profileFor}){
- const route=path.match(/^\/live\/shows\/([a-f0-9-]{36})(?:\/(cover|status|catalogue|artwork))?$/);
+import {draftRecap,transcriptText} from './live-recap.mjs';
+export async function calendarRoute({req,res,path,site,post,videos,shows,replays,session,now,rooms,reject,profileFor,env=process.env,request=fetch}){
+ const route=path.match(/^\/live\/shows\/([a-f0-9-]{36})(?:\/(cover|status|catalogue|artwork|preview\.jpg))?$/);
  const channelRoute=path.match(/^\/live\/channels\/([a-f0-9-]{36})(?:\/(catalogue|banner))?$/);
  if(!channelRoute&&!route&&!['/live/program','/live/studio/schedule','/live/studio/banner'].includes(path))return false;
  const send=(value,code=200,type='application/json')=>{
   res.writeHead(code,{'Content-Type':type});
-  res.end(type==='application/json'?JSON.stringify(value):value);
+  res.end(req?.method==='HEAD'?undefined:type==='application/json'?JSON.stringify(value):value);
   return true;
  };
  try{
@@ -60,6 +79,19 @@ export async function calendarRoute({req,res,path,site,post,videos,shows,replays
    if(!post)return send({events:await store.mine(session.owner),archived:await store.archivedShows(session.owner),serverNow:now()});
    const data=await body(req);
    if(!data||typeof data!=='object'||data.token||data.launch)return send({error:'Check your show details.'},400);
+   if(data.action==='draft-recap'){
+    res.setHeader('Cache-Control','no-store');
+    if(!env.OG_API_KEY||!env.OG_MODEL)return send({error:'AI drafts are unavailable. You can still write a recap.'},503);
+    if(!uuid.test(data.id)||rooms.activeEvent(data.id)||session.until<=now())return send({error:'Select a finished episode.'},409);
+    const text=transcriptText(data.transcript);
+    if(!await store.reserveRecap(session.owner,data))return send({error:'Check that the replay is public or try again in 90 seconds.'},409);
+    if(session.until<=now())return send({},403);
+    try{
+     const draft=await draftRecap(text,env,request);
+     if(session.until<=now())return send({},403);
+     return send({draft});
+    }catch{return send({error:'Dinn couldn’t draft this recap. Try again later or write your own.'},502)}
+   }
    if(videos&&['scene-status','scene-generate','scene-read'].includes(data.action)){
     if(rooms.current(session.owner)||rooms.starting(session.owner))return send({error:'Prepare scenes before going live.'},409);
     return videos(session.owner,data,(...args)=>session.until>now()?send(...args):send({error:'Session expired.'},403),store);
@@ -77,6 +109,11 @@ export async function calendarRoute({req,res,path,site,post,videos,shows,replays
    if(editing.has(owner))return send({error:'Another update is in progress. Try again.'},409);
    editing.add(owner);
    try{
+    if(data.action==='episode-recap'){
+     if(rooms.activeEvent(data.id))return send({error:'End this stream first.'},409);
+     const ok=await store.setRecap(owner,data);
+     return ok?send({ok}):send({error:'Episode unavailable or changed. Refresh My channel.'},409);
+    }
     if(data.action==='episode-listing'){
      if(rooms.activeEvent(data.id))return send({error:'End this stream first.'},409);
      const ok=await store.setEpisodeListing(owner,data);
@@ -131,8 +168,19 @@ export async function calendarRoute({req,res,path,site,post,videos,shows,replays
     query:params.get('q')||'',category:params.get('category')||'',page,
     exclude:live.map(r=>r.eventId).filter(id=>/^[a-f0-9-]{36}$/.test(id))
    }):await store.program();
+   const past=recent.filter(e=>!rooms.activeEvent(e.id));
    const profiles=await store.profiles(live.map(r=>r.showId));
-   return send({...extra,upcoming,recent:recent.filter(e=>!rooms.activeEvent(e.id)),profiles});
+   if(browse&&replays&&store.publicRecordings&&past.length){
+    const ids=past.map(e=>e.id);
+    const lookup={recordings:()=>store.publicRecordings(ids)};
+    // Reuse Twitch's cached public archive verification. Never delay discovery on an outage.
+    let timeout;
+    try{
+     await Promise.race([replays(lookup,[{episodes:past}],rooms.activeEvent),new Promise(resolve=>{timeout=setTimeout(resolve,650)})]);
+    }catch{/* A missing archive leaves the episode accessible through its channel. */}
+    finally{clearTimeout(timeout)}
+   }
+   return send({...extra,upcoming,recent:past.filter(e=>!rooms.activeEvent(e.id)),profiles});
   }
   const [,id,kind]=route;
   if(kind==='catalogue'){
@@ -148,6 +196,10 @@ export async function calendarRoute({req,res,path,site,post,videos,shows,replays
    if(!bytes){reject();return true}
    return send(Buffer.from(bytes),200,'image/jpeg');
   }
+  if(kind==='preview.jpg'){
+   const image=await store.publicPreview(id);
+   return image?send(Buffer.from(image),200,'image/jpeg'):send({},404);
+  }
   if(kind==='cover'){
    const data=await store.cover(id);
    if(!data){reject();return true}
@@ -155,13 +207,23 @@ export async function calendarRoute({req,res,path,site,post,videos,shows,replays
   }
   const event=await store.event(id);
   if(!event){reject();return true}
-  if(kind==='status'){
+  const publicLink=!kind&&event.listed&&['started','scheduled'].includes(event.state);
+  if(kind==='status'||publicLink){
    const episode={id,state:event.state};
    if(event.listed&&event.state==='started'&&replays&&!rooms.activeEvent?.(id)&&!rooms.liveEvent(id)){
     await replays(store,[{episodes:[episode]}],key=>!!rooms.activeEvent?.(key),null,event.showId).catch(()=>{});
    }
+   // Check the current revision after Twitch responds in case the creator withdrew it.
+   const recap=episode.replay&&store.publicRecap?await store.publicRecap(id,event.revision):null;
    const watch=rooms.liveEvent(id),active=!!rooms.activeEvent?.(id);
-   return send({event,watch,active,replay:!watch&&!active?episode.replay||null:null});
+   const replay=!watch&&!active?episode.replay||null:null;
+   res.setHeader?.('Cache-Control','no-store');
+   if(publicLink){
+    const latest=await store.event(id);
+    if(!latest?.listed||latest.revision!==event.revision||latest.state!==event.state)return send({},404);
+    return send(episodePage(latest,site,path,{watch,replay,recap:replay?recap:null}),200,'text/html; charset=utf-8');
+   }
+   return send({event,watch,active,replay,...(replay&&recap?{recap}:{})});
   }
   res.writeHead(303,{Location:rooms.liveEvent(id)||'/?live=discover&episode='+id});
   res.end();

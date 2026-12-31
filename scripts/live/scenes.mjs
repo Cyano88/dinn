@@ -17,6 +17,7 @@ async function deviceIntro(channel,value){
 }
 ﻿import {intermission} from './intermission.mjs';
 
+import {liveTranscript} from './transcript.mjs';
 // Keep the same two recorder tracks for the entire broadcast.
 export function createScenes(form,changed,audioPreferences={micOn:true}){
  const $=id=>document.getElementById(id);
@@ -25,7 +26,18 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
  canvas.width=1920;canvas.height=1080;
  const audio=new AudioContext({sampleRate:48000}),out=audio.createMediaStreamDestination();
  const sources={},controls=$('sceneControls');
+ const transcript=liveTranscript({engine:window.SpeechRecognition||window.webkitSpeechRecognition,
+  button:$('transcribeMic'),label:$('transcriptStatus'),save:window.frameElement?.saveTranscript});
+ function syncTranscript(){
+  const track=sources.mic?.stream.getAudioTracks()[0];
+  transcript.sync(audio.state==='running'&&!hold&&audioPreferences.micOn&&track?.enabled&&!track.muted&&track.readyState==='live'?track:null);
+ }
+ const transcriptPanel=$('micTranscript');
+ function visibility(){
+  if(!armed&&transcriptPanel)transcriptPanel.hidden=form.elements.streamAudience.value!=='public';
+ }
  let layout='camera',hold='',closed=false,armed=false,until=0,sceneStart=0;
+ visibility();form.addEventListener('change',visibility);
  let tabOn=false,position=3,art,request,revision=0,timer;
  let deviceKey,remembered,localFile;
  let show,clip,candidate,connecting=false,scope='',introState='',introRun=0,selectedScope='';
@@ -76,12 +88,31 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
   const description=n<0?'Microphone muted':n?'Mic input detected':'No mic input detected';
   if(micButton.getAttribute('aria-description')!==description)micButton.setAttribute('aria-description',description);
  }
+ const recovery=$('audioRecovery'),resume=$('resumeAudio');
+ function audioState(){
+  if(closed)return;
+  const paused=audio.state!=='running';
+  recovery.hidden=!paused;syncTranscript();
+  if(paused){
+   level=0;
+   displayLevel(hold||!audioPreferences.micOn?-1:0);
+  }
+ }
+ audio.onstatechange=audioState;
+ resume.onclick=()=>{
+  if(closed||audio.state==='running')return;
+  const label=recovery.querySelector('span');
+  label.textContent='Audio paused';
+  void audio.resume().then(audioState,()=>{
+   if(!closed)label.textContent='Audio couldn’t resume. Check your device.';
+  });
+ };
  function measureMic(){
   const now=performance.now();
   if(now<nextSample)return;
   nextSample=now+60;
   const mic=sources.mic;
-  if(!mic?.meter||hold||!audioPreferences.micOn)return;
+  if(audio.state!=='running'||!mic?.meter||hold||!audioPreferences.micOn)return;
   const track=mic.stream.getAudioTracks()[0];
   if(track.muted||!track.enabled||track.readyState!=='live'){level=0;displayLevel(0);return}
   mic.meter.getFloatTimeDomainData(samples);
@@ -111,6 +142,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
    for(const track of s.stream.getAudioTracks())track.enabled=audible;
    if(key==='camera')s.stream.getVideoTracks()[0].enabled=!hold&&layout!=='screen';
   }
+  syncTranscript();
   for(const b of controls.querySelectorAll('[data-layout]')){
    b.hidden=b.dataset.layout!=='camera'&&!media.getDisplayMedia;
    b.setAttribute('aria-pressed',String(layout===b.dataset.layout));
@@ -198,6 +230,8 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
      s.gain=audio.createGain();s.gain.gain.value=0;
      s.node=audio.createMediaStreamSource(s.stream);s.node.connect(s.gain).connect(out);
      if(key==='mic'){
+      const micTrack=s.stream.getAudioTracks()[0];
+      micTrack.onmute=micTrack.onunmute=syncTranscript;
       s.meter=audio.createAnalyser();s.meter.fftSize=samples.length;
       s.node.connect(s.meter);
      }
@@ -211,7 +245,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
    }
    if(kind==='camera'){release('screen');tabOn=false}
    if(kind==='screen')release('camera');
-   layout=kind;sync();paint();
+   layout=kind;audioState();sync();paint();
    return true;
   }finally{for(const s of Object.values(pending))clear(s.stream)}
  }
@@ -344,9 +378,13 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
  timer=new Worker(new URL('./scene-clock.mjs',import.meta.url));
  timer.onmessage=()=>{if(!closed){measureMic();paint();timer.postMessage(1)}};
  timer.postMessage(1);
- return {stream,prepare,ready,get layout(){return layout},get holding(){return !!hold},
+ return {stream,prepare,ready,beginTranscript(id){
+   if(transcriptPanel)transcriptPanel.hidden=!id;
+   if(id)transcript.begin(id);
+  },get layout(){return layout},get holding(){return !!hold},
   device:key=>sources[key]?.stream.getTracks()[0].getSettings().deviceId,
   beforeRecording(){
+   if(audio.state!=='running')throw Error('Resume audio before going live.');
    // No candidate frame may reach MediaRecorder, including during Twitch startup.
    if(clip&&selectedScope!==scopeKey())throw Error('Preview again for this show.');
    if(candidate)throw Error('Use or discard the animation before going live.');
@@ -363,9 +401,11 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
    form.elements.title.removeEventListener('change',checkIntro);
    form.elements.showId.removeEventListener('change',checkIntro);
    form.elements.category.removeEventListener('change',checkIntro);
-   closed=true;releaseClip(clip);releaseClip(candidate);revision++;request?.abort();timer.terminate();
+   closed=true;form.removeEventListener('change',visibility);transcript.close();releaseClip(clip);releaseClip(candidate);revision++;request?.abort();timer.terminate();
    for(const key of Object.keys(sources))release(key);
    delete micButton.dataset.level;micButton.removeAttribute('aria-description');
+   audio.onstatechange=null;resume.onclick=null;recovery.hidden=true;
+   recovery.querySelector('span').textContent='Audio paused';
    clear(stream);void audio.close();
    $('sceneMovie').hidden=!allowed;$('generateClip').disabled=false;$('generateClip').textContent='Generate with Dinn';
    controls.hidden=true;$('localPreview').after(controls);

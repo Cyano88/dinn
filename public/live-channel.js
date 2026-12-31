@@ -191,7 +191,7 @@ export function renderChannel(page,data,following,{bannerAccess,community,valid,
   if(target){
    row.href=target;
    if(e.live)row.onclick=ev=>{if(!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey){ev.preventDefault();watch(row.hash.slice(1))}};
-   else row.dataset.replay=e.title;
+   else {row.dataset.replay=e.title;row.dataset.episodeId=e.id}
   }
   const image=el('div','','channel-art');
   if(scheduled){

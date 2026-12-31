@@ -23,17 +23,20 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  });
  await page.goto('https://dinnlabs.com/');
  await page.evaluate(async()=>{
+  await import('/scripts/live/sheet-drag.mjs');
   const {mountLive}=await import('/live-hub.js');
   const root=document.querySelector('#live-view'),shell=document.querySelector('#workspace'),side=document.querySelector('.sidebar');
   if(innerWidth>600){shell.replaceChildren(side,root);shell.hidden=false;shell.inert=false;shell.removeAttribute("aria-hidden");shell.className="workspace";document.body.replaceChildren(shell)}
   else document.body.replaceChildren(root);
   root.hidden=false;root.style.height='100dvh';
   await mountLive(root,()=>{},async(action,data)=>{
+    if(data?.scope==='bonus'&&action==='gift-live-earnings')return {count:window.none?0:2,revision:'b'.repeat(64)};
+    if(data?.scope==='bonus'&&action==='gift-live-everyone')return {mode:'bonus',symbol:'GOOGLc',count:2,decimals:8,total:'10',each:'5',remaining:'390',validForMs:55000};
     if(action==='gift-live-everyone'&&window.large)return {mode:'holders',symbol:'GOOGLc',count:41,decimals:8,total:'82',each:'2',remaining:'418',validForMs:55000};
     return action==='gift-live-everyone'?
-    {mode:data.scope,symbol:'GOOGLc',count:data.scope==='selected'?1:20,decimals:8,total:data.budget,each:data.scope==='selected'?'100':'5',remaining:'400',validForMs:55000}:
+    {mode:data.scope,extra:data.extra,symbol:'GOOGLc',count:data.scope==='selected'?1:20,decimals:8,total:data.budget,each:data.scope==='selected'?'100':'5',remaining:'400',validForMs:55000}:
     action==='gift-live-earnings'?data.scope==='summary'?{price:2,at:Date.now(),history:[{tx:'0x'+'a'.repeat(64),collected:1,recipients:2,amount:'12'}]}:data.scope==='selected'?{count:2,handles:['one','two'],revision:'a'.repeat(64)}:{count:window.large&&data.scope==='holders'?41:20,revision:'a'.repeat(64)}:{ids:[],channels:[]}},()=>null,null,profile=>window.launch=profile.id,async(plan,current)=>{
-    if(!current()||document.querySelector('dialog[open]')||plan.total!=='100')throw Error('Unexpected wallet request');
+    if(!current()||document.querySelector('dialog[open]')||!['100','10'].includes(plan.total))throw Error('Unexpected wallet request');
     window.signs=(window.signs||0)+1;return '0x'+'1'.repeat(64);
    })(true);
  });
@@ -41,11 +44,41 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await tab.click();
  await page.getByRole('button',{name:'Plan a gift'}).waitFor();
  await page.screenshot({path:'output/earnings-'+width+'.png'});
+ if(width===390){
+  await page.getByRole('button',{name:'Plan a gift'}).click();
+  const grip=page.locator('dialog[open] .grip-bar button');
+  await grip.waitFor();
+  await page.waitForTimeout(220);
+  const box=await grip.boundingBox();
+  assert(Math.abs(box.x+box.width/2-width/2)<1);
+  await page.mouse.move(width/2,box.y+22);
+  await page.mouse.down();
+  await page.mouse.move(width/2,box.y+150,{steps:8});
+  await page.mouse.up();
+  await grip.waitFor({state:'hidden'});
+ }
  await page.getByRole('button',{name:'Plan a gift'}).click();
  await page.locator('dialog[open] select').selectOption({label:'Channel followers'});
  await page.getByText('20 recipients').waitFor();
  await page.getByText('Custom',{exact:true}).click();
  await page.getByPlaceholder('Amount in GOOGLc').fill('100');
+ if(width===390){
+  // Simulate Chrome's keyboard shrinking only the visual viewport.
+  await page.evaluate(()=>{
+   Object.defineProperty(visualViewport,'height',{configurable:true,value:410});
+   visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForFunction(()=>{
+   const sheet=document.querySelector('dialog.gift-planner[open]').getBoundingClientRect();
+   const input=document.activeElement.getBoundingClientRect();
+   return sheet.top>=0&&Math.abs(sheet.bottom-410)<2&&input.top>=sheet.top+44&&input.bottom<=sheet.bottom;
+  });
+  await page.evaluate(()=>{
+   delete visualViewport.height;
+   visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForFunction(()=>Math.abs(document.querySelector('dialog[open]').getBoundingClientRect().bottom-innerHeight)<2);
+ }
  const results=page.locator('.plan-results');
  assert.match(await results.innerText(),/400 GOOGLc/);
  assert.match(await results.innerText(),/\b5 GOOGLc/);
@@ -59,14 +92,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.getByText('1 of 20 selected').waitFor();
  assert.equal(await page.locator('.plan-submit').isVisible(),false);
  await page.getByPlaceholder('Amount in GOOGLc').fill('100');
- for(const label of ['Selected viewers','Channel followers','Token followers','Token holders']){
+ for(const label of ['Selected viewers','Channel followers','Loyal supporters','Everyone eligible','Token holders']){
   if(label!=='Selected viewers')await page.locator('dialog[open] select').selectOption({label});
   await page.getByText('Review gift',{exact:true}).click();
   await page.getByText('Confirm in wallet').waitFor();
   await page.getByText(/Recipients pay their own Base/).waitFor();
   assert.equal(await page.evaluate(()=>window.signs||0),0);
  }
- await page.locator('dialog[open] select').selectOption({label:'Everyone eligible'});
+ await page.locator('dialog[open] select').selectOption({label:'Live viewers'});
  await page.getByPlaceholder('Amount in GOOGLc').fill('100');
  await page.getByText('Review gift',{exact:true}).click();
  await page.getByText('Confirm in wallet').waitFor();
@@ -75,10 +108,47 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.getByPlaceholder('Amount in GOOGLc').fill('100');
  await page.getByText('Review gift',{exact:true}).click();
  await page.getByText('Confirm in wallet').waitFor();
+ const bonus=page.getByRole('switch',{name:'Give loyal supporters extra'});
+ assert.equal(await bonus.isChecked(),false);
+ await page.evaluate(()=>window.none=true);
+ await bonus.click();
+ await page.getByText('No loyal supporters in this group.').waitFor();
+ assert.equal(await bonus.isDisabled(),true);
+ await page.evaluate(()=>window.none=false);
+ await page.locator('dialog[open] select').selectOption({label:'Channel followers'});
+ await page.getByText('20 recipients').waitFor();
+ await bonus.click();
+ await page.getByPlaceholder('Extra in GOOGLc').fill('401');
+ await page.getByText('Bonus exceeds the remaining reserve.').waitFor();
+ assert.equal(await page.locator('.plan-submit').isVisible(),false);
+ await page.getByPlaceholder('Extra in GOOGLc').fill('10');
+ await page.getByText('Review gift',{exact:true}).click();
+ await page.getByText('Confirm base gift in wallet').waitFor();
+ assert.match(await results.innerText(),/110 GOOGLc/);
+ assert.match(await results.innerText(),/10 GOOGLc/);
+ assert.match(await results.innerText(),/390 GOOGLc/);
+ await page.getByText('Edit',{exact:true}).click();
+ assert.equal(await page.getByPlaceholder('Extra in GOOGLc').inputValue(),'10');
+ await page.getByText('Review gift',{exact:true}).click();
+ await page.getByText('Confirm base gift in wallet').waitFor();
+ assert(await page.locator('dialog[open]').evaluate(d=>{
+  const button=d.querySelector('.plan-submit').getBoundingClientRect(),bounds=d.getBoundingClientRect();
+  return d.scrollHeight<=d.clientHeight+1&&button.top>d.querySelector('.plan-results').getBoundingClientRect().bottom&&
+   Math.abs(button.left+button.width/2-bounds.left-bounds.width/2)<1;
+ }));
+ await page.locator('dialog[open]').screenshot({path:'output/bonus-'+width+'.png'});
+ assert(await page.locator('dialog[open]').evaluate(el=>el.scrollWidth<=el.clientWidth));
  await page.screenshot({path:'output/review-'+width+'.png'});
- await page.getByText('Confirm in wallet').click();
+ await page.getByText('Confirm base gift in wallet').click();
  await page.getByText('View transaction').waitFor();
  assert.equal(await page.evaluate(()=>window.signs),1);
+ await page.getByText('Review bonus').click();
+ const confirmBonus=page.getByText('Confirm bonus in wallet');
+ await confirmBonus.waitFor();
+ await page.screenshot({path:'output/bonus-followup-'+width+'.png'});
+ await confirmBonus.click();
+ await page.getByText('View bonus').waitFor();
+ assert.equal(await page.evaluate(()=>window.signs),2);
  await page.getByText('Recent group gifts').click();
  await page.getByText('View receipt').waitFor();
  await page.evaluate(()=>{window.large=true});

@@ -1,5 +1,79 @@
 import {spin} from './pending.mjs';
 import {hostedRoom} from './catalog.mjs';
+// The keyboard changes the outer viewport, even when chat runs in the watch iframe.
+function fitViewerChat(input){
+ const outer=window.frameElement?window.parent:window;
+ const viewport=outer.visualViewport;
+ if(!viewport)return;
+ const grid=input.ownerDocument.querySelector('.watchGrid');
+ if(!grid)return;
+ const keyboard=outer.navigator.virtualKeyboard;
+ const portrait=matchMedia('(max-width:700px) and (orientation:portrait)');
+ const frame=window.frameElement;
+ let controller,owned=false;
+ function releaseKeyboard(){
+  if(!owned)return;
+  owned=false;
+  keyboard.overlaysContent=false;
+ }
+ function restore(){
+  frame?.classList.remove('chat-lifted');
+  frame?.style.removeProperty('--chat-lift');
+  grid.classList.remove('chat-typing','chat-tight');
+  grid.style.removeProperty('--typing-start');
+  grid.style.removeProperty('--typing-end');
+ }
+ function fit(){
+  if(!input.isConnected||document.activeElement!==input)return stop();
+  if(viewport.scale!==1||!portrait.matches){releaseKeyboard();return restore()}
+  // Some Android builds report both a resized viewport and a keyboard rect.
+  // Count the inset only once. The rect's origin can be relative to the child frame.
+  const inset=outer.innerHeight-viewport.height<2?keyboard?.boundingRect.height||0:0;
+  const bottom=viewport.offsetTop+viewport.height-inset;
+  if(outer.innerHeight-bottom+viewport.offsetTop<100)return restore();
+  const previousLift=Number.parseFloat(frame?.style.getPropertyValue('--chat-lift'))||0;
+  const origin=(frame?.getBoundingClientRect().top||0)+previousLift+grid.getBoundingClientRect().top;
+  const stage=Math.max(300,innerWidth*9/16);
+  // Reclaim the outer toolbar only when the keyboard would cover the composer.
+  const lift=frame&&inset&&bottom-origin<stage+102?Math.max(0,origin):0;
+  const start=Math.max(0,viewport.offsetTop-origin+lift);
+  const end=Math.max(0,origin-lift+grid.clientHeight-bottom);
+  const chatHeight=grid.clientHeight-start-end-stage;
+  if(chatHeight<102){releaseKeyboard();return restore()}
+  frame?.classList.toggle('chat-lifted',lift>0);
+  frame?.style.setProperty('--chat-lift',lift+'px');
+  grid.classList.toggle('chat-tight',chatHeight<150);
+  grid.style.setProperty('--typing-start',start+'px');
+  grid.style.setProperty('--typing-end',end+'px');
+  grid.classList.add('chat-typing');
+ }
+ function stop(){
+  controller?.abort();
+  releaseKeyboard();
+  restore();
+ }
+ function prepare(){
+  if(!keyboard||!portrait.matches||viewport.scale!==1||keyboard.overlaysContent)return;
+  try{keyboard.overlaysContent=true;owned=keyboard.overlaysContent}catch{/* native viewport fallback */}
+ }
+ input.addEventListener('pointerdown',()=>{
+  prepare();
+  setTimeout(()=>{if(document.activeElement!==input)releaseKeyboard()},600);
+ });
+ input.addEventListener('focus',()=>{
+  controller?.abort();
+  controller=new AbortController();
+  if(keyboard&&portrait.matches&&viewport.scale===1){
+   // Keep Android from resizing the Twitch viewport while opening the IME.
+   prepare();
+   keyboard.addEventListener('geometrychange',fit,{signal:controller.signal});
+  }
+  for(const event of ['resize','scroll'])viewport.addEventListener(event,fit,{signal:controller.signal});
+  fit();
+ });
+ input.addEventListener('blur',stop);
+ window.addEventListener('pagehide',stop);
+}
 export function mountChat(root,host,post){
  const signIn=!hostedRoom&&location.hostname==='localhost'?'http://localhost:4328':location.origin;
  const make=(tag,text='')=>{const node=document.createElement(tag);node.textContent=text;return node};
@@ -17,8 +91,9 @@ export function mountChat(root,host,post){
  root.append(header,log,latest,footer,note);
  let mutedList=[];
  let me,muted,ready=false,pending=false,generation=0;
- const input=make('input');input.placeholder='Say something';input.maxLength=280;
+ const input=make('textarea');input.rows=1;input.enterKeyHint='send';input.placeholder='Say something';input.maxLength=280;
  input.setAttribute('aria-label','Live message');
+ if(!host)fitViewerChat(input);
  function button(text,fn){
   const b=make('button',text);b.type='button';
   b.onclick=async()=>{
@@ -67,7 +142,22 @@ export function mountChat(root,host,post){
    const on=toggle.getAttribute('aria-pressed')!=='true';state(on);
    try{localStorage.setItem('dinn-overlay',on?'on':'off')}catch{}
   };
-  matchMedia('(orientation: landscape)').addEventListener('change',()=>requestAnimationFrame(flash));
+  const page=window.frameElement?parent.document:document;
+  const shell=window.frameElement?.closest('#live-view');
+  const mode=()=>{
+   const full=page.fullscreenElement;
+   const active=full===page.documentElement||!!shell&&(full===shell||shell.classList.contains('expanded'));
+   document.body.classList.toggle('watch-full',active);
+   requestAnimationFrame(()=>toggle.offsetWidth?flash():clearOverlay());
+  };
+  const observer=new MutationObserver(mode);
+  if(shell)observer.observe(shell,{attributes:true,attributeFilter:['class']});
+  page.addEventListener('fullscreenchange',mode);
+  window.addEventListener('pagehide',()=>{
+   page.removeEventListener('fullscreenchange',mode);observer.disconnect();
+  },{once:true});
+  matchMedia('(orientation: landscape)').addEventListener('change',mode);
+  mode();
  }
  let pendingJump;
  new ResizeObserver(()=>{if(log.clientHeight&&pendingJump)jump(pendingJump);else if(log.clientHeight&&stick)resume()}).observe(log);
@@ -132,7 +222,22 @@ export function mountChat(root,host,post){
    if(i===selected)input.setAttribute('aria-activedescendant',b.id);
   }
  }
+ const autoSize=CSS.supports('field-sizing','content');
+ function fitText(){
+  if(autoSize||!input.clientWidth)return;
+  const top=input.scrollTop;
+  input.style.height='auto';
+  input.style.height=(input.scrollHeight+2)+'px';
+  input.scrollTop=input.selectionEnd===input.value.length?input.scrollHeight:top;
+ }
+ if(!autoSize){
+  let width=0;
+  new ResizeObserver(()=>{
+   if(width!==input.clientWidth){width=input.clientWidth;fitText()}
+  }).observe(input);
+ }
  function update(complete=true){
+  fitText();
   const text=input.value,cursor=input.selectionStart;
   const match=text.slice(0,cursor).match(/(?<![\w@])@(\w{0,15})$/);
   const mentions=[...new Set(tags(text).map(t=>t[0].toLowerCase()))];
@@ -149,7 +254,7 @@ export function mountChat(root,host,post){
  }
  input.oninput=()=>update();
  input.onkeydown=e=>{
-  if(e.isComposing)return;
+  if(e.isComposing||e.shiftKey&&e.key==='Enter')return;
   if(!suggest.hidden){
    if(e.key==='Escape'){hide();return}
    if(['ArrowUp','ArrowDown'].includes(e.key)){
@@ -310,7 +415,7 @@ export function mountChat(root,host,post){
    data.messages.slice(-60).forEach(append);
    if(!data.messages.length){const empty=make('p',me?'Start the conversation.':'No messages yet.');empty.className='chatEmpty';log.append(empty)}
   }else if(data.message){hit=append(data.message);activity();log.lastChild.classList.add('fresh');flash();if(hit)ping()}
-  if(data.messages){seeded=true;resumeJoin()}
+  if(data.messages){seeded=true;resumeJoin();flash()}
   if(focused&&!input.disabled&&me)input.focus({preventScroll:true});
   if(atEnd){resume();mentionRow=null}
   else if(data.messages)log.scrollTop=previous;

@@ -1,3 +1,4 @@
+import './sheet-drag.mjs';
 import {studioMessage} from './catalog.mjs';
 import {mountBroadcast} from './broadcast.mjs';
 import {pending} from './pending.mjs';
@@ -529,19 +530,42 @@ window.addEventListener('hashchange',route);route();
 // Connection failures are shown once, next to the Twitch action.
 
 if(hostedRoom){form.querySelector('h1').textContent='Stream setup';$('channelDesk').setAttribute('aria-busy','true')}
-if(hostedRoom)import('./channel.mjs').then(({mountChannel})=>mountChannel($('channelDesk'),(item,channelCategory)=>{
- if(form.dataset.eventId){$('calendarMessage').textContent='Select New episode to use this topic.';return}
- const topic=fields.title;
- const headline=Array.from(item.title);
- let value=headline.length>58?headline.slice(0,57).join('')+'…':item.title;
- if(value.length>58)value=value.slice(0,56)+'…';
+function topicTitle(item){
+ const text=item.title.trim().replace(/\s+/gu,' ');
+ if(text.length<=58)return text;
+ const words=text.split(' ');
+ let title='';
+ for(const word of words){
+  const next=title?title+' '+word:word;
+  if(next.length>57)break;
+  title=next;
+ }
+ return title?title.replace(/[,:;.!?–—-]+$/u,'')+'…':'What’s happening with '+item.symbol+'?';
+}
+if(hostedRoom)import('./channel.mjs').then(({mountChannel})=>mountChannel($('channelDesk'),(item,channelCategory,approved)=>{
+ if(form.dataset.eventId||fields.title.readOnly||fields.title.disabled)return {locked:true};
+ const pilot=!fields.showId.value&&(fields.title.value.trim()||fields.pilot.value.trim());
+ const topic=pilot?fields.pilot:fields.title;
+ const value=topicTitle(item);
+ if(topic.value.trim()&&topic.value!==value){
+  const key=JSON.stringify([fields.showId.value,fields.season.value,topic.name,topic.value]);
+  if(approved!==key)return {key};
+ }
+ if(pilot)$('episodeOptions').open=true;
  topic.value=value;
- if(!fields.category.disabled){
+ if(!pilot&&!fields.category.disabled){
   fields.category.value=String(channelCategory);
  }
- if(!$('enablePoll').checked){
+ if(!$('enablePoll').checked&&shows.some(s=>[s.description,...s.choices].every((v,i)=>v===[fields.prompt.value,fields.first.value,fields.second.value][i]))){
   fields.prompt.value='What should we explore about '+item.symbol+'?';
   fields.first.value='The news';fields.second.value='The market reaction';
  }
- saveDraft();draft();topic.focus({preventScroll:true});form.scrollIntoView({block:'start'});
+ topic.dispatchEvent(new Event('change',{bubbles:true}));
+ saveDraft();draft();
+ const trending=$('channelDesk').querySelector('.topicsToggle');
+ const compact=trending&&trending.getClientRects().length>0;
+ if(compact)trending.setAttribute('aria-expanded','false');
+ topic.focus({preventScroll:true});
+ if(pilot)topic.scrollIntoView({block:'nearest'});
+ else (compact?trending:form).scrollIntoView({block:'start'});
  })).catch(()=>{$('channelDesk').removeAttribute('aria-busy');$('channelDesk').hidden=true;$('showHint').textContent='Channel settings unavailable. You can still set up a stream.'});

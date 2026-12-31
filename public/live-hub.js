@@ -1,9 +1,11 @@
+import {tabTranscripts} from './tab-transcripts.js';
+import {featuredLive} from './live-feature.js';
 import {renderChannel,followButton} from './live-channel.js';
 import {artworkField} from '../scripts/live/artwork.mjs';
 import {showTile} from './show-library.js';
 import {takeGuestWatch} from './guest-watch.js';
 import {pending,spin} from '../scripts/live/pending.mjs';
-import {programUI,streamShelf} from './live-program.js';
+import {programUI} from './live-program.js';
 import {icon} from './rail.js';
 import {renderEarnings} from './creator-earnings.js';
 const keyPattern=/^[a-f0-9]{36}$/;
@@ -11,9 +13,61 @@ function el(tag,cls,text){
  const n=document.createElement(tag);n.className=cls;if(text)n.textContent=text;return n;
 }
 export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onChannelLaunch,onFundEveryone,onVault){
+ const batchSize=12;
+ const transcripts=tabTranscripts(getOwner);
+ let recapRequest;
+ window.addEventListener('pagehide',transcripts.clear);
+ let directory=false,limit=batchSize;
+ function section(){
+  return mineOpen?'mine':onlyFollowing?'following':feesOpen?'earnings':'discover';
+ }
+ function destination(target){
+  if(keyPattern.test(target||''))return 'stream';
+  if(/^(channel|series):/.test(target||''))return 'channel';
+  return {directory:'Live now',mine:'My channel',following:'Following',earnings:'Creator earnings',studio:'Creator Studio'}[target]||'Discover';
+ }
+ function saveVisit(){
+  const current=history.state||{};
+  const from=last||(directory?'directory':section());
+  const rows=Array.from(root.querySelectorAll('.show-open,.stream-shelf> :last-child'),n=>n.scrollLeft);
+  const origin={...current.dinnLiveVisit,owner,target:from,section:section(),limit,y:root.scrollTop,rows,query:search.value,category:program.filter.value,page:pageIndex};
+  history.replaceState({...current,dinnLiveVisit:origin},'',location.href);
+  return from;
+ }
+ function remember(target,extra={}){
+  const from=saveVisit();
+  const {dinnChannel,channelReturn,dinnReplay,...base}=history.state;
+  const visit={owner,target,from,section:section(),selection:target==='studio'?selection:null};
+  history.pushState({...base,...extra,dinnLiveVisit:visit},'',location.href);
+ }
+ function visitFor(target){
+  const entry=history.state?.dinnLiveVisit;
+  return entry&&entry.owner===owner&&entry.target===target?entry:null;
+ }
+ function returnLabel(target){
+  const from=visitFor(target)?.from;
+  return 'Back to '+destination(from||(target==='studio'?'mine':'discover'));
+ }
+ function returnFromChild(){
+  if(visitFor(last)?.from)history.back();
+  else navigate(last==='studio'?'mine':null);
+ }
+ let restoreRows;
+ function restorePosition(){
+  if(scroll!==null){root.scrollTop=scroll;scroll=null}
+  if(restoreRows){
+   root.querySelectorAll('.show-open,.stream-shelf> :last-child').forEach((row,i)=>{
+    if(Number.isFinite(restoreRows[i]))row.scrollLeft=restoreRows[i];
+   });
+   restoreRows=null;
+  }
+ }
  function navigate(target){
-  if(!root.guestSignIn)return routeTo(target);
-  if(keyPattern.test(target))return location.assign('/?live=watch#'+target);
+  if(!root.guestSignIn){
+   if(active&&target!==last&&(target==='studio'||keyPattern.test(target)))remember(target);
+   return routeTo(target);
+  }
+  if(keyPattern.test(target)){saveVisit();return location.assign('/?live=watch#'+target)}
   if(target)return root.guestSignIn();
   const url=new URL(location.href);url.searchParams.delete('channel');
   history.replaceState(history.state,'',url);void show(true,null,true);
@@ -30,6 +84,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
   }
  },true);
  const incoming=new URL(location.href);
+ let playShared=incoming.searchParams.get('play')==='1'&&incoming.searchParams.get('episode');
  let shared=incoming.searchParams.get('live')==='discover'&&incoming.searchParams.get('channel');
  let restoredTab=history.state?.dinnLiveTab;
  function channelTabs(scope){
@@ -65,7 +120,37 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
   back.prepend(icon('back'));back.onclick=()=>history.back();
   video.title='Replay: '+data.title;video.allowFullscreen=true;video.allow='autoplay';
   video.src='/live/player.html?vod='+data.id;
-  section.append(back,label,video);
+  const toolbar=el('div','replay-toolbar');
+  toolbar.append(back);
+  section.append(toolbar,label,video);
+  if(/^[a-f0-9-]{36}$/.test(data.episodeId)){
+   void fetch('/live/shows/'+data.episodeId+'/status',{cache:'no-store',signal:AbortSignal.timeout(8000)})
+    .then(r=>r.ok?r.json():null).then(info=>{
+     if(replayPage!==section||info?.replay!=='https://www.twitch.tv/videos/'+data.id||
+        info.event?.id!==data.episodeId||!info.event.listed)return;
+     const share=el('button','replay-share','Share');
+     share.setAttribute('aria-label','Share episode');share.prepend(icon('share'));
+     share.onclick=async()=>{
+      const url=location.origin+'/live/shows/'+data.episodeId;
+      try{
+       if(navigator.share)return await navigator.share({title:data.title,url});
+       await navigator.clipboard.writeText(url);
+       share.replaceChildren(icon('done'),'Copied');
+       setTimeout(()=>share.replaceChildren(icon('share'),'Share'),1800);
+      }catch(err){
+       if(err.name==='AbortError')return;
+       const field=el('input','replay-link');
+       field.readOnly=true;field.value=url;field.setAttribute('aria-label','Episode link');
+       share.replaceWith(field);field.select();field.onblur=()=>field.replaceWith(share);
+      }
+     };
+     toolbar.append(share);
+     if(!info.recap)return;
+     const recap=el('section','replay-recap');
+     recap.append(el('h3','','Episode recap'),el('p','',info.recap));
+     section.append(recap);
+    }).catch(()=>{}); // The player remains usable if the optional recap is unavailable.
+  }
   replayPage=section;root.classList.add('replay-open');root.append(section);positionTabs();
   root.scrollTop=0;back.focus({preventScroll:true});
  }
@@ -76,7 +161,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
   const id=a.href.match(/^https:\/\/www\.twitch\.tv\/videos\/(\d{1,20})$/)?.[1];
   if(!id)return;
   replayTrigger=a;
-  const data={id,title:a.dataset.replay,owner:getOwner()};
+  const data={id,title:a.dataset.replay,episodeId:a.dataset.episodeId,owner:getOwner()};
   history.pushState({...history.state,dinnReplay:data},'',location.href);
   playReplay(data);
  });
@@ -84,7 +169,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
  function openChannel(id,byChannel=false,replace=false){
   const route=(byChannel?'channel:':'series:')+id;
   returnTarget=last||null;
-  if(!replace)history.pushState({...history.state,dinnChannel:route,channelReturn:returnTarget},'',location.href);
+  if(!replace)remember(route,{dinnChannel:route,channelReturn:returnTarget});
   void show(true,route);
  }
  window.addEventListener('popstate',()=>{
@@ -92,6 +177,22 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
   const replay=history.state?.dinnReplay;
   if(replay&&replay.owner===owner&&/^\d{1,20}$/.test(replay.id)){playReplay(replay);return}
   if(replayPage){closeReplay();return}
+  const entry=history.state?.dinnLiveVisit;
+  if(entry&&entry.owner===owner){
+   const {target}=entry;
+   if(!['mine','following','earnings','discover','studio','directory'].includes(target)&&!keyPattern.test(target)&&!/^(channel|series):[a-f0-9-]{1,36}$/.test(target))return;
+   restoredTab=history.state.dinnLiveTab;
+   selection=entry.selection||null;
+   returnTarget=history.state.channelReturn||null;
+   mineOpen=entry.section==='mine';onlyFollowing=entry.section==='following';feesOpen=entry.section==='earnings';
+   if(entry.target==='discover'||entry.target==='directory'){
+    search.value=entry.query||'';program.filter.value=entry.category||'';pageIndex=entry.page||0;
+   }
+   markSection();
+   const child=target==='studio'||keyPattern.test(target)||/^(channel|series):/.test(target);
+   void show(true,child?target:null,true,entry);
+   return;
+  }
   const route=history.state?.dinnChannel;
   if(route&&/^(channel|series):[a-f0-9-]{36}$/.test(route)){
    returnTarget=history.state.channelReturn;
@@ -106,7 +207,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
    if(history.state?.dinnChannel)history.back();
    else navigate(null);
   };
-  const backButton=el('button','stream-back',previous?'Back to stream':'Back to Dinn LIVE');
+  const backButton=el('button','stream-back',visitFor(target)?.from?returnLabel(target):previous?'Back to stream':'Back to Discover');
   backButton.prepend(icon('back'));backButton.onclick=goBack;
   bar.replaceChildren(backButton);
   channelPage.hidden=false;root.scrollTop=0;
@@ -127,6 +228,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
    const camera=studio.cloneNode(true);camera.hidden=false;camera.onclick=()=>navigate('studio');
    renderChannel(channelPage,data,following,{bannerAccess:()=>access(true,run),showTile,...channelTabs(data.id),valid,community,changed:()=>{signature='';void program.refreshAlerts()},
     edit:b=>prepare(b,'edit','channel'),studio:camera,watch:navigate});
+   restorePosition();
   }catch{
    if(!valid())return;
    const retry=el('button','','Try again');
@@ -136,7 +238,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
  }
  const mine=el('button','','My channel');
  let mineOpen=false,selection=null,archiveTimer;
- mine.hidden=true;mine.onclick=()=>{if(!mineOpen){filter(false,true)}};
+ mine.hidden=true;mine.onclick=()=>{if(last||!mineOpen){filter(false,true)}};
  let opening=false,authorized=false;
  async function prepare(button,key,id){
   if(opening)return;
@@ -145,7 +247,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
   try{
    const ok=await pending(button,()=>access(true).catch(()=>false));
    if(version!==run)return;
-   if(!ok){status.textContent='Could not open Studio. Try again.';return}
+   if(!ok){status.hidden=false;status.textContent='Could not open Studio. Try again.';return}
    selection=key?{key,id}:null;authorized=true;navigate('studio');
   }finally{opening=false}
  }
@@ -175,7 +277,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
    await new Promise(resolve=>setTimeout(resolve,delay));
   }
  }
- async function myShows(run,keep=false,selectedEpisode=null){
+ async function myShows(run,keep=false,selectedEpisode=null,requested=null){
   clearTimeout(archiveTimer);
   if(run!==version||!mineOpen)return;
   const priorTab=channelPage.querySelector('.channel-switch [aria-pressed=true]')?.dataset.tab||'Home';
@@ -201,7 +303,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
    if(run!==version)return;
    const archive=el('section','archived-shows');archive.hidden=true;
    program.sections.replaceChildren();
-   function listing(e){
+   function listing(e,fromEnd=false){
     if(e?.state!=='started'||e.active||e.live||info?.current?.eventId===e.id||info?.interrupted?.eventId===e.id)return null;
     const listed=!e.listed;
     const label=listed?'Make public':'Make link only';
@@ -213,10 +315,11 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      const dialog=el('dialog','air-dialog show-review');
      dialog.setAttribute('aria-labelledby','episode-review-title');
      const heading=el('h2','',label+'?');heading.id='episode-review-title';
-     const message=listed?'Anyone can find this episode on your channel and in Discover.':'Only people with the link can see the episode details. The replay leaves public listings.';
+     const message=listed?'Anyone can find this episode on your channel and in Discover.':'Only people with the link can see the episode details. The replay leaves public listings.'+(e.aiRecap?' This also removes your AI recap.':'');
      const cancel=el('button','','Cancel'),save=el('button','',label),error=el('p','');
      error.setAttribute('role','alert');
-     dialog.append(heading,el('strong','',e.title),el('p','',message+' Twitch visibility stays the same.'),error,cancel,save);
+     const actions=el('footer','sheet-actions');actions.append(cancel,save);
+     dialog.append(heading,el('strong','',e.title),el('p','',message+' Twitch visibility stays the same.'),error,actions);
      dialog.onclose=()=>{dialog.remove();menu?.querySelector('summary')?.focus({preventScroll:true})};
      dialog.oncancel=event=>{if(save.disabled)event.preventDefault()};
      cancel.onclick=()=>dialog.close();
@@ -228,13 +331,145 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
         body:JSON.stringify({action:'episode-listing',id:e.id,revision:e.revision,listed}),signal:AbortSignal.timeout(12000)});
        const result=await res.json();
        if(!res.ok||!result.ok){error.textContent=result.error||'Could not update visibility.';return}
+       if(!listed)transcripts.drop(e.id);
        dialog.close();
        if(run===version&&getOwner()===owner)await myShows(run,true,e.id);
       }catch{error.textContent='Could not confirm the change. Refresh My channel.'}
      };
      spin(save,[cancel]);root.append(dialog);dialog.showModal();
     };
-    return action;
+    if(!e.listed||(!e.replay&&!e.aiRecap&&!transcripts.get(owner,e.id)))return action;
+    const items=document.createDocumentFragment();
+    const edit=el('button','episode-recap',e.aiRecap?'Edit recap':'Publish recap');
+    items.append(action,edit);
+    function openRecap(){
+     if(run!==version||getOwner()!==owner)return;
+     const menu=edit.closest('details');
+     if(menu)menu.open=false;
+     const dialog=el('dialog','air-dialog show-review recap-editor');
+     const heading=el('h2','',e.aiRecap?'Edit recap':'Episode recap');
+     heading.id='recap-heading';dialog.setAttribute('aria-labelledby',heading.id);
+     const input=el('textarea','');
+     input.rows=5;input.maxLength=800;input.value=e.aiRecap||'';
+     input.setAttribute('aria-label','Episode recap');input.placeholder='What did viewers learn or miss?';
+     const cancel=el('button','','Cancel'),save=el('button','',e.aiRecap?'Save changes':'Publish recap');
+     const error=el('p','');error.setAttribute('role','alert');
+     const actions=el('footer','sheet-actions');actions.append(cancel,save);
+     dialog.append(heading,el('strong','',e.title),el('p','',e.replay?'Viewers can read this below the replay. AI assistants can share it with a link to the episode.':'Viewers and AI assistants can see this recap only when the replay is public.'),input,error,actions);
+     dialog.onclose=()=>{dialog.remove();menu?.querySelector('summary')?.focus({preventScroll:true})};
+     cancel.onclick=()=>dialog.close();
+     const remove=el('button','recap-remove','Unpublish recap');
+     if(e.aiRecap)dialog.append(remove);
+     const source=el('details','recap-source');
+     const picker=el('input',''),text=el('textarea',''),draft=el('button','','Draft recap');
+     picker.type='file';picker.accept='.txt,.srt,.vtt';picker.setAttribute('aria-label','Transcript file');
+     text.rows=3;text.maxLength=500000;text.placeholder='Paste a transcript or choose a file';text.setAttribute('aria-label','Transcript text');
+     const note=el('small','','Drafting sends this text to 0G. Dinn saves only the recap you publish.');
+     const status=el('p','');status.setAttribute('role','status');
+     source.append(el('summary','','Draft from transcript'),text,picker,note,draft,status);
+     const captured=transcripts.get(owner,e.id);
+     const cached=!e.aiRecap&&transcripts.draft(owner,e.id);
+     let discard;
+     function reviewDraft(value){
+      input.value=value;
+      const review=el('small','draft-note','AI draft · Check the details before sharing.');
+      input.before(review);
+      if(captured){
+       transcripts.draft(owner,e.id,value);
+       cancel.textContent='Keep draft';
+       review.textContent='Private draft · Kept in this tab until the transcript expires.';
+      }
+     }
+     if(cached)reviewDraft(cached);
+     if(captured&&!e.aiRecap){
+      text.value=captured;source.open=true;
+      source.querySelector('summary').textContent='Live transcript';
+      picker.hidden=true;
+      discard=el('button','','Delete transcript');
+      discard.type='button';
+      discard.onclick=()=>{
+       transcripts.drop(e.id);text.value='';discard.remove();picker.hidden=false;
+       source.open=false;source.querySelector('summary').textContent='Draft from transcript';
+      };
+      source.append(discard);
+     }
+     input.before(source);
+     const syncSource=()=>{
+      source.hidden=!!input.value.trim();
+      if(source.hidden)source.open=false;
+      else dialog.querySelector('.draft-note')?.remove();
+     };
+     input.oninput=()=>{
+      if(captured&&dialog.querySelector('.draft-note')){
+       transcripts.draft(owner,e.id,input.value);
+       if(!input.value.trim())cancel.textContent='Cancel';
+      }
+      syncSource();
+     };
+     syncSource();
+     picker.onchange=async()=>{
+      const file=picker.files[0];
+      if(!file)return;
+      status.textContent='';text.value='';
+      if(file.size>500000||!/[.](txt|srt|vtt)$/i.test(file.name)){
+       status.textContent='Choose a TXT, SRT or VTT file under 500 KB.';picker.value='';return;
+      }
+      try{
+       const value=await file.text();
+       if(file===picker.files[0])text.value=value;
+      }catch{status.textContent='Could not read this file.'}
+     };
+     text.oninput=()=>{picker.value='';status.textContent=''};
+     draft.onclick=async()=>{
+      if(!text.value.trim()){status.textContent='Paste a transcript or choose a file.';return}
+      if(run!==version||owner!==getOwner()||input.value.trim())return;
+      input.readOnly=true;status.textContent='';error.textContent='';
+      try{
+       const res=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'draft-recap',id:e.id,revision:e.revision,transcript:text.value}),signal:AbortSignal.timeout(95000)});
+       const data=await res.json();
+       if(!dialog.open||run!==version||owner!==getOwner())return;
+       if(!res.ok||!data.draft){status.textContent=data.error||'Could not draft a recap.';return}
+       reviewDraft(data.draft);source.open=false;syncSource();
+       if(!captured)text.value='';
+       picker.value='';input.focus();
+      }catch{status.textContent='Could not draft a recap. You can still write your own.'}
+      finally{input.readOnly=false}
+     };
+     spin(draft,[save,remove,text,picker,...(discard?[discard]:[])]);
+     dialog.oncancel=ev=>{if(cancel.disabled)ev.preventDefault()};
+     async function update(recap){
+      if(run!==version||owner!==getOwner()){dialog.close();return}
+      if(recap!==null&&!recap){error.textContent='Write a recap first.';input.focus();return}
+      error.textContent='';input.readOnly=true;
+      try{
+       const response=await fetch('/live/studio/schedule',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'episode-recap',id:e.id,revision:e.revision,recap:recap??''}),signal:AbortSignal.timeout(12000)});
+       const result=await response.json();
+       if(!response.ok||!result.ok){error.textContent=result.error||'Could not save your recap.';return}
+       transcripts.drop(e.id);
+       dialog.close();
+       if(run===version&&owner===getOwner())await myShows(run,true,e.id);
+      }catch{error.textContent='Could not confirm the change. Refresh My channel.'}
+      finally{input.readOnly=false}
+     }
+     save.onclick=()=>update(input.value.trim());remove.onclick=()=>update(null);
+     spin(save,[cancel,remove,draft]);spin(remove,[cancel,save,draft]);
+     root.append(dialog);dialog.showModal();
+     if(fromEnd&&captured&&!cached&&!e.aiRecap){
+      source.open=false;
+      status.setAttribute('aria-live','polite');
+      const progress=el('p','draft-progress','Drafting recap…');
+      progress.setAttribute('role','status');input.before(progress);
+      void draft.onclick().finally(()=>{
+       progress.remove();
+       if(dialog.open&&!input.value)source.open=true;
+      });
+     }
+    }
+    edit.onclick=openRecap;
+    if(fromEnd)openRecap();
+    return items;
    }
    async function changeVisibility(item,restore,discard=false,tile=null){
     if(run!==version)return;
@@ -247,8 +482,11 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     const message=discard?'This removes all episodes, follows and reminders for this show. Shared links will stop working. You can’t undo this.':restore?'This show will be available in Creator Studio again.':active?'End the stream before removing this show.':scheduled?'Cancel the scheduled episodes first.':'Restore it within 48 hours. After that, the show, episodes, follows and reminders are permanently deleted.';
     const keep=el('button','',active||scheduled?'Close':'Cancel'),confirmAction=el('button','',discard?'Delete permanently':restore?'Restore show':'Archive show');
     const error=el('p','');error.setAttribute('role','alert');
-    dialog.append(heading,el('strong','',item.title),el('p','',message),error,keep);
-    if(!active&&!scheduled)dialog.append(confirmAction);
+    const actions=el('footer','sheet-actions');
+    actions.append(keep);
+    if(!active&&!scheduled)actions.append(confirmAction);
+    if(discard)confirmAction.classList.add('destructive');
+    dialog.append(heading,el('strong','',item.title),el('p','',message),error,actions);
     dialog.onclose=()=>dialog.remove();
     dialog.oncancel=e=>{if(confirmAction.disabled)e.preventDefault()};
     keep.onclick=()=>dialog.close();
@@ -301,7 +539,10 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
       dialog.close('saved');if(run===version)await myShows(run,true);
      }catch{error.textContent='Could not save the show. Check the image and try again.'}
     };
-    spin(save,[cancel]);dialog.append(el('h2','',item.title),about,cover,error,cancel,save);root.append(dialog);dialog.showModal();
+    spin(save,[cancel]);
+    const actions=el('footer','sheet-actions');actions.append(cancel,save);
+    dialog.setAttribute('aria-label','Edit show');
+    dialog.append(el('h2','',item.title),about,cover,error,actions);root.append(dialog);dialog.showModal();
    }
    const group=(title,items,archived=false)=>{
     if(!items.length)return;
@@ -395,6 +636,13 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     if(info)status.append(el('strong','','Set up your channel to host shows.'),actions);
    }
    status.hidden=!!info?.channel&&!!schedule;
+   if(requested&&info?.channel){
+    const episode=info.shows.flatMap(s=>s.episodes||[]).find(e=>e.id===requested.id);
+    if(episode&&requested.account===owner&&transcripts.get(owner,episode.id)===requested.text)listing(episode,true);
+    if(!root.querySelector('.recap-editor[open]')){
+     status.hidden=false;status.textContent='Could not open the recap. Try again from the episode menu.';
+    }
+   }
    if(!info||!schedule){
     const retry=el('button','','Try again');retry.onclick=()=>myShows(run,true);
     status.replaceChildren(el('strong','',info?'Could not load scheduled and archived shows.':'Could not load your channel.'),retry);
@@ -410,14 +658,14 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
   }
  }
  const search=el('input','stream-search'),tools=el('div','discover-tools');
- search.type='search';search.maxLength=80;search.placeholder='Search channels, shows or episodes';
- search.setAttribute('aria-label',search.placeholder);
+ search.type='search';search.maxLength=80;search.placeholder='Search Dinn LIVE';
+ search.setAttribute('aria-label','Search channels, shows or episodes');
  let pageIndex=0,searchDelay;
  let seekPast=false;
  function browse(page=0,seek=false){
   if(!active||last||mineOpen||feesOpen)return;
   clearTimeout(searchDelay);
-  seekPast=seek;pageIndex=page;scroll=0;signature='';
+  limit=batchSize;feature.clear();seekPast=seek;pageIndex=page;scroll=0;signature='';
   request?.abort();request=null;void refresh();
  }
  search.oninput=()=>{
@@ -426,13 +674,57 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
  };
  search.onkeydown=e=>{if(e.key==='Enter')browse()};
  program.filter.onchange=()=>browse();
- tools.append(search,program.filter);
+ const categories=el('div','discover-categories');
+ categories.setAttribute('role','group');categories.setAttribute('aria-label','Browse categories');
+ const categoryRail=el('div','category-rail');
+ function categoryArrow(direction){
+  const button=el('button','category-arrow');
+  button.type='button';button.hidden=true;
+  button.setAttribute('aria-label',direction>0?'More categories':'Previous categories');
+  button.append(icon(direction>0?'right':'left'));
+  button.onclick=()=>categories.scrollBy({left:direction*categories.clientWidth*.75,
+   behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  return button;
+ }
+ const previousCategory=categoryArrow(-1),nextCategory=categoryArrow(1);
+ categoryRail.append(previousCategory,categories,nextCategory);
+ categoryRail.hidden=true;
+ function syncCategoryEdges(){
+  previousCategory.hidden=categories.scrollLeft<2;
+  nextCategory.hidden=categories.scrollWidth-categories.clientWidth-categories.scrollLeft<2;
+ }
+ categories.addEventListener('scroll',syncCategoryEdges,{passive:true});
+ new ResizeObserver(syncCategoryEdges).observe(categories);
+ function showCategories(choices){
+  categoryRail.hidden=categories.hidden=onlyFollowing||choices.length<2;
+  if(categories.hidden)return;
+  const key=JSON.stringify(choices);
+  if(categories.dataset.choices!==key){
+   categories.dataset.choices=key;
+   categories.replaceChildren(...['',...choices].map(value=>{
+    const button=el('button','',value||'All');
+    button.onclick=()=>{
+     if(program.filter.value===value)return;
+     program.filter.value=value;
+     button.scrollIntoView({block:'nearest',inline:'center'});
+     showCategories(choices);browse();
+    };
+    return button;
+   }));
+  }
+  syncCategoryEdges();
+  for(const [i,button] of Array.from(categories.children).entries()){
+   button.setAttribute('aria-pressed',String(program.filter.value===(i?choices[i-1]:'')));
+  }
+ }
+ categories.hidden=true;
+ tools.append(search,program.filter,categoryRail);
  const bar=el('div','stream-bar'), heading=el('div','stream-tabs');
  const discover=el('button','','Discover'),following=el('button','','Following');
  const fees=el('button','','Creator earnings'),dashboard=el('section','creator-dashboard');
  let feesOpen=false;
  fees.hidden=dashboard.hidden=true;
- fees.onclick=()=>{if(!feesOpen)filter(false,false,true)};
+ fees.onclick=()=>{if(last||!feesOpen)filter(false,false,true)};
  heading.append(discover,following,mine,fees);
  heading.id='live-sections';
  const fold=el('button','live-fold');
@@ -477,10 +769,25 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
  heading.setAttribute('role','group');
  heading.setAttribute('aria-label','Dinn LIVE');
  const sectionTitle=el('h2','live-section-title');
+ let creatorAccess=null;
+ function navState(){
+  if(!show.onNavigation||root.guestSignIn)return;
+  show.onNavigation(active?(last==='studio'?'studio':section()):null,creatorAccess,!last&&!replayPage);
+ }
+ show.openStudio=()=>active?navigate('studio'):routeTo('studio');
  function positionTabs(){
   const title=document.getElementById('view-name');
   const actions=document.querySelector('.workspace-header .header-right');
   const desktop=matchMedia('(min-width:601px)').matches;
+  if(show.onNavigation&&!root.guestSignIn){
+   navState();
+   if(active){
+    root.dataset.pageTitle=last==='studio'?'Creator Studio':last?'Dinn LIVE':feesOpen?'Portfolio':destination(section());
+    if(title)title.textContent=root.dataset.pageTitle;
+    if(!last)bar.replaceChildren();
+   }
+   return;
+  }
   const inHeader=!root.guestSignIn&&active&&!last&&desktop&&!document.querySelector('#workspace.rail-closed')&&title&&actions&&!replayPage;
   if(active){
    root.dataset.pageTitle=inHeader?(feesOpen?'Creator earnings':mineOpen?'My channel':onlyFollowing?'Following':'Discover'):last==='studio'?'Creator Studio':'Dinn LIVE';
@@ -507,14 +814,17 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
  show.positionTabs=positionTabs;
  document.addEventListener('dinn:rail-change',positionTabs);
  let onlyFollowing=false,owner=null;
+ function markSection(){
+  for(const [item,key] of [[mine,'mine'],[following,'following'],[fees,'earnings'],[discover,'discover']])item.setAttribute('aria-pressed',String(section()===key));
+ }
  function filter(value,own=false,earn=false){feesOpen=earn;fees.setAttribute('aria-pressed',String(earn));mineOpen=own;mine.setAttribute("aria-pressed",String(own));program.filter.value="";pageIndex=0;search.value='';
   onlyFollowing=value;
   discover.setAttribute('aria-pressed',String(!value&&!own&&!earn));following.setAttribute('aria-pressed',String(value));
   show(true,null,true);
  }
  discover.setAttribute('aria-pressed','true');following.setAttribute('aria-pressed','false');
- discover.onclick=()=>{if(root.classList.contains("channel-visible"))navigate(null);else if(onlyFollowing||mineOpen||feesOpen)filter(false)};
- following.onclick=()=>{if(root.guestSignIn)return root.guestSignIn();if(!onlyFollowing)filter(true)};
+ discover.onclick=()=>{if(directory||last||onlyFollowing||mineOpen||feesOpen)filter(false)};
+ following.onclick=()=>{if(root.guestSignIn)return root.guestSignIn();if(last||!onlyFollowing)filter(true)};
  async function followControl(target,run){
   try{
    const response=await fetch('/live/directory',{cache:'no-store',signal:AbortSignal.timeout(8000)});
@@ -543,8 +853,56 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
  back.prepend(icon('back'));
  const grid=el('div','stream-grid'),status=el('div','stream-state');
  status.setAttribute('role','status');
- bar.append(heading,studio);const liveShelf=streamShelf('Live now',grid);root.append(bar,tools,liveShelf,status,channelPage,program.sections,dashboard);
- studio.onclick=()=>navigate('studio');back.onclick=()=>navigate(null);
+ bar.append(heading,studio);
+ const liveShelf=el('section','live-directory'),directoryHeader=el('header','');
+ const liveTitle=el('h2','','Live now'),total=el('span','live-total');
+ const all=el('button','view-all-live','View all'),moreLive=el('button','load-live','Show more');
+ const backToList=el('button','stream-back live-directory-back','Back to Discover');
+ backToList.prepend(icon('back'));backToList.hidden=all.hidden=moreLive.hidden=true;
+ directoryHeader.append(liveTitle,total,all);liveShelf.append(directoryHeader,grid,moreLive);
+ let list=[],listedTotal=0,columns=0;
+ function drawGrid(){
+  const width=tools.clientWidth||liveShelf.clientWidth||root.clientWidth;
+  columns=width>=980?4:width>=610?3:2;
+  grid.style.setProperty('--columns',Math.min(columns,Math.max(1,list.length)));
+  const size=directory||onlyFollowing?limit:columns*2;
+  reconcile(list.slice(0,size));
+  grid.classList.toggle('solo',list.length===1);
+  total.textContent=String(listedTotal);
+  all.hidden=directory||onlyFollowing||listedTotal<=size&&listedTotal===list.length;
+  moreLive.hidden=!(directory||onlyFollowing)||list.length<=size;
+ }
+ new ResizeObserver(([entry])=>{
+  const width=entry.contentRect.width;
+  if(width&&list.length&&!grid.hidden&&columns!==(width>=980?4:width>=610?3:2))drawGrid();
+ }).observe(liveShelf);
+ all.onclick=()=>{
+  remember('directory');
+  const entry={...history.state.dinnLiveVisit,query:search.value,category:program.filter.value,limit:batchSize};
+  history.replaceState({...history.state,dinnLiveVisit:entry},'',location.href);
+  void show(true,null,true,entry);
+  backToList.focus({preventScroll:true});
+ };
+ moreLive.onclick=()=>{
+  const first=grid.childElementCount;
+  limit+=batchSize;drawGrid();
+  grid.children[first]?.focus({preventScroll:true});
+ };
+ backToList.onclick=()=>history.back();
+ let followingRequest;
+ const feature=featuredLive(navigate,openChannel,async (room,slot)=>{
+  if(!room.channelId)return;
+  const run=version;
+  const valid=()=>run===version&&slot.isConnected&&getOwner()===owner;
+  try{
+   const state=await (followingRequest??=community('show-following',{}));
+   if(!valid()||state.ownedChannel===room.channelId||state.hosted?.includes(room.showId))return;
+   slot.append(followButton({id:room.channelId,scope:'channel',name:room.handle||room.channel,compact:true,
+    selected:state.channels?.some(c=>c.id===room.channelId),community,valid,changed:()=>{followingRequest=null}}));
+  }catch{if(valid())followingRequest=null}
+ });
+ root.append(bar,backToList,tools,feature.root,liveShelf,status,channelPage,program.sections,dashboard);
+ studio.onclick=()=>navigate('studio');back.onclick=returnFromChild;
  const expand=el('button','stream-expand','Full screen');expand.setAttribute('aria-label','Full screen');
  function sizeLabel(){
   expand.setAttribute('aria-label',document.fullscreenElement===root||root.classList.contains('expanded')?'Exit full screen':'Full screen');
@@ -570,8 +928,12 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
   const token=await getAccessToken();
   if(!token)return false;
   const r=await channelRead('/live/access',{method:open?'POST':'GET',headers:{Authorization:'Bearer '+token}},run);
-  if(open&&r.ok&&run===version)fees.hidden=mine.hidden=studio.hidden=false;
-  return r.ok&&(open||(await r.json()).allowed===true);
+  const allowed=r.ok&&(open||(await r.json()).allowed===true);
+  if(run===version&&getOwner()===owner){
+   if(open&&allowed)fees.hidden=mine.hidden=studio.hidden=false;
+   if(allowed||r.ok||r.status===401||r.status===403){creatorAccess=allowed;navState()}
+  }
+  return allowed;
  }
  function updateCard(r,a){
   if(!a){
@@ -601,7 +963,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
    }else thumb.querySelector('img')?.remove();
   }
   const count=n=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n);
-  const viewers=Number.isInteger(r.twitchViewers)&&r.twitchViewers>=0?count(r.twitchViewers)+' on Twitch':Number.isInteger(r.attendance)&&r.attendance>=0?count(r.attendance)+' on Dinn':'';
+  const viewers=Number.isInteger(r.attendance)&&r.attendance>=0?count(r.attendance)+' watching':Number.isInteger(r.twitchViewers)&&r.twitchViewers>=0?count(r.twitchViewers)+' watching on Twitch':'';
   thumb.lastElementChild.hidden=!viewers;
   if(r.avatar?.startsWith('https://pbs.twimg.com/')&&a.dataset.photo!==r.avatar){
    a.querySelector('.stream-avatar')?.remove();a.dataset.photo=r.avatar;
@@ -686,12 +1048,30 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     grid.removeAttribute("data-stale");
     if(signature&&scroll===null)scroll=root.scrollTop;
     const focused=grid.contains(document.activeElement)?document.activeElement.href:null;
-    reconcile(rooms);signature=next;
-    grid.classList.toggle('solo',rooms.length===1);
-    liveShelf.sync();
+    const home=!directory&&!onlyFollowing&&!query&&!filter&&!pageIndex&&!data.shared;
+    const remainder=home?feature.update(rooms):rooms;
+    if(!home)feature.clear();
+    data.spotlight=home&&!rooms.length;
+    list=remainder;listedTotal=rooms.length;signature=next;
+    drawGrid();
     data.filtered=!!(query||filter||pageIndex);
-    program.render(data,onlyFollowing,offline,choices);
-    if(!onlyFollowing&&(data.more||pageIndex)){
+    if(directory){
+     program.sections.replaceChildren();
+     const selected=program.filter.value;
+     program.filter.replaceChildren(new Option('All',''),...choices.map(v=>new Option(v,v)));
+     program.filter.value=selected;program.filter.hidden=true;
+    }else program.render(data,onlyFollowing,offline,choices);
+    if(playShared&&data.shared?.event?.id===playShared&&!onlyFollowing&&!directory){
+     const episodeId=playShared;playShared=null;
+     const url=new URL(location.href);url.searchParams.delete('play');
+     history.replaceState(history.state,'',url);
+     if(data.shared.replay&&data.shared.event.listed){
+      const link=Array.from(program.sections.querySelectorAll('a[data-replay]')).find(a=>a.dataset.episodeId===episodeId);
+      if(link)link.click();
+     }
+    }
+    showCategories(choices);
+    if(!directory&&!onlyFollowing&&(data.more||pageIndex)){
      const pager=el('nav','stream-pager');pager.setAttribute('aria-label','Past streams');
      for(const [label,step,enabled] of [['Previous',-1,pageIndex>0],['Next',1,data.more]]){
       if(step===1)pager.append(el('span','',String(pageIndex+1)));
@@ -703,19 +1083,36 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     }
     if(onlyFollowing&&!rooms.length&&!program.filter.value&&(data.recommendations.length||!program.sections.childElementCount))suggestChannels(data.recommendations,run);
     if(focused)Array.from(grid.children).find(a=>a.href===focused)?.focus({preventScroll:true});
-    if(!rooms.length&&!program.sections.childElementCount&&!onlyFollowing)status.replaceChildren(el('strong','',query||filter?'No matching streams.':'No public streams yet.'));
+    if(!rooms.length&&!program.sections.childElementCount&&!onlyFollowing){
+     if(directory&&!query&&!filter)status.replaceChildren(el('strong','','No one is live right now.'));
+     else if(query||filter){
+      const reset=el('button','first-stream','Clear filters');
+      reset.onclick=()=>{
+       search.value='';program.filter.value='';categories.scrollLeft=0;
+       search.focus({preventScroll:true});browse();
+      };
+      status.replaceChildren(el('strong','','No matching streams.'),reset);
+     }
+     else{
+      const start=el('button','first-stream','Create a show');
+      start.onclick=()=>root.guestSignIn?root.guestSignIn():navigate('studio');
+      status.replaceChildren(el('strong','','Start the first show on Dinn LIVE'),start);
+     }
+    }
 
     else status.replaceChildren();
-    root.scrollTop=scroll??0;scroll=null;
+    if(scroll===null)scroll=0;
+    restorePosition();
     if(seekPast){program.sections.querySelector('[data-past]')?.scrollIntoView({block:'start'});seekPast=false}
    }
   }catch{
    if(run!==version||request!==controller)return;
+   feature.clear();
    if(signature&&grid.querySelector('.stream-card')&&Date.now()-updated<60000){
     grid.setAttribute('data-stale','');
     notice('Showing earlier streams. Live status unavailable.');
    }else{
-    signature='';grid.removeAttribute('data-stale');grid.replaceChildren();notice('Couldn’t load streams.');
+    list=[];signature='';grid.removeAttribute('data-stale');grid.replaceChildren();notice('Couldn’t load streams.');
    }
   }finally{
    clearTimeout(deadline);
@@ -723,7 +1120,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
   }
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh()});
- async function show(visible,target,force=false){
+ async function show(visible,target,force=false,restoring=null){
   if(replayPage){
    closeReplay();
    const {dinnReplay,...rest}=history.state||{};
@@ -731,21 +1128,45 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
   }
   root.querySelector(".show-review")?.close();
   program.account();
-  if(owner!==getOwner()){pageIndex=0;search.value='';feesOpen=false;fees.hidden=true;fees.setAttribute('aria-pressed','false')}
+  if(owner!==getOwner()){transcripts.clear();program.filter.value='';creatorAccess=null;pageIndex=0;search.value='';feesOpen=false;fees.hidden=true;fees.setAttribute('aria-pressed','false')}
   if(owner!==getOwner()){owner=getOwner();selection=null;mineOpen=false;mine.removeAttribute("aria-pressed");onlyFollowing=false;signature='';force=true;discover.setAttribute('aria-pressed','true');following.setAttribute('aria-pressed','false')}
+  if(visible&&target==='discover'){
+   if(active&&!last&&!directory&&section()==='discover')return;
+   mineOpen=onlyFollowing=feesOpen=false;program.filter.value='';pageIndex=0;search.value='';
+   markSection();target=null;force=true;
+  }
   if(visible&&['mine','following','earnings'].includes(target)){
+   if(!restoring){search.value='';program.filter.value='';pageIndex=0}
    mineOpen=target==='mine';onlyFollowing=target==='following';feesOpen=target==='earnings';
    target=null;force=true;
    discover.setAttribute('aria-pressed','false');following.setAttribute('aria-pressed',String(onlyFollowing));
    mine.setAttribute('aria-pressed',String(mineOpen));fees.setAttribute('aria-pressed',String(feesOpen));
   }
+  const saved=history.state?.dinnLiveVisit;
+  if(!active&&visible&&!target&&!restoring&&saved?.owner===owner&&saved?.target==='directory'){
+   restoring=saved;force=true;search.value=saved.query||'';
+  }
+  if(!restoring&&history.state?.dinnLiveVisit&&(!visible||(!target&&force))){
+   const {dinnLiveVisit,...rest}=history.state;
+   history.replaceState(rest,'',location.href);
+  }
   if(visible&&!target&&history.state?.dinnPage?.name==='live'){
    const state=history.state;
    history.replaceState({...state,dinnPage:{...state.dinnPage,community:mineOpen?'mine':onlyFollowing?'following':feesOpen?'earnings':null}},'',location.href);
   }
-  if(force){signature='';scroll=0}
+  if(force){signature='';scroll=restoring?.y??0;restoreRows=restoring?.rows}
   if(!force&&active===visible&&last===(target||''))return;
+  if(!visible&&directory)signature='';
+  directory=!!visible&&!target&&restoring?.target==='directory';
+  backToList.hidden=!directory;
+  limit=restoring?.limit||batchSize;
+  if(force||target){list=[];moreLive.hidden=true}
+  if(directory&&restoring.category&&!Array.from(program.filter.options).some(o=>o.value===restoring.category)){
+   program.filter.add(new Option(restoring.category,restoring.category));
+  }
+  if(directory)program.filter.value=restoring.category||'';
   const run=++version;
+  const requested=recapRequest;recapRequest=null;
   if(root.classList.contains('channel-visible')&&!/^(channel|series):/.test(target||'')&&history.state?.dinnChannel){
    const {dinnChannel,channelReturn,...rest}=history.state;
    const url=new URL(location.href);url.searchParams.delete('channel');url.searchParams.delete('live');
@@ -755,21 +1176,26 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
   root.classList.remove('channel-visible');
   dashboard.querySelector('dialog')?.close();dashboard.replaceChildren();dashboard.removeAttribute('aria-busy');dashboard.hidden=true;
   if(!force&&active&&!last)scroll=root.scrollTop;
+  if(!visible||target||force){followingRequest=null;if(!feature.root.hidden)signature='';feature.clear()}
   active=visible;last=target||'';
   request?.abort();request=null;clearTimeout(timer);
   collapse();frame?.remove();frame=null;
   finishLoading();status.removeAttribute('aria-busy');
   clearTimeout(archiveTimer);
-  if(!visible){if(studio.closest('.workspace-header'))studio.remove();root.classList.remove('watch-focus');detachFold();folded=false;heading.remove();mine.hidden=studio.hidden=true;return}
+  if(show.onNavigation&&!root.guestSignIn&&owner&&creatorAccess===null&&(!visible||mineOpen||feesOpen||target&&target!=='studio')){
+   queueMicrotask(()=>{if(run===version)void access(false,run).catch(()=>{})});
+  }
+  if(!visible){navState();if(studio.closest('.workspace-header'))studio.remove();root.classList.remove('watch-focus');detachFold();folded=false;heading.remove();mine.hidden=studio.hidden=true;return}
   clearTimeout(loader);
   grid.hidden=status.hidden=program.sections.hidden=!!target;
   clearTimeout(searchDelay);
   tools.hidden=!!target||feesOpen||mineOpen;search.hidden=onlyFollowing;
-  if(target||!signature)program.filter.hidden=true;
+  if(target||!signature){program.filter.hidden=true;categories.hidden=true}
   if(!signature){for(const s of program.sections.querySelectorAll('.stream-shelf'))s.release();program.sections.replaceChildren()}
   if(!target&&signature&&Date.now()-updated>30000){signature='';grid.replaceChildren();status.replaceChildren()}
   if(target){
-   back.lastChild.textContent='Back to Dinn LIVE';back.setAttribute('aria-label','Back to Dinn LIVE');
+   const label=returnLabel(target);
+   back.lastChild.textContent=label;back.setAttribute('aria-label',label);
    bar.replaceChildren(back,...(target==='studio'?[]:[expand]));
   }
   if(/^(channel|series):/.test(target||'')){
@@ -795,16 +1221,17 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      if(!await access(true,run))throw Error();
      return channelRead('/live/studio/'+path,{},run);
     },()=>run===version&&owner===getOwner(),data=>data&&onChannelLaunch?onChannelLaunch(data,false):navigate('studio'),community,onFundEveryone);
+    if(run===version)restorePosition();
     return;
    }
-   if(mineOpen){await myShows(run);if(run===version&&scroll!==null){root.scrollTop=scroll;scroll=null}return}
+   if(mineOpen){await myShows(run,false,null,requested);if(run===version)restorePosition();return}
    program.filter.hidden=!signature||program.filter.options.length<3;
    if(!signature){
     grid.replaceChildren();status.replaceChildren();
     loader=setTimeout(()=>{
      if(run===version&&!signature&&request)for(let i=0;i<3;i++)grid.append(shimmer('ghost-stream','stream-cover headline byline'));
     },180);
-   }else requestAnimationFrame(()=>{if(run===version&&scroll!==null){root.scrollTop=scroll;scroll=null}});
+   }else requestAnimationFrame(()=>{if(run===version)restorePosition()});
    void refresh();
    if(root.guestSignIn){fees.hidden=mine.hidden=studio.hidden=true;return}
    const allowed=await access(false).catch(()=>false);
@@ -831,6 +1258,20 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
   const existing=keyPattern.test(target)&&takeGuestWatch(root,target);
   frame=existing||el('iframe','stream-frame');
   const current=frame,account=getOwner();
+  if(target==='studio'){
+   const save=transcripts.writer(account);
+   let episode;
+   current.canDraftRecap=id=>!!id&&id===episode&&current===frame&&run===version&&active&&account===getOwner()&&transcripts.get(account,id).trim().length>=40;
+   current.startRecap=id=>{
+    if(!current.canDraftRecap(id))return false;
+    recapRequest={account,id,text:transcripts.get(account,id)};
+    current.finishLive();
+    return true;
+   };
+   current.saveTranscript=(id,text)=>{
+    if(current===frame&&active&&account===getOwner()){episode=id;save(id,text)}
+   };
+  }
   current.finishLive=()=>{
    if(current!==frame||run!==version)return;
    collapse();

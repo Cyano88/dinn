@@ -8,7 +8,7 @@ const WS=require('ws');
 (async()=>{
  const {broadcastRelay,encoderArgs}=await import('../../src/live-broadcast.mjs');
  const server=createServer((req,res)=>{
-  if(['/broadcast.mjs','/scene-clock.mjs','/scenes.mjs','/intermission.mjs'].includes(req.url)){
+  if(['/broadcast.mjs','/scene-clock.mjs','/scenes.mjs','/transcript.mjs','/intermission.mjs'].includes(req.url)){
    res.setHeader('content-type','text/javascript');res.end(fs.readFileSync('scripts/live'+req.url));return;
   }
   res.setHeader('content-type','text/html');
@@ -43,13 +43,49 @@ const WS=require('ws');
   await page.context().addCookies([{name:'dinn_studio',value:id,url:site}]);
   await page.goto(site);
   await page.evaluate(async()=>{
+   window.transcribed=[];
+   Object.defineProperty(window,'frameElement',{value:{saveTranscript:(id,text)=>transcribed.push({id,text})}});
+   window.SpeechRecognition=class FakeLocalSpeech{
+    static async available(){return 'available'}
+    start(track){
+     if(!this.processLocally||!track.enabled||track!==window.micTrack)throw Error('Wrong input');
+     window.reader=this;
+     this.onresult({resultIndex:0,results:[Object.assign([{transcript:'studio'}],{isFinal:true})]});
+    }
+    abort(){window.reader=null}
+   };
+   window.SpeechRecognition.prototype.processLocally=false;
+   const NativeAudio=window.AudioContext;
+   window.AudioContext=class extends NativeAudio{
+    constructor(...args){super(...args);if(args[0]?.sampleRate===48000)window.mixerAudio=this}
+   };
    const {mountBroadcast}=await import('/broadcast.mjs');
    document.querySelector('#studio').hidden=false;
    document.querySelector('#sceneMovie').hidden=false;
    window.media=mountBroadcast(document.querySelector('form#settings'),()=>{},()=>{});
    media.sync({login:'demo',status:'offline',roomStatus:true,broadcast:true});
+  });
+  await page.evaluate(()=>{
+   const devices=navigator.mediaDevices,open=devices.getUserMedia.bind(devices);
+   devices.getUserMedia=async constraints=>{
+    devices.getUserMedia=open;
+    const stream=await open(constraints);
+    return new Promise(resolve=>{
+     window.lateStream=stream;
+     window.grantLate=()=>resolve(stream);
+    });
+   };
    document.getElementById('previewCamera').click();
   });
+  await page.waitForFunction(()=>!!window.grantLate);
+  assert.equal(await page.textContent('#stopPreview'),'Cancel');
+  await page.click('#stopPreview');
+  await page.evaluate(()=>window.grantLate());
+  await page.waitForFunction(()=>window.lateStream.getTracks().every(t=>t.readyState==='ended'));
+  assert.equal(await page.evaluate(()=>document.querySelector('#localPreview').srcObject),null);
+  assert.equal(starts,0);
+  console.log('Cancelled preview releases late media permissions');
+  await page.click('#previewCamera');
   await page.waitForFunction(()=>document.getElementById('localPreview').videoWidth>0,null,{timeout:8000});
   assert.equal(starts,0);
   assert.deepEqual(await page.locator('#sceneControls [data-layout]:visible').evaluateAll(nodes=>nodes.map(n=>n.dataset.layout)),['camera','screen','both']);
@@ -78,14 +114,42 @@ const WS=require('ws');
   await page.evaluate(()=>testGain.gain.value=.2);
   await waitForInput();
   console.log('Mic replace, silence and active input passed');
+  await page.evaluate(()=>mixerAudio.suspend());
+  await page.waitForSelector('#audioRecovery:visible');
+  assert.equal(await page.getAttribute('#sceneMic','data-level'),'0');
+  await assert.rejects(page.evaluate(()=>media.start({channel:'demo'})),/Resume audio/);
+  assert.equal(starts,0);
+  await page.click('#resumeAudio');
+  await page.waitForSelector('#audioRecovery',{state:'hidden'});
+  await waitForInput();
   await page.click('#sceneMic');
   assert.equal(await page.getAttribute('#sceneMic','data-level'),'-1');
   await page.click('#stopPreview');
   assert.equal(await page.getAttribute('#sceneMic','data-level'),null);
-  await page.evaluate(()=>testAudio.close());
+  // Feed a continuous reference signal through the real mixer, recorder and relay.
+  // The browser's default fake microphone beeps intermittently, masking dropouts.
+  await page.evaluate(()=>{
+   const devices=navigator.mediaDevices,original=devices.getUserMedia.bind(devices);
+   const destination=testAudio.createMediaStreamDestination();
+   window.micTrack=destination.stream.getAudioTracks()[0];
+   testTone.frequency.value=1000;
+   testGain.connect(destination);
+   devices.getUserMedia=async constraints=>{
+    if(!constraints.audio)return original(constraints);
+    devices.getUserMedia=original;
+    return destination.stream;
+   };
+  });
   await page.click('#previewCamera');
   await page.waitForSelector('#sceneMic:visible');
   assert.equal(await page.textContent('#sceneMic'),'Unmute mic');
+  await page.evaluate(()=>mixerAudio.suspend());
+  await page.waitForSelector('#audioRecovery:visible');
+  await page.click('#resumeAudio');
+  await page.waitForSelector('#audioRecovery',{state:'hidden'});
+  assert.equal(await page.textContent('#sceneMic'),'Unmute mic');
+  assert.equal(await page.getAttribute('#sceneMic','data-level'),'-1');
+  console.log('Audio suspension and recovery preserve mute');
   await page.click('#sceneMic');
   await waitForInput();
   console.log('Mute persists across preview restart');
@@ -133,6 +197,12 @@ const WS=require('ws');
   await page.waitForTimeout(250);
   await page.locator('#localPreview').evaluate(v=>v.style.width='720px');
   await page.locator('#localPreview').screenshot({path:'output/intro.png'});
+  await page.evaluate(()=>{
+   const form=document.querySelector('#settings');
+   form.elements.streamAudience.value='public';form.dispatchEvent(new Event('change'));
+  });
+  await page.click('#transcribeMic');
+  assert.equal(await page.evaluate(()=>transcribed.length),0);
   dropHandshake=true;
   await page.evaluate(()=>window.media.start({channel:'demo',showCover:'fixture',category:0,listed:false}));
   assert.equal(dropped,1);assert.equal(starts,1);console.log('Dropped handshake recovered with one encoder');
@@ -140,9 +210,18 @@ const WS=require('ws');
   await page.waitForSelector('#sceneHold:visible');
   assert.equal(await page.textContent('#sceneHold'),'Start presenting');
   await page.click('#sceneHold');
+  await page.evaluate(()=>media.beginTranscript('episode'));
+  assert.deepEqual(await page.evaluate(()=>transcribed),[{id:'episode',text:'studio'}]);
   const dup=new WS(url,{headers:{cookie,origin:site}});
   assert.equal((await once(dup,'close'))[0],1013);
-  await page.waitForTimeout(850);
+  await page.waitForTimeout(1600);
+  await page.click('#sceneMic');
+  assert.equal(await page.evaluate(()=>!!window.reader),false);
+  await page.waitForTimeout(800);
+  await page.click('#sceneMic');
+  assert.equal(await page.evaluate(()=>!!window.reader),true);
+  await waitForInput();
+  await page.waitForTimeout(1100);
   await page.evaluate(()=>{
    const m=navigator.mediaDevices;
    document.querySelector('#pollRoom').hidden=false;
@@ -162,6 +241,7 @@ const WS=require('ws');
   await page.waitForTimeout(600);
   await page.click('#sceneHold');
   assert.equal(await page.evaluate(()=>display.getAudioTracks()[0].enabled),false);
+  assert.equal(await page.evaluate(()=>!!window.reader),false);
   await page.waitForTimeout(600);
   await page.click('#sceneHold');
   await layout('screen');
@@ -177,6 +257,7 @@ const WS=require('ws');
    const tracks=document.getElementById('localPreview').srcObject.getTracks();
    window.media.stop();return tracks.every(t=>t.readyState==='ended');
   }),true);
+  await page.evaluate(()=>testAudio.close());
   await exit;assert.equal(starts,1);assert.equal(finished,1);
   const streams=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name,width,height,avg_frame_rate,sample_rate,start_time','-of','json',out])).streams;
   assert.deepEqual(streams.map(s=>s.codec_name).sort(),['aac','h264']);
@@ -191,6 +272,47 @@ const WS=require('ws');
   const peak=level('Peak_level'),rms=level('RMS_level');
   console.log('Audio levels dBFS', {peak,rms,offsetMs:Math.round(1000*Math.abs(video.start_time-audio.start_time))});
   assert.ok(Number.isFinite(rms)&&rms>-70&&peak<0,'Expected audible, unclipped test audio');
+  const pcm=execFileSync('ffmpeg',['-v','error','-i',out,'-map','0:a:0','-ac','1','-ar','48000','-f','f32le','pipe:1'],{maxBuffer:16*1024*1024});
+  const samples=new Float32Array(pcm.buffer,pcm.byteOffset,pcm.length/4);
+  const runs=[];
+  for(let i=0;i+960<=samples.length;i+=960){
+   let sum=0;
+   for(let j=i;j<i+960;j++)sum+=samples[j]**2;
+   const active=sum/960>1e-5;
+   if(runs.at(-1)?.active!==active)runs.push({active,ms:0});
+   runs.at(-1).ms+=20;
+  }
+  console.log('Audio runs (ms)',runs);
+  // Check continuous sections, excluding the deliberate transitions at screen end.
+  assert.equal(runs[0].active,false,'Countdown must start silent');
+  assert.ok(runs[1].ms>=1350,'Mic dropped out before mute');
+  assert.ok(runs[2].ms>=600&&runs[2].ms<1500,'Expected a deliberate 800 ms mute');
+  assert.ok(runs[3].ms>=1400,'Mic dropped out after unmute');
+  assert.ok(runs[4].ms>=400,'Break must mute both sources');
+  assert.ok(runs.at(-1).active&&runs.at(-1).ms>=300,'Audio must return after the break');
+  const packets=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','packet=codec_type,pts_time,duration_time','-of','json',out])).packets;
+  const end=type=>Math.max(...packets.filter(p=>p.codec_type===type).map(p=>Number(p.pts_time)+Number(p.duration_time||0)));
+  const drift=Math.abs(end('audio')-end('video'));
+  console.log('End offset (ms)',Math.round(drift*1000));
+  assert.ok(drift<0.2,'Audio/video end timestamps differ by 200 ms or more');
+  // Remux without changing the encoded AAC, then decode silently in Chrome.
+  const aacFile=out+'.m4a';
+  try{
+   execFileSync('ffmpeg',['-v','error','-i',out,'-map','0:a:0','-c:a','copy',aacFile]);
+   const playback=await page.evaluate(async({data,start})=>{
+    const context=new OfflineAudioContext(2,1,48000);
+    const buffer=await context.decodeAudioData(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer);
+    return Array.from({length:buffer.numberOfChannels},(_,i)=>{
+     const samples=buffer.getChannelData(i);
+     const from=Math.round(start*buffer.sampleRate/1000);
+     let cycles=0;
+     for(let j=from;j<from+buffer.sampleRate*.4;j++)if(samples[j]<=0&&samples[j+1]>0)cycles++;
+     return cycles/.4;
+    });
+   },{data:fs.readFileSync(aacFile).toString('base64'),start:runs[0].ms+300});
+   console.log('Chrome AAC playback (Hz)',playback);
+   assert.ok(playback.length&&playback.every(hz=>Math.abs(hz-1000)<15),'Expected a 1 kHz tone on each decoded channel');
+  }finally{fs.rmSync(aacFile,{force:true})}
   console.log('Local broadcast passed',streams);
  }finally{relay.stop('host');await browser.close();server.close();fs.rmSync(out,{force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

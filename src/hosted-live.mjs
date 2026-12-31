@@ -16,12 +16,12 @@ import {createRooms} from '../scripts/live/rooms.mjs';
 import {twitchApi} from '../scripts/live/twitch.mjs';
 
 
-const assets=new Set(['scene-clock.mjs','scenes.mjs','intermission.mjs','broadcast.mjs','share-channel.mjs','artwork.mjs','channel-gifts.mjs','channel.mjs','support.mjs','player.html','player.mjs','pending.mjs','schedule.mjs','episode.css','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
+const assets=new Set(['scene-clock.mjs','transcript.mjs','scenes.mjs','intermission.mjs','broadcast.mjs','share-channel.mjs','artwork.mjs','channel-gifts.mjs','channel.mjs','support.mjs','player.html','player.mjs','pending.mjs','sheet-drag.mjs','schedule.mjs','episode.css','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
 async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
 }
-export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,suggestX,verify=studioCreatorId,verifyViewer=verifySession,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
+export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,suggestPairs,suggestX,verify=studioCreatorId,verifyViewer=verifySession,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
  funding??=liveFunding({env,now,verifyCreator:async owner=>(await import('./community.mjs')).channelOwnerWallet(owner)});
  const configured=new URL(env.DINN_PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://dinnlabs.com');
  if(configured.protocol!=='https:'||configured.username||configured.password)throw Error('LIVE requires an HTTPS public URL.');
@@ -76,10 +76,15 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
    return reject(403);
   }
   const path=req.url.split('?')[0];
+  if(path==='/live/mcp'){
+   const {serveDiscovery}=await import('./live-mcp.mjs');
+   return serveDiscovery(req,res,site,rooms,{shows,replays:twitch.replays});
+  }
   const dashboard=(path==='/live/'||path==='/live/watch/')&&new URL(req.url,site).searchParams.get('dashboard')==='1';
   if(dashboard)res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy').replace("frame-ancestors 'none'","frame-ancestors 'self'"));
   const post=req.method==='POST';
-  if(!post&&req.method!=='GET')return reject(405);
+  const previewHead=req.method==='HEAD'&&/^\/live\/shows\/[a-f0-9-]{36}(?:\/preview\.jpg)?$/.test(path);
+  if(!post&&req.method!=='GET'&&!previewHead)return reject(405);
   if(post&&req.headers.origin!==site)return reject(403);
   const cookie=req.headers.cookie?.match(/(?:^|; *)dinn_studio=([a-f0-9]{64})(?:;|$)/)?.[1];
   if(path==='/live/access'){
@@ -93,7 +98,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
    res.setHeader('Set-Cookie','dinn_studio='+id+'; Secure; HttpOnly; SameSite=Lax; Path=/live; Max-Age=3600');
    return reject(204);
   }
-  if(await calendarRoute({req,res,path,site,post,videos,shows,replays:twitch.replays,session:sessions.get(cookie),now,rooms,reject,profileFor}))return;
+  if(await calendarRoute({req,res,path,site,post,videos,shows,env,request,replays:twitch.replays,session:sessions.get(cookie),now,rooms,reject,profileFor}))return;
   if(path==='/live/directory'&&!post){
    res.writeHead(200,{'Content-Type':'application/json'});
    return res.end(JSON.stringify({rooms:rooms.directory()}));
@@ -305,9 +310,23 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
   if(action==='gift-live-earnings'){
    const channel=await (await shows()).channel(context.owner);
    const binding=await gifting.resolve(context.owner,channel);
+   if(data.scope==='portfolio'){
+    if(!channel?.viewer_vault)return {usd:0};
+    if(!binding||binding.owner!==context.owner)return {usd:null};
+    if(binding.creator!==String(data.wallet).toLowerCase())return {usd:0};
+    const {liveRewards}=await import('./live-reward-records.mjs');
+    const {walletDue}=await liveRewards.summary(channel);
+    if(Number(walletDue)===0)return {usd:0};
+    const {creatorValue}=await import('./live-earnings.mjs');
+    return {usd:await creatorValue(binding.stock,walletDue)};
+   }
    if(!binding||binding.id!==data.channelId)throw Object.assign(Error('Reopen Creator earnings.'),{status:403});
-   const {earningsInfo}=await import('./live-earnings.mjs');
-   return earningsInfo(binding,data.scope,context,{enabled:funding.enabled(binding),active:rooms.audienceFor,viewers:members.previewHandles,audience:members.audience});
+   const {earningsInfo,bonusSnapshot}=await import('./live-earnings.mjs');
+   if(data.scope==='bonus'){
+    const result=await bonusSnapshot(binding,context,{loyalty,active:rooms.audienceFor,audience:members.audience},data.base||{});
+    return {count:result.list.people.length,revision:result.revision};
+   }
+   return earningsInfo(binding,data.scope,context,{enabled:funding.enabled(binding),loyalty,active:rooms.audienceFor,viewers:members.previewHandles,audience:members.audience});
   }
   if(action==='gift-live-everyone'||action==='gift-live-fund'){
    const audience=()=>{
@@ -316,12 +335,21 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
     return {session:active.session,eventId:active.eventId,list:members.audience(active.session,active.keys)};
    };
    return funding.run(action,data,{owner:context.owner,sql:context.sql,audience,
-    group:async(scope,fresh)=>{
+    bonus:async(session,list,scope)=>{
+     const {bonusSnapshot}=await import('./live-earnings.mjs');
+     return bonusSnapshot(session,context,{loyalty,active:rooms.audienceFor,audience:members.audience},{scope},list);
+    },
+    group:async(scope,fresh,parent)=>{
      const session=await gifting.resolve(context.owner,await (await shows()).channel(context.owner));
-     if(!session||!funding.enabled(session))throw Object.assign(Error("Channel gifts are unavailable."),{status:409});
-     const {groupSnapshot}=await import("./live-earnings.mjs");
-     const {list}=await groupSnapshot(session,scope,context,{fresh});
-     return {session,list};
+     if(!session||!funding.enabled(session))throw Object.assign(Error('Channel gifts are unavailable.'),{status:409});
+     const {groupSnapshot,bonusSnapshot}=await import('./live-earnings.mjs');
+     if(scope==='bonus'){
+      if(!parent)throw Object.assign(Error('Missing gift.'),{status:409});
+      const group=await bonusSnapshot(session,context,{loyalty,active:rooms.audienceFor,audience:members.audience},{parent});
+      return {session,...group};
+     }
+     const group=await groupSnapshot(session,scope,context,{fresh,loyalty,active:rooms.audienceFor,audience:members.audience});
+     return {session,...group};
     },
     channel:async owner=>(await shows()).channel(owner),
     recheck:(list,deadline)=>members.recheck(list,context,deadline)});

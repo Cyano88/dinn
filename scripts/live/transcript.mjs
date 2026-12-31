@@ -1,0 +1,85 @@
+// Local speech only. The host chooses separately whether to send text for a recap.
+export function liveTranscript({engine:Engine,button,label,save}){
+ const options={langs:['en-US'],processLocally:true};
+ const noop={sync(){},begin(){},close(){}};
+ if(!button||!label||!save||!Engine?.available||!('processLocally' in Engine.prototype))return noop;
+ let closed=false,enabled=false,ready=false,track=null,eventId='',reader=null,retry,attempts=0;
+ let text='',full=false;
+ const show=message=>{label.textContent=message};
+ function stop(){
+  clearTimeout(retry);
+  const old=reader;reader=null;
+  if(old)try{old.abort()}catch{}
+ }
+ function disable(message){
+  enabled=false;stop();button.setAttribute('aria-pressed','false');
+  button.textContent='Transcribe mic';show(message);
+ }
+ function listen(){
+  if(!enabled||closed||full)return;
+  if(!eventId||!track){show(eventId?'Transcription paused':'Starts when live · English');return}
+  if(reader)return;
+  try{
+   const r=new Engine();reader=r;
+   r.lang='en-US';r.processLocally=true;r.continuous=true;r.interimResults=false;
+   r.onresult=e=>{
+    if(reader!==r||!track?.enabled||track.muted||track.readyState!=='live')return;
+    for(let i=e.resultIndex;i<e.results.length;i++){
+     if(!e.results[i].isFinal)continue;
+     const line=e.results[i][0].transcript.trim();
+     if(!line)continue;
+     attempts=0;
+     if(text.length+line.length+1>64000){
+      full=true;disable('Transcript full · First 64,000 characters kept');button.hidden=true;return;
+     }
+     text+=(text?'\n':'')+line;
+     save(eventId,text);
+    }
+   };
+   r.onerror=e=>{
+    if(reader!==r||e.error==='no-speech')return;
+    disable('Transcription stopped. Try again.');
+   };
+   r.onend=()=>{
+    if(reader!==r)return;
+    reader=null;
+    if(++attempts>3)return disable('Transcription stopped. Try again.');
+    retry=setTimeout(listen,500);
+   };
+   r.onstart=()=>{if(reader===r)show('English · On this device')};
+   show('Starting transcription…');r.start(track);
+  }catch{disable('Transcription unavailable on this device.')}
+ }
+ function sync(next){
+  if(closed)return;
+  if(track===next)return;
+  stop();track=next;attempts=0;
+  listen();
+ }
+ const available=async()=>{
+  const state=await Engine.available(options);
+  if(closed||!['available','downloadable'].includes(state))return;
+  ready=state==='available';
+  if(!ready&&!Engine.install)return;
+  button.hidden=false;
+  button.textContent=ready?'Transcribe mic':'Download English captions';
+  show(ready?'English · Kept in this tab for 2 hours':'Optional · On-device transcription');
+ };
+ button.onclick=async()=>{
+  if(enabled)return disable('Paused · Earlier text stays in this tab');
+  if(!ready){
+   button.disabled=true;show('Downloading English…');
+   try{
+    if(!await Engine.install(options))throw Error();
+    if(!closed)await available();
+   }catch{if(!closed)show('Download unavailable. Try again.')}
+   finally{if(!closed)button.disabled=false}
+   return;
+  }
+  enabled=true;attempts=0;button.textContent='Stop transcription';
+  button.setAttribute('aria-pressed','true');listen();
+ };
+ available().catch(()=>{});
+ return {sync,begin(id){if(!closed&&!eventId&&id){eventId=id;listen()}},
+  close(){closed=true;stop();text='';track=null;button.onclick=null;button.hidden=true;button.disabled=false;button.removeAttribute('aria-pressed');show('')}};
+}

@@ -81,7 +81,7 @@ export function showTile(tile,item,{coverFirst=false,prepare,listing,selectedEpi
     ev.preventDefault();watch(frame.hash.slice(1));
    };
   }
-  if(replay){frame.href=replay;frame.dataset.replay=e.title}
+  if(replay){frame.href=replay;frame.dataset.replay=e.title;frame.dataset.episodeId=e.id}
   if(scheduled&&prepare)frame.onclick=()=>prepare(frame,'episode',e.id);
   frame.tabIndex=i===0?0:-1;
   slides.append(frame);
@@ -140,7 +140,7 @@ export function showTile(tile,item,{coverFirst=false,prepare,listing,selectedEpi
   toggle.setAttribute('aria-label','Options for '+item.title);
   updateListing=()=>{
    menu.open=false;
-   options.querySelector('.episode-listing')?.remove();
+   options.querySelectorAll('.episode-listing,.episode-recap').forEach(n=>n.remove());
    const control=listing?.(episodes[index]);
    if(control)options.prepend(control);
   };

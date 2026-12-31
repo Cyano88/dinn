@@ -182,6 +182,12 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
   for(const [key,label] of [['followers','Launch followers'],['holders','Token holders']]){const b=node('button','subtle',label);b.type='button';b.dataset.audience=key;b.onclick=()=>load(key);tabs.append(b);}
   section.append(tabs,notice,content);void load('followers');return {section,setStock};
  }
+ function backToTokens(){
+  const back=node('a','subtle launch-back','Channel tokens');
+  back.prepend(navigationIcon('back'));
+  back.href='/?launches='+filter;
+  return back;
+ }
  function card(item){
   const base=Number(item.chainId)===8453||item.origin==='bankr'||item.origin==='dinn-bankr';
   const platform=base?'Bankr':'Pons',m=item.metrics||{},market=m.market||{};
@@ -271,7 +277,7 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
     e.preventDefault();controller?.abort();controller=null;clearTimeout(timer);
     history.pushState({...history.state,dinnLaunch:true},'',href);selectedToken=item.token.toLowerCase();
     host.classList.add('show-token-page');pageHost.hidden=false;
-    const back=node('a','subtle','‹ Launches');back.href='/?launches='+filter;
+    const back=backToTokens();
     pageHost.replaceChildren(back,card(item));void syncFollows(pageHost);pageHost.scrollIntoView({block:'start'});
    };
   }
@@ -295,7 +301,7 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
  let lastLoadedAt=0;
  function schedule(){clearTimeout(timer);if(active&&!selectedToken&&!doc.hidden)timer=setTimeout(()=>void load({quiet:true}),interval);}
  async function load({start=offset,quiet=false}={}){
-  if(!active)return;if(selectedToken){host.classList.add('show-token-page');pageHost.hidden=false;if(!quiet||!pageHost.children.length){const back=node('a','subtle launch-back','Launches');back.prepend(navigationIcon('back'));back.href='/?launches='+filter;pageHost.replaceChildren(back,Object.assign(node('p','launch-pending'),{role:'status',ariaLabel:'Loading launch'}));}}controller?.abort();const request=new AbortController();controller=request;const epoch=ownerEpoch;
+  if(!active)return;if(selectedToken){host.classList.add('show-token-page');pageHost.hidden=false;if(!quiet||!pageHost.children.length){const back=backToTokens();pageHost.replaceChildren(back,Object.assign(node('p','launch-pending'),{role:'status',ariaLabel:'Loading launch'}));}}controller?.abort();const request=new AbortController();controller=request;const epoch=ownerEpoch;
   previous.disabled=true;next.disabled=true;
   if(!quiet){status.textContent='';if(!items.length)skeletons();}
   const deadline=setTimeout(()=>request.abort(new DOMException('Launch list timed out','TimeoutError')),45000);
@@ -309,7 +315,7 @@ export function mountDinnLaunches({host,giftRequest,apiBase='/api/dinn/launches'
    const rows=[...new Map([...data.items,...(data.external||[])].filter(row=>Number(row.chainId)===8453||row.origin==='bankr'||row.origin==='dinn-bankr').map(row=>[(row.chainId||8453)+':'+row.token.toLowerCase(),row])).values()];
    if(selectedToken){
     const item=rows.find(r=>r.token.toLowerCase()===selectedToken);
-    const back=node('a','subtle launch-back','Launches');back.prepend(navigationIcon('back'));back.href='/?launches='+filter;
+    const back=backToTokens();
     pageHost.replaceChildren(back,item?card(item):node('p','','This launch is unavailable.'));void syncFollows(pageHost);return;
    }
    items=rows;lastLoadedAt=Date.now();offset=start;total=data.total;renderTicker(data.trending);render(!quiet);status.textContent=data.searchNotice||'';

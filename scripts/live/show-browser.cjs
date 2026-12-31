@@ -7,14 +7,26 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  const page=await browser.newPage({hasTouch:width===390,viewport:{width,height:width===390?844:900}});
  page.setDefaultTimeout(3000);
  const art=process.env.COVER_FIXTURE?fs.readFileSync(process.env.COVER_FIXTURE):await require('sharp')({create:{width:960,height:540,channels:3,background:'#385b44'}}).jpeg().toBuffer();let status=200,empty=false;
- let published=false,revision=1;
+ let published=false,revision=1,aiRecap='',archivePending=false,draftCount=0;
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{
   const path=new URL(r.request().url()).pathname;
+  if(path==='/live/')return r.fulfill({contentType:'text/html',body:'<main>Studio fixture</main>'});
   if(path.startsWith('/live/')){const file='scripts'+path;if(fs.existsSync(file)&&fs.statSync(file).isFile())return r.fulfill({path:file,...(file.endsWith('.mjs')?{contentType:'application/javascript'}:{})})}
   if(new URL(r.request().url()).hostname==='player.twitch.tv')return r.fulfill({contentType:'text/html',body:'<body>Playback fixture</body>'});
   if(path==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('public/index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')});
-  if(path==='/live/studio/shows')return r.fulfill({json:{channel:{id:'mine',name:'Dinn Insider',followers:12,profile:{handle:'Onoja_Cee'},description:'Inside Dinn. Every week.'},shows:[{id:'weekly',title:'Dinn Weekly',artwork:true,synopsis:'Inside Dinn. Every week.',followers:1200,episodes:[{id:'extra',season:1,episode:2,title:'Dinn LIVE | Stream quality test',state:'started',listed:published,revision,starts:Date.now()-3600000,cover:true,customCover:false},{id:'one',season:1,episode:1,title:'Meet the team',state:'started',listed:true,starts:Date.now()-9000000,cover:true,replay:'https://www.twitch.tv/videos/12345'},{id:'two',season:2,episode:1,title:'Inside the build',state:empty?'started':'scheduled',listed:true,starts:Date.now()+9000000,cover:true,customCover:true}]},{id:'test',title:'Stock Spotlight',episodes:[],followers:0}]}});
+  if(path==='/live/studio/shows')return r.fulfill({json:{channel:{id:'mine',name:'Dinn Insider',followers:12,profile:{handle:'Onoja_Cee'},description:'Inside Dinn. Every week.'},shows:[{id:'weekly',title:'Dinn Weekly',artwork:true,synopsis:'Inside Dinn. Every week.',followers:1200,episodes:[{id:'extra',season:1,episode:2,title:'Dinn LIVE | Stream quality test',state:'started',listed:published,revision,aiRecap,replay:published?'https://www.twitch.tv/videos/1234':null,starts:Date.now()-3600000,cover:true,customCover:false},{id:'one',season:1,episode:1,title:'Meet the team',state:'started',listed:true,starts:Date.now()-9000000,cover:true,replay:archivePending?null:'https://www.twitch.tv/videos/12345'},{id:'two',season:2,episode:1,title:'Inside the build',state:empty?'started':'scheduled',listed:true,starts:Date.now()+9000000,cover:true,customCover:true}]},{id:'test',title:'Stock Spotlight',episodes:[],followers:0}]}});
+  if(path==='/live/studio/schedule'&&r.request().method()==='POST'&&r.request().postDataJSON().action==='draft-recap'){
+   draftCount++;
+   assert.match(r.request().postDataJSON().transcript,/studio/);
+   return r.fulfill({json:{draft:'We showed the new studio and answered viewer questions.'}});
+  }
+  if(path==='/live/studio/schedule'&&r.request().method()==='POST'&&r.request().postDataJSON().action==='episode-recap'){
+   const data=r.request().postDataJSON();
+   assert.equal(data.id,'extra');assert.equal(data.revision,revision);
+   aiRecap=data.recap;revision++;
+   return r.fulfill({json:{ok:true}});
+  }
   if(path==='/live/studio/schedule'&&r.request().method()==='POST'&&r.request().postDataJSON().action==='episode-listing'){
    const input=r.request().postDataJSON();
    assert.equal(input.id,'extra');assert.equal(input.revision,revision);
@@ -34,13 +46,15 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  });
  await page.goto('https://dinnlabs.com/');
  const boot=()=>page.evaluate(async()=>{
+  await import('/scripts/live/sheet-drag.mjs');
   const {mountLive}=await import('/live-hub.js');
   const root=document.querySelector('#live-view'),shell=document.querySelector('#workspace'),side=document.querySelector('.sidebar');
   if(innerWidth>600){shell.replaceChildren(side,root);shell.hidden=false;shell.inert=false;shell.removeAttribute("aria-hidden");shell.className="workspace";document.body.replaceChildren(shell)}
   else document.body.replaceChildren(root);
   root.hidden=false;root.style.height='100dvh';
   if(!history.state?.dinnPage)history.replaceState({dinnPage:{name:'live',owner:'fixture'}},'',location.href);
-  const show=mountLive(root,()=>{},async()=>({ids:[],channels:[],shows:[]}),()=>'fixture');
+  const show=mountLive(root,key=>void show(true,key),async()=>({ids:[],channels:[],shows:[]}),()=>'fixture');
+  window.reloadChannel=()=>show(true,'mine',true);
   await show(false);
   await show(true,history.state.dinnPage.community);
  });
@@ -70,17 +84,90 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.locator('dialog').getByText(name,{exact:true}).click();
   await caption.waitFor({state:name==='Make public'?'detached':'visible'});
   assert.equal(published,name==='Make public');
+  if(published){
+   for(const [label,submit] of [['Publish recap','Publish recap'],['Edit recap','Unpublish recap']]){
+    await options.click();
+    await page.getByRole('button',{name:label,exact:true}).click();
+    const field=page.getByRole('textbox',{name:'Episode recap',exact:true});
+    if(!aiRecap){
+     await page.getByText('Draft from transcript').click();
+     assert(await page.locator('.recap-source').evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+     await page.getByLabel('Transcript file').setInputFiles({name:'demo.vtt',mimeType:'text/vtt',buffer:Buffer.from('WEBVTT\n\n00:00:01.000 --> 00:00:20.000\nWe showed the new studio and answered viewer questions.')});
+     await page.getByRole('button',{name:'Draft recap'}).click();
+     await page.locator('.draft-note').waitFor();
+     assert.equal(aiRecap,'');
+     assert.match(await field.inputValue(),/studio/);
+     await field.fill('Edited by the host.');
+     if(width===390){
+      await page.locator('.recap-editor .sheet-handle').waitFor();
+      await page.evaluate(()=>{Object.defineProperty(visualViewport,'height',{configurable:true,value:405});visualViewport.dispatchEvent(new Event('resize'))});
+      await page.waitForFunction(()=>document.querySelector('.recap-editor').getBoundingClientRect().bottom<=406);
+      await page.evaluate(()=>{delete visualViewport.height;visualViewport.dispatchEvent(new Event('resize'))});
+     }
+     await page.screenshot({path:'output/playwright/live-audit/recap-'+width+'.png'});
+    }else assert.equal(await field.inputValue(),aiRecap);
+    await page.locator('dialog').getByText(submit,{exact:true}).click();
+    await field.waitFor({state:'detached'});
+    await page.locator('.episode-owned').filter({hasText:'Stream quality test'}).getByText(aiRecap?'Edit recap':'Publish recap').waitFor({state:'attached'});
+   }
+   assert.equal(aiRecap,'');
+  }
  }
  await page.locator('.channel-switch').getByText('Live',{exact:true}).click();
- await page.getByText('Schedule a show',{exact:true}).waitFor();
+ await page.getByText('Schedule a show',{exact:true}).click();
+ const returnToChannel=page.getByRole('button',{name:'Back to My channel',exact:true});
+ const planFrame=page.locator('.stream-frame[src*="plan=new"]');
+ await planFrame.waitFor({state:'attached'});
+ await planFrame.evaluate(frame=>frame.saveTranscript('one','We tested the new studio with our first live audience.'));
+ await returnToChannel.click();
+ const selectedLive=page.locator('.channel-switch [aria-pressed=true]').filter({hasText:'Live'});
+ await selectedLive.waitFor();
+ await page.goForward();
+ await planFrame.waitFor({state:'attached'});
+ await returnToChannel.waitFor();
+ await page.goBack();
+ await selectedLive.waitFor();
 
  await page.locator('.channel-switch').getByText('Replays',{exact:true}).click();
+ const recapOptions=page.locator('.episode-owned').filter({hasText:'Meet the team'}).locator('summary').first();
+ await recapOptions.click();
+ await page.getByRole('button',{name:'Publish recap',exact:true}).click();
+ assert.equal(await page.getByLabel('Transcript text').inputValue(),'We tested the new studio with our first live audience.');
+ await page.getByRole('button',{name:'Delete transcript'}).click();
+ assert.equal(await page.getByLabel('Transcript text').inputValue(),'');
+ await page.locator('dialog').getByText('Cancel',{exact:true}).click();
  await page.locator('.channel-episode[data-replay]').first().click();
  await page.frameLocator('.replay-video').locator('iframe[src*="video=v12345"]').waitFor();
  assert.equal(page.context().pages().length,1);
  await page.locator('.live-replay .stream-back').click();
  await page.locator('.live-replay').waitFor({state:'detached'});
  await page.locator('.channel-switch [aria-pressed=true]').filter({hasText:'Replays'}).waitFor();
+ archivePending=true;
+ await page.locator('.channel-switch').getByText('Live',{exact:true}).click();
+ await page.getByText('Schedule a show',{exact:true}).click();
+ await planFrame.waitFor({state:'attached'});
+ const prior=draftCount;
+ assert.deepEqual(await planFrame.evaluate(frame=>{
+  frame.saveTranscript('one','This is a studio demo with highlights from this evening.');
+  return [frame.startRecap('other'),frame.canDraftRecap('one')];
+ }),[false,true]);
+ assert.equal(draftCount,prior);
+ assert.equal(await planFrame.evaluate(frame=>frame.startRecap('one')),true);
+ await page.locator('.recap-editor .draft-note').waitFor();
+ assert.equal(draftCount,prior+1);
+ assert.equal(aiRecap,'');
+ await page.getByText(/only when the replay is public/).waitFor();
+ await page.screenshot({animations:'disabled',path:'output/playwright/live-audit/end-recap-'+width+'.png'});
+ await page.getByRole('textbox',{name:'Episode recap',exact:true}).fill('Reviewed studio recap.');
+ await page.locator('dialog').getByText('Keep draft',{exact:true}).click();
+ archivePending=false;
+ await page.evaluate(()=>window.reloadChannel());
+ await page.locator('.channel-switch').getByText('Replays',{exact:true}).click();
+ await recapOptions.click();
+ await page.getByRole('button',{name:'Publish recap',exact:true}).click();
+ assert.equal(await page.getByRole('textbox',{name:'Episode recap',exact:true}).inputValue(),'Reviewed studio recap.');
+ assert.equal(draftCount,prior+1);
+ await page.locator('dialog').getByText('Keep draft',{exact:true}).click();
  await page.locator('.channel-switch').getByText('Shows',{exact:true}).click();
  await page.locator('.episode-stack.stacked').waitFor();
  assert.equal(await page.getByText('Upcoming',{exact:true}).count(),0);

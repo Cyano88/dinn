@@ -42,7 +42,7 @@ export function liveFunding({env=process.env,approved=approvedReserve,read=liveR
    [vault,nonce,String(deadline)]);
   if(rows[0]?.nonce!==nonce)throw conflict('A gift is already awaiting wallet confirmation. Check the wallet before retrying.');
  }
- async function run(action,input,{owner,sql,channel,audience,recheck,group}){
+ async function run(action,input,{owner,sql,channel,audience,recheck,group,bonus}){
   const preparing=action==='gift-live-fund';
   if(!preparing&&action!=='gift-live-everyone')throw changed();
   const prior=plans.get(owner);
@@ -50,14 +50,17 @@ export function liveFunding({env=process.env,approved=approvedReserve,read=liveR
   if(preparing&&(!prior||prior.message.nonce!==input.nonce||prior.message.deadline<=seconds()+BigInt(minSeconds)))throw changed();
   const scope=preparing?prior.scope:(input.scope??'everyone');
   const selected=preparing?prior.selected:input.selected;
-  const offline=['channel','token','holders'].includes(scope);
-  if(!offline&&!['everyone','selected'].includes(scope))throw changed();
+  const extra=preparing?prior.extra:input.extra;
+  const parent=preparing?prior.parent:input.parent;
+  if(extra!==undefined&&(!extra||scope==='loyal'||scope==='bonus'||(!preparing&&input.budget===undefined)))throw changed();
+  const grouped=['channel','holders','loyal','combined','bonus'].includes(scope);
+  if(!grouped&&!['everyone','selected'].includes(scope))throw changed();
   if(!preparing&&scope!=='everyone'&&input.budget===undefined)throw changed();
-  const source=offline?await group(scope,preparing):audience();
+  const source=grouped?await group(scope,preparing,parent):audience();
   const {session}=source;
   if(!session||session.owner!==owner||!enabled(session))throw changed();
   const {vault,creator,stock,symbol}=session;
-  if(preparing&&(prior.vault!==vault||prior!==plans.get(owner)||(!offline&&prior.session!==session)))throw changed();
+  if(preparing&&(prior.vault!==vault||prior!==plans.get(owner)||(!grouped&&prior.session!==session)))throw changed();
   if(scope==='selected'&&(!Array.isArray(selected)||!selected.length||selected.length>20||
    new Set(selected).size!==selected.length||selected.some(n=>!Number.isSafeInteger(n)||n<0||n>=source.list.people.length)))throw changed();
   const revision=audienceRevision(source.list);
@@ -68,7 +71,8 @@ export function liveFunding({env=process.env,approved=approvedReserve,read=liveR
   try{
    for(const [key,value] of plans)if(value.message.deadline<=seconds())plans.delete(key);
    const snapshot=()=>{
-    const next=offline?source:audience();
+    source.validate?.();
+    const next=grouped?source:audience();
     if(next.session!==session||audienceRevision(next.list)!==revision)throw changed();
     if(scope==='selected')return {people:selected.map(i=>next.list.people[i]),until:selected.map(i=>next.list.until[i])};
     return next.list;
@@ -85,7 +89,7 @@ export function liveFunding({env=process.env,approved=approvedReserve,read=liveR
     plans.delete(owner);
     const list=snapshot();
     if(JSON.stringify(list)!==prior.identity)throw changed();
-    if(!offline)await recheck(list,Number(prior.message.deadline)*1000-minSeconds*1000);
+    if(!grouped||source.live?.people.length)await recheck(grouped?source.live:list,Number(prior.message.deadline)*1000-minSeconds*1000);
     row=await bind();
     const sdk=verifyDeployment?null:createLaunchClient({chain:'base',rpcUrl:serverRpcUrl(8453,env)});
     await (verifyDeployment??verifyVault)(sdk,approved(session.id,stock),creator,stock,env.DINN_BANKR_BASE_LAUNCHPAD_ID);
@@ -113,10 +117,20 @@ export function liveFunding({env=process.env,approved=approvedReserve,read=liveR
    const list=snapshot(),identity=JSON.stringify(list);
    if(!list.people.length)throw changed();
    if(total<BigInt(list.people.length))throw conflict('Too little stock to give everyone an equal share.');
+   let supporters;
+   if(extra){
+    if(typeof extra.total!=='string'||extra.total.length>80||!/^\d+(?:\.\d+)?$/.test(extra.total)||
+       (extra.total.split('.')[1]||'').length>state.decimals)throw changed();
+    supporters=await bonus(session,list,scope);
+    const n=BigInt(supporters.list.people.length),amount=parseUnits(extra.total,state.decimals);
+    if(!n||amount<n||amount%n||amount+total>reserve||extra.revision!==supporters.revision||
+       extra.count!==Number(n))throw changed();
+   }
    const config={vault,creator,stock,verifier:signer.address,escrow,ledger:BANKR_V4_LAUNCH_ADDRESSES.base.ledger,
     nonce:(preparing?input.nonce:'0x'+randomBytes(32).toString('hex')),total,
     bucket:total-total%BigInt(list.people.length)>held?bucketIds.creator(state.poolId):zeroHash};
    const check=()=>{
+    supporters?.validate();
     if(JSON.stringify(snapshot())!==identity)throw changed();
     return list;
    };
@@ -132,15 +146,15 @@ export function liveFunding({env=process.env,approved=approvedReserve,read=liveR
    const message=service.review();
    if(message.deadline<=seconds()+BigInt(minSeconds))throw conflict('A viewer link is expiring. Refresh the gift list.');
    if(!preparing){
-    plans.set(owner,{scope,selected,revision,session,vault,message,identity,total,reserve,held,decimals:state.decimals});
+    plans.set(owner,{scope,extra:extra&&{...extra},parent,selected,revision,session,vault,message,identity,total,reserve,held,decimals:state.decimals});
     const amount=n=>formatUnits(n,state.decimals);
-    return {mode:scope,creator,vault,nonce:message.nonce,root:message.root,bucket:message.bucket,
+    return {mode:scope,...(extra?{extra}:{}),creator,vault,nonce:message.nonce,root:message.root,bucket:message.bucket,
      deadline:Number(message.deadline),validForMs:Number(message.deadline)*1000-now(),symbol,decimals:state.decimals,
      count:Number(message.count),each:amount(message.each),total:amount(message.total),remaining:amount(reserve-message.total)};
    }
    if(identity!==prior.identity||total!==prior.total||state.decimals!==prior.decimals)throw changed();
    const tx=await service.prepare(prior.message);
-   if(!offline&&source.eventId){
+   if(!grouped&&source.eventId){
     const linked=await sql.query(`UPDATE dinn_live_manifests SET episode_id=$3,episode_asset=$4
      WHERE vault=$1 AND nonce=$2 AND (episode_id IS NULL OR episode_id=$3) RETURNING nonce`,
      [lower(vault),lower(message.nonce),source.eventId,symbol]);

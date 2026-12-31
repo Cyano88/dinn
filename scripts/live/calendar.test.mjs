@@ -93,7 +93,20 @@ test('one channel has several shows, seasonal numbering, private episodes and in
   const current=(await store.catalogue('host')).flatMap(s=>s.episodes).find(e=>e.title==='Reunion');
   const change={id:current.id,revision:current.revision,listed:false};
   assert.equal(await store.setEpisodeListing('host',change),false);
+  const summary={...change,recap:'The team demonstrated the new show.'};
+  assert.equal(await store.setRecap('host',summary),false);
   await store.closeLive('host','live-key');
+  assert.equal(await store.reserveRecap('other',summary),false);
+  assert.equal(await store.reserveRecap('host',summary),true);
+  assert.equal(await store.reserveRecap('host',summary),false);
+  assert.equal(await store.setRecap('other',summary),false);
+  assert.equal(await store.setRecap('host',{...summary,recap:'z'.repeat(801)}),false);
+  assert(await store.setRecap('host',summary));
+  assert.equal(await store.setRecap('host',summary),false);
+  assert.equal((await store.forAssistant(true,'reunion',12))[0].ai_recap,summary.recap);
+  change.revision++;
+  assert.equal(await store.publicRecap(change.id,change.revision),summary.recap);
+  assert.equal(await store.publicRecap(change.id,change.revision-1),null);
   assert.equal(await store.setEpisodeListing('other',change),false);
   assert.equal(await store.setEpisodeListing('host',{...change,listed:'false'}),false);
   assert.equal(await store.setEpisodeListing('host',change),true);
@@ -102,6 +115,8 @@ test('one channel has several shows, seasonal numbering, private episodes and in
   assert.equal((await store.event(change.id)).listed,false);
   assert.equal(await store.setEpisodeListing('host',{...change,listed:true}),false);
   assert.equal(await store.setEpisodeListing('host',{...change,listed:true,revision:change.revision+1}),true);
+  assert.deepEqual(await store.forAssistant(true,'reunion',12),[]);
+  assert.equal(await store.publicRecap(change.id,change.revision+2),null);
   const discovery=await store.discover({query:'reunion'});
   assert.deepEqual(discovery.recent[0].stats,{peak:16,likes:1,comments:102});
   const saved=await store.setBanner('host',channel.id,null,Buffer.from('banner'));
@@ -212,7 +227,7 @@ test('shared episodes show public replays only after a stream ends',async()=>{
  let active=false,watch=null,calls=0;
  const status=async(change=false)=>{
   const res={writeHead(){},end(body){this.value=JSON.parse(body)}};
-  await calendarRoute({path:'/live/shows/'+id+'/status',res,shows:async()=>({event:async()=>event}),
+  await calendarRoute({path:'/live/shows/'+id+'/status',res,shows:async()=>({event:async()=>event,publicRecap:async()=>'Public summary'}),
    rooms:{activeEvent:()=>active,liveEvent:()=>watch},replays:async(_,series,isActive,owner,showId)=>{
     calls++;assert.equal(owner,null);assert.equal(showId,event.showId);
     series[0].episodes[0].replay='https://www.twitch.tv/videos/100';
@@ -220,8 +235,11 @@ test('shared episodes show public replays only after a stream ends',async()=>{
    }});
   return res.value;
  };
- assert.equal((await status()).replay,'https://www.twitch.tv/videos/100');
- assert.equal((await status(true)).replay,null);
+ const published=await status();
+ assert.equal(published.replay,'https://www.twitch.tv/videos/100');
+ assert.equal(published.recap,'Public summary');
+ const restarted=await status(true);
+ assert.equal(restarted.replay,null);assert.equal(restarted.recap,undefined);
  assert.equal((await status()).replay,null);
  active=false;watch='/live/watch/#test';assert.equal((await status()).replay,null);
  watch=null;event.listed=false;assert.equal((await status()).replay,null);
@@ -277,4 +295,28 @@ test('episode listing uses the signed-in owner and refuses active streams and un
  assert.equal(await change(),200);
  assert.equal(await change({listed:false,linked:false}),200);
  assert.equal(writes,2);
+});
+
+test('episode unfurls are escaped, follow the broadcast and exclude restricted metadata',async()=>{
+ const id='c535678b-86ea-44f3-ae53-a807abd7baf6',site='https://dinnlabs.com';
+ const event={id,revision:1,starts:Date.now()+3600000,state:'scheduled',listed:true,cover:true,showName:'News',title:'A "title" <script>',handle:'host',description:'Tonight'};
+ let watch=null,archive=false;
+ const store={event:async()=>event,publicRecap:async()=>'Recap & highlights'};
+ async function get(){
+  const res={setHeader(){},writeHead(code,h){this.code=code;this.headers=h},end(s){this.body=s}};
+  await calendarRoute({path:'/live/shows/'+id,site,res,rooms:{liveEvent:()=>watch,activeEvent:()=>!!watch},shows:async()=>store,
+   replays:async(_,series)=>{if(archive)series[0].episodes[0].replay='https://www.twitch.tv/videos/100'}});
+  return res;
+ }
+ const card=(await get()).body;
+ assert.match(card,/twitter:card" content="summary_large_image/);
+ assert.ok(card.includes(site+'/live/shows/'+id+'/preview.jpg?v=1'));
+ assert.match(card,/&quot;title&quot; &lt;script&gt; · @host/);
+ assert.match(card,/UTC/);assert.doesNotMatch(card,/Recap|<script>/);
+ event.state='started';watch='/live/watch/#'+'a'.repeat(36);
+ assert.ok((await get()).body.includes('url='+watch));
+ watch=null;assert.doesNotMatch((await get()).body,/Recap/);
+ archive=true;assert.match((await get()).body,/Recap &amp; highlights/);
+ assert.match((await get()).body,/amp;play=1/);
+ event.listed=false;assert.equal((await get()).body,undefined);
 });

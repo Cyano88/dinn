@@ -10,6 +10,8 @@ export const calendarSchema=`
  );
  ALTER TABLE dinn_live_shows ADD COLUMN IF NOT EXISTS synopsis text NOT NULL DEFAULT '';
  ALTER TABLE dinn_live_shows ADD COLUMN IF NOT EXISTS artwork bytea;
+ ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS ai_recap text;
+ ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS recap_requested bigint;
  ALTER TABLE dinn_live_events ADD COLUMN IF NOT EXISTS engagement jsonb;
  -- Historical minimums from the host's 27 Dec 2026 live transcript.
  -- The separate Twitch count is excluded. Likes were not recorded.
@@ -74,6 +76,21 @@ export function calendar(db,now=Date.now,attachRewards){
    return (await (await db()).query(`SELECT artwork FROM dinn_live_shows WHERE id=$1 AND NOT archived AND (owner=$2 OR
      EXISTS (SELECT 1 FROM dinn_live_events WHERE show_id=$1 AND listed AND state<>'cancelled'))`,[id,owner])).rows[0]?.artwork;
   },
+  async publicRecap(id,revision){
+   if(!valid(id)||!Number.isSafeInteger(revision))return null;
+   const {rows}=await (await db()).query(`SELECT e.ai_recap FROM dinn_live_events e
+    JOIN dinn_live_shows s ON s.id=e.show_id
+    WHERE e.id=$1 AND e.revision=$2 AND NOT s.archived AND e.listed AND e.state='started'
+    AND e.stream_id IS NOT NULL AND (e.live_until IS NULL OR e.live_until<=$3)`,[id,revision,now()]);
+   return rows[0]?.ai_recap||null;
+  },
+  async publicRecordings(ids){
+   if(!ids.length)return [];
+   const sql=await db();
+   return (await sql.query(`SELECT e.id,e.stream_id,e.broadcaster_id FROM dinn_live_events e
+    JOIN dinn_live_shows s ON s.id=e.show_id WHERE NOT s.archived AND e.listed AND e.state='started'
+    AND e.stream_id IS NOT NULL AND e.id=ANY($1::uuid[]) ORDER BY e.starts DESC`,[ids.slice(0,12)])).rows;
+  },
   async recordings(owner,showId){
    if(!owner&&!valid(showId))return [];
    const sql=await db();
@@ -125,14 +142,42 @@ export function calendar(db,now=Date.now,attachRewards){
    const {rows}=await sql.query(`SELECT s.id,s.title,s.category,s.synopsis,s.artwork IS NOT NULL AS artwork,
     (SELECT count(*)::int FROM dinn_show_follows f WHERE f.show_id=s.id) AS followers,
     coalesce((SELECT json_agg(json_build_object('id',e.id,'title',e.title,'season',e.season,'episode',e.episode,
-     'revision',e.revision,'stats',e.engagement - 'participants','starts',e.starts,'listed',e.listed,'state',e.state,'cover',(e.cover IS NOT NULL OR s.artwork IS NOT NULL),'customCover',e.cover IS NOT NULL,'description',e.description)
+     'aiRecap',CASE WHEN NOT $2::boolean THEN e.ai_recap END,'revision',e.revision,'stats',e.engagement - 'participants','starts',e.starts,'listed',e.listed,'state',e.state,'cover',(e.cover IS NOT NULL OR s.artwork IS NOT NULL),'customCover',e.cover IS NOT NULL,'description',e.description)
      ORDER BY e.season DESC,e.episode DESC) FROM dinn_live_events e WHERE e.show_id=s.id AND (NOT $2::boolean OR e.listed) AND e.state<>'cancelled'),'[]') AS episodes
     FROM dinn_live_shows s WHERE s.owner=$1 AND NOT archived ORDER BY s.last_live DESC,s.id`,[owner,publicOnly]);
    return rows.map(s=>({...s,categoryName:shows[s.category]?.category||'Other'}));
   },
+  async reserveRecap(owner,{id,revision}){
+   if(!valid(id)||!Number.isSafeInteger(revision)||revision<1)return false;
+   const {rows}=await (await db()).query(`UPDATE dinn_live_events e SET recap_requested=$4
+    FROM dinn_live_shows s WHERE s.id=e.show_id AND s.owner=$1 AND NOT s.archived
+    AND e.id=$2 AND e.revision=$3 AND e.listed AND e.state='started' AND e.stream_id IS NOT NULL
+    AND (e.live_until IS NULL OR e.live_until<=$4) AND (e.recap_requested IS NULL OR e.recap_requested<=$4::bigint-90000)
+    RETURNING e.id`,[owner,id,revision,now()]);
+   return rows.length===1;
+  },
+  async setRecap(owner,{id,revision,recap}){
+   if(!valid(id)||!Number.isSafeInteger(revision)||revision<1||typeof recap!=='string'||recap.length>800)return false;
+   const {rows}=await (await db()).query(`UPDATE dinn_live_events e SET ai_recap=$4,revision=e.revision+1
+    FROM dinn_live_shows s WHERE s.id=e.show_id AND s.owner=$1 AND NOT s.archived
+    AND e.id=$2 AND e.revision=$3 AND e.listed AND e.state='started' AND e.stream_id IS NOT NULL
+    AND (e.live_until IS NULL OR e.live_until<=$5) RETURNING e.id`,[owner,id,revision,recap.trim()||null,now()]);
+   return rows.length===1;
+  },
+  async forAssistant(replays,query,limit){
+   const condition=replays?"e.state='started' AND e.ai_recap IS NOT NULL AND e.stream_id IS NOT NULL AND (e.live_until IS NULL OR e.live_until<=$1)":"e.state='scheduled' AND e.starts>$1";
+   const {rows}=await (await db()).query(`SELECT e.id,e.title,e.starts,e.state,e.revision,e.ai_recap,s.title AS "showName",s.category,c.name AS channel
+    FROM dinn_live_events e JOIN dinn_live_shows s ON s.id=e.show_id
+    LEFT JOIN dinn_live_channels c ON c.owner=s.owner
+    WHERE NOT s.archived AND e.listed AND ${condition}
+    AND ($2::text='' OR strpos(lower(concat_ws(' ',c.name,s.title,e.title)),$2)>0 OR s.category=ANY($3::int[]))
+    ORDER BY e.starts ${replays?'DESC':'ASC'},e.id LIMIT $4`,
+    [now(),query,shows.flatMap((s,i)=>s.category.toLowerCase().includes(query)?[i]:[]),limit]);
+   return rows.map(clean);
+  },
   async setEpisodeListing(owner,{id,listed,revision}){
    if(!valid(id)||typeof listed!=='boolean'||!Number.isSafeInteger(revision)||revision<1)return false;
-   const {rows}=await (await db()).query(`UPDATE dinn_live_events e SET listed=$3,revision=e.revision+1
+   const {rows}=await (await db()).query(`UPDATE dinn_live_events e SET listed=$3,ai_recap=NULL,revision=e.revision+1
     FROM dinn_live_shows s WHERE s.id=e.show_id AND s.owner=$1 AND NOT s.archived
     AND e.id=$2 AND e.revision=$4 AND e.state='started' AND e.listed<>$3
     AND (e.live_until IS NULL OR e.live_until<=$5) RETURNING e.id`,[owner,id,listed,revision,now()]);
@@ -177,8 +222,8 @@ export function calendar(db,now=Date.now,attachRewards){
   },
   async profiles(ids){
    if(!ids.length)return {};
-   const {rows}=await (await db()).query('SELECT s.id,p.handle,p.avatar FROM dinn_live_shows s JOIN dinn_community_profiles p ON p.owner=s.owner WHERE s.id=ANY($1::uuid[])',[ids]);
-   return Object.fromEntries(rows.map(r=>[r.id,{handle:r.handle,avatar:r.avatar}]));
+   const {rows}=await (await db()).query('SELECT s.id,p.handle,p.avatar,c.id AS "channelId" FROM dinn_live_shows s JOIN dinn_community_profiles p ON p.owner=s.owner LEFT JOIN dinn_live_channels c ON c.owner=s.owner WHERE s.id=ANY($1::uuid[])',[ids]);
+   return Object.fromEntries(rows.map(r=>[r.id,{handle:r.handle,avatar:r.avatar,channelId:r.channelId}]));
   },
   async followed(viewer){
    const {rows}=await (await db()).query('SELECT s.id,s.title,p.handle FROM dinn_show_follows f JOIN dinn_live_shows s ON s.id=f.show_id LEFT JOIN dinn_community_profiles p ON p.owner=s.owner WHERE f.follower=$1 AND NOT s.archived ORDER BY s.title',[viewer]);
@@ -215,8 +260,15 @@ export function calendar(db,now=Date.now,attachRewards){
   },
   async event(id){
    if(!valid(id))return null;
-   const row=(await (await db()).query('SELECT '+fields+join+'WHERE e.id=$1',[id])).rows[0]??null;
+   const row=(await (await db()).query('SELECT '+fields+join+'WHERE e.id=$1 AND NOT s.archived',[id])).rows[0]??null;
    return row?clean(row):null;
+  },
+  async publicPreview(id){
+   if(!valid(id))return null;
+   const {rows}=await (await db()).query(`SELECT coalesce(e.cover,s.artwork) AS image
+    FROM dinn_live_events e JOIN dinn_live_shows s ON s.id=e.show_id
+    WHERE e.id=$1 AND e.listed AND NOT s.archived AND e.state IN ('scheduled','started')`,[id]);
+   return rows[0]?.image;
   },
   async cover(id){
    if(!valid(id))return null;

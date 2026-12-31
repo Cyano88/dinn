@@ -78,6 +78,45 @@ function ticker(markets,stories){
  return wrap;
 }
 
+function storyDeck(grid,stories,prior){
+ const cards=[...grid.children];
+ if(cards.length<2)return;
+ const mobile=matchMedia('(max-width:959px)');
+ const motion=matchMedia('(prefers-reduced-motion:reduce)');
+ const controls=node('div','storyPager'),count=node('span');
+ count.setAttribute('aria-live','polite');
+ let index=Math.max(0,stories.findIndex(s=>s.url===prior)),touch;
+ function select(next,step){
+  if(!mobile.matches&&step||cards[index].classList.contains('open')&&step)return;
+  index=(next+cards.length)%cards.length;
+  cards.forEach((card,i)=>card.classList.toggle('currentStory',i===index));
+  const card=cards[index];
+  grid.dataset.story=stories[index].url;
+  count.textContent=(index+1)+' / '+cards.length;
+  count.setAttribute('aria-label','Story '+(index+1)+' of '+cards.length+'. '+stories[index].title);
+  if(step&&!motion.matches){
+   card.getAnimations().forEach(a=>a.cancel());
+   card.animate([{transform:'perspective(900px) rotateY('+step*32+'deg)',opacity:.45},{transform:'perspective(900px) rotateY(0deg)',opacity:1}],{duration:260,easing:'cubic-bezier(.2,.7,.2,1)'});
+  }
+ }
+ function arrow(step){
+  const b=button('',()=>select(index+step,step));
+  b.setAttribute('aria-label',step>0?'Next story':'Previous story');
+  return b;
+ }
+ controls.append(arrow(-1),count,arrow(1));
+ grid.append(controls);
+ select(index,0);
+ grid.addEventListener('touchstart',e=>{
+  touch=mobile.matches&&e.touches.length===1&&!e.target.closest('button,a,.topicBack')?e.touches[0]:null;
+ },{passive:true});
+ grid.addEventListener('touchend',e=>{
+  const start=touch;touch=null;
+  if(!start)return;
+  const end=e.changedTouches[0],dx=start.clientX-end.clientX;
+  if(Math.abs(dx)>48&&Math.abs(dx)>1.6*Math.abs(end.clientY-start.clientY))select(index+Math.sign(dx),Math.sign(dx));
+ },{passive:true});
+}
 function storyCard(item,prepare){
  const panel=node('article','topic'),inner=node('div','topicInner');
  const face=node('div','topicFace'),back=node('div','topicFace topicBack');
@@ -105,12 +144,32 @@ function storyCard(item,prepare){
   frame?.researchStock?.(item.symbol);
  });
  research.hidden=!frame?.researchStock;
- actions.append(research,button('Use topic',()=>prepare(item)));
+ const hint=node('span','byline');
+ const use=button('Use topic',()=>apply());
+ function resetActions(){
+  hint.textContent='Use this headline as a starting point for your show.';
+  actions.replaceChildren(research,use);
+ }
+ function apply(approved){
+  const result=prepare(item,approved);
+  if(result?.locked){
+   hint.textContent='Start a new episode to use this topic.';
+   actions.replaceChildren(research);
+   close.focus({preventScroll:true});
+  }else if(result?.key){
+   hint.textContent='Replace your episode title with this headline?';
+   const keep=button('Keep title',()=>{resetActions();use.focus({preventScroll:true})});
+   actions.replaceChildren(keep,button('Replace title',()=>apply(result.key)));
+   keep.focus({preventScroll:true});
+  }else resetActions();
+ }
+ resetActions();
  face.append(cover,meta,source,title,reveal);
  const question=node('strong','',item.question||(item.week||item.kind==='entertainment-news'?'Would your audience watch this?':'What could this mean for '+item.symbol.slice(0,-1)+'?'));
- back.append(close,node('p','storyContext',item.title),question,node('span','byline','Check the sources or use this headline as a show title.'),actions);
+ back.append(close,node('p','storyContext',item.title),question,hint,actions);
  back.inert=true;
  function flip(active){
+  resetActions();
   panel.classList.toggle('open',active);
   face.inert=active;back.inert=!active;
   (active?close:reveal).focus({preventScroll:true});
@@ -149,8 +208,8 @@ export function mountChannel(root,prepare){
  stockHeading.append(node('h3','','Channel stock'),node('span','','Optional'));
  const stockHelp=node('p','stockHelp','You can pick a stock later.');
  const networkRow=node('div','networkRow'),networks=node('div','stockNetworks');
- networkRow.append(node('span','','Launch network'),networks);
- networks.setAttribute('role','group');networks.setAttribute('aria-label','Launch network');
+ networkRow.append(node('span','','Channel token network'),networks,node('small','networkHint','Only needed if you launch a channel token.'));
+ networks.setAttribute('role','group');networks.setAttribute('aria-label','Channel token network');
  let chain=8453;
  for(const [id,title] of [[8453,'Base'],[196,'X Layer']]){
   const tab=button(title,()=>{
@@ -177,7 +236,7 @@ export function mountChannel(root,prepare){
   }
  });
  topics.className='topicsToggle';
- topics.setAttribute('aria-expanded','false');
+ topics.setAttribute('aria-expanded','true');
  topics.setAttribute('aria-controls','channelTopics');
  feed.id='channelTopics';
  root.append(top,editor,note,topics,feed);
@@ -286,10 +345,11 @@ export function mountChannel(root,prepare){
   cancel.hidden=!channel;cancel.textContent='Cancel';
   if(channel&&!settings.elements.showId.value&&!settings.elements.title.value)settings.elements.category.value=String(channel.category);
   submit.textContent=channel?'Save changes':'Create channel';
+  networkRow.querySelector('.networkHint').hidden=!!channel?.token||!!channel?.launch_pending;
   extras.open=!!channel;
   note.textContent='';
   if(!channel){
-   top.append(node('h2','','Your channel'),node('p','firstGuide','Choose a name and category. Next, connect Twitch and preview your camera.'));
+   top.append(node('h2','','Create your channel'),node('p','firstGuide','One channel for all your shows and episodes.'));
    note.textContent='';
    void recommend();
    return;
@@ -337,6 +397,7 @@ export function mountChannel(root,prepare){
     finally{launch.disabled=change.disabled=false;launch.removeAttribute('aria-busy')}
    });
    launch.className='channelPlan';
+   launch.title=pending?'Review your existing launch':'Optional. You can go live without a channel token.';
    if(pending){change.hidden=true;queueMicrotask(()=>launch.click())}
    identity.append(launch);
   }
@@ -410,10 +471,12 @@ export function mountChannel(root,prepare){
    signature=key;
    const grid=node('div','topicGrid');
    grid.dataset.count=String(stories.length);
-   for(const item of stories)grid.append(storyCard(item,topic=>prepare(topic,channel.category)));
+   for(const item of stories)grid.append(storyCard(item,(topic,approved)=>prepare(topic,channel.category,approved)));
+   storyDeck(grid,stories,feed.querySelector('.topicGrid')?.dataset.story);
    const frame=window.frameElement;
    if(markets.length&&frame?.researchStock){
     const picker=node('select','researchPicker');
+    picker.title='Research a stock';
     picker.setAttribute('aria-label','Research a stock in Dinn Chat');
     picker.add(new Option('Research a stock',''));
     for(const {symbol,pairListed} of markets){

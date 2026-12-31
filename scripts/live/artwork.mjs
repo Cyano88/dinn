@@ -65,7 +65,9 @@ export function artworkField(root,{title,source='',required=false,topic,onChange
  root.classList.add('art-field');root.setAttribute('role','group');root.setAttribute('aria-label',title);
  input.type='file';input.hidden=true;input.accept='image/jpeg,image/png,image/webp';input.setAttribute('aria-label',title);
  const button=(label,run)=>{const b=element('button',label);b.type='button';b.onclick=run;buttons.append(b);return b};
+ const compact=!!root.closest('#streamArtwork');
  const choose=button('Upload',()=>input.click());
+ if(compact)choose.setAttribute('aria-label','Upload '+title.toLowerCase());
  const generate=button('Generate with Dinn',()=>prepare(async()=>{
   const info=topic();
   if(!info.title?.trim())throw Error('Enter a title first.');
@@ -87,15 +89,21 @@ export function artworkField(root,{title,source='',required=false,topic,onChange
   await document.fonts.ready;
   return coverPattern(info.series||info.title);
  }));
+ if(compact){
+  generate.setAttribute('aria-label','Generate '+title.toLowerCase()+' with Dinn');
+  generate.title='Generate with Dinn';
+ }
  pattern.hidden=true;
  const reset=button('Reset',()=>{version++;background=null;value=undefined;input.value='';busy=false;paint();onChange()});
+ if(compact)reset.setAttribute('aria-label','Reset '+title.toLowerCase());
  preview.alt=title+' preview';note.setAttribute('role','status');
  function paint(){
+  root.classList.remove('art-error');
   pattern.hidden=true;
-  choose.disabled=generate.disabled=busy;generate.textContent=busy?'Preparing\u2026':'Generate with Dinn';
+  choose.disabled=generate.disabled=busy;generate.textContent=busy?'Preparing\u2026':compact?'Generate':'Generate with Dinn';
   reset.hidden=!value&&!busy;preview.hidden=!(value||source);
   if(value||source)preview.src=value||source;else preview.removeAttribute('src');
-  note.textContent=busy?'':background instanceof HTMLCanvasElement?'Title design \u00b7 AI unavailable':value?'':required&&!source?'Required':title==='Show cover'?'':source?'Using show cover':'Defaults to show cover';
+  note.textContent=busy?'':background instanceof HTMLCanvasElement?'Title design \u00b7 AI unavailable':value?'':required&&!source?'Required':title==='Show cover'?'':source?'Using show cover':'Uses show cover';
   root.classList.toggle("art-selected",!!value);root.setAttribute('aria-busy',String(busy));
  }
  async function prepare(work,generating=false){
@@ -109,6 +117,7 @@ export function artworkField(root,{title,source='',required=false,topic,onChange
   }catch(e){
    if(key!==version)return;
    busy=false;paint();
+   root.classList.add('art-error');
    pattern.hidden=!topic().title?.trim()||!generating;
    note.textContent=e.name==='TimeoutError'?'The image took too long. Try again.':e.name==='TypeError'?'Could not connect. Try again.':e.message?.length<100?e.message:'Could not prepare the image. Try again.';
   }

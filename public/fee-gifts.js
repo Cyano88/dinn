@@ -77,7 +77,7 @@ export function openLiveJoin(current){
  const note=add('p',chat?'Your X handle and photo appear beside your messages in live chat. Anyone with the stream link can read them.':'Share your X handle and Base wallet address with the STACK creator for 10 minutes. You can watch without joining. A gift is not guaranteed.');
  note.setAttribute('role','status');
  const join=add('button',chat?'Join chat':'Share my profile');join.className='primary';
- const close=add('button','Close');close.className='subtle';close.onclick=()=>dialog.close();
+ const close=add('button','Close');close.className='subtle';close.setAttribute('data-sheet-dismiss','');close.onclick=()=>dialog.close();
  dialog.onclose=()=>dialog.remove();
  join.onclick=async()=>{
   join.disabled=true;
@@ -126,7 +126,7 @@ export function openFeeGift({item,stock,recipient,wallet,current,provider,sendTr
  const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
  const title=onWalletRecipient?'Gift':'Gift creator fees';
  const heading=make('h2',title),body=make('div',''),status=make('p',''),close=make('button','Close');
- close.className='subtle';status.setAttribute('role','status');dialog.setAttribute('aria-label',title);
+ close.className='subtle';close.setAttribute('data-sheet-dismiss','');status.setAttribute('role','status');dialog.setAttribute('aria-label',title);
  dialog.append(heading,body,status,close);document.body.append(dialog);dialog.showModal();
  const selected=new Map();
  let gift,busy=false,timer,searchRun=0;

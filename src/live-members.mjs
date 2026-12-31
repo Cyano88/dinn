@@ -33,6 +33,10 @@ export function liveMembers(now=Date.now,allowed=pilotEnabled,active=checkSeats)
    const person=await giftRecipient(sql,id,lookup);
    if(session?.vault?(session.owner===owner||session.creator===person.wallet.toLowerCase()):allowed(person.wallet,launch))throw fail(403,'Choose a viewer account.');
    if(await active([key])!==session)throw fail(409,'Rejoin the stream.');
+   prune();
+   if(session?.vault)for(const row of records.values()){
+    if(row.session===session&&row.id!==id&&row.wallet===person.wallet.toLowerCase())throw fail(409,'This wallet is already linked.');
+   }
    const existing=records.get(key);
    if(existing&&existing.id!==id)throw fail(409,'This seat is already linked.');
    if(!existing&&records.size>=(session?.vault?12000:500))throw fail(429,'Try again later.');

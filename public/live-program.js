@@ -40,6 +40,7 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
  bell.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 1 0-12 0c0 5-2 6-3 8q9 3 18 0c-1-2-3-3-3-8M9 20a3 3 0 0 0 6 0"/></svg>';
  document.querySelector('#gift-inbox')?.before(bell);
  const dialog=node('dialog','','air-dialog');
+ dialog.setAttribute('aria-label','Live notifications');
  dialog.setAttribute('aria-label','Live notifications');document.body.append(dialog);
  let subscribed=false,hosted=new Set();
  let owner,alerts=[],saved=new Set(),seq=0;
@@ -63,7 +64,12 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
   }catch{/* Preserve the last successful read. */}
  }
  function open(){
-  dialog.replaceChildren(node('h2','Live notifications'));
+  const header=node('header','');
+  const dismiss=button('Close',()=>dialog.close());
+  dismiss.className='sheet-handle';
+  header.append(node('h2','Live notifications'),dismiss);
+  dialog.replaceChildren(header);
+  if(!alerts.length)dialog.append(node('p','No new notifications.','notification-empty'));
   for(const a of alerts){
    const link=node('a',a.title);
    if(a.kind==='mention'&&/^[a-f0-9]{36}$/.test(a.stream)&&/^[a-f0-9]{36}$/.test(a.message)){
@@ -74,7 +80,7 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
    link.href=path(a.id);link.append(node('span',({soon:a.starts<=Date.now()?'Starting soon':'Starts '+time(a.starts),live:'Live now',cancelled:'Cancelled',moved:'Rescheduled for '+time(a.starts)})[a.kind]));
    dialog.append(link);
   }
-  dialog.append(button('Close',()=>dialog.close()));dialog.showModal();
+  dialog.showModal();dialog.scrollTop=0;
   void poll(alerts.map(a=>a.stamp));
  }
  function account(){
@@ -87,7 +93,7 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
  function card(e,recent=false,watch=null,active=false,replay=e.replay){
   const item=node('article',''),link=node(watch||replay?'a':'b',e.title);
   if(watch||replay)link.href=watch||replay;
-  if(replay)link.dataset.replay=e.title;
+  if(replay){link.dataset.replay=e.title;link.dataset.episodeId=e.id}
   item.className='broadcast-card';
   const art=node('div','','broadcast-art');
   const cover=node('div',e.showName||e.categoryName||e.title,'broadcast-fallback');
@@ -156,9 +162,9 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
     opt.dataset.reminder=e.id;spin(opt);
    }
    const share=control('share','Share episode',async()=>{
-    const url=location.origin+'/?live=discover&episode='+e.id;
+    const url=location.origin+'/live/shows/'+e.id;
     try{
-     if(navigator.share)return await navigator.share({title:e.title,url});
+     if(navigator.share)return await navigator.share({title:e.listed?e.title:'Dinn LIVE',url});
      await navigator.clipboard.writeText(url);
      share.replaceChildren(icon('done'));share.title='Link copied';
      setTimeout(()=>{share.replaceChildren(icon('share'));share.title='Share episode'},1800);
@@ -203,15 +209,44 @@ export function programUI(root,community,getOwner,navigate,prepare,catalogue){
   const shared=!following&&data.shared;
   if(shared?.missing)sections.append(node('p','This shared show is unavailable.'));
   if(shared?.event)group(shared.event.showName||'Episode',[card(shared.event,false,shared.watch,shared.active,shared.replay)]);
-  const available=e=>e.id!==shared?.event?.id;
+  const feature=data.spotlight&&(data.upcoming.find(e=>e.cover&&e.listed&&e.state==='scheduled'&&e.starts>Date.now())||data.recent.find(e=>e.cover&&e.replay));
+  if(feature){
+   const lead=card(feature,!!feature.replay);
+   lead.classList.add('discover-lead');
+   const spotlight=node('div','','air-grid discover-spotlight');
+   spotlight.append(lead);sections.append(spotlight);
+  }
+  const available=e=>e!==feature&&e.id!==shared?.event?.id;
   group('Upcoming',data.upcoming.filter(available).map(e=>card(e)));
   const past=data.recent.filter(available);
   const showPast=(title,items)=>group(title,items.map(e=>card(e,true)),true);
   if(following)showPast('Recent shows',past);
   else if(data.filtered)showPast('Past streams',past);
   else{
-   const trending=past.filter(e=>e.trending);
-   const remaining=past.filter(e=>!e.trending);
+   const seen=new Set();
+   const creators=past.filter(e=>{
+    if(!e.trending||!e.handle||!e.showId)return false;
+    const key=e.handle.toLowerCase();
+    if(seen.has(key))return false;
+    seen.add(key);return true;
+   });
+   if(creators.length){
+    group('Trending creators',creators.map(e=>{
+     const link=button('',()=>catalogue(e.showId));link.className='creator-pick';
+     const initial=node('span',e.handle.charAt(0).toUpperCase());
+     link.append(initial,node('b','@'+e.handle),node('small',e.categoryName));
+     if(e.avatar?.startsWith('https://pbs.twimg.com/')){
+      const photo=new Image();photo.alt='';photo.onload=()=>initial.replaceWith(photo);photo.src=e.avatar;
+     }
+     return link;
+    }));
+   }
+   const ranked=past.filter(e=>e.replay&&Number(e.stats?.peak)>0).sort((a,b)=>b.stats.peak-a.stats.peak);
+   const popular=ranked.length>=2?ranked.slice(0,6):[];
+   showPast('Popular replays',popular);
+   const rest=past.filter(e=>!popular.includes(e));
+   const trending=rest.filter(e=>e.trending&&!creators.includes(e));
+   const remaining=rest.filter(e=>!trending.includes(e));
    showPast('Trending',trending);
    const categories=new Map();
    for(const e of remaining){

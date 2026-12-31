@@ -3,16 +3,21 @@ export function mountGuestChannel(show){
  const params=new URLSearchParams(location.search);
  if(params.get('live')!=='discover'&&(location.search||location.hash))return;
  const root=document.getElementById('live-view'),gate=document.getElementById('auth-gate');
+ const title=gate.querySelector('.signin-title-default'),description=gate.querySelector('.signin-description');
+ const defaultTitle=title.textContent,defaultCopy=description.textContent;
  let shell,modal,home,anchor;
  const intentKey='dinn-guest-destination';
  function clearIntent(){try{sessionStorage.removeItem(intentKey)}catch{}}
  function choose(destination){
   try{sessionStorage.setItem(intentKey,JSON.stringify({destination,expires:Date.now()+600000}))}catch{}
+  title.textContent='Sign in to Dinn';
+  description.textContent=destination==='wallet'?'Access your portfolio and creator earnings.':destination==='assistant'?'Ask Dinn about stocks, shows and creators.':'Follow creators, join live chats and save upcoming shows.';
   modal.showModal();
  }
  function leave(){
   if(!shell)return;
   modal.onclose=null;modal.close();anchor.replaceWith(gate);home.replaceWith(root);
+  title.textContent=defaultTitle;description.textContent=defaultCopy;
   delete root.guestSignIn;root.hidden=true;
   shell.remove();modal.remove();shell=null;
  }
@@ -44,8 +49,8 @@ export function mountGuestChannel(show){
   }
   root.guestSignIn=()=>{if(!modal.open)choose('live')};
   modal.onclose=clearIntent;
-  action(nav,'Dinn Chat',()=>choose('assistant'));
-  action(nav,'Wallet',()=>choose('wallet'));
+  action(nav,'Ask Dinn',()=>choose('assistant'));
+  action(nav,'Portfolio',()=>choose('wallet'));
   action(nav,'Sign in',root.guestSignIn);
   action(modal,'\u00d7',()=>modal.close(),'dismiss-watch-login').setAttribute('aria-label','Close sign-in');
   modal.append(gate);

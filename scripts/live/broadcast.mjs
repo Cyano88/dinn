@@ -5,22 +5,29 @@ export function mountBroadcast(form,refresh,authorize){
  const media=navigator.mediaDevices,mimeType='video/webm;codecs=vp8,opus';
  const supported=!!media?.getUserMedia&&window.MediaRecorder?.isTypeSupported(mimeType);
  const audioPreferences={micOn:true};
- let stream,serial=0,mixer,state={},opening=false,session;
+ let stream,serial=0,mixer,state={},opening=false,session,openingSource;
  const controls=$('sceneControls');
  function draw(){
   const active=!!stream;
   const preview=$('previewState');
   if(preview){
-   preview.hidden=!active;
-   preview.textContent=session?'Broadcasting':mixer?.layout==='screen'?'Screen preview':'Camera preview';
+   preview.hidden=!active&&!opening;
+   preview.setAttribute('role','status');
+   preview.toggleAttribute('data-opening',opening&&!active);
+   preview.textContent=session?(session.live?'Broadcasting':'Connecting…'):opening&&!active?(openingSource==='screen'?'Opening screen…':'Opening camera…'):mixer?.layout==='screen'?'Screen preview':mixer?.layout==='both'?'Screen + camera':'Camera preview';
   }
-  video.hidden=close.hidden=$('deviceChoice').hidden=!active;
-  close.textContent=session?'Stop broadcast':'Close preview';
+  video.hidden=$('deviceChoice').hidden=!active;
+  const devices=$('previewDevices');
+  devices.hidden=!active||!!session;
+  devices.querySelector('summary').textContent=mixer?.layout==='screen'?'Microphone':'Camera and microphone';
+  if(!active)devices.open=false;
+  close.hidden=!active&&!opening;
+  close.textContent=session?'Stop broadcast':opening&&!active?'Cancel':'Close preview';
   cam.closest('label').hidden=mixer?.layout==='screen';
   controls.hidden=!active;
   for(const button of controls.querySelectorAll('[data-layout]'))button.disabled=opening;
-  $('shareScreen').hidden=!media?.getDisplayMedia||active;
-  $('previewCamera').hidden=active;
+  $('shareScreen').hidden=!media?.getDisplayMedia||active||opening;
+  $('previewCamera').hidden=active||opening;
   $('authorizeBroadcast').hidden=state.broadcast!==false||!supported||!!session;
   $('previewCamera').disabled=$('shareScreen').disabled=opening;
   cam.disabled=mic.disabled=!!session||opening;
@@ -54,14 +61,25 @@ export function mountBroadcast(form,refresh,authorize){
  }
  async function preview(layout,replace){
   if(opening||session&&!session.live)return;
-  const run=++serial;
+  const run=++serial,first=!stream;
+  openingSource=layout;
   opening=true;note.removeAttribute('data-error');$('status').textContent='';$('sceneError').textContent='';draw();
   try{
    mixer??=createScenes(form,draw,audioPreferences);
    if(!await mixer.prepare(layout,replace)||run!==serial)return;
    stream=mixer.stream;
    video.srcObject=stream;video.muted=true;
-   if(!session)note.textContent='Only you can see this. Going live is public on Twitch, even for link-only shows.';
+   if(!session)note.textContent='Private preview. Going live is public on Twitch.';
+   draw();
+   if(first&&!session&&matchMedia('(max-width:959px)').matches){
+    const trending=$('channelDesk')?.querySelector('.topicsToggle');
+    if(trending)trending.setAttribute('aria-expanded','false');
+    requestAnimationFrame(()=>{
+     if(run!==serial||!stream||session||tools.hidden)return;
+     const bounds=video.getBoundingClientRect();
+     if(bounds.bottom>innerHeight*.65||bounds.top<0)tools.scrollIntoView({block:'start'});
+    });
+   }
    const devices=await media.enumerateDevices().catch(()=>[]);
    if(run!==serial)return;
    for(const [select,kind,key] of [[cam,'videoinput','camera'],[mic,'audioinput','mic']]){
@@ -92,6 +110,7 @@ export function mountBroadcast(form,refresh,authorize){
  return {
   stop,
   get active(){return !!session},
+  beginTranscript(id){if(session?.live)mixer?.beginTranscript(id)},
   sync(s){
    const lost=state.login&&state.login!==s.login&&!s.checking&&!s.failed;
    state=s;
@@ -131,7 +150,7 @@ export function mountBroadcast(form,refresh,authorize){
     ws.onmessage=e=>{
      if(session!==current)return;
      if(e.data==='live'){
-      clearTimeout(current.timer);current.live=true;mixer.arm();note.textContent='Live on Twitch. Opening Dinn chat.';resolve();return;
+      clearTimeout(current.timer);current.live=true;draw();mixer.arm();note.textContent='Live on Twitch. Opening Dinn chat.';resolve();return;
      }
      if(e.data!=='ready'||current.rec)return;
      try{

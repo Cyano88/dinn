@@ -1,10 +1,11 @@
 import {launchText,checkLaunchWallet} from './xlayer-preview.js';
 import {channelDraft,channelPrompt,explainValue,suggestedValuation,acceptsValuation,isSupplyPrompt,retrySupply} from './channel-draft.js';
 import {followVault,savedVaultHash} from '../ui/channel-vault-recovery.js';
+import '../scripts/live/sheet-drag.mjs';
 import {mountGuestChannel} from './guest-channel.js';
 import {mountGuestWatch} from './guest-watch.js';
 import {mountLive} from './live-hub.js';
-import {mountRail} from './rail.js';
+import {mountRail,icon as railIcon} from './rail.js';
 import {policyLink} from './policy-link.js';
 import {approvesReview,requestsFreshQuote,changedStockTerms,cancelsReview,cancelStockReviewMessage} from './trade-replies.js';
 import {createBaseAssets,brandingRequest,channelWebsite} from './base-creator-assets.js';
@@ -277,7 +278,7 @@ function savePage(name,community=null){
  }
  window.history.replaceState({...window.history.state,dinnPage:{name,community,owner:user}},'',url);
 }
-function view(name,member){reflectDraftReadiness(name==='live');if(name!=='launches'&&launchesView&&!$('launches-view').hidden)launchesView.leaveTokenPage();savePage(name,['community','live'].includes(name)?member:null);showLive(name==='live',name==='live'?member:null);showCommunity(name==='community',member);if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','live','tools','agent-access','community','fee-rewards','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='live'?($('live-view').dataset.pageTitle||'Dinn LIVE'):name==='fee-rewards'?'Fee rewards':name==='feedback-feed'?'Feedback feed':name==='tools'?'Dinn tools':name==='agent-access'?'Agent access':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh();if(name==='launches'){launchesView?.activate();}else launchesView?.deactivate();requestAnimationFrame(revealActiveMobileTab);}
+function view(name,member){reflectDraftReadiness(name==='live');if(name!=='launches'&&launchesView&&!$('launches-view').hidden)launchesView.leaveTokenPage();savePage(name,['community','live'].includes(name)?member:null);showLive(name==='live',name==='live'?member:null);showCommunity(name==='community',member);if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','live','tools','agent-access','community','fee-rewards','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;document.querySelectorAll('[data-view]').forEach(b=>{if(b.dataset.livePage)return;b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='live'?($('live-view').dataset.pageTitle||'Dinn LIVE'):name==='fee-rewards'?'Fee rewards':name==='feedback-feed'?'Feedback feed':name==='tools'?'Dinn tools':name==='agent-access'?'Connect my AI':name==='assistant'?'Ask Dinn':name==='launches'?'Channel tokens':name==='wallet'?'Portfolio':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh(true);if(name==='launches'){launchesView?.activate();}else launchesView?.deactivate();reflectNavigation();}
 
 function scrollChat(){requestAnimationFrame(()=>$('chat-thread').scrollTop=$('chat-thread').scrollHeight);}
 
@@ -315,15 +316,8 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
 
 $('chat-review').onclick=()=>{$('review-launch').click();};
 
-const promptExamples=['Launch a token on Base with Dinn','Find a stock launch idea on Base','Research a Coinbase stock token','Research a Bankr stock-paired token','Check my Base wallet balances','Send or swap assets on Base'];
-const prompt=$('prompt'),reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
-let exampleIndex=0;
-prompt.placeholder=promptExamples[exampleIndex];
-setInterval(()=>{
- if(prompt.value||document.hidden||reducedMotion.matches)return;
- exampleIndex=(exampleIndex+1)%promptExamples.length;
- prompt.placeholder=promptExamples[exampleIndex];
-},4000);
+const prompt=$('prompt');
+prompt.placeholder='Ask Dinn';
 
 $('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('chat').requestSubmit();}});
 
@@ -498,9 +492,131 @@ function positionHeaderActions() {
 }
 const dock=$('mobile-dock'),more=$('more-pages'),sheet=$('more-sheet');
 mountRail(sidebarNav);
+workspaceHeader.querySelector('.header-title').append($('new'));
 const pages=[...sidebarNav.children];
-const primary=['assistant','launches','live','community','wallet'];
-const secondary=pages.filter(b=>!primary.includes(b.dataset.view));
+const byView=Object.fromEntries(pages.filter(b=>b.dataset.view).map(b=>[b.dataset.view,b]));
+const discoverNav=byView.live;
+discoverNav.lastChild.textContent='Discover';
+discoverNav.title='Discover';discoverNav.setAttribute('aria-label','Discover');
+function liveLink(key,label,glyph=key){
+ const button=document.createElement('button');
+ button.type='button';button.className='nav';button.title=label;
+ button.setAttribute('aria-label',label);button.append(railIcon(glyph),label);
+ button.onclick=()=>view('live',key);
+ return button;
+}
+const liveLinks={discover:discoverNav,following:liveLink('following','Following'),mine:liveLink('mine','My channel'),studio:liveLink('studio','Go live','camera')};
+const cameraLink=liveLinks.studio;
+cameraLink.onclick=()=>showLive.openStudio();
+cameraLink.classList.add('nav-camera');
+cameraLink.lastChild.remove();
+for(const [key,button] of Object.entries(liveLinks))button.dataset.livePage=key;
+discoverNav.onclick=()=>view('live','discover');
+const desktopPages=[discoverNav,liveLinks.following,byView.community,liveLinks.mine,byView.launches,byView.assistant,byView['agent-access'],byView.wallet];
+const mobilePages=[discoverNav,liveLinks.following,cameraLink,byView.assistant,byView.wallet];
+const secondary=pages.filter(b=>!desktopPages.includes(b)&&!b.hidden);
+function renamePage(button,label){
+ button.lastChild.textContent=label;button.title=label;button.setAttribute('aria-label',label);
+}
+const portfolioButton=byView.wallet;
+let valueSession=null;
+function paintPortfolio(){
+ const b=portfolioButton;
+ const state=valueSession;
+ const show=phoneHeader.matches&&user&&account;
+ b.classList.remove('loading-value');
+ if(!phoneHeader.matches)return renamePage(b,'Portfolio');
+ const pending=show&&(!state?.balance||state.fees===undefined);
+ const held=state?.balance?.usd;
+ const valid=show&&Number.isFinite(held);
+ const partial=valid&&(state.balance.partial||state.fees===null);
+ const value=valid?held+(state.fees??0):null;
+ let label='—',detail='Portfolio';
+ if(pending){label='';detail+=' loading';b.classList.add('loading-value')}
+ else if(valid){
+  const short=value>=1000;
+  label=(partial?'≈':'')+(value>0&&value<0.01?'<$0.01':value.toLocaleString('en-US',{style:'currency',currency:'USD',notation:short?'compact':'standard',maximumFractionDigits:short?1:2,minimumFractionDigits:short?0:2}));
+  detail+=(partial?', partial value ':', ')+value.toLocaleString('en-US',{style:'currency',currency:'USD'});
+ }
+ b.lastChild.textContent=label;b.title=detail;b.setAttribute('aria-label',detail);
+}
+function refreshPortfolio(wallet,snapshot){
+ if(wallet!==account)return;
+ const mobile=phoneHeader.matches&&user&&account;
+ if(!mobile||valueSession?.account!==account||valueSession?.user!==user||snapshot===null){
+  valueSession=mobile?{account,user}:null;
+ }
+ const state=valueSession;
+ if(!state)return paintPortfolio();
+ if(snapshot){state.balance=snapshot;if(!snapshot.cached&&state.fees>0){state.at=0;state.fees=undefined}}
+ if(!state.balance)return paintPortfolio();
+ if(!creatorAllowed){state.fees=0;state.request=null;state.at=0}
+ else if(!state.request&&(!state.at||Date.now()-state.at>=30000)){
+  const task=giftRequest('gift-live-earnings',{scope:'portfolio',wallet});
+  state.request=task;
+  task.catch(()=>null).then(result=>{
+   if(state!==valueSession||state.request!==task||state.user!==user||state.account!==account)return;
+   state.request=null;state.at=Date.now();
+   state.fees=Number.isFinite(result?.usd)&&result.usd>=0?result.usd:null;
+   paintPortfolio();
+  });
+ }
+ paintPortfolio();
+}
+function warmPortfolio(){
+ refreshPortfolio(account);
+ if(phoneHeader.matches&&user&&account&&!document.hidden&&!valueSession?.balance)void walletUI?.refresh(true);
+}
+window.addEventListener('focus',()=>{
+ if(phoneHeader.matches&&user&&account&&!document.hidden&&$('wallet-view').hidden)void walletUI?.refresh(true);
+});
+renamePage(byView.wallet,'Portfolio');
+renamePage(byView.assistant,'Ask Dinn');
+function switcher(label,items){
+ const row=document.createElement('div');row.setAttribute('role','group');
+ row.className='community-tabs section-switch';row.setAttribute('aria-label',label);
+ for(const [text,action] of items){
+  const b=document.createElement('button');b.type='button';b.textContent=text;
+  if(label==='Portfolio')b.prepend(railIcon(text==='Wallet'?'purse':'earnings'));
+  b.onclick=action;b.setAttribute('aria-pressed',String(!action));row.append(b);
+ }
+ return row;
+}
+const portfolio=switcher('Portfolio',[['Wallet',null],['Creator earnings',()=>view('live','earnings')]]);
+const earnings=switcher('Portfolio',[['Wallet',()=>view('wallet')],['Creator earnings',null]]);
+$('wallet-view').prepend(portfolio);
+$('live-view').prepend(earnings);
+const streams=switcher('Following',[['Streams',null],['People I follow',()=>view('community',{tab:'following'})],['Find people',()=>view('community',{tab:'discover'})]]);
+$('live-view').prepend(streams);
+const members=$('community-view').querySelector('[data-tabs]');
+const people=members.querySelector('[data-tab=following]'),findPeople=members.querySelector('[data-tab=discover]');
+const returnStreams=document.createElement('button');
+returnStreams.type='button';returnStreams.textContent='Streams';returnStreams.onclick=()=>view('live','following');
+function markPage(button,active){
+ button.classList.toggle('active',active);
+ if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+}
+let currentLive=null,creatorAllowed=false,liveRoot=false;
+function reflectNavigation(){
+ for(const [key,button] of Object.entries(liveLinks)){
+  markPage(button,currentLive===key||(key==='following'&&phoneHeader.matches&&!$('community-view').hidden));
+ }
+ markPage(byView.wallet,currentLive==='earnings'||!$('wallet-view').hidden);
+ markPage(byView.community,!phoneHeader.matches&&!$('community-view').hidden);
+ portfolio.hidden=!creatorAllowed;
+ earnings.hidden=!liveRoot||currentLive!=='earnings';
+ streams.hidden=!liveRoot||!phoneHeader.matches||currentLive!=='following';
+ $('new').hidden=!byView.assistant.classList.contains('active');
+ revealActiveMobileTab();
+}
+showLive.onNavigation=(key,allowed,atRoot)=>{
+ liveRoot=atRoot;
+ const wasAllowed=creatorAllowed;
+ currentLive=key;creatorAllowed=allowed===true;
+ if(wasAllowed!==creatorAllowed){if(creatorAllowed&&valueSession)valueSession.fees=undefined;refreshPortfolio(account);}
+ for(const button of [liveLinks.mine,cameraLink])button.hidden=allowed!==true;
+ reflectNavigation();
+};
 const desktopMore=more.cloneNode(true);
 desktopMore.id='sidebar-more';desktopMore.className='nav';desktopMore.title='More';desktopMore.setAttribute('aria-label','More');
 desktopMore.removeAttribute('aria-haspopup');desktopMore.removeAttribute('aria-controls');
@@ -510,13 +626,14 @@ desktopMore.setAttribute('aria-controls',extras.id);
 function expandMore(open){
  extras.hidden=!open;
  desktopMore.setAttribute('aria-expanded',String(open));
+ revealActiveMobileTab();
 }
 desktopMore.onclick=()=>expandMore(extras.hidden);
 extras.addEventListener('keydown',e=>{if(e.key==='Escape'){expandMore(false);desktopMore.focus()}});
 
 const compact=phoneHeader;
 function revealActiveMobileTab(){
- desktopMore.classList.toggle('active',!!extras.querySelector('[aria-current="page"]'));
+ desktopMore.classList.toggle('active',extras.hidden&&!!extras.querySelector('[aria-current="page"]'));
  more.classList.toggle('active',!!sheet.querySelector('[aria-current="page"]'));
 }
 function positionNavigation(){
@@ -524,17 +641,25 @@ function positionNavigation(){
  dock.hidden=!compact.matches;sidebarNav.hidden=compact.matches;
  if(compact.matches){
   desktopMore.remove();extras.remove();
-  for(const key of primary)more.before(pages.find(b=>b.dataset.view===key));
-  sheet.querySelector('nav').append(...secondary);
+  sidebarNav.replaceChildren(byView.community);
+  members.replaceChildren(returnStreams,people,findPeople);
+  people.textContent='People I follow';findPeople.textContent='Find people';
+  headerActions.prepend(more);
+  dock.replaceChildren(...mobilePages);
+  sheet.querySelector('nav').replaceChildren(...desktopPages.filter(b=>b!==byView.community&&!mobilePages.includes(b)),...secondary);
  }else{
+  members.replaceChildren(findPeople,people);
+  people.textContent='Following';findPeople.textContent='Discover';
   extras.replaceChildren(...secondary);
-  sidebarNav.replaceChildren(...primary.map(key=>pages.find(b=>b.dataset.view===key)),desktopMore,extras);
+  more.remove();
+  headerActions.prepend(cameraLink);
+  sidebarNav.replaceChildren(...desktopPages,desktopMore,extras);
   if(extras.querySelector('[aria-current="page"]'))expandMore(true);
  }
  showLive.positionTabs();
- revealActiveMobileTab();
+ reflectNavigation();warmPortfolio();
 }
-more.onclick=()=>{sheet.showModal();more.setAttribute('aria-expanded','true')};
+more.onclick=()=>{sheet.showModal();sheet.scrollTop=0;more.setAttribute('aria-expanded','true')};
 sheet.onclose=()=>more.setAttribute('aria-expanded','false');
 sheet.onclick=e=>{if(e.target.closest('button,a')||e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)sheet.close()};
 new MutationObserver(()=>{if($('workspace').hidden)sheet.close()}).observe($('workspace'),{attributes:true,attributeFilter:['hidden']});
@@ -1160,14 +1285,14 @@ window.addEventListener('launchflow:auth',e=>{const d=e.detail;if(d.state==='loa
 // Wallet/provider refreshes are not account changes: preserve the current chat and stage.
 if(user&&((nextUser===user)||d.state==='loading'&&!nextUser)){
  if(d.state==='loading')return;
- if(d.state==='wallet-changing'){const nextAddress=d.address||null;if(account!==nextAddress||provider){epoch++;controller?.abort();chatPendingApproval=null;launchBusy=false;confirmedLaunchWallet=null;invalidateLaunch();launchActivity.stop();account=nextAddress;launchesView?.walletChanged();}provider=null;walletSource=d.source||null;walletSendTransaction=null;walletSignTypedData=null;$('wallet-address').textContent=account||'';$('wallet-use-dinn').hidden=true;walletUI?.changed('',true);if(!account)walletUI?.switching();else if(!$('wallet-view').hidden)void walletUI?.refresh();return;}if(walletNetworkBusy&&d.state==='wallet-needed')return;
- if(d.state==='connected'&&d.address===account){provider=d.provider||provider;walletSource=d.source||walletSource;walletSendTransaction=d.sendTransaction||null;walletSignTypedData=d.signTypedData||null;$('wallet-status').textContent='';$('wallet-use-dinn').hidden=true;walletUI?.changed('',false);if(!$('wallet-view').hidden)void walletUI?.refresh();return;}
+ if(d.state==='wallet-changing'){const nextAddress=d.address||null;if(account!==nextAddress||provider){epoch++;controller?.abort();chatPendingApproval=null;launchBusy=false;confirmedLaunchWallet=null;invalidateLaunch();launchActivity.stop();account=nextAddress;launchesView?.walletChanged();}provider=null;walletSource=d.source||null;walletSendTransaction=null;walletSignTypedData=null;$('wallet-address').textContent=account||'';$('wallet-use-dinn').hidden=true;walletUI?.changed('',true);if(!account)walletUI?.switching();else if(!$('wallet-view').hidden||phoneHeader.matches)void walletUI?.refresh(true);return;}if(walletNetworkBusy&&d.state==='wallet-needed')return;
+ if(d.state==='connected'&&d.address===account){provider=d.provider||provider;walletSource=d.source||walletSource;walletSendTransaction=d.sendTransaction||null;walletSignTypedData=d.signTypedData||null;$('wallet-status').textContent='';$('wallet-use-dinn').hidden=true;walletUI?.changed('',false);if(!$('wallet-view').hidden||phoneHeader.matches)void walletUI?.refresh(true);return;}
  if(d.state==='connected'||d.state==='wallet-needed'){
   epoch++;controller?.abort();chatPendingApproval=null;launchBusy=false;confirmedLaunchWallet=null;invalidateLaunch();launchActivity.stop();account=d.address||null;launchesView?.walletChanged();provider=d.provider||null;walletSource=d.source||null;walletSendTransaction=d.sendTransaction||null;walletSignTypedData=d.signTypedData||null;
-  $('wallet-address').textContent=account||'';$('wallet-balance').textContent=' - ETH';$('wallet-status').textContent=d.walletStatus||'';$('wallet-use-dinn').hidden=!d.canUseEmbedded;walletUI?.changed(d.state==='wallet-needed'?d.walletStatus:'',false);if(account&&!$('wallet-view').hidden)void walletUI?.refresh();if(account)queueMicrotask(()=>{resumeChatSwap();resumeRestoredWalletActions();});return;
+  $('wallet-address').textContent=account||'';$('wallet-balance').textContent=' - ETH';$('wallet-status').textContent=d.walletStatus||'';$('wallet-use-dinn').hidden=!d.canUseEmbedded;walletUI?.changed(d.state==='wallet-needed'?d.walletStatus:'',false);if(account&&(!$('wallet-view').hidden||phoneHeader.matches))void walletUI?.refresh();if(account)queueMicrotask(()=>{resumeChatSwap();resumeRestoredWalletActions();});return;
  }
 }
-if(nextUser===user&&d.state==='connected'&&d.address===account&&d.provider===provider)return;showLaunchStage(null,false);if(!$('pons-review-dialog').hidden)showLaunchStage(null);epoch++;launchBusy=false;logoCreator.reset();controller?.abort();launchActivity.stop();selectedToken=null;confirmedLaunchWallet=null;resetWalletCopy();account=d.address||null;launchesView?.walletChanged();provider=d.provider||null;walletSource=d.source||null;walletSendTransaction=d.sendTransaction||null;walletSignTypedData=d.signTypedData||null;invalidateLaunch();launchReturnPending=false;user=d.authenticated?(d.userId||account):null;const loading=d.state==='loading';$('session-loading').hidden=!loading;$('auth-gate').hidden=loading||!!user;$('workspace').hidden=loading||!user;$('workspace').inert=loading||!user;history=[];$('messages').replaceChildren();for(const id of ['feedback','brief-status','wallet-status'])$(id).textContent='';$('wallet-address').textContent=account||'';$('wallet-balance').textContent=' -  ETH';$('wallet-status').textContent=d.walletStatus||'';$('wallet-use-dinn').hidden=!d.canUseEmbedded;if(user){restore();restoreLaunch();restoreSettings();if(account){let prior;try{prior=JSON.parse(read('last-deployer'));}catch{}const recipient=$('launch-recipient');if(prior&&recipient.value.toLowerCase()===prior.toLowerCase()){recipient.value=account;saveSettings();}}renderTokenSummary();renderSetupChoices();}else {brief={};awaiting=null;syncBrief();}if(!user)for(const f of ['name','symbol','description'])$('brief-'+f).value='';if(!user)void accountRecords.start(null);draftSync.start(user);walletUI?.changed(d.state==='wallet-needed'?d.walletStatus:'',d.state==='wallet-changing');if(account&&!$('wallet-view').hidden)void walletUI?.refresh(true);if(d.state==='wallet-changing'&&!account)walletUI?.switching();else if(d.state==='wallet-changing'&&account&&!$('wallet-view').hidden)void walletUI?.refresh();});
+if(nextUser===user&&d.state==='connected'&&d.address===account&&d.provider===provider)return;showLaunchStage(null,false);if(!$('pons-review-dialog').hidden)showLaunchStage(null);epoch++;launchBusy=false;logoCreator.reset();controller?.abort();launchActivity.stop();selectedToken=null;confirmedLaunchWallet=null;resetWalletCopy();account=d.address||null;launchesView?.walletChanged();provider=d.provider||null;walletSource=d.source||null;walletSendTransaction=d.sendTransaction||null;walletSignTypedData=d.signTypedData||null;invalidateLaunch();launchReturnPending=false;user=d.authenticated?(d.userId||account):null;refreshPortfolio(account);const loading=d.state==='loading';$('session-loading').hidden=!loading;$('auth-gate').hidden=loading||!!user;$('workspace').hidden=loading||!user;$('workspace').inert=loading||!user;history=[];$('messages').replaceChildren();for(const id of ['feedback','brief-status','wallet-status'])$(id).textContent='';$('wallet-address').textContent=account||'';$('wallet-balance').textContent=' -  ETH';$('wallet-status').textContent=d.walletStatus||'';$('wallet-use-dinn').hidden=!d.canUseEmbedded;if(user){restore();restoreLaunch();restoreSettings();if(account){let prior;try{prior=JSON.parse(read('last-deployer'));}catch{}const recipient=$('launch-recipient');if(prior&&recipient.value.toLowerCase()===prior.toLowerCase()){recipient.value=account;saveSettings();}}renderTokenSummary();renderSetupChoices();}else {brief={};awaiting=null;syncBrief();}if(!user)for(const f of ['name','symbol','description'])$('brief-'+f).value='';if(!user)void accountRecords.start(null);draftSync.start(user);walletUI?.changed(d.state==='wallet-needed'?d.walletStatus:'',d.state==='wallet-changing');if(account&&(!$('wallet-view').hidden||phoneHeader.matches))void walletUI?.refresh(true);if(d.state==='wallet-changing'&&!account)walletUI?.switching();else if(d.state==='wallet-changing'&&account&&!$('wallet-view').hidden)void walletUI?.refresh();});
 
 ﻿let reviewed=null,prepared=null,launchBusy=false,launchRevision=0;
 
@@ -1714,52 +1839,37 @@ function renderToolDirectory(capabilities){
   host.append(section);
  }
 }
-let selectedAgentMarketplace=null;
 function renderAgentAccess(manifest,checking=false){
- const root=$('agent-access-view'),cards=$('agent-marketplace'),detail=$('agent-service-directory'),boundary=root.querySelector('.agent-boundary'),guide=root.querySelector(':scope > .agent-note'),market=manifest?.marketplace,priceValue=Number(market?.pricePerCallUsd),live=market?.status==='live'&&market?.listingUrl==='https://market.near.ai/a/dinn'&&Number.isFinite(priceValue)&&priceValue>0,listing=live?market.listingUrl:'https://market.near.ai/a/dinn';
- const baseEntry=manifest?.marketplaces?.base,baseLive=baseEntry?.status==='available'&&baseEntry.endpoint==='/api/paid/research'&&Number(baseEntry.pricePerCallUsdc)>0;
- root.querySelector('h2').textContent='Dinn services on agent marketplaces';root.querySelector('h2').nextElementSibling.textContent='Trading agents use Dinn to decide whether to trade or wait. Creator agents use stock news to find their next token idea.';cards.className='agent-marketplace-grid';detail.hidden=true;boundary.hidden=true;guide.hidden=true;
- const el=(tag,className,text)=>{const n=document.createElement(tag);if(className)n.className=className;if(text!==undefined)n.textContent=text;return n;};
- function showOverview(){selectedAgentMarketplace=null;cards.hidden=false;detail.hidden=true;boundary.hidden=true;guide.hidden=true;}
- function showDetail(kind){selectedAgentMarketplace=kind;cards.hidden=true;detail.hidden=false;boundary.hidden=false;guide.hidden=false;detail.replaceChildren();const head=el('div','agent-service-head');const back=el('button','agent-back','Back to marketplaces');back.type='button';back.onclick=()=>{showOverview();cards.querySelector('[data-market='+kind+']')?.focus();};head.append(back);detail.append(head);
-  if(kind==='near'||kind==='base'){
-   const near=kind==='near', entry=near?market:manifest?.marketplaces?.base;
-   const listed=near?live:baseLive;
-   const title=el('h2',null,near?'NEAR AI Agent Market':'Agentic Market on Base');
-   const intro=el('p',null,near?'Include the chain and token in the first message. Try "Research NVDAc on Base". A token hire includes one refresh for the same token.':'Choose a report, check the price, then pay in USDC on Base. You can research tokens on Base or Robinhood Chain.');
-   const link=el('a','subtle',near?'View Dinn on NEAR':'Open Agentic Market');link.href=near?listing:'https://agentic.market/';link.target='_blank';link.rel='noopener noreferrer';
-   const meta=el('div','agent-market-detail-meta');
-   meta.append(el('span','badge '+(listed?'wallet-approval':''),listed?(near?'Listed':'Direct access'):checking?'Loading':'Listing details unavailable'));
-   if(listed)meta.append(el('span','agent-market-price',near?'$'+entry.pricePerCallUsd+' per hire':entry.pricePerCallUsdc+' USDC per request'));
-   meta.append(link);detail.append(title,intro,meta);
-   for(const [title,body] of [
-    ['Stock tokens on Base','Look up a Coinbase stock token by ticker or address. Check its identity, dated reference price, trading activity, holders and available lock records.'],
-    ['Find a stock-inspired token launch idea for my community','Powered by Dinn Research. Get a sourced story, a token concept and a brief to open in Dinn. Review the idea with your community before launching on Base. Quiet coverage returns a reason to wait.'],
-    ['Bankr stock pairs','Research a launch by address to check its paired stock, liquidity, trading activity and creator vesting. Or ask for a shortlist ranked by liquidity or trading volume from the launches Dinn checks.'],
-    ['Stock tokens on Robinhood Chain','Look up a stock token such as NVDA. Check its identity, available holder data and reported lock schedules.'],
-    ['Pons launches and stock pairs','Send a launch address to check its age, curve progress, trading volume, fees and sampled holder activity. For a stock pair, Dinn checks which stock backs the pair and reports available unlock dates for each token separately.']
-   ]){const card=el('article','agent-service-card');card.append(el('h3',null,title),el('p',null,body));detail.append(card);}
-   guide.hidden=false;guide.replaceChildren();const how=el('a',null,near?'NEAR agent guide':'Base payment and request guide');how.href=near?'/agent-guide.md':'/agentic-market.md';guide.append(how);
-  }else{
-   guide.hidden=true;boundary.hidden=true;
-   detail.append(el('span','badge agent-coming-soon','Coming soon'),el('h2',null,'OKX AI Marketplace'),el('p',null,'Dinn is not available through OKX AI yet. These are planned service areas, not callable integrations.'),el('p','agent-market-price','Marketplace availability and requirements are still being evaluated.'));
-   for(const [title,body] of [['Token research','Token launch date, trading activity and fees, largest-holder buys or sells, contract checks, and supported PinkLock lock or vesting records.'],['Wallet balances','Supported token balances and trading activity for an address you provide.'],['Swap and bridge estimates','Estimated swap or bridge prices where available. These do not move funds.']]){const card=el('article','agent-service-card planned');card.append(el('span','planned-label','Planned'),el('h3',null,title),el('p',null,body));detail.append(card);}
-  }
+ const connector=$('live-connector');
+ connector.hidden=manifest?.liveMcp!=='/live/mcp';
+ if(!connector.hidden){
+  const input=$('live-mcp-url'),copy=$('copy-live-mcp');
+  input.value=new URL('/live/mcp',location.origin).href;
+  let timer;
+  copy.onclick=async()=>{
+   clearTimeout(timer);
+   try{await navigator.clipboard.writeText(input.value);copy.textContent='Copied'}
+   catch{input.focus();input.select();copy.textContent='Select & copy'}
+   timer=setTimeout(()=>copy.textContent='Copy link',2000);
+  };
  }
+ const cards=$('agent-marketplace');
+ const baseEntry=manifest?.marketplaces?.base,baseLive=baseEntry?.status==='available'&&baseEntry.endpoint==='/api/paid/research'&&Number(baseEntry.pricePerCallUsdc)>0;
+
+ const el=(tag,className,text)=>{const n=document.createElement(tag);if(className)n.className=className;if(text!==undefined)n.textContent=text;return n;};
  cards.replaceChildren();
  function marketCard(title,badge,description,meta,kind){
   const planned=kind==='okx';
   const card=el(planned?'article':'a','agent-market-card'),icon=el('img','agent-market-icon');
   card.dataset.market=kind;
-  if(!planned){card.href=kind==='near'?listing:'https://agentic.market/';card.target='_blank';card.rel='noopener noreferrer';}
+  if(!planned){card.href='https://agentic.market/';card.target='_blank';card.rel='noopener noreferrer';}
   icon.src=kind==='base'?'/brand/wallet/base.svg':'/brand/'+kind+'.png';icon.alt='';icon.width=30;icon.height=30;
-  card.append(icon,el('span','agent-market-card-status '+((kind==='near'&&live||kind==='base'&&baseLive)?'live':''),badge),el('strong',null,title),el('span','agent-market-card-description',description),el('span','agent-market-card-meta',meta));
-  if(!planned)card.append(el('span','agent-market-card-action',kind==='near'?'View Dinn on NEAR \u2197':'Open Agentic Market \u2197'));
+  card.append(icon,el('span','agent-market-card-status '+((kind==='base'&&baseLive)?'live':''),badge),el('strong',null,title),el('span','agent-market-card-description',description),el('span','agent-market-card-meta',meta));
+  if(!planned)card.append(el('span','agent-market-card-action','Open Agentic Market'));
   cards.append(card);
  }
-  marketCard('NEAR AI Agent Market',live?'Listed':checking?'Loading':'Listing details unavailable','Hire Dinn for a token report or a stock-inspired launch idea.',live?'$'+market.pricePerCallUsd+' per hire':'Research hires','near');
   marketCard('Agentic Market on Base',baseLive?'API available':checking?'Loading':'Availability unconfirmed','Get token research or a launch idea with USDC on Base.',baseLive?baseEntry.pricePerCallUsdc+' USDC per request':'Pay per request','base');
-  marketCard('OKX AI Marketplace','Coming soon','Dinn research is coming to OKX AI.','','okx');if(selectedAgentMarketplace)showDetail(selectedAgentMarketplace);
+  marketCard('OKX AI Marketplace','Coming soon','Dinn research is coming to OKX AI.','','okx');
 }
 
 mountGuestChannel(showLive);
@@ -1793,7 +1903,7 @@ let servicesStarted=false;
 function startWorkspaceServices(){
  if(servicesStarted)return;servicesStarted=true;
 void fetch('/api/status').then(r=>{if(!r.ok)throw Error();return r.json();}).then(status=>{renderToolDirectory(status.capabilities);renderAgentAccess(null,true);fetch('/.well-known/dinn.json').then(r=>r.ok?r.json():null).then(data=>renderAgentAccess(data,false)).catch(()=>renderAgentAccess(null,false));if(status.legalLinks){$('terms-link').href=policyLink(status.legalLinks.terms,location.origin);$('privacy-link').href=policyLink(status.legalLinks.privacy,location.origin);}}).catch(()=>renderAgentAccess(null,false));
-void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');walletUI=mountRobinhoodWallet({readXlayer:xlayerEnabled?readXlayer:null,api,giftRequest,openFeeGift,shareGift,getSwapAssets:async()=>{
+void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');walletUI=mountRobinhoodWallet({onValue:refreshPortfolio,readXlayer:xlayerEnabled?readXlayer:null,api,giftRequest,openFeeGift,shareGift,getSwapAssets:async()=>{
  const {getAccessToken}=await import('/auth/entry.js');
  const token=await getAccessToken();
  const response=await fetch('/api/dinn/launches/swap-assets',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:'{}',signal:AbortSignal.timeout(15000)});
@@ -1830,7 +1940,7 @@ void (async()=>{const {mountRobinhoodWallet}=await import('/pons/entry.js');wall
   return {...result,rows};
  }catch(error){if(!cursor){const rows=new Map(saved.map(r=>[r.hash,r]));for(const gift of (await gifts).rows)rows.set(gift.hash,gift);if(rows.size)return {rows:[...rows.values()],next:null};}throw error;}
 
- },getAccount:()=>account,getProvider:()=>provider,getSendTransaction:()=>walletSource==='embedded'?walletSendTransaction:null,getWalletSource:()=>walletSource,getEpoch:()=>epoch,onSwitch:walletNetworkSwitch});if(account){walletUI.changed('',false);if(!$('wallet-view').hidden)void walletUI.refresh(true);}})().catch(()=>{$('wallet-status').textContent='Wallet tools could not load. Reload to try again.';});
+ },getAccount:()=>account,getProvider:()=>provider,getSendTransaction:()=>walletSource==='embedded'?walletSendTransaction:null,getWalletSource:()=>walletSource,getEpoch:()=>epoch,onSwitch:walletNetworkSwitch});if(account){walletUI.changed('',false);if(!$('wallet-view').hidden||phoneHeader.matches)void walletUI.refresh(true);}})().catch(()=>{$('wallet-status').textContent='Wallet tools could not load. Reload to try again.';});
 }
 
 
@@ -1840,7 +1950,7 @@ function researchLaunch(address,chainId){
  view('assistant');
  submitChoice(chainId===8453?'Research the Bankr stock-paired token '+address+' on Base':'Research '+address+' on Robinhood Chain');
 }
-launchesView=mountDinnLaunches({giftRequest,host:$('launches-view'),getAccount:()=>account,getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');submitChoice('Find stock launch ideas on Base');},onResearch:researchLaunch,getGift:async item=>(await giftRequest('gift-active',{wallet:account,token:item.token})).gift,onGift:(item,stock,recipient)=>{
+launchesView=mountDinnLaunches({giftRequest,host:$('launches-view'),getAccount:()=>account,getAccessToken:async()=>{const {getAccessToken}=await import('/auth/entry.js');return getAccessToken();},onStart:()=>{view('assistant');$('prompt').focus();},onResearch:researchLaunch,getGift:async item=>(await giftRequest('gift-active',{wallet:account,token:item.token})).gift,onGift:(item,stock,recipient)=>{
  const wallet=account,viewer=user;
  openFeeGift({item,stock,recipient,wallet,current:()=>user===viewer&&account===wallet&&walletSource==='embedded',provider,sendTransaction:walletSendTransaction,send:review=>walletUI.approveChat(review),refresh:()=>{launchesView?.walletChanged();void walletUI?.refresh();}});
 },onClaim:item=>{view('assistant');submitChoice('Claim fees on '+item.token+' on Base');},onTrade:(item,pair)=>{
@@ -1918,6 +2028,8 @@ window.addEventListener('launchflow:auth',()=>{
  const page=window.history.state?.dinnPage;
  if(page?.owner===user&&Array.from(document.querySelectorAll('[data-view]')).some(b=>b.dataset.view===page.name)&&!linkedMember&&!marketplaceIdeaTarget()){
   view(page.name,page.community);
+ }else if(!linkedMember&&!location.search&&!location.hash){
+  view('live');
  }
 });
 

@@ -2,13 +2,25 @@
 
 [First creator deployment and recovery runbook](PILOT.md)
 
+## Product roadmap — Loyal supporters
+
+Community gifts can reach live viewers, channel followers and holders of the official channel token. Token follows alone do not qualify. Everyone eligible combines the three audiences and counts each recipient once.
+
+**Loyal supporters** meet all three conditions at the same gift snapshot. Match verified Dinn viewing activity and channel follows to the same account and its verified holding wallet. Exclude the host, agents and duplicate wallets. If a check is unavailable, pause the bonus review and offer a retry.
+
+Creators can gift Loyal supporters directly or enable **Give loyal supporters extra** on a broader gift in Creator earnings. The switch starts off. The planner splits the base amount equally, then divides a separate bonus among loyal supporters in that group. Both splits round down, leaving dust in reserve.
+
+The deployed interface supports one equal payment per wallet per transaction. The creator confirms the base gift first. Review bonus becomes actionable after the funding event is indexed. The second review intersects current loyal supporters with the original funded wallets and checks the planned recipients and remaining reserve again. A change blocks the bonus. The base gift remains funded even if the bonus is cancelled. Supporters claim each distribution separately and pay gas twice. The bonus is not reserved until funded. Leaving the page ends the pending bonus flow.
+
+Before approval, show recipient counts, standard and boosted amounts per person, total cost and reserve remaining. If nobody qualifies, disable the bonus. If eligibility or amounts change, request a fresh review. Never exceed the available reserve. Personal wallet gifts stay separate.
+
 Gift Everyone is disabled by default. No channel vault is approved in this release. The verifier authorizes a specific audience. Only the host's wallet can submit the Base transaction.
 
 ## Funding controls
 
 Keep DINN_LIVE_FUNDING unset until the contract and signer have been independently reviewed. Use a dedicated DINN_LIVE_VERIFIER_KEY in the server secret store only. Its address must match the immutable verifier in each approved vault. Never reuse the creator, treasury or campaign key. Verify manifest persistence, backups, restore, key recovery and the indexer before activation. Enable only for reviewed deployments using DINN_LIVE_FUNDING=1. Existing streams need to restart to see the control. Disabling stops new authorizations. Issued signatures remain usable until expiry, up to 60 seconds. Leave indexing and existing claims available.
 
-In Creator earnings, hosts can fund all linked viewers, up to 20 selected viewers, channel followers, token followers or eligible holder wallets. The Studio panel supports Gift Everyone and a preview for selected viewers. The holder count excludes the creator, burn addresses, the vault and contracts detected at the holder snapshot. This can exclude smart wallets. Hosts can review a percentage or choose a custom amount in Creator earnings. The available amount includes unreserved stock plus eligible regular fees owed to the vault. A changed audience or balance requires a new review.
+In Creator earnings, hosts can select all linked live viewers, up to 20 selected live viewers, channel followers, eligible token holders, Loyal supporters or Everyone eligible. Live presence means a connected viewer with a current 10-minute opt-in. It does not measure viewing time. Loyal supporter checks use the linked profile, channel follow and a positive channel token balance at a single Base block per check. The server checks eligibility again when preparing funding. The Studio panel supports Gift Everyone and a preview for selected viewers. The holder count excludes the creator, burn addresses, the vault and contracts detected at the holder snapshot. This can exclude smart wallets. Hosts can review a percentage or choose a custom amount in Creator earnings. The available amount includes unreserved stock plus eligible regular fees owed to the vault. A changed audience or balance requires a new review.
 
 The server saves the private manifest before signing and simulates the exact request. A cancelled wallet prompt can leave a lock until the deadline. Confirm funding from the indexed AudienceFunded event. The host funds once. Recipients claim with their own ETH on Base. External wallets use Check holder gifts in Wallet and sign a time-limited verification message. Dinn does not sponsor gas.
 

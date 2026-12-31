@@ -26,17 +26,37 @@ export function channelPanel(slot){
  everyone.type=confirm.type='button';everyone.className=confirm.className='primary';
  everyone.hidden=confirm.hidden=true;
  controls.className='gift-plan-actions';controls.append(refresh,review,everyone);
- panel.append(title,balances,hint,seats,budget,controls,result,confirm,receipt);slot.append(panel);
+ const modes=node('div'),allMode=node('button','Everyone'),sampleMode=node('button','Selected · preview');
+ modes.className='gift-modes';modes.hidden=true;
+ modes.setAttribute('role','group');modes.setAttribute('aria-label','Gift audience');
+ allMode.type=sampleMode.type='button';modes.append(allMode,sampleMode);
+ panel.append(title,balances,modes,hint,seats,budget,controls,result,confirm,receipt);slot.append(panel);
  let current={seats:[],keys:{},recipients:new Set()},symbol='',channelId='',revision=0,read=0,timer;
- let plan=null,enabled=false;
+ let plan=null,enabled=false,preview=false;
+ function showMode(selected){
+  preview=selected;
+  modes.hidden=!enabled||!current.seats.length;
+  allMode.setAttribute('aria-pressed',String(!preview));
+  sampleMode.setAttribute('aria-pressed',String(preview));
+  seats.hidden=!preview;
+  budget.hidden=preview||!enabled||!current.seats.length;
+  current.recipients.clear();
+  for(const b of seats.children)b.setAttribute('aria-pressed','false');
+  clear();
+  const n=current.seats.length;
+  hint.textContent=preview?(n?'Preview only. Select up to 20 viewers. No funds will be sent.':'Preview only. Viewers can join from Gifts.'):
+   n?n+(n===1?' eligible viewer':' eligible viewers')+' · Split equally':'Viewers can join from Gifts.';
+ }
+ allMode.onclick=()=>{if(preview)showMode(false)};
+ sampleMode.onclick=()=>{if(!preview)showMode(true)};
  function clear(){
   plan=null;confirm.hidden=true;
-  everyone.hidden=!enabled||!current.seats.length;
+  everyone.hidden=preview||!enabled||!current.seats.length;
   clearTimeout(timer);revision++;result.textContent='';
-  review.hidden=!current.recipients.size;
+  review.hidden=!preview||!current.recipients.size;
  }
  function reset(){
-  choose(50);budget.hidden=true;panel.open=false;panel.hidden=true;symbol='';channelId='';read++;
+  enabled=false;preview=false;modes.hidden=true;choose(50);budget.hidden=true;panel.open=false;panel.hidden=true;symbol='';channelId='';read++;
   current={seats:[],keys:{},recipients:new Set()};
   clear();receipt.replaceChildren();hint.textContent='';seats.replaceChildren();balances.replaceChildren();balances.removeAttribute('aria-busy');
  }
@@ -60,6 +80,7 @@ export function channelPanel(slot){
  review.onclick=()=>pending(review,async()=>{
   clear();
   const version=revision,start=performance.now();
+  if(!preview||!current.recipients.size)return;
   const keys=[...current.recipients].map(n=>current.keys[n]);
   try{
    const plan=await window.frameElement.reviewChannelGifts(keys);
@@ -73,6 +94,7 @@ export function channelPanel(slot){
   }catch(e){if(version===revision)result.textContent=e?.message||'Check the viewers and try again.'}
  });
  everyone.onclick=()=>pending(everyone,async()=>{
+  if(preview||!enabled||!current.seats.length)return;
   clear();
   const version=revision,start=performance.now();
   try{
@@ -90,7 +112,7 @@ export function channelPanel(slot){
   }catch(e){if(version===revision)result.textContent=e.message||'Unable to review gifts.'}
  },[review,refresh]);
  confirm.onclick=()=>pending(confirm,async()=>{
-  if(!plan)return;
+  if(!plan||preview||!enabled)return;
   const version=revision,nonce=plan.nonce,id=channelId;
   clearTimeout(timer);plan=null;
   try{
@@ -109,12 +131,11 @@ export function channelPanel(slot){
   }
   const next=syncViewerSelection(current,current.recipients,state);
   current=next;
-  const ready=!!state.canFundEveryone&&!!window.frameElement?.reviewEveryone;
+  const ready=!!state.canFundEveryone&&!!window.frameElement?.reviewEveryone&&!!window.frameElement?.fundEveryone;
   if(!next.redraw&&hint.textContent&&enabled===ready)return;
-  enabled=ready;budget.hidden=!ready||!next.seats.length;everyone.hidden=!enabled||!next.seats.length;
-  current.recipients.clear();clear();
-  hint.textContent=next.seats.length?'Plan an equal split for up to 20 viewers. No transfers yet.':'Viewers can link their profile in Gifts. Planning only.';
-  if(enabled)hint.textContent=next.seats.length?'Includes eligible pending fees. Selected viewers are preview only.':'Viewers can link their profile in Gifts.';
+  const keepPreview=enabled&&preview;
+  enabled=ready;
+  showMode(!enabled||keepPreview&&next.seats.length>0);
   seats.replaceChildren(...next.seats.map(n=>{
    const button=node('button','Viewer '+n);button.type='button';button.setAttribute('aria-pressed','false');
    button.onclick=()=>{

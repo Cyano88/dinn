@@ -107,7 +107,7 @@ export function mountSchedule(form,loadShows,draft,calendar){
     item.dataset.id=event.id;
     const tag=document.createElement('small');
     tag.textContent=event.showName+'  \u00b7  S'+String(event.season).padStart(2,'0')+' \u00b7 EP '+String(event.episode).padStart(2,'0');
-    link.textContent=event.title;const url=location.origin+'/?live=discover&episode='+event.id;
+    link.textContent=event.title;const url=location.origin+'/live/shows/'+event.id;
     date.textContent=(event.listed?'Public':'Link only')+' · '+new Date(event.starts).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
     const cancel=button('Cancel',()=>{
      target=event;
@@ -118,7 +118,7 @@ export function mountSchedule(form,loadShows,draft,calendar){
     });
     const copy=button('Share',async()=>{
      try{
-      if(navigator.share)await navigator.share({title:event.title,url});
+      if(navigator.share)await navigator.share({title:event.listed?event.title:'Dinn LIVE',url});
       else{await navigator.clipboard.writeText(url);copy.textContent='Copied';setTimeout(()=>copy.textContent='Share',1800)}
      }catch(e){if(e.name!=='AbortError')info.textContent='Could not share. Try again.'}
     });

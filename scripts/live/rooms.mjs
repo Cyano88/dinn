@@ -255,7 +255,7 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
    }
    room.broadcast=room.readStatus?'checking':'unverified';
    rooms.set(key,room);
-   return reply(201,{key:room.admin,showId:room.show.showId,showName:room.show.showName,category:data.category,link:viewerOrigin+(hosted?'/live/watch/':'/')+'#'+key});
+   return reply(201,{key:room.admin,eventId:room.listed?room.show.eventId:undefined,showId:room.show.showId,showName:room.show.showName,category:data.category,link:viewerOrigin+(hosted?'/live/watch/':'/')+'#'+key});
   }
   const r=owner?[...rooms.values()].find(item=>item.admin===key):rooms.get(key);
   if(hosted&&action==='example')return reply(403);

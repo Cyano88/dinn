@@ -16,18 +16,30 @@ export function previewSplit(amount,decimals,count,percent=100,budget=amount){
  return {each:fmt(each),total:fmt(each*n),remaining:fmt(reserve-each*n)};
 }
 
+// Add two already-validated token amounts without floating-point rounding.
+function sum(a,b,decimals){
+ const units=value=>{
+  const [whole,fraction='']=value.split('.');
+  return BigInt(whole+fraction.padEnd(decimals,'0'));
+ };
+ const digits=String(units(a)+units(b)).padStart(decimals+1,'0');
+ return decimals?(digits.slice(0,-decimals)+'.'+digits.slice(-decimals)).replace(/\.?0+$/,''):digits;
+}
+
 function planner(root,el,data,open,query,current,request,fund,reload){
  const modal=el('dialog','gift-planner'),title=el('h2','','Plan a gift'),close=el('button','','Close');
  title.id='gift-plan-title';modal.setAttribute('aria-labelledby',title.id);
  const header=el('header');header.append(title,close);
+ close.setAttribute('data-sheet-dismiss','');
  close.onclick=()=>modal.close();
  const select=el('select'),summary=el('p'),seats=el('div','plan-seats'),custom=el('input'),presets=el('div','budget-presets');
  const field=(name,input)=>{const label=el('label','',name);label.append(input);return label};
  const audiences=[
-  ['Everyone eligible','All eligible viewers in the current stream.'],
+  ['Live viewers','Everyone on the live gift list.'],
   ['Selected viewers','Viewers you pick from the stream.'],
   ['Channel followers','People who follow your channel across all shows.'],
-  ['Token followers','People who follow your channel token on Dinn.'],
+  ['Loyal supporters','Live viewers who follow your channel and hold its token.'],
+  ['Everyone eligible','Live viewers, channel followers and token holders. One gift per wallet.'],
   ['Token holders','Eligible holders claim with the wallet that held your token at the snapshot.']
  ];
  audiences.forEach(([name])=>select.add(new Option(name,name)));
@@ -36,16 +48,88 @@ function planner(root,el,data,open,query,current,request,fund,reload){
  let count=0;summary.setAttribute('role','status');
  custom.inputMode='decimal';custom.placeholder='Amount in '+data.symbol;custom.maxLength=80;
  const amountLabel=field('Gift amount',custom);
+ const toggle=el('input'),extra=el('input');
+ toggle.type='checkbox';toggle.setAttribute('role','switch');
+ const bonusLine=field('Give loyal supporters extra',toggle);
+ bonusLine.className='bonus-line';
+ extra.inputMode='decimal';extra.placeholder='Extra in '+data.symbol;extra.maxLength=80;
+ const bonusField=field('Total bonus',extra);
+ let eligible,lookupId=0;
+ function resetBonus(){
+  lookupId++;eligible=null;toggle.checked=false;extra.value='';bonusField.hidden=true;
+ }
+ toggle.onchange=async()=>{
+  const id=++lookupId;
+  eligible=null;update();
+  if(!toggle.checked)return;
+  const base={scope:scopes[select.selectedIndex],revision:snapshot,selected:[...selected]};
+  try{
+   const result=await request('gift-live-earnings',{scope:'bonus',channelId:data.channelId,base});
+   if(id!==lookupId||!modal.open||!current())return;
+   if(!Number.isSafeInteger(result.count)||result.count<0||result.count>count||!/^[a-f0-9]{64}$/.test(result.revision))throw Error();
+   eligible=result;update();
+  }catch{
+   if(id===lookupId){eligible={failed:true};update()}
+  }
+ };
+ extra.oninput=()=>update();
  let percent=50;
  const message=el('p'),action=el('button','plan-submit','Review gift');
  action.hidden=true;message.setAttribute('role','status');
- const scopes=['everyone','selected','channel','token','holders'];
+ const scopes=['everyone','selected','channel','loyal','combined','holders'];
+ const edit=el('button','','Edit'),fields=el('div'),reviewInfo=el('p','bonus-info');
+ edit.hidden=true;header.insertBefore(edit,close);
+ edit.onclick=()=>{
+  clearTimeout(timer);update();select.focus();
+  timer=setTimeout(()=>{if(modal.open&&current())load()},30000);
+ };
  let selected=[];
  let snapshot,reviewed,proposed,busy=false,editId=0;
  const invalidate=()=>{
+  fields.hidden=false;edit.hidden=true;reviewInfo.hidden=true;title.textContent='Plan a gift';
   editId++;reviewed=null;proposed=null;action.hidden=true;action.textContent='Review gift';
   message.textContent='Preview only. No gifts will be sent.';
  };
+ function offerBonus(status,first){
+  const button=el('button','bonus-next','Review bonus'),note=el('p','bonus-info');
+  const target=first.extra;
+  const amount=target.total+' '+data.symbol;
+  let plan,expiry;
+  status.className='bonus-info';status.after(note,button);
+  open.classList.add('bonus-refresh');note.setAttribute('role','status');
+  note.textContent='After the first gift confirms, review '+amount+' extra for '+target.count+'.';
+  button.onclick=async()=>{
+   if(!current()||button.disabled)return;
+   button.disabled=true;open.disabled=true;
+   try{
+    if(plan){
+     clearTimeout(expiry);
+     const hash=await fund(plan,current);
+     if(!current())return;
+     const link=el('a','','View bonus');
+     link.href='https://basescan.org/tx/'+hash;link.target='_blank';link.rel='noopener noreferrer';
+     note.replaceChildren('Bonus submitted. ',link);button.remove();return;
+    }
+    const start=performance.now();
+    const next=await request('gift-live-everyone',{scope:'bonus',channelId:data.channelId,parent:first.nonce,
+     revision:target.revision,reserve:first.remaining,budget:target.total});
+    if(!current())return;
+    const ttl=next.validForMs-(performance.now()-start)-12000;
+    const split=previewSplit(target.total,data.decimals,target.count,100,first.remaining);
+    if(next.mode!=='bonus'||next.creator!==first.creator||next.vault!==first.vault||next.symbol!==data.symbol||
+       next.decimals!==data.decimals||next.count!==target.count||next.total!==target.total||next.each!==split.each||
+       next.remaining!==split.remaining||!(ttl>0))throw Error();
+    plan=next;
+    note.replaceChildren(amount+' bonus · '+target.count+(target.count===1?' supporter':' supporters'),el('br'),next.each+' '+data.symbol+' each · '+next.remaining+' '+data.symbol+' left');
+    button.textContent='Confirm bonus in wallet';
+    expiry=setTimeout(()=>{plan=null;button.textContent='Review bonus'},ttl);
+   }catch(error){
+    if(!current())return;
+    if(plan){note.textContent=error.message||'Check your wallet before trying again.';button.remove()}
+    else note.textContent='Bonus unavailable. If the first gift is pending, try again shortly. If eligibility or funds changed, refresh earnings.';
+   }finally{button.disabled=false;open.disabled=false}
+  };
+ }
  action.onclick=async()=>{
   if(busy||!current()||!modal.open||!proposed)return;
   const id=editId;
@@ -63,7 +147,8 @@ function planner(root,el,data,open,query,current,request,fund,reload){
     if(!current())return;
     const link=el('a','','View transaction');
     link.href='https://basescan.org/tx/'+hash;link.target='_blank';link.rel='noopener noreferrer';
-    status.replaceChildren('Submitted. ',link);
+    status.replaceChildren(plan.extra?'Base gift submitted. ':'Submitted. ',link);
+    if(plan.extra)offerBonus(status,plan);
    }catch(error){
     if(current())status.textContent=error.message||'Check your wallet before trying again.';
    }finally{
@@ -78,15 +163,22 @@ function planner(root,el,data,open,query,current,request,fund,reload){
   busy=true;action.disabled=true;action.setAttribute('aria-busy','true');
   try{
    const scope=scopes[select.selectedIndex];
-   const plan=await request('gift-live-everyone',{scope,selected:scope==='selected'?selected:undefined,channelId:data.channelId,revision:snapshot,budget:split.total,reserve:data.giftBudget});
+   const plan=await request('gift-live-everyone',{scope,selected:scope==='selected'?selected:undefined,channelId:data.channelId,revision:snapshot,extra:split.extra,budget:split.total,reserve:data.giftBudget});
    if(!valid())return;
    const ttl=plan.validForMs-(performance.now()-start)-12000;
    if(plan.mode!==scope||plan.count!==count||plan.symbol!==data.symbol||plan.decimals!==data.decimals||
       plan.total!==split.total||plan.each!==split.each||plan.remaining!==split.remaining||!(ttl>0))throw Error();
+   if(plan.extra?.revision!==split.extra?.revision||plan.extra?.total!==split.extra?.total||plan.extra?.count!==split.extra?.count)throw Error();
    clearTimeout(timer);
    reviewed=plan;
-   message.textContent='You fund the gifts once. Recipients pay their own Base network fee in ETH when they claim.';
-   action.textContent='Confirm in wallet';
+   if(plan.extra){
+    fields.hidden=true;edit.hidden=false;reviewInfo.hidden=false;
+    title.textContent='Review gifts';
+    reviewInfo.textContent=audiences[select.selectedIndex][0]+' · '+count+' recipients';
+    modal.scrollTop=0;
+   }
+   message.textContent=plan.extra?'Approve the base gift first, then the bonus. Supporters pay a network fee for each claim.':'You fund the gifts once. Recipients pay their own Base network fee in ETH when they claim.';
+   action.textContent=plan.extra?'Confirm base gift in wallet':'Confirm in wallet';
    timer=setTimeout(()=>{if(valid())load()},ttl);
   }catch{
    if(valid()){
@@ -104,16 +196,35 @@ function planner(root,el,data,open,query,current,request,fund,reload){
   const amount=percent?data.giftBudget:custom.value.trim();
   const split=previewSplit(amount,data.decimals,n,percent||100,data.giftBudget);
   output.replaceChildren();
+  bonusLine.hidden=!snapshot||!n||scopes[select.selectedIndex]==='loyal'||!fund;
+  bonusField.hidden=bonusLine.hidden||!toggle.checked||!eligible?.count;
   if(!n)return;
   if(!split){output.textContent='Enter a valid amount in '+data.symbol+'.';return}
   if(split.exceeded){output.textContent='This exceeds your available reserve.';return}
   if(split.each==='0'){output.textContent='Too little to split across this many recipients.';return}
 
-  if(snapshot&&fund){
-   proposed=split;action.hidden=false;message.textContent='Recipients need ETH on Base to claim.';
+  let rows=[['Total gift',split.total],['Each receives',split.each],['Left in reserve',split.remaining]];
+  if(toggle.checked&&!bonusLine.hidden){
+   if(!eligible){message.textContent='Checking loyal supporters…';return}
+   if(eligible.failed){message.textContent='Could not check supporters. Turn off the bonus or retry.';return}
+   if(!eligible.count){toggle.checked=false;toggle.disabled=true;hint.textContent='No loyal supporters in this group.'}
+   else{
+    const k=eligible.count;
+    bonusField.firstChild.textContent='Total bonus for '+k+(k===1?' loyal supporter':' loyal supporters');
+    const add=previewSplit(extra.value.trim(),data.decimals,k,100,split.remaining);
+    message.textContent='Two wallet approvals. Supporters claim twice and pay both network fees.';
+    if(!add||add.exceeded||add.each==='0'){
+     output.textContent=add?.exceeded?'Bonus exceeds the remaining reserve.':add?'Too little to split.':'Enter a bonus amount.';return;
+    }
+    split.extra={revision:eligible.revision,count:k,total:add.total};
+    rows=[['Base gift',split.total],['Bonus',add.total],['Total',sum(split.total,add.total,data.decimals)],
+     ...(n>k?[['Standard ('+(n-k)+') each',split.each]]:[]),['With bonus ('+k+') each',sum(split.each,add.each,data.decimals)],['Left in reserve',add.remaining]];
+   }
   }
-  const left=split.remaining;
-  for(const [key,value] of [['Total gift',split.total],['Each receives',split.each],['Left in reserve',left]]){
+  if(snapshot&&fund){
+   proposed=split;action.hidden=false;if(!split.extra)message.textContent='Recipients need ETH on Base to claim.';
+  }
+  for(const [key,value] of rows){
    const row=el('div');row.append(el('span','',key),el('strong','',value+' '+data.symbol+(data.usd?' \u00b7 '+data.usd(value):'')));output.append(row);
   }
  }
@@ -127,9 +238,10 @@ function planner(root,el,data,open,query,current,request,fund,reload){
   presets.append(button);
  }
  let revision=0,timer;
- modal.onclose=()=>{clearTimeout(timer);revision++};
+ modal.onclose=()=>{lookupId++;clearTimeout(timer);revision++};
  async function load(){
   clearTimeout(timer);
+  resetBonus();toggle.disabled=false;
   const run=++revision;
   snapshot=null;selected=[];count=0;seats.replaceChildren();summary.textContent='';
   summary.className='waiting';summary.setAttribute('aria-label','Checking recipients');
@@ -151,7 +263,7 @@ function planner(root,el,data,open,query,current,request,fund,reload){
       if(picked.has(position))picked.delete(position);
       else if(picked.size<20)picked.add(position);
       toggle.setAttribute('aria-pressed',String(picked.has(position)));
-      selected=[...picked];count=picked.size;summary.textContent=count+' of 20 selected';update();
+      resetBonus();toggle.disabled=false;selected=[...picked];count=picked.size;summary.textContent=count+' of 20 selected';update();
      };
      seats.append(toggle);
     }
@@ -176,8 +288,9 @@ function planner(root,el,data,open,query,current,request,fund,reload){
   }
  }
  data.redraw=()=>{if(!reviewed&&!busy)update()};select.onchange=load;custom.oninput=update;
- modal.append(header,field('Who receives it?',select),hint,
-  summary,seats,el('strong','','Available · '+data.giftBudget+' '+data.symbol),presets,amountLabel,output,message,action);
+ fields.append(field('Who receives it?',select),hint,
+  summary,seats,el('strong','','Available · '+data.giftBudget+' '+data.symbol),presets,amountLabel,bonusLine,bonusField);
+ modal.append(header,fields,reviewInfo,output,message,action);
  root.append(modal);
  open.onclick=()=>{modal.showModal();void load();presets.children[2].click()};
 }

@@ -19,9 +19,9 @@ function harness(config={},host="dinnlabs.com",online=false,options={}){
   if(url.endsWith('/validate'))return Response.json({client_id:'demo',user_id:'123',login:'tester',expires_in:3600,scopes:config.scopes||[]});
   return Response.json({data:online?[{user_id:'123',user_login:'tester',type:'live'}]:[]});
  }});
- async function call(url,{cookie='',body,token,origin=site}={}){
+ async function call(url,{cookie='',body,token,origin=site,method}={}){
   const req=Readable.from(body?[JSON.stringify(body)]:[]);
-  Object.assign(req,{url,method:body?'POST':'GET',headers:{origin,host,cookie,'content-type':'application/json',authorization:'Bearer '+token}});
+  Object.assign(req,{url,method:method||(body?'POST':'GET'),headers:{origin,host,cookie,'content-type':'application/json',authorization:'Bearer '+token}});
   const res={headers:{},getHeader(k){return this.headers[k]},setHeader(k,v){this.headers[k]=v},writeHead(status,headers){this.status=status;Object.assign(this.headers,headers)},end(data){this.body=data}};
   const events=new EventEmitter();
   res.on=events.on.bind(events);res.write=chunk=>{res.stream=(res.stream||'')+chunk};
@@ -186,6 +186,18 @@ test('creator and viewer: reminder survives startup, disconnection and reconnect
    assert.equal(created.status,200);
    const {id,showId}=JSON.parse(created.body);
    const status=()=>read('/live/shows/'+id+'/status');
+   const url='/live/shows/'+id;
+   const social=await call(url);
+   assert.equal(social.status,listed?200:303);
+   const preview=await call(url+'/preview.jpg?v=1');
+   assert.equal(preview.status,listed?200:404);
+   if(listed){
+    assert.match(social.body,/twitter:card/);
+    assert.equal((await sharp(preview.body).metadata()).format,'jpeg');
+    const head=await call(url,{method:'HEAD'});
+    assert.equal(head.status,200);
+    assert.equal(head.body,undefined);
+   }
    await store.remind('viewer',{id,enabled:true});
    assert.equal((await alerts()).alerts[0].kind,'soon');
    assert.equal((await read('/live/program')).upcoming.length,Number(listed));
@@ -348,7 +360,8 @@ test('channel gifts are bound to the live host, verified stock and currently lin
   await context.recheck(list,time+60000);
   return {count:list.people.length};
  }};
- const call=harness({},'dinnlabs.com',true,{funding,gifting,store,canGift:async()=>true,now:()=>time,verify:async()=> 'host'});
+ const denied=new Set();
+ const call=harness({},'dinnlabs.com',true,{loyalty:async()=>denied,funding,gifting,store,canGift:async()=>true,now:()=>time,verify:async()=> 'host'});
  const {cookie}=await call('/live/access',{token:'operator',body:{}});
  const start=await call('/live/twitch/start',{cookie,body:{}});
  const state=new URL(JSON.parse(start.body).url).searchParams.get('state');
@@ -382,8 +395,15 @@ test('channel gifts are bound to the live host, verified stock and currently lin
  const plan=(owner='host',input=keys)=>call.router.review('gift-live-plan',{keys:input,token:wallet(9),amount:'99'},context(owner));
  const all=owner=>call.router.review('gift-live-everyone',{keys:[],wallet:wallet(9)},context(owner));
  const preview=(owner,scope)=>call.router.review('gift-live-earnings',{channelId:row.id,scope},context(owner));
+ const portfolio=(owner,wallet)=>call.router.review('gift-live-earnings',{scope:'portfolio',wallet},context(owner));
+ assert.deepEqual(await portfolio('host',wallets.alice),{usd:0});
+ assert.deepEqual(await portfolio('alice',wallets.alice),{usd:null});
  assert.equal((await preview('host','everyone')).count,2);
  assert.deepEqual((await preview('host','selected')).handles,['alice','bob']);
+ denied.add('alice');
+ assert.equal((await preview('host','loyal')).count,1);
+ assert.equal((await preview('host','everyone')).count,2);
+ denied.clear();
  await assert.rejects(preview('alice','everyone'));
  assert.deepEqual(await all('host'),{count:2});
  await assert.rejects(all('alice'));
@@ -453,4 +473,29 @@ test('channel banners are owner-only, independent of shows and protected against
   assert.equal((await call(path,{cookie,body:{id,image:null,revision}})).status,200);
   assert.equal((await call(url,{cookie})).status,404);
  }finally{await db.close()}
+});
+
+test('Discover limits replay lookup to visible episodes and keeps archive identifiers private',async()=>{
+ const {calendarRoute}=await import('../../src/live-pages.mjs');
+ const req={url:'/live/program?browse=1'},rooms={directory:()=>[],activeEvent:id=>id==='active'};
+ const recent=['past','active'].map(id=>({id,state:'started'}));
+ let data,requested;
+ const res={writeHead(){},end(value){data=JSON.parse(value)}};
+ const shows=async()=>({profiles:async()=>({}),discover:async()=>({recent,upcoming:[]}),
+  publicRecordings:async ids=>{requested=ids;return [{id:'past',stream_id:'1',broadcaster_id:'25'}]}});
+ const replays=async(store,series)=>{
+  await store.recordings();
+  series[0].episodes[0].replay='https://www.twitch.tv/videos/100';
+ };
+ await calendarRoute({req,res,path:'/live/program',rooms,site:'https://dinnlabs.com',shows,replays});
+ assert.deepEqual(requested,['past']);
+ assert.deepEqual(data.recent,[{id:'past',state:'started',replay:'https://www.twitch.tv/videos/100'}]);
+});
+
+test('creator portfolio only values outstanding personal fees at a fresh price',async()=>{
+ const {creatorValue}=await import('../../src/live-earnings.mjs');
+ const market=(price,age=0)=>async ([{address}])=>new Map([[address,{price,at:Date.now()-age}]]);
+ assert.equal(await creatorValue('fresh','0.025',market(90)),2.25);
+ assert.equal(await creatorValue('late','0.025',market(90,90001)),null);
+ assert.equal(await creatorValue('missing','0.025',market(null)),null);
 });

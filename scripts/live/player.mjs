@@ -6,7 +6,9 @@ if(vod!==null&&!/^\d{1,20}$/.test(vod))throw Error('Invalid replay');
 const channel=vod?'':channelName(location.hash.slice(1));
 const target=document.getElementById('twitchPlayer');
 const script=document.createElement('script');
-const autoplay=new URLSearchParams(location.search).get("watch")==="1";
+// Use Twitch's native Play gesture on touch devices. Muted autoplay can
+// be suspended by the mobile browser when the chat keyboard opens.
+const autoplay=new URLSearchParams(location.search).get('watch')==='1'&&!matchMedia('(pointer: coarse)').matches;
 let player,interval,settled=false;
 function fallback(){
  if(settled)return;
