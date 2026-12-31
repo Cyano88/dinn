@@ -424,3 +424,33 @@ test('creator can save X Layer before picking a stock, rejecting network mismatc
   assert.equal((await store.channel('owner')).pairChain,8453);
  }finally{await db.close()}
 });
+
+test('channel banners are owner-only, independent of shows and protected against stale writes',async()=>{
+ const db=new PGlite();
+ try{
+  const store=showStore(async()=>({query:(q,args)=>args?db.query(q,args):db.exec(q)}));
+  const call=harness({},'dinnlabs.com',false,{store,verify:async token=>token});
+  const {cookie}=await call('/live/access',{token:'owner',body:{}});
+  const other=(await call('/live/access',{token:'other',body:{}})).cookie;
+  await db.exec('CREATE TABLE dinn_community_profiles (owner text,handle text,avatar text)');
+  const {id}=await store.channel('owner',{name:'VeilDesk',category:6});
+  const path='/live/studio/banner',url='/live/channels/'+id+'/banner';
+  const image='data:image/jpeg;base64,'+(await sharp({create:{width:1920,height:480,channels:3,background:'#184738'}}).jpeg().toBuffer()).toString('base64');
+  const body={id,image,revision:null};
+  assert.equal((await call(path,{body})).status,403);
+  assert.equal((await call(path,{cookie,body:{...body,image:showCover}})).status,400);
+  assert.equal((await call(path,{cookie:other,body})).status,409);
+  const saved=await call(path,{cookie,body});
+  assert.equal(saved.status,200);
+  const revision=JSON.parse(saved.body).banner;
+  assert.ok(revision);
+  assert.equal((await store.channelAudience('owner')).banner,revision);
+  assert.equal((await call(url)).status,404);
+  assert.equal((await call(url,{cookie:other})).status,404);
+  const meta=await sharp((await call(url,{cookie})).body).metadata();
+  assert.equal(meta.width,1920);assert.equal(meta.height,480);
+  assert.equal((await call(path,{cookie,body})).status,409);
+  assert.equal((await call(path,{cookie,body:{id,image:null,revision}})).status,200);
+  assert.equal((await call(url,{cookie})).status,404);
+ }finally{await db.close()}
+});

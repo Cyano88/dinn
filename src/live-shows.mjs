@@ -14,6 +14,8 @@ export const showSchema=introSchema+`
  CREATE TABLE IF NOT EXISTS dinn_vault_deployments(
   channel uuid PRIMARY KEY, init_hash text UNIQUE NOT NULL, deployer text NOT NULL,
   tx text UNIQUE, created_at timestamptz NOT NULL DEFAULT now());
+ ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS banner bytea;
+ ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS banner_revision uuid;
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS pair text;
  ALTER TABLE dinn_live_channels ADD COLUMN IF NOT EXISTS pair_address text;
@@ -126,12 +128,21 @@ export function showStore(database,now=Date.now,attachRewards){
    catch(e){if(e.code==='23505')return false;throw e}
   },
 
+  async setBanner(owner,id,revision,bytes){
+   const result=await (await db()).query('UPDATE dinn_live_channels SET banner=$3,banner_revision=$4 WHERE owner=$1 AND id=$2 AND banner_revision IS NOT DISTINCT FROM $5 RETURNING banner_revision AS banner',[owner,id,bytes,bytes?randomUUID():null,revision]);
+   return result.rows[0];
+  },
+  async banner(id,owner){
+   return (await (await db()).query(`SELECT banner FROM dinn_live_channels c WHERE id=$1 AND (owner=$2 OR EXISTS(
+    SELECT 1 FROM dinn_live_shows s JOIN dinn_live_events e ON e.show_id=s.id
+    WHERE s.owner=c.owner AND NOT s.archived AND e.listed AND e.state<>'cancelled'))`,[id,owner])).rows[0]?.banner;
+  },
   async channelAudience(owner){
    const sql=await db();
    const {rows}=await sql.query(`SELECT (SELECT count(*)::int FROM dinn_live_channel_follows f WHERE f.channel_id=c.id) AS followers,
-    p.handle,p.avatar FROM dinn_live_channels c LEFT JOIN dinn_community_profiles p ON p.owner=c.owner WHERE c.owner=$1`,[owner]);
+    c.banner_revision AS banner,p.handle,p.avatar FROM dinn_live_channels c LEFT JOIN dinn_community_profiles p ON p.owner=c.owner WHERE c.owner=$1`,[owner]);
    const row=rows[0];
-   return row?{followers:row.followers,profile:row.handle?{handle:row.handle,avatar:row.avatar}:null}:{};
+   return row?{...(row.banner?{banner:row.banner}:{}),followers:row.followers,profile:row.handle?{handle:row.handle,avatar:row.avatar}:null}:{};
   },
   async following(owner){
    const sql=await db();

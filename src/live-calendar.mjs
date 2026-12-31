@@ -84,7 +84,7 @@ export function calendar(db,now=Date.now,attachRewards){
   },
   async publicCatalogue(showId,byChannel=false){
    if(!valid(showId))return null;
-   const {rows}=await (await db()).query(`SELECT c.owner,c.id,c.name,c.description,c.pair,
+   const {rows}=await (await db()).query(`SELECT c.owner,c.id,c.name,c.description,c.pair,c.banner_revision AS banner,
     (SELECT count(*)::int FROM dinn_live_channel_follows f WHERE f.channel_id=c.id) AS followers FROM dinn_live_channels c
     JOIN dinn_live_shows s ON s.owner=c.owner WHERE ${byChannel?'c.id':'s.id'}=$1 AND NOT s.archived AND EXISTS
     (SELECT 1 FROM dinn_live_events WHERE show_id=s.id AND listed AND state<>'cancelled') LIMIT 1`,[showId]);

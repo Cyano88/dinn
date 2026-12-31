@@ -8,6 +8,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   page.setDefaultTimeout(4500);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
+  let bannerBytes;
   let noLive=false,longList=false,outages=2,scheduleError=false,fail=false,deleted=0,releaseShows;
   const entries=['Saturday session','Sunday show'].map((title,i)=>({id:'archive-test'+i,title,expiresAt:new Date(Date.now()+172800000).toISOString()}));
   const holdShows=new Promise(done=>releaseShows=done);
@@ -18,8 +19,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    if(path==='/live/directory'&&longList)return r.fulfill({json:{rooms:Array.from({length:24},(_,i)=>({title:'Studio '+i,link:'/live/watch/#'+String(i).padStart(36,'0'),category:'AI',channel:'test'+i}))}});
    if(path==='/live/directory')return fail?r.fulfill({status:503}):r.fulfill({json:{rooms:[{title:'Signal Studio',link:'/live/watch/#'+'a'.repeat(36),category:'AI',attendance:12,channel:'studio_test'}]}});
    if(path==='/live/')return r.fulfill({contentType:'text/html',body:'<main data-studio-boot><section id="channelDesk" aria-busy="true"></section></main>'});
+   if(path==='/live/studio/banner'){
+    const data=r.request().postDataJSON();
+    bannerBytes=data.image?Buffer.from(data.image.split(',')[1],'base64'):null;
+    return r.fulfill({json:{banner:bannerBytes?'updated':null}});
+   }
+   if(path==='/live/channels/channel/banner')return r.fulfill({contentType:'image/jpeg',body:bannerBytes});
    if(path==='/live/studio/shows')await holdShows;
-   if(path==='/live/studio/shows')return r.fulfill({json:{channel:{name:'Signal Studio'},shows:[{id:'show1',title:'Pop the Balloon',followers:7,episodes:[2,1].map(season=>({season,episode:1,id:'e'+season,title:'Reunion',starts:Date.now(),listed:true,state:'started'}))}]}});
+   if(path==='/live/studio/shows')return r.fulfill({json:{channel:{name:'Signal Studio',id:'channel'},shows:[{id:'show1',title:'Pop the Balloon',followers:7,episodes:[2,1].map(season=>({season,episode:1,id:'e'+season,title:'Reunion',starts:Date.now(),listed:true,state:'started'}))}]}});
    if(path==='/live/studio/schedule'){
     if(r.request().method()==='POST'){
      assert.deepEqual(r.request().postDataJSON(),{action:'discard',id:'archive-test'+deleted});
@@ -127,6 +134,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    await page.getByRole('button',{name:'Follow '+scope,exact:true}).click();
    await page.getByRole('button',{name:'Unfollow '+scope,exact:true}).waitFor();
   }
+  assert.equal(await page.locator('.banner-edit').count(),0);
   await shot('viewer-channel');
   await page.getByRole('button',{name:'Back to Dinn LIVE'}).click();await page.locator('.live-channel-page').waitFor({state:'hidden'});
   if(width===1440){
@@ -284,6 +292,23 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   releaseShows();
   await page.waitForSelector('.channel-masthead');
   const after=await page.locator('.channel-banner').boundingBox();
+  await page.getByRole('button',{name:'Add banner'}).click();
+  const dialog=page.locator('.banner-dialog');
+  await dialog.locator('input[type=file]').setInputFiles(process.env.BANNER_FIXTURE||'public/brand/dinn-icon.png');
+  await dialog.locator('canvas').press('ArrowUp');
+  await dialog.locator('input[type=range]').press('ArrowRight');
+  await shot('banner-crop');
+  await dialog.getByText('Save',{exact:true}).click();
+  await page.locator('.channel-banner > img').waitFor();
+  await page.locator('.channel-banner > img').evaluate(img=>img.decode());
+  await shot('banner-saved');
+  const size=await require('sharp')(bannerBytes).metadata();
+  assert.equal(size.width,1920);assert.equal(size.height,480);
+  await page.getByRole('button',{name:'Edit banner'}).click();
+  await dialog.getByText('Remove',{exact:true}).click();
+  await dialog.getByText('Remove banner',{exact:true}).click();
+  await page.getByRole('button',{name:'Add banner'}).waitFor();
+  assert.equal(bannerBytes,null);
   assert.equal(await page.locator('.channel-follow').count(),0);
   assert.equal(await page.locator('.archived-shows').isVisible(),false);
   await page.locator('.channel-switch').getByText('Shows',{exact:true}).click();

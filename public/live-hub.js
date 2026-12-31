@@ -125,7 +125,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     history.replaceState(history.state,'',url);
    }
    const camera=studio.cloneNode(true);camera.hidden=false;camera.onclick=()=>navigate('studio');
-   renderChannel(channelPage,data,following,{showTile,...channelTabs(data.id),valid,community,changed:()=>{signature='';void program.refreshAlerts()},
+   renderChannel(channelPage,data,following,{bannerAccess:()=>access(true,run),showTile,...channelTabs(data.id),valid,community,changed:()=>{signature='';void program.refreshAlerts()},
     edit:b=>prepare(b,'edit','channel'),studio:camera,watch:navigate});
   }catch{
    if(!valid())return;
@@ -387,7 +387,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     }
     channelPage.hidden=false;grid.hidden=true;
     renderChannel(channelPage,channel,{},{
-     ...channelTabs("mine"),manage,edit:b=>prepare(b,'edit','channel'),watch:navigate
+     ...channelTabs("mine"),bannerAccess:()=>access(true,run),manage,edit:b=>prepare(b,'edit','channel'),watch:navigate
     });
 
    }else{

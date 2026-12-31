@@ -1189,8 +1189,8 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .live-channel-page .channel-follow[aria-pressed=false],.live-channel-page .studio-link{color:#fff;background:#1c2b22}
 .live-channel-page .channel-follow[aria-pressed=false]:hover,.live-channel-page .studio-link:hover{background:#33533e}
 .live-channel-page .studio-link{display:grid;place-items:center;width:40px;padding:0}
-.channel-banner,.channel-loading .cover{position:relative;height:clamp(116px,16vw,234px);background:#dfe9e2;border-radius:18px;overflow:hidden}
-.channel-banner img,.channel-art img{width:100%;height:100%;display:block;object-fit:cover}
+.channel-banner,.channel-loading .cover{position:relative;overflow:hidden}
+.channel-banner>img,.channel-art img{width:100%;height:100%;display:block;object-fit:cover}
 .channel-identity,.channel-actions,.channel-byline,.channel-group,.channel-switch{display:flex;align-items:center}
 .channel-identity{gap:18px;margin:20px 0 12px}
 .channel-face{width:84px;aspect-ratio:1;display:grid;place-items:center;flex:none;border-radius:50%;background:#dfe9e2;font-size:30px;font-weight:700;overflow:hidden}
@@ -1253,13 +1253,12 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
  #workspace .sidebar>nav,#sidebar-extras:not([hidden]){gap:0}
 }
 
-.channel-banner{display:grid;place-items:center;font-size:clamp(24px,4vw,48px);letter-spacing:-.05em;font-weight:700;overflow-wrap:anywhere;text-align:center}
-.channel-banner img{position:absolute;inset:0}
+
 
 .channel-art span{inset:9px 9px auto auto}
-.channel-banner{height:auto;aspect-ratio:16/9}
+
 @media(min-width:781px){
- .channel-masthead{display:grid;grid-template-columns:min(40%,450px) minmax(0,1fr);gap:clamp(20px,3vw,48px);align-items:center;margin-bottom:20px}
+ .channel-masthead{margin-bottom:20px}
  .channel-identity{margin:0 0 16px;flex-wrap:wrap;gap:14px}
  .channel-bio{flex:1}
  .channel-face{width:68px}
@@ -1276,9 +1275,9 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .live-channel-page .channel-episode-camera{position:absolute;inset:auto 7px 7px auto;display:grid;place-items:center;width:36px;min-height:36px;padding:0;color:white;background:#172e24}
 .live-channel-page .channel-episode-camera:hover{background:#33533e}
 .channel-episode-camera .rail-glyph{display:block;stroke-linecap:round;stroke-linejoin:round;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7}
-.owner-loading .cover{aspect-ratio:16/9;height:auto}
+
 @media(min-width:781px){
- .owner-loading{grid-template-columns:min(40%,450px) 1fr;align-items:center}
+
  .owner-loading .profile{height:110px;width:80%}
  .owner-loading .tabs{grid-column:1/-1;width:320px}
 }
@@ -1451,7 +1450,7 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .channel-draft-actions button.subtle {padding:7px 12px;min-height:36px;font-size:13px;border:1px solid #d5dad7;border-radius:9px}
 .message:not(:last-child) .channel-draft-actions {display:none}
 
-/* Discover channel: identity beside the episode library. */
+/* Channel catalogue */
 .live-channel-page.discover-channel .channel-masthead{display:block;min-width:0}
 .discover-channel .channel-identity{flex-wrap:wrap;gap:14px;margin:0 0 16px}
 .discover-channel .channel-actions{width:100%;margin:0;gap:8px}
@@ -1459,13 +1458,12 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .discover-channel .channel-face{width:62px}
 .discover-channel .channel-description{font-size:14px;line-height:1.6;margin-bottom:18px}
 .discover-channel .channel-body,.discover-channel .channel-switch{min-width:0}
-.discover-channel .channel-shows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:24px;margin-top:18px}
+.discover-channel .channel-shows{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:24px;margin-top:18px}
 .discover-channel .show-tile{min-width:0}
 .discover-channel .channel-switch{margin-top:0}
 .live-channel-page.discover-channel{container:channel / inline-size}
 @container channel (min-width:760px){
- .discover-channel .channel-masthead{float:left;width:30%;padding-top:12px}
- .discover-channel .channel-switch,.discover-channel .channel-body{margin-left:35%}
+
  .discover-channel .channel-bio h1{font-size:24px}
  .discover-channel .channel-face{width:50px}
  .discover-channel .channel-actions button{font-size:12px;padding:0 12px}
@@ -1589,4 +1587,40 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
  .wallet-holdings h3{padding:11px 14px}
  .wallet-holdings #wallet-assets{padding-inline:14px}
  .wallet-holdings .wallet-asset-row{min-height:62px;gap:10px;padding:9px 0}
+}
+
+/* Channel art and its loading slot share the same crop at every width. */
+.channel-banner,.channel-loading .cover{height:auto;aspect-ratio:4/1;width:100%;border-radius:16px}
+.channel-banner{margin-bottom:16px;background:radial-gradient(ellipse 80% 185% at 2% 120%,#234939 0 46%,transparent 46.3%),radial-gradient(ellipse 78% 165% at 78% -50%,#abc7ae 0 65%,transparent 65.3%),#649480}
+.channel-banner>img{position:absolute;inset:0}
+.channel-banner .banner-edit{position:absolute;right:12px;bottom:12px;display:grid;place-items:center;width:40px;padding:0;background:#fafbf9f5;color:#163124;box-shadow:0 1px 6px #10211722}
+.channel-banner .banner-edit:hover{background:white}
+.channel-masthead .channel-face{position:relative;width:84px;margin:-66px 0 0 20px;box-shadow:0 0 0 4px #fafafa}
+.channel-identity .channel-actions{width:auto;margin-left:auto}
+.banner-dialog{width:min(620px,calc(100% - 28px));max-height:92dvh;overflow:auto;border:none;border-radius:20px;padding:22px;box-sizing:border-box;color:#1c2b22;background:#fff;font:inherit;box-shadow:0 16px 80px #112b1e22}
+.banner-dialog::backdrop{background:#0a191560}
+.banner-dialog h2{margin:0;font-size:19px;letter-spacing:-.03em}
+.banner-dialog p{font-size:13px;color:#526259;margin:8px 0 18px;line-height:1.5}
+.banner-dialog .banner-error{color:#aa3226}
+.banner-dialog .banner-error:empty{display:none}
+.banner-dialog>img,.banner-dialog canvas{width:100%;height:auto;aspect-ratio:4/1;border-radius:12px;display:block}
+.banner-dialog canvas{touch-action:none;cursor:grab}
+.banner-dialog canvas:active{cursor:grabbing}
+.banner-dialog input[type=range]{width:100%;margin:10px 0 0;accent-color:#244934}
+.banner-dialog [hidden]{display:none!important}
+.banner-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:18px}
+.banner-controls button{padding-inline:13px}
+.banner-controls button.banner-remove{color:#a02f29;background:transparent}
+.banner-controls button.banner-save,.banner-controls button.banner-save:hover{background:#1c2b22;color:#fff}
+.banner-controls button:nth-child(3){margin-left:auto;background:transparent}
+.banner-controls button[aria-busy=true]::after{content:'';display:inline-block;margin-left:7px;width:12px;height:12px;border:2px solid;border-right-color:transparent;border-radius:50%;animation:banner-spin .8s linear infinite}
+@keyframes banner-spin{to{transform:rotate(1turn)}}
+@media(max-width:780px){
+ .channel-banner,.channel-loading .cover{border-radius:12px}
+ .channel-banner .banner-edit{right:7px;bottom:7px}
+ .channel-masthead .channel-face{width:60px;margin:-56px 0 0 12px}
+ .channel-identity .channel-actions{width:100%;margin:0}
+ .banner-dialog{padding:16px}
+ .banner-controls{gap:4px}
+ .banner-controls button{padding-inline:10px;font-size:12px}
 }

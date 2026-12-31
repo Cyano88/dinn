@@ -49,20 +49,110 @@ export function episodeCaption(details,e,owner,hero=false){
   details.append(el(hero?'h2':'strong',e.title||e.show.title),series);
   if(meta.childElementCount)details.append(meta);
 }
-export function renderChannel(page,data,following,{community,valid,changed,studio,edit,watch,manage,showTile,initialTab,onTab}){
+function channelBanner(data,access){
+ const cover=el('div','','channel-banner');
+ const src=()=>'/live/channels/'+data.id+'/banner?v='+encodeURIComponent(data.banner);
+ const paint=()=>{
+  cover.replaceChildren();
+  if(data.banner)cover.append(picture(src()));
+  if(access){
+   const edit=button('',open,'banner-edit');
+   const label=data.banner?'Edit banner':'Add banner';
+   edit.title=label;edit.setAttribute('aria-label',label);
+   edit.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l2-3h6l2 3h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><circle cx="12" cy="12.5" r="4"/></svg>';
+   cover.append(edit);
+  }
+ };
+ function open(){
+  const dialog=el('dialog','','banner-dialog');
+  dialog.setAttribute('aria-label','Channel banner');
+  const file=el('input'),canvas=el('canvas'),zoom=el('input'),error=el('p','','banner-error');
+  file.type='file';file.accept='image/jpeg,image/png,image/webp';file.hidden=true;
+  canvas.width=1920;canvas.height=480;canvas.hidden=true;canvas.tabIndex=0;
+  canvas.setAttribute('aria-label','Position banner with arrow keys or drag');
+  zoom.type='range';zoom.min='1';zoom.max='3';zoom.step='.01';zoom.value='1';zoom.hidden=true;zoom.setAttribute('aria-label','Zoom');
+  error.setAttribute('role','alert');
+  const context=canvas.getContext('2d',{alpha:false});
+  let img,x=0,y=0,drag,busy=false;
+  function draw(){
+   const k=Math.max(1920/img.width,480/img.height)*Number(zoom.value),w=k*img.width,h=k*img.height;
+   x=Math.min(0,Math.max(1920-w,x));y=Math.min(0,Math.max(480-h,y));
+   context.fillStyle='#e6eee8';context.fillRect(0,0,1920,480);context.drawImage(img,x,y,w,h);
+  }
+  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,x,y]};
+  canvas.onlostpointercapture=()=>drag=null;
+  canvas.onpointermove=e=>{
+   if(!drag)return;
+   x=drag[2]+(e.clientX-drag[0])*1920/canvas.clientWidth;
+   y=drag[3]+(e.clientY-drag[1])*480/canvas.clientHeight;draw();
+  };
+  canvas.onkeydown=e=>{
+   if(!e.key.startsWith('Arrow'))return;
+   e.preventDefault();x+=32*((e.key==='ArrowRight')-(e.key==='ArrowLeft'));y+=32*((e.key==='ArrowDown')-(e.key==='ArrowUp'));draw();
+  };
+  let scale=1;
+  zoom.oninput=()=>{const next=Number(zoom.value);x=960+(x-960)*next/scale;y=240+(y-240)*next/scale;scale=next;draw()};
+  const title=el('h2','Channel banner'),hint=el('p','1920 × 480 recommended · JPG, PNG or WebP up to 10 MB');
+  const choose=button(data.banner?'Replace photo':'Choose photo',()=>file.click());
+  const cancel=button('Cancel',()=>dialog.close());
+  const save=button('Save',()=>submit(canvas.toDataURL('image/jpeg',.92)),'banner-save');save.hidden=true;
+  const remove=button('Remove',()=>{
+   if(remove.textContent==='Remove banner')return submit(null);
+   title.textContent='Remove banner?';hint.textContent='Your channel will use the default background.';
+   choose.hidden=canvas.hidden=zoom.hidden=save.hidden=true;remove.textContent='Remove banner';
+  },'banner-remove');
+  remove.hidden=!data.banner;
+  const controls=el('div','','banner-controls');controls.append(choose,remove,cancel,save);
+  const current=data.banner?picture(src()):null;
+  dialog.append(title,hint);if(current)dialog.append(current);
+  dialog.append(canvas,zoom,file,error,controls);
+  file.onchange=async()=>{
+   const photo=file.files[0];file.value='';if(!photo)return;
+   error.textContent='';
+   if(photo.size>10485760||!file.accept.split(',').includes(photo.type)){error.textContent='Choose a JPG, PNG or WebP under 10 MB.';return}
+   choose.disabled=save.disabled=remove.disabled=true;
+   try{
+    const next=await createImageBitmap(photo);
+    if(!dialog.open){next.close();return}
+    img?.close();img=next;scale=1;zoom.value='1';
+    const k=Math.max(1920/img.width,480/img.height);
+    x=(1920-img.width*k)/2;y=(480-img.height*k)/2;draw();
+    current?.remove();remove.hidden=true;choose.textContent='Replace photo';
+    hint.textContent='Drag to position. Use the slider to zoom.';
+    canvas.hidden=zoom.hidden=save.hidden=false;
+   }catch{error.textContent='Could not open this photo. Choose another.'}
+   finally{choose.disabled=save.disabled=remove.disabled=false}
+  };
+  async function submit(image){
+   if(busy)return;
+   busy=true;error.textContent='';
+   for(const child of controls.children)child.disabled=true;
+   const action=image?save:remove;action.setAttribute('aria-busy','true');
+   try{
+    if(!await access()||!dialog.isConnected)throw Error();
+    const r=await fetch('/live/studio/banner',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:data.id,revision:data.banner||null,image}),signal:AbortSignal.timeout(15000)});
+    if(r.status===409){error.textContent='Your banner changed. Reopen your channel.';return}
+    if(!r.ok)throw Error();
+    data.banner=(await r.json()).banner;dialog.close();paint();
+   }catch{error.textContent='Could not save your banner. Try again.'}
+   finally{busy=false;for(const child of controls.children)child.disabled=false;action.removeAttribute('aria-busy')}
+  }
+  dialog.oncancel=e=>{if(busy)e.preventDefault()};
+  dialog.onclose=()=>{img?.close();dialog.remove()};
+  cover.append(dialog);dialog.showModal();
+ }
+ paint();return cover;
+}
+export function renderChannel(page,data,following,{bannerAccess,community,valid,changed,studio,edit,watch,manage,showTile,initialTab,onTab}){
  const own=!!manage||!!data.id&&following.ownedChannel===data.id;
  const episodes=data.shows.flatMap(show=>show.episodes.map(e=>({...e,show})));
  const live=episodes.filter(e=>e.live&&e.watch);
  const upcoming=episodes.filter(e=>e.state==='scheduled').sort((a,b)=>a.starts-b.starts);
  const recent=episodes.filter(e=>!e.active&&!e.live&&e.state!=='scheduled').sort((a,b)=>b.starts-a.starts);
  const replays=recent.filter(e=>e.replay);
- const featured=[...live,...upcoming,...recent].find(e=>e.cover||e.show.artwork);
- const series=data.shows.find(s=>s.artwork);
- const cover=el('div','','channel-banner');
+ const cover=channelBanner(data,own?bannerAccess:null);
  const art=e=>e.cover?'/live/shows/'+e.id+'/cover':e.show.artwork?'/live/shows/'+e.show.id+'/artwork':null;
- cover.setAttribute('aria-hidden','true');cover.textContent=data.name;
- if(series)cover.append(picture('/live/shows/'+series.id+'/artwork'));
- else if(featured)cover.append(picture(art(featured)));
+
  const header=el('div','','channel-identity'),avatar=el('div','','channel-face');
  const initial=data.name.slice(0,1).toUpperCase();
  if(data.profile?.avatar?.startsWith('https://pbs.twimg.com/'))avatar.append(picture(data.profile.avatar,initial));
@@ -89,8 +179,8 @@ export function renderChannel(page,data,following,{community,valid,changed,studi
  const mast=el('div','','channel-masthead'),profile=el('div');
  profile.append(header);
  page.classList.toggle('discover-channel',!manage);
- if(manage)mast.append(cover,profile);else mast.append(profile);
- page.replaceChildren(mast);
+ mast.append(profile);
+ page.replaceChildren(cover,mast);
  if(data.description)profile.append(el('p',data.description,'channel-description'));
  const tabs=el('nav','','channel-switch'),body=el('div','','channel-body');
  tabs.setAttribute('aria-label','Channel sections');page.append(tabs,body);

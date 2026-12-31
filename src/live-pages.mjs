@@ -26,14 +26,34 @@ async function body(req){
 const editing=new Set();
 export async function calendarRoute({req,res,path,site,post,videos,shows,replays,session,now,rooms,reject,profileFor}){
  const route=path.match(/^\/live\/shows\/([a-f0-9-]{36})(?:\/(cover|status|catalogue|artwork))?$/);
- const channelRoute=path.match(/^\/live\/channels\/([a-f0-9-]{36})(?:\/(catalogue))?$/);
- if(!channelRoute&&!route&&!['/live/program','/live/studio/schedule'].includes(path))return false;
+ const channelRoute=path.match(/^\/live\/channels\/([a-f0-9-]{36})(?:\/(catalogue|banner))?$/);
+ if(!channelRoute&&!route&&!['/live/program','/live/studio/schedule','/live/studio/banner'].includes(path))return false;
  const send=(value,code=200,type='application/json')=>{
   res.writeHead(code,{'Content-Type':type});
   res.end(type==='application/json'?JSON.stringify(value):value);
   return true;
  };
  try{
+  const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+  if(path==='/live/studio/banner'){
+   if(!post||!session||session.until<=now())return send({},403);
+   const data=await body(req);
+   if(!uuid.test(data?.id)||data.revision!==null&&!uuid.test(data.revision))return send({},400);
+   let bytes=null;
+   if(data.image!==null){
+    if(typeof data.image!=='string'||data.image.length>2000000||!data.image.startsWith('data:image/jpeg;base64,'))return send({},400);
+    try{
+     const sharp=(await import('sharp')).default;
+     const photo=sharp(Buffer.from(data.image.slice(23),'base64'),{limitInputPixels:1920*480});
+     const meta=await photo.metadata();
+     if(meta.format!=='jpeg'||meta.width!==1920||meta.height!==480)throw Error();
+     bytes=await photo.jpeg({quality:90}).toBuffer();
+    }catch{return send({},400)}
+   }
+   if(session.until<=now())return send({},403);
+   const result=await (await shows()).setBanner(session.owner,data.id,data.revision,bytes);
+   return result?send(result):send({},409);
+  }
   if(path==='/live/studio/schedule'){
    if(!session||session.until<=now())return send({error:'Reopen Creator Studio to reconnect.'},403);
    const store=await shows();
@@ -80,6 +100,12 @@ export async function calendarRoute({req,res,path,site,post,videos,shows,replays
   }
   if(post){reject(405);return true}
   const store=await shows();
+  if(channelRoute?.[2]==='banner'){
+   if(!uuid.test(channelRoute[1]))return send({},404);
+   const bytes=await store.banner(channelRoute[1],session?.until>now()?session.owner:null);
+   res.setHeader('Cache-Control','private, no-store');
+   return bytes?send(Buffer.from(bytes),200,'image/jpeg'):send({},404);
+  }
   if(channelRoute){
    const channel=await store.publicCatalogue(channelRoute[1],true);
    if(channel){

@@ -104,7 +104,10 @@ test('one channel has several shows, seasonal numbering, private episodes and in
   assert.equal(await store.setEpisodeListing('host',{...change,listed:true,revision:change.revision+1}),true);
   const discovery=await store.discover({query:'reunion'});
   assert.deepEqual(discovery.recent[0].stats,{peak:16,likes:1,comments:102});
+  const saved=await store.setBanner('host',channel.id,null,Buffer.from('banner'));
   const publicPage=await store.publicCatalogue(showId);
+  assert.equal(publicPage.banner,saved.banner);
+  assert.equal(Buffer.from(await store.banner(channel.id,null)).toString(),'banner');
   assert(!JSON.stringify(publicPage).includes('private-key'));
   assert.deepEqual(await store.publicCatalogue(channel.id,true),publicPage);
   assert.equal(await store.publicCatalogue(privateShow.showId,true),null);
@@ -130,7 +133,7 @@ test('one channel has several shows, seasonal numbering, private episodes and in
   await store.followChannel('second',channel.id,false);
   assert.equal((await store.topChannels('other')).find(c=>c.id===channel.id).followers,1);
   await db.query("INSERT INTO dinn_community_profiles VALUES('host','host_name','photo')");
-  assert.deepEqual(await store.channelAudience('host'),{followers:1,profile:{handle:'host_name',avatar:'photo'}});
+  assert.deepEqual(await store.channelAudience('host'),{banner:saved.banner,followers:1,profile:{handle:'host_name',avatar:'photo'}});
   assert.deepEqual(await store.channelAudience('viewer'),{});
   assert.deepEqual((await store.followedChannels('viewer'))[0].shows,[showId]);
   assert.equal((await store.recordings(null,showId))[0].stream_id,'451');
