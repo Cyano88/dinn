@@ -61,7 +61,7 @@ export function issuerOutlet(url,ticker){
 }
 export function newsFeeds(ticker,company){
  const search=query=>'https://news.google.com/rss/search?q='+encodeURIComponent(query+' when:4d')+'&hl=en-US&gl=US&ceid=US:en';
- const tag=ticker==='AMZN'?'prime-video':ticker==='DIS'?'hulu':null;
+ const tag=ticker==='AAPL'?'apple-tv':ticker==='AMZN'?'prime-video':ticker==='DIS'?'hulu':null;
  const terms='("'+company+'" OR '+ticker+')';
  return [
   ...(tag?[

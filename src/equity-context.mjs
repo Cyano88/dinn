@@ -103,7 +103,8 @@ async function readEvidence(ticker,{fetchImpl,env,now,headlinesOnly,feedsOnly=fa
    if((feed==='Issuer search'||direct)&&!issuer)continue;
    if(/\b(?:put|call)\s*\([A-Z]{1,6}\d{6}[CP]\d+\)/i.test(title))continue;
    const tagged=feeds[i][2]==='tag'&&outlet(url)===feed;
-   const platform=tagged?({AMZN:'Prime Video',DIS:'Hulu',NFLX:'Netflix'})[ticker]:undefined;
+   const appleTV=ticker==='AAPL'&&(tagged||/\bApple TV\b/i.test(title)&&!/\b(tvOS|4K box|set.top box|remote|hardware|HDMI)\b/i.test(title));
+   const platform=appleTV?'Apple TV':tagged?({AMZN:'Prime Video',DIS:'Hulu',NFLX:'Netflix'})[ticker]:undefined;
    const matchedProduct=feedsOnly&&!indexed&&outlet(url)===feed&&product[ticker]?.test(title);
    if((indexed||!issuer)&&!tagged&&!matchedProduct&&!mentionsStock(title,ticker))continue;
    // Indexed issuer domains also contain shops, support pages and forums.
@@ -118,7 +119,7 @@ async function readEvidence(ticker,{fetchImpl,env,now,headlinesOnly,feedsOnly=fa
    if(feed==='Market coverage')publisher=outlet(url)||'Yahoo Finance feed';
    if(issuer||feed==='Market coverage')excerpt=field(match[1],'description').replace(/&lt;[^&]*?&gt;/g,' ').replace(/\s+/g,' ').trim().slice(0,420);
    const normalized=t=>t.toLowerCase().replace(/[\W_]+/g,' ').trim();
-   if(!articles.some(a=>a.url===url||normalized(a.title)===normalized(title)))articles.push({...(platform?{platform}:{}),...(headlinesOnly?{image:feedImage(url,match[1])}:{}),kind:issuer?'issuer-announcement':tagged?'entertainment-news':'market-report',title,excerpt,url,publishedAt:new Date(time).toISOString(),source:publisher,via:feed});
+   if(!articles.some(a=>a.url===url||normalized(a.title)===normalized(title)))articles.push({...(platform?{platform}:{}),...(headlinesOnly?{image:feedImage(url,match[1])}:{}),kind:issuer?'issuer-announcement':(tagged||appleTV)?'entertainment-news':'market-report',title,excerpt,url,publishedAt:new Date(time).toISOString(),source:publisher,via:feed});
 
   }
  }

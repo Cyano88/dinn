@@ -57,7 +57,7 @@ export function topicsService(options=baseStockOptions,read=studioNews,now=Date.
   const batch=shared('markets:'+assets.map(s=>s.address).sort().join(','),()=>prices(assets,now),58000).catch(()=>new Map());
   return {supported,tracked,batch,research};
  }
- async function topics(category){
+ async function topics(category,preferredSymbol){
   const {supported,tracked,batch,research}=await markets(category);
   const symbols=research.length?pairs[category].filter(symbol=>research.some(s=>s.symbol===symbol)):supported;
   const snapshot=scanner?.snapshot();
@@ -81,7 +81,7 @@ export function topicsService(options=baseStockOptions,read=studioNews,now=Date.
   const seen=new Set();
   const stories=rows.flatMap(r=>r.articles).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt))
    .filter(a=>{if(seen.has(a.url))return false;seen.add(a.url);return true});
-  const ranked=programStories([...await chart,...stories],category,{strict:read===studioNews,now:time});
+  const ranked=programStories([...await chart,...stories],category,{strict:read===studioNews,now:time,preferredSymbol});
   const cards=await Promise.all(ranked.slice(0,3).map(async item=>{
    if(item.image||item.week||read!==studioNews)return item;
    const image=await shared(item.url,()=>articleImage(item.url)).catch(()=>null);

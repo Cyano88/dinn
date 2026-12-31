@@ -47,10 +47,10 @@ test('one scan across workers, persisted results survive failure, then recover',
   assert.equal(b.snapshot().rows.AAPLc.failed,false);assert.equal(count,3);
  }finally{await db.close()}
 });
-test('Prime Video and Hulu stories use the right issuer, date and verified publisher',async()=>{
+test('Apple TV, Prime Video and Hulu stories use the right issuer, date and verified publisher',async()=>{
  const now=Date.parse('2026-12-27T10:00:00Z');
  const stories=[];
- for(const [symbol,tag,platform] of [['DISc','hulu','Hulu'],['AMZNc','prime-video','Prime Video']]){
+ for(const [symbol,tag,platform] of [['DISc','hulu','Hulu'],['AMZNc','prime-video','Prime Video'],['AAPLc','apple-tv','Apple TV']]){
   const row=(domain,age,title)=>'<item><title>'+title+'</title><link>https://'+domain+'/'+tag+'</link><pubDate>'+new Date(now-age).toUTCString()+'</pubDate></item>';
   const news=await studioNews(symbol,{now,fetchImpl:async url=>new Response('<rss>'+(url==='https://deadline.com/tag/'+tag+'/feed/'?
    row('deadline.com',1500,'New '+tag+' drama premieres this weekend')+row('example.org',2000,'Unrelated trailer')+row('deadline.com',5*86400000,'Old series'):'')+'</rss>')});
@@ -62,4 +62,23 @@ test('Prime Video and Hulu stories use the right issuer, date and verified publi
  const more={...stories[0],title:'Another drama with a different cast',source:'Variety'};
  const cards=programStories([chart,...stories,more],6,{strict:true,now});
  assert.equal(new Set(cards.slice(0,3).map(a=>a.symbol)).size,3);
+});
+
+test('Studio leads with the selected stock and keeps unrelated channels independent',async()=>{
+ const now=Date.now();
+ const item=(title,platform,age=0)=>({title,platform,kind:'entertainment-news',image:'fixture',url:'https://example.org/'+encodeURIComponent(title),publishedAt:new Date(now-age).toISOString()});
+ const rows={
+  NFLXc:{recentArticles:[item('Netflix premieres an original film','Netflix')]},
+  DISc:{recentArticles:[item('Hulu releases a mystery drama','Hulu')]},
+  AMZNc:{recentArticles:[item('Prime Video introduces new cast','Prime Video')]},
+  AAPLc:{recentArticles:[{...item('Apple unveils new iPhone hardware'),kind:'market-report'},item('Apple TV introduces a new thriller','Apple TV',5000)]}
+ };
+ const svc=topicsService(async()=>({stocks:[],coinbaseRegistry:Object.keys(rows).map(symbol=>({symbol,address:symbol}))}),undefined,()=>now,async()=>new Map(),{snapshot:()=>({rows,chart:[]})});
+ const apple=await svc(6,'AAPLc');
+ assert.equal(apple.stories[0].title,'Apple TV introduces a new thriller');
+ assert.equal(apple.headlines[0].symbol,'AAPLc');
+ assert.equal(new Set(apple.stories.map(s=>s.symbol)).size,3);
+ assert.equal((await svc(6,'DISc')).stories[0].symbol,'DISc');
+ rows.AAPLc.recentArticles[1].publishedAt=new Date(now-5*86400000).toISOString();
+ assert.equal((await svc(6,'AAPLc')).stories.some(s=>s.symbol==='AAPLc'),false);
 });

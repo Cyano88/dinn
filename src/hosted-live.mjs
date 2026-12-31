@@ -197,7 +197,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
      const {approvedReserve}=await import('./channel-reserve.mjs');
      channel.reserveReady=!!approvedReserve(channel.id,channel.pair_address)||env.DINN_CHANNEL_VAULTS==='1'||!!(env.PILOT_INIT_HASH&&channel.id===env.PILOT_CHANNEL_ID);
     }
-    const result=local==='/studio/channel'?{channel,xPreview:env.DINN_XLAYER_PREVIEW==='1'}:channel?await topics(channel.category):{markets:[],stories:[]};
+    const result=local==='/studio/channel'?{channel,xPreview:env.DINN_XLAYER_PREVIEW==='1'}:channel?await topics(channel.category,channel.pair):{markets:[],stories:[]};
     res.writeHead(200,{'Content-Type':'application/json'});
     return res.end(JSON.stringify(result));
    }catch{return reject(503)}

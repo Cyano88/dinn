@@ -40,8 +40,8 @@ export function validStory(a){
  if(!title||/\b(best deals|shopping deals|discount|coupon|save \$|lowest price|price drop|buy now|gift guide|stock to buy)\b/i.test(title)||/^(?:watch |new & used|design your |access denied|just a moment|page not found|sign in|forbidden|attention required)|\b(forums?|interactive (?:stock )?chart|free download|download and install|support center|stock quote|price, news, quote|option chain|stock price, news|app store)\b|微软应用商店|官方下载|[A-Z]{1,6}\d{6}[CP]\d{8}|(?:\b[A-Z.]{1,6},\s*){3}/i.test(title))return false;
  return !/\b(prediction:|should you buy|stocks? to buy|is it time to buy|buy or sell|best .* stocks? to buy)\b/i.test(title);
 }
-export function programStories(stories,category,{strict=false,now=Date.now()}={}){
- if(strict)stories=stories.filter(a=>a.week||(validStory(a)&&(categoryTerms[category]?.test(a.title)||category===6&&a.kind==='entertainment-news')));
+export function programStories(stories,category,{strict=false,now=Date.now(),preferredSymbol}={}){
+ if(strict)stories=stories.filter(a=>a.week||(validStory(a)&&(categoryTerms[category]?.test(a.title)||category===6&&(a.kind==='entertainment-news'||a.platform==='Apple TV'))));
  const sources=new Map();
  for(const a of stories){
   const id=a.title.toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -55,9 +55,15 @@ export function programStories(stories,category,{strict=false,now=Date.now()}={}
  const lead=new Map();
  for(const a of [...relevant,...stories])if(!lead.has(a.symbol))lead.set(a.symbol,a);
  const first=[];
+ // Personalize the response only. The scanner cache stays category-wide.
+ const preferred=preferredSymbol&&stories.filter(a=>a.symbol===preferredSymbol&&!a.week);
+ if(preferred?.length){
+  const direct=category===6&&preferred.find(a=>a.platform&&a.title.toLowerCase().includes(a.platform.toLowerCase()));
+  first.push(direct||preferred[0]);
+ }
  if(category===6){
   const chart=stories.find(a=>a.week);
-  if(chart)first.push(chart);
+  if(chart&&!first.some(a=>a.symbol===chart.symbol))first.push(chart);
   const coverage=stories.filter(a=>!a.week&&a.kind==='entertainment-news');
   // Give distinct streaming services a slot before repeating a company.
   const featured=new Set(first.map(a=>a.symbol));
