@@ -2165,3 +2165,15 @@ if(new URLSearchParams(location.search).get('review')==='xl-adapter'){
   }));
  });
 }
+
+// Only offer an explicit review on the operator's deployment link.
+if(new URLSearchParams(location.search).get('review')==='ai-sales'){
+ window.addEventListener('launchflow:auth',({detail})=>{
+  if(detail?.state!=='connected'||detail.source!=='embedded'||detail.address?.toLowerCase()!=='0x1e6304087f981b8e88daa89e8fc391217373d496')return;
+  import('../ui/ai-sales-review.js').then(({reviewSales})=>reviewSales(()=>{
+   const wallet=account,session=epoch,connected=provider;
+   return {wallet,provider:connected,sendTransaction:walletSendTransaction,
+    current:()=>walletSource==='embedded'&&epoch===session&&account===wallet&&provider===connected};
+  },Number(new URLSearchParams(location.search).get('network'))));
+ });
+}
