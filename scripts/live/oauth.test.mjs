@@ -19,10 +19,10 @@ test('MCP grants require explicit account-bound consent, PKCE and a valid callba
  const purchases=purchaseConnector({database:()=>db,pilot:()=>({agent,sales}),now:()=>time});
  const site='https://dinnlabs.com',oauth=liveOAuth({site,purchases,verifyViewer:async x=>['alice','bob'].includes(x)?x:null,now:()=>time,database:()=>db});
  const path='/live/mcp/account';
- const rooms={directory:()=>['yes','no'].map(showId=>({showId,title:showId,link:'/live/watch/#'+'a'.repeat(36)}))};
+ const rooms={activeEvent:()=>false,directory:()=>['yes','no'].map(showId=>({showId,title:showId,link:'/live/watch/#'+'a'.repeat(36)}))};
  const server=createServer(async(req,res)=>{
   if(req.url==='/manage')return purchases.manage(req,res);
-  try{await oauth(req,res,req.url.split('?')[0],(viewer,app,access)=>serveDiscovery(req,res,site,rooms,{viewer,readPurchase:app==='ChatGPT'?()=>purchases.read(viewer,access):undefined,shows:async()=>({followedChannels:async id=>id==='alice'?[{shows:['yes']}]:[]})}))}
+  try{await oauth(req,res,req.url.split('?')[0],(viewer,app,access,sharedOrder)=>serveDiscovery(req,res,site,rooms,{viewer,sharedEpisode:sharedOrder===agent.order?episode:null,replays:async(_,series)=>{series[0].episodes[0].replay=true},readPurchase:app==='ChatGPT'?()=>purchases.read(viewer,access):undefined,shows:async()=>({forAssistant:async()=>[{id:episode,revision:1,starts:500,title:'Shy Explains',state:'started'}],followedChannels:async id=>id==='alice'?[{shows:['yes']}]:[]})}))}
   catch(e){console.error(e);res.writeHead(500);res.end()}
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -72,6 +72,9 @@ test('MCP grants require explicit account-bound consent, PKCE and a valid callba
    assert.deepEqual((await (await post('connections',{},'alice')).json()).apps,[app]);
    const read=async(token,args={})=>(await post('mcp',{jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'read_dinn_purchase',arguments:args}},token)).json();
    const manage=async(action,token='a'.repeat(64))=>fetch(root+'/manage',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({action})});
+   const search=async(query)=>(await (await post('mcp',{jsonrpc:'2.0',id:4,method:'tools/call',params:{name:'find_replay_recaps',arguments:{query}}},access_token)).json()).result.structuredContent;
+   const lookup='my purchased Shy Explains analysis';
+   assert.equal((await search(lookup)).purchase,undefined);
    if(app==='ChatGPT'){
     assert.equal((await read(access_token)).result.structuredContent.state,'not_linked');
     assert.equal((await manage('invite','bogus')).status,403);
@@ -81,10 +84,16 @@ test('MCP grants require explicit account-bound consent, PKCE and a valid callba
     const invite=await (await manage('invite')).json();
     assert.equal((await post('share-purchase',invite,'alice')).status,200);
     assert.equal((await post('share-purchase',invite,'alice')).status,400);
+    const listing=await search('Shy Explains');
+    assert.equal(listing.episodes[0].purchasedAnalysis.lookup.query,lookup);
+    assert(!JSON.stringify(listing).includes('Approved purchase'));
+    assert.equal((await (await manage('status')).json()).lastRead,null);
+    assert.equal((await search(lookup)).purchase.analysis,'Approved purchase');
     assert.ok((await read(access_token,{order:agent.order})).error);
     assert.equal((await read(access_token)).result.structuredContent.analysis,'Approved purchase');
     assert((await (await manage('status')).json()).lastRead);
     assert.equal((await post('unshare-purchase',{},'alice')).status,200);
+    assert.equal((await search(lookup)).purchase,undefined);
     assert.equal((await read(access_token)).result.structuredContent.state,'not_linked');
     assert.equal((await post('share-purchase',await (await manage('invite')).json(),'alice')).status,200);
    }else assert.ok((await read(access_token)).error);

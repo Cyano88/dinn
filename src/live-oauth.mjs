@@ -60,12 +60,12 @@ export function liveOAuth({site,verifyViewer,purchases,now=Date.now,database=asy
   });
   const bearer=req.headers.authorization?.match(/^Bearer (\S{1,12000})$/i)?.[1];
   if(path==='/live/mcp/account'){
-   const [grant]=bearer?await query('SELECT owner,app FROM dinn_ai_grants WHERE access=$1 AND until_at>$2 AND expires>$2',[hash(bearer),t]):[];
+   const [grant]=bearer?await query('SELECT owner,app,purchase_order FROM dinn_ai_grants WHERE access=$1 AND until_at>$2 AND expires>$2',[hash(bearer),t]):[];
    if(!grant){
     res.setHeader('WWW-Authenticate','Bearer resource_metadata="'+site+metadata+'", scope="'+scope+'"');
     return fail('invalid_token',401);
    }
-   return next(grant.owner,grant.app,hash(bearer));
+   return next(grant.owner,grant.app,hash(bearer),grant.purchase_order);
   }
   const action=path.slice('/live/oauth/'.length);
   if(req.method!==(action==='authorize'?'GET':'POST'))return fail('invalid_request',405);

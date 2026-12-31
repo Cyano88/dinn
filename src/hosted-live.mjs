@@ -107,9 +107,10 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
   if(path==='/live/paid/connect'&&purchases)return purchases.manage(req,res);
   if(path.startsWith('/live/paid/episodes/'))return checkout(req,res,pilot,reviewer.watchable);
   if(path.startsWith('/live/oauth/')||path.startsWith('/.well-known/')||path==='/live/mcp/account'){
-   return oauth(req,res,path,async (viewer,app,access)=>{
+   return oauth(req,res,path,async (viewer,app,access,sharedOrder)=>{
     const {serveDiscovery}=await import('./live-mcp.mjs');
     return serveDiscovery(req,res,site,rooms,{shows,replays:twitch.replays,viewer,
+     sharedEpisode:app==='ChatGPT'&&sharedOrder&&sharedOrder===pilot?.agent?.order?pilot.agent.episode:undefined,
      readPurchase:app==='ChatGPT'&&purchases?()=>purchases.read(viewer,access):undefined});
    });
   }
