@@ -29,6 +29,10 @@ export async function liveOperatorId(token){
 // Studio pilot only. Admin, waitlist, launch and funding permissions stay separate.
 const studioPilot='30dc90fa84ef66e9e24ed674fc5f52605470698a2414dfff9f82be54571b5dd6';
 const replayPilot='93d3b005a178c8e6250c5d1a1fbc297540bfdb987c0ccba13f7ae1ae9ebe2102';
+// Only for publishing LIVE episodes. Never use this as a Community identity.
+export function canPublishWithoutX(owner){
+ return typeof owner==='string'&&owner.startsWith('did:privy:')&&createHash('sha256').update(owner).digest('hex')===replayPilot;
+}
 export async function studioCreatorId(token,authenticate=verifySession){
  const owner=await authenticate(token);
  if(typeof owner!=='string')return null;

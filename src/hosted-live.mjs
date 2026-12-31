@@ -10,7 +10,7 @@ import {pairs,topicsService} from './live-topics.mjs';
 import {calendarRoute} from './live-pages.mjs';
 import {readFile} from 'node:fs/promises';
 import {randomBytes} from 'node:crypto';
-import {studioCreatorId,verifySession} from './waitlist.mjs';
+import {studioCreatorId,verifySession,canPublishWithoutX} from './waitlist.mjs';
 import {liveMembers} from './live-members.mjs';
 import {chatPass} from './live-chat.mjs';
 import {createRooms} from '../scripts/live/rooms.mjs';
@@ -58,7 +58,8 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
  let reader;
  const shows=async()=>store??(await import('./community.mjs')).creatorShows;
  const videos=sceneVideos({env,request,now});
- const relay=broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor});
+ const listingAllowed=async owner=>canPublishWithoutX(owner)||Boolean(await profileFor(owner));
+ const relay=broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor:listingAllowed});
  const timer=setInterval(()=>{
   for(const [id,session] of sessions)if(session.until<=now())sessions.delete(id);
   rooms.tick();twitch.prune();
@@ -106,7 +107,7 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    res.setHeader('Set-Cookie','dinn_studio='+id+'; Secure; HttpOnly; SameSite=Lax; Path=/live; Max-Age=3600');
    return reject(204);
   }
-  if(await calendarRoute({req,res,path,site,post,videos,shows,env,request,replays:twitch.replays,session:sessions.get(cookie),now,rooms,reject,profileFor}))return;
+  if(await calendarRoute({req,res,path,site,post,videos,shows,env,request,replays:twitch.replays,session:sessions.get(cookie),now,rooms,reject,profileFor:listingAllowed}))return;
   if(path==='/live/directory'&&!post){
    res.writeHead(200,{'Content-Type':'application/json'});
    return res.end(JSON.stringify({rooms:rooms.directory()}));
@@ -243,6 +244,7 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    const profile=()=>profileFor(session.owner);
    const host={
     owner:session.owner,
+    allowUnlinkedListing:canPublishWithoutX(session.owner),
     handle:async()=>store?null:(await import('./community.mjs')).liveHostHandle(session.owner).catch(()=>null),
     channel:async()=> (await shows()).channel?.(session.owner),
     moments:async channel=>(await import('./live-moments.mjs')).streamMoments(channel),

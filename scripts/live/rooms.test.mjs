@@ -386,3 +386,28 @@ test('restart keeps watch link, episode and expiry, rotates admin and verifies h
  assert.equal((await boot().send(true,'start',{resumeKey})).status,410);
  }finally{await db.close()}
 });
+
+test('only server-authorized hosts can list without X, with Twitch and owner limits intact',async()=>{
+ const {canPublishWithoutX}=await import('../../src/waitlist.mjs');
+ for(const who of [null,'Shy Explains','did:privy:other','@shy_88','0x52b362'])
+  assert.equal(canPublishWithoutX(who),false);
+ const read=async()=>'live';
+ read.snapshot=()=>({viewers:0});
+ const host={owner:'did:privy:test',valid:()=>true,channel:async()=>({name:'Shy Explains'}),
+  save:async d=>({...d,id:'weekly'}),startEvent:async()=>({id:'lesson'})};
+ const input={...draft,listed:true,allowUnlinkedListing:true};
+ assert.equal((await harness(()=>read,null,true,null,host).send(true,'start',input)).status,403);
+ const pilot={...host,allowUnlinkedListing:true};
+ assert.equal((await harness(null,null,true,null,pilot).send(true,'start',input)).status,403);
+ const {send,directory,tick}=harness(()=>read,null,true,null,pilot);
+ const response=await send(true,'start',input);
+ assert.equal(response.status,201);
+ const key=JSON.parse(response.endData).key;
+ await send(true,key+'/events');tick();await new Promise(resolve=>setImmediate(resolve));
+ const [entry]=directory();
+ assert.equal(entry.channelTitle,'Shy Explains');
+ assert.equal(entry.profile,null);
+ assert(!JSON.stringify(entry).includes(host.owner));
+ assert.equal((await send(true,'start',input)).status,409);
+ await send(true,key+'/end',{});
+});

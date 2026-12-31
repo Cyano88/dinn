@@ -205,8 +205,8 @@ export function createRooms(viewerOrigin,now=Date.now,resolveChat,hosted=false,l
     let profile;
     try{profile=await resolveProfile?.()}catch{return reply(503,{error:"Could not check your Dinn profile. Try again."})}
     if(rooms.size>=10)return reply(429);
-    if(!hosted||!room.readStatus?.snapshot||!profile)return reply(403,{error:'Connect Twitch and your Dinn profile to list this stream.'});
-    if([...rooms.values()].some(r=>r.listed&&r.profile===profile))return reply(409,{error:'End your previous public stream on Dinn first.'});
+    if(!hosted||!room.readStatus?.snapshot||(!profile&&host?.allowUnlinkedListing!==true))return reply(403,{error:'Connect Twitch and your Dinn profile to list this stream.'});
+    if(profile&&[...rooms.values()].some(r=>r.listed&&r.profile===profile))return reply(409,{error:'End your previous public stream on Dinn first.'});
     room.profile=profile;
     room.hostHandle=await host?.handle?.();
    }

@@ -222,7 +222,7 @@ export function calendar(db,now=Date.now,attachRewards){
   },
   async profiles(ids){
    if(!ids.length)return {};
-   const {rows}=await (await db()).query('SELECT s.id,p.handle,p.avatar,c.id AS "channelId" FROM dinn_live_shows s JOIN dinn_community_profiles p ON p.owner=s.owner LEFT JOIN dinn_live_channels c ON c.owner=s.owner WHERE s.id=ANY($1::uuid[])',[ids]);
+   const {rows}=await (await db()).query('SELECT s.id,p.handle,p.avatar,c.id AS "channelId" FROM dinn_live_shows s LEFT JOIN dinn_community_profiles p ON p.owner=s.owner LEFT JOIN dinn_live_channels c ON c.owner=s.owner WHERE s.id=ANY($1::uuid[])',[ids]);
    return Object.fromEntries(rows.map(r=>[r.id,{handle:r.handle,avatar:r.avatar,channelId:r.channelId}]));
   },
   async followed(viewer){

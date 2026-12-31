@@ -13,6 +13,7 @@ test('episode visibility, ownership, clock, reminders and single start',async()=
  const store=showStore(async()=>({query:(q,args)=>args?db.query(q,args):db.exec(q)}),()=>now);
  const base={action:'create',showCover,category:0,title:'Demo',listed:true,starts:now+7200000};
  const {id,showId}=await store.schedule('a',base);
+ assert.equal((await store.profiles([showId]))[showId].handle,null);
  await db.query("INSERT INTO dinn_community_profiles VALUES('a','alice',null)");
  assert.equal((await store.profiles([showId]))[showId].handle,'alice');
  await store.follow('v',showId,true);
