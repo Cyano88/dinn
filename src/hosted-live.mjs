@@ -192,12 +192,14 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
     const chunks=[];let size=0;
     for await(const part of req){
      size+=Buffer.byteLength(part);
-     if(size>32768)return reject(413);
+     if(size>524288)return reject(413);
      chunks.push(Buffer.from(part));
     }
     const input=JSON.parse(Buffer.concat(chunks).toString());
     if(single&&input.action==='authorize')return reject(403);
-    const result=await reviewer.review(sessions.get(cookie).owner,input);
+    const session=sessions.get(cookie);
+    const result=await reviewer.review(session.owner,input);
+    if(session!==sessions.get(cookie)||session.until<=now())return reject(403);
     if(single)result.pilot=true;
     res.writeHead(200,{'Content-Type':'application/json'});
     return res.end(JSON.stringify(result));

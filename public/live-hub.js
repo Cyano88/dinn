@@ -364,7 +364,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
       async function send(action,fields={}){
        if(!current())throw Error();
        const res=await fetch('/live/studio/ai-sales',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({episode:e.id,action,...fields}),signal:AbortSignal.timeout(15000)});
+        body:JSON.stringify({episode:e.id,action,...fields}),signal:AbortSignal.timeout(action==='draft'?95000:15000)});
        if(!res.ok||!current())throw Error();
        return res.json();
       }
@@ -374,31 +374,63 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
       }
       send('status').then(({approved,used,expiresAt,pilot})=>{
        if(!current())return;
-       if(pilot&&!approved){note.textContent='No active approval.';close.textContent='Done';return}
+       if(pilot&&!approved&&!e.replay){note.textContent='No active approval.';close.textContent='Done';return}
        if(!approved&&!e.replay){note.textContent='Replay unavailable. Try again later.';close.textContent='Done';return}
-       if(used&&!approved){note.textContent='This approval has ended.';close.textContent='Done';return}
+       if(used&&!approved&&!pilot){note.textContent='This approval has ended.';close.textContent='Done';return}
        const input=el('textarea',''),consent=el('label',''),check=el('input','');
+       let draftId;
        note.textContent='';
        if(approved){
+        if(pilot)form.append(el('p','','This purchase is a written companion guide. It does not document what was said on air.'));
         submit.textContent='Revoke approval';
         form.append(el('p','','Approved until '+new Date(expiresAt).toLocaleString()+(pilot?'. One buyer - 0.50 USDC.':'. Purchases are off.')+' Revoking removes the saved analysis.'));
-       }else{
-        input.placeholder='Write the analysis you want to sell';input.rows=5;input.maxLength=6000;
-        input.setAttribute('aria-label','Episode analysis');
-        check.type='checkbox';
-        consent.append(check,' I have the rights to sell this text.');
-        const update=()=>{submit.disabled=!check.checked||input.value.trim().length<80};
-        input.oninput=check.onchange=update;update();
-        form.append(el('p','','One buyer can pay 0.50 USDC on Base. You receive 0.35 USDC and Dinn receives 0.15 USDC. Your replay stays free.'),
-         input,el('small','draft-note','80 to 6,000 characters. Approval lasts 7 days. The buyer can keep a copy. Making this episode link only removes approval. Leave out private details.'),consent);
        }
-       submit.hidden=false;
+       if(!approved||pilot){
+        const file=el('input',''),generate=el('button','',pilot?'Preview highlights':'Find highlights');
+        file.type='file';file.accept='.vtt,.srt';file.setAttribute('aria-label','Timestamped captions');
+        const captured=transcripts.get(owner,e.id);
+        generate.disabled=!captured;
+        file.onchange=()=>{generate.disabled=!captured&&!file.files.length};
+        form.append(el('p','',captured?'Use the mic transcript or choose captions from the replay.':'Choose SRT or VTT captions from this replay.'),file,
+         el('small','','0G selects excerpts from these captions. Check each one against the replay.'),generate);
+        generate.onclick=async()=>{
+         if(!current()||generate.disabled)return;
+         file.disabled=generate.disabled=submit.disabled=true;
+         note.textContent='Finding highlights...';
+         try{
+          const upload=file.files[0];
+          if(upload&&upload.size>128000)throw Error();
+          const captions=upload?await upload.text():captured;
+          const data=await send('draft',{episodeRevision:e.revision,captions});
+          if(!current()||!data.analysis||!data.draftId)throw Error();
+          draftId=data.draftId;
+          input.value=data.analysis;input.readOnly=true;input.rows=8;
+          input.setAttribute('aria-label','Caption highlights');
+          if(pilot){
+           form.replaceChildren(input);submit.hidden=true;close.textContent='Done';
+           note.textContent='Private preview. Your existing purchase stays unchanged.';return;
+          }
+          check.type='checkbox';
+          consent.append(check,' I checked these excerpts against the replay and have permission to sell them.');
+          check.onchange=()=>{submit.disabled=!check.checked};
+          form.replaceChildren(input,consent,el('small','','One buyer pays 0.50 USDC. You keep 0.35 USDC. Approval lasts 7 days. The buyer can keep a copy.'));
+          note.textContent='Review within 10 minutes.';
+          submit.disabled=true;submit.hidden=false;
+         }catch{
+          if(!current())return;
+          file.disabled=generate.disabled=false;submit.disabled=!approved;
+          note.textContent='Could not select enough highlights. Check the captions (128 KB max) or retry in 90 seconds.';
+         }
+        };
+       }
+       submit.hidden=!approved;
        submit.onclick=async()=>{
         if(submit.disabled)return;
         submit.disabled=close.disabled=input.disabled=check.disabled=true;
+        for(const control of form.querySelectorAll('button,input'))control.disabled=true;
         note.textContent='Saving...';
         try{
-         await send(approved?'revoke':'authorize',approved?{}:{episodeRevision:e.revision,analysis:input.value,confirmed:check.checked});
+         await send(approved?'revoke':'authorize',approved?{}:{episodeRevision:e.revision,draftId,analysis:input.value,confirmed:check.checked});
          form.replaceChildren();submit.hidden=true;
          note.textContent=approved?'Approval revoked.':'Analysis approved. Purchases are still off.';
          close.disabled=false;close.textContent='Done';

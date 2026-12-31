@@ -88,7 +88,7 @@ test('MCP grants require explicit account-bound consent, PKCE and a valid callba
     assert.equal(listing.episodes[0].purchasedAnalysis.lookup.query,lookup);
     assert(!JSON.stringify(listing).includes('Approved purchase'));
     assert.equal((await (await manage('status')).json()).lastRead,null);
-    assert.equal((await search(lookup)).purchase.analysis,'Approved purchase');
+    const guide=(await search(lookup)).purchase; assert.equal(guide.analysis,'Approved purchase'); assert.equal(guide.sourceType,'written_companion'); assert.equal(guide.broadcastVerified,false);
     assert.ok((await read(access_token,{order:agent.order})).error);
     assert.equal((await read(access_token)).result.structuredContent.analysis,'Approved purchase');
     assert((await (await manage('status')).json()).lastRead);

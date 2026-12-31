@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {reviewEpisode,reviewService} from '../../src/episode-review.mjs';
 const episode='11111111-aaaa-4444-bbbb-111111111111';
-const env={DINN_AI_SALES_EPISODE:episode,DINN_AI_SALES_ENABLED:'0',DINN_AI_SALES_REVIEW:'1',DINN_AI_SALES_8453_PRICE:'500000',DINN_AI_SALES_REVISION:'1',DINN_AI_SALES_TREASURY:'0x'+'12'.repeat(20),DINN_AI_SALES_PAYER:'0x'+'34'.repeat(20),DINN_AI_SALES_EXPIRES_AT:String(Date.now()+864000000)};
+const env={OG_MODEL:"fixture",OG_API_KEY:"fixture",DINN_AI_SALES_EPISODE:episode,DINN_AI_SALES_ENABLED:'0',DINN_AI_SALES_REVIEW:'1',DINN_AI_SALES_8453_PRICE:'500000',DINN_AI_SALES_REVISION:'1',DINN_AI_SALES_TREASURY:'0x'+'12'.repeat(20),DINN_AI_SALES_PAYER:'0x'+'34'.repeat(20),DINN_AI_SALES_EXPIRES_AT:String(Date.now()+864000000)};
 test('review is off by default and incompatible with sales and recovery',()=>{
  assert.equal(reviewEpisode({}),null);
  for(const key of ['ENABLED','RECOVERY'])assert.equal(reviewEpisode({...env,['DINN_AI_SALES_'+key]:'1'}),null);
 });
 test('one verified replay owner may approve once and revoke even if replay is removed',async t=>{
  const db=new PGlite();let available=false;
- const service=reviewService({env,database:async()=>({query:(sql,params)=>params?db.query(sql,params):db.exec(sql)}),wallet:async()=>'0x'+'56'.repeat(20),watchable:async()=>available});
+ const service=reviewService({env,database:async()=>({query:(sql,params)=>params?db.query(sql,params):db.exec(sql)}),wallet:async()=>'0x'+'56'.repeat(20),watchable:async()=>available,request:async()=>Response.json({choices:[{message:{content:JSON.stringify({indices:[1,0]})}}]})});
  t.after(async()=>{await service.close();await db.close()});
  await db.exec(`CREATE TABLE dinn_live_shows (id int primary key, owner text, archived boolean);
  CREATE TABLE dinn_live_events(id uuid primary key,show_id int,revision int,listed boolean,state text,stream_id text);
@@ -21,6 +21,11 @@ test('one verified replay owner may approve once and revoke even if replay is re
  await assert.rejects(service.review('other',input));
  await assert.rejects(submit());
  available=true;
+ await assert.rejects(submit());
+ const draft=await submit({action:"draft",captions:"[00:00:21] This is a product walkthrough of what Dinn is going to be about.\n[00:00:40] Make AI meaningful to everyday life."});
+ Object.assign(input,draft);
+ await assert.rejects(submit({draftId:"other"}));
+ await assert.rejects(submit({analysis:draft.analysis+" New unrelated words"}));
  for(const patch of [{confirmed:false},{episodeRevision:2},{analysis:'short'},{episode:'unlisted'},{action:'purchase'}])await assert.rejects(submit(patch));
  assert.equal((await Promise.allSettled([submit(),submit()])).filter(r=>r.status==='fulfilled').length,1);
  const status=await submit({action:'status'});

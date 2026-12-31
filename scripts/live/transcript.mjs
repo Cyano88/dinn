@@ -6,7 +6,7 @@ export function liveTranscript({engine:Engine,fallback,button,label,save}){
  if(!Engine?.available||!('processLocally' in Engine.prototype))Engine=fallback;
  if(!Engine)return noop;
  let closed=false,enabled=false,ready=false,track=null,eventId='',reader=null,retry,attempts=0;
- let text='',full=false;
+ let text='',full=false,started;
  const show=message=>{label.textContent=message};
  function stop(){
   clearTimeout(retry);
@@ -28,8 +28,11 @@ export function liveTranscript({engine:Engine,fallback,button,label,save}){
     if(reader!==r||!track?.enabled||track.muted||track.readyState!=='live')return;
     for(let i=e.resultIndex;i<e.results.length;i++){
      if(!e.results[i].isFinal)continue;
-     const line=e.results[i][0].transcript.trim();
-     if(!line)continue;
+     const words=e.results[i][0].transcript.trim().replace(/\s+/g,' ');
+     if(!words)continue;
+     // Approximate end time of each finalized utterance, relative to confirmed live.
+     const stamp=new Date(performance.now()-started).toISOString().slice(11,19);
+     const line='['+stamp+'] '+words;
      attempts=0;
      if(text.length+line.length+1>64000){
       full=true;disable('Transcript full · First 64,000 characters kept');button.hidden=true;return;
@@ -92,6 +95,6 @@ export function liveTranscript({engine:Engine,fallback,button,label,save}){
   button.setAttribute('aria-pressed','true');listen();
  };
  available().catch(offerOffline);
- return {sync,begin(id){if(!closed&&!eventId&&id){eventId=id;listen()}},
+ return {sync,begin(id){if(!closed&&!eventId&&id){eventId=id;started=performance.now();listen()}},
   close(){closed=true;stop();fallback?.close();text='';track=null;button.onclick=null;button.disabled=false;button.hidden=true;button.disabled=false;button.removeAttribute('aria-pressed');show('')}};
 }

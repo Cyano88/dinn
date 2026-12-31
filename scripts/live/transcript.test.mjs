@@ -43,7 +43,7 @@ test('consent, confirmed live, mic-only, silence, stale results, stop and close'
  await button.onclick();readers[2].onerror({error:'network'});
  assert(readers[2].stopped);assert.equal(readers.length,3);
  control.close();readers[2].speak('closed');
- assert.deepEqual(saved,[['episode','one'],['episode','one\ntwo']]);
+ assert.deepEqual(saved,[['episode','[00:00:00] one'],['episode','[00:00:00] one\n[00:00:00] two']]);
 });
 test('transcripts expire, clear on account change and never cross episodes',()=>{
  let owner='creator',now=0;
@@ -94,7 +94,7 @@ test('unavailable native pack offers local download, then requires separate cons
  await button.onclick();assert.equal(reader.track,track);
  const line={resultIndex:0,results:[{isFinal:true,0:{transcript:'English test'}}]};
  reader.onresult(line);c.sync(null);reader.onresult(line);
- assert(reader.stopped);assert.deepEqual(saved,[['ep','English test']]);
+ assert(reader.stopped);assert.deepEqual(saved,[['ep','[00:00:00] English test']]);
  c.close();assert(closed);assert(button.hidden);
 });
 test('closing the preview while the speech pack loads releases the worker',async()=>{
