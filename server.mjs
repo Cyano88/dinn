@@ -119,7 +119,7 @@ const server=createServer(async(req,res)=>{
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('Content-Security-Policy',contentSecurityPolicy(authConfig));
   const path=new URL(req.url,'http://localhost').pathname;
-  if((path==='/live'||path.startsWith('/live/'))&&process.env.DINN_HOSTED_LIVE==='1')return await hostedLive(req,res);
+  if((path==='/live'||path.startsWith('/live/')||path==='/.well-known/oauth-authorization-server'||path==='/.well-known/oauth-protected-resource/live/mcp/account')&&process.env.DINN_HOSTED_LIVE==='1')return await hostedLive(req,res);
   if(path==='/api/live-chat/pass'&&req.method==='POST'&&chatEnabled()&&!isHosted&&process.env.DINN_LIVE_PREVIEW==='1'){
    if(req.socket.remoteAddress!=='127.0.0.1'||req.headers.host!=='127.0.0.1:'+port||req.headers.origin||req.headers['sec-fetch-site'])return json(res,403,{});
    return json(res,200,{person:chatPass.take(req.headers['x-dinn-chat'])});
@@ -192,7 +192,7 @@ const server=createServer(async(req,res)=>{
   if(req.method==='GET' && path==='/api/tools')return json(res,200,{tools:productTools,capabilities:productCapabilities,chainId:4663,canSign:false});
   if(req.method==='GET' && path==='/api/auth/config')return json(res,200,{...authConfig,policyRelease});
   if(req.method==='GET' && path==='/api/status')return json(res,200,{...productStatus(),legalLinks,draftSyncEnabled:draftService.enabled(),aiConfigured:!!(process.env.OG_API_KEY&&process.env.OG_MODEL)});
-  if(req.method==='GET' && ['/.well-known/launchflow.json','/.well-known/dinn.json'].includes(path))return json(res,200,{...agentAccessManifest(),...(process.env.DINN_HOSTED_LIVE==='1'?{liveMcp:'/live/mcp'}:{}),tools:'/api/tools',capabilities:productCapabilities,launchpads:productStatus().launchpads});
+  if(req.method==='GET' && ['/.well-known/launchflow.json','/.well-known/dinn.json'].includes(path))return json(res,200,{...agentAccessManifest(),...(process.env.DINN_HOSTED_LIVE==='1'?{liveMcp:'/live/mcp',accountMcp:'/live/mcp/account'}:{}),tools:'/api/tools',capabilities:productCapabilities,launchpads:productStatus().launchpads});
   if(req.method==='GET' && path==='/api/agent/schema')return json(res,200,agentAccessSchema());
   if(req.method==='GET' && /^\/media\/logos\/[0-9a-f-]+\.png$/.test(path)){try{const bytes=await logoService.publicImage(path.split('/').pop().replace('.png',''));if(!bytes)return json(res,404,{error:'Logo not found.'});res.writeHead(200,{'content-type':'image/png','cache-control':'public, max-age=31536000, immutable','content-length':bytes.length});return res.end(bytes);}catch{return json(res,503,{error:'Logo temporarily unavailable.'});}}
   if(path==='/api/feedback/findings')return json(res,410,{error:'This feed has been retired.'});

@@ -1877,7 +1877,7 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 #agent-access-view{width:100%;max-width:780px;margin-inline:auto;box-sizing:border-box}
 #agent-access-view .ai-connect:not([hidden]){display:grid;gap:8px;margin-top:16px;background:#f1f5f1;padding:16px;border-radius:14px;font-size:15px;grid-template-columns:minmax(0,1fr)}
 .ai-connect p,.ai-connect small{margin:0;font-size:13px;line-height:1.5;color:#455c4e}
-.ai-connect>div{display:flex;align-items:center;gap:8px;margin:4px 0}
+.ai-connect .ai-row{display:flex;align-items:center;gap:8px;margin:4px 0}
 .ai-connect input{flex:1;min-width:0;font-size:13px;padding:0 10px;height:44px;border-radius:10px;border:1px solid #d5ddd6}
 .ai-connect button{flex:none;background:#1c2b22;color:white;border:0;border-radius:10px;min-height:44px;padding:0 14px;font-size:13px}
 #agent-access-view .ai-market-title{font-size:16px;margin:28px 0 12px}
@@ -2015,3 +2015,19 @@ dialog>.grip-bar{display:none}
 .replay-toolbar{display:flex;align-items:center;justify-content:space-between;min-width:0;gap:12px}
 .replay-toolbar .replay-link{flex:1;min-width:0;max-width:340px;padding:8px;font-size:14px}
 .replay-toolbar svg{display:block;width:18px;height:18px}
+
+#ai-accounts:not([hidden]){display:grid;gap:10px;min-width:0}
+.ai-connect .ai-row{justify-content:space-between;min-width:0}
+.ai-connect .ai-row input{width:0}
+.ai-connect details{min-width:0}
+.ai-connect summary{cursor:pointer;color:#445b4d;font-size:13px;padding:8px 0}
+.ai-connect button:disabled{opacity:.65}
+.ai-connect button.ai-secondary{color:#254535;background:transparent}
+.ai-connect .ai-guide{display:grid;gap:8px;padding:10px 0;border-block:1px solid #d6e1d8}
+.ai-connect .ai-guide a{color:#23523b;font-size:14px;text-decoration:underline}
+.ai-connect [role=alert]{color:#963429}
+
+#ai-advanced summary{display:flex;align-items:center;gap:10px;list-style:none}
+#ai-advanced summary::-webkit-details-marker{display:none}
+#ai-advanced summary::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+#ai-advanced[open] summary::after{transform:rotate(45deg)}

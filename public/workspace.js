@@ -270,6 +270,7 @@ window.addEventListener('dinn:open-my-profile',()=>{if(user)view('community','se
 function savePage(name,community=null){
  if(!user)return;
  const url=new URL(location.href);
+ if(name!=='agent-access'&&aiRequest){url.searchParams.delete('aiRequest');aiRequest=null;$('ai-advanced').hidden=false;}
  if(name!=='community'||(typeof community==='object'?community?.selected:community)!==url.searchParams.get('member'))url.searchParams.delete('member');
  url.searchParams.delete('channel');url.searchParams.delete('episode');url.searchParams.delete('community');url.searchParams.delete('live');url.searchParams.delete('reconnect');url.searchParams.delete('studioError');
  if(name!=='assistant'){
@@ -278,7 +279,7 @@ function savePage(name,community=null){
  }
  window.history.replaceState({...window.history.state,dinnPage:{name,community,owner:user}},'',url);
 }
-function view(name,member){reflectDraftReadiness(name==='live');if(name!=='launches'&&launchesView&&!$('launches-view').hidden)launchesView.leaveTokenPage();savePage(name,['community','live'].includes(name)?member:null);showLive(name==='live',name==='live'?member:null);showCommunity(name==='community',member);if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','live','tools','agent-access','community','fee-rewards','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;document.querySelectorAll('[data-view]').forEach(b=>{if(b.dataset.livePage)return;b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='live'?($('live-view').dataset.pageTitle||'Dinn LIVE'):name==='fee-rewards'?'Fee rewards':name==='feedback-feed'?'Feedback feed':name==='tools'?'Dinn tools':name==='agent-access'?'Connect my AI':name==='assistant'?'Ask Dinn':name==='launches'?'Channel tokens':name==='wallet'?'Portfolio':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh(true);if(name==='launches'){launchesView?.activate();}else launchesView?.deactivate();reflectNavigation();}
+function view(name,member){reflectDraftReadiness(name==='live');if(name!=='launches'&&launchesView&&!$('launches-view').hidden)launchesView.leaveTokenPage();savePage(name,['community','live'].includes(name)?member:null);showLive(name==='live',name==='live'?member:null);showCommunity(name==='community',member);if(name!=='wallet')walletUI?.leaveAction();showFeedbackFeed(name==='feedback-feed');if(name==='tools'&&activeToolNetwork){activeToolNetwork=null;renderToolDirectory(toolCapabilities);}for(const n of ['assistant','launches','live','tools','agent-access','community','fee-rewards','feedback-feed','drafts','wallet'])$(n+'-view').hidden=n!==name;if(name==='agent-access')void showConnections();document.querySelectorAll('[data-view]').forEach(b=>{if(b.dataset.livePage)return;b.classList.toggle('active',b.dataset.view===name);if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('view-name').textContent=name==='live'?($('live-view').dataset.pageTitle||'Dinn LIVE'):name==='fee-rewards'?'Fee rewards':name==='feedback-feed'?'Feedback feed':name==='tools'?'Dinn tools':name==='agent-access'?'Connect my AI':name==='assistant'?'Ask Dinn':name==='launches'?'Channel tokens':name==='wallet'?'Portfolio':name[0].toUpperCase()+name.slice(1);if(name==='wallet')void walletUI?.refresh(true);if(name==='launches'){launchesView?.activate();}else launchesView?.deactivate();reflectNavigation();}
 
 function scrollChat(){requestAnimationFrame(()=>$('chat-thread').scrollTop=$('chat-thread').scrollHeight);}
 
@@ -1839,8 +1840,96 @@ function renderToolDirectory(capabilities){
   host.append(section);
  }
 }
+let aiRequest=new URLSearchParams(location.search).get('aiRequest');
+let aiGeneration=0;
+async function showConnections(refresh=false){
+ const root=$('ai-accounts'),generation=++aiGeneration,viewer=user;
+ if(refresh!==true)root.replaceChildren();
+ if(!viewer||$('agent-access-view').hidden||root.hidden)return;
+ const current=()=>generation===aiGeneration&&user===viewer&&!$('agent-access-view').hidden;
+ const node=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n};
+ const button=(text,click,cls='')=>{const b=node('button',text,cls);b.type='button';b.onclick=click;return b};
+ async function request(action,data={}){
+  const {getAccessToken}=await import('/auth/entry.js');
+  const token=await getAccessToken();
+  if(!current()||!token)throw Error();
+  const response=await fetch('/live/oauth/'+action,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const body=await response.json();
+  if(!response.ok||!current())throw Error(body.error);
+  return body;
+ }
+ function fail(error){
+  if(!current())return;
+  const alert=node('p',error.message==='expired'?'This request expired. Start again in your assistant.':'Couldn’t load your connections. Try again.');
+  alert.setAttribute('role','alert');
+  root.replaceChildren(alert,button(error.message==='expired'?'Back to connections':'Try again',error.message==='expired'?()=>location.replace('/?aiSettings=1'):showConnections));
+ }
+ try{
+  if(aiRequest){
+   const {app}=await request('review',{id:aiRequest});
+   const controls=node('div','','ai-row');
+   async function decide(allow){
+    for(const b of controls.children)b.disabled=true;
+    try{
+     const {redirect}=await request('decide',{id:aiRequest,allow});
+     if(new URL(redirect).origin!==(app==='Claude'?'https://claude.ai':'https://chatgpt.com'))throw Error();
+     location.replace(redirect);
+    }catch(e){fail(e)}
+   }
+   controls.append(button('Cancel',()=>decide(false),'ai-secondary'),button('Allow access',()=>decide(true)));
+   root.append(node('strong','Connect '+app+' to Dinn?'),node('p',app+' can see which channels you follow are live, browse public shows and read shared recaps.'),node('p','Read only for 30 days. No wallet access. Disconnect anytime.'),controls);
+   return;
+  }
+  const {apps}=await request('connections');
+  const status=JSON.stringify([...apps].sort());
+  if(refresh===true&&root.dataset.apps===status&&root.children.length)return;
+  root.dataset.apps=status;
+  root.replaceChildren();
+  root.append(node('p','Ask who’s live from the channels you follow, find upcoming shows or catch up on recaps.'));
+  for(const app of ['ChatGPT','Claude']){
+   const row=node('div','','ai-row'),linked=apps.includes(app);
+   const label=node('strong',app);
+   if(linked)label.append(node('small',' · Connected'));
+   const guide=node('div','','ai-guide');
+   const action=button(linked?'Disconnect':'Connect',async()=>{
+    if(linked){
+     action.disabled=true;
+     try{await request('disconnect',{app});await showConnections()}catch(e){fail(e)}
+     return;
+    }
+    const wasOpen=guide.isConnected;
+    root.querySelectorAll('.ai-guide').forEach(g=>g.remove());
+    root.querySelectorAll('[aria-expanded]').forEach(b=>b.setAttribute('aria-expanded','false'));
+    if(wasOpen)return;
+    action.setAttribute('aria-expanded','true');
+    row.after(guide);
+   },linked?'ai-secondary':'');
+   if(!linked){
+    action.setAttribute('aria-expanded','false');
+    const field=node('input'),copyRow=node('div','','ai-row');
+    field.readOnly=true;field.value=new URL('/live/mcp/account',location.origin).href;
+    field.setAttribute('aria-label',app+' connector URL');
+    const copy=button('Copy link',async()=>{
+     try{await navigator.clipboard.writeText(field.value);copy.textContent='Copied'}catch{field.focus();field.select();copy.textContent='Select & copy'}
+     setTimeout(()=>copy.textContent='Copy link',2000);
+    });
+    copyRow.append(field,copy);
+    const link=node('a','Open '+app);
+    link.href=app==='Claude'?'https://claude.ai/settings/connectors':'https://chatgpt.com/';
+    link.target='_blank';link.rel='noopener noreferrer';
+    guide.append(node('p',app==='Claude'?'In Connectors, add a custom connector. Paste this link and choose OAuth with automatic registration.':'Add a custom MCP plugin in ChatGPT, paste this link and choose OAuth. Your workspace must allow custom plugins.'),copyRow,node('p','Approve read-only access in Dinn.'),link);
+   }
+   row.append(label,action);root.append(row);
+  }
+ }catch(e){fail(e)}
+}
+window.addEventListener('focus',()=>{if(!aiRequest&&!$('agent-access-view').hidden&&$('ai-accounts').querySelector('button:not(:disabled)')&&!$('ai-accounts').querySelector('button:disabled'))void showConnections(true)});
+
 function renderAgentAccess(manifest,checking=false){
  const connector=$('live-connector');
+ $('ai-accounts').hidden=manifest?.accountMcp!=='/live/mcp/account';
+ $('ai-advanced').hidden=!!aiRequest;
+ void showConnections();
  connector.hidden=manifest?.liveMcp!=='/live/mcp';
  if(!connector.hidden){
   const input=$('live-mcp-url'),copy=$('copy-live-mcp');
@@ -1977,12 +2066,13 @@ let launchesOwner=user;window.addEventListener('launchflow:auth',event=>{const d
 
 let restoredPageOwner=null;
 window.addEventListener('launchflow:auth',()=>{
- if(!user){if(!$('live-view').guestSignIn)showLive(false);restoredPageOwner=null;return;}
+ if(!user){aiGeneration++;$('ai-accounts').replaceChildren();if(!$('live-view').guestSignIn)showLive(false);restoredPageOwner=null;return;}
  if(restoredPageOwner===user)return;
  const destination=$('live-view').afterGuestLogin;
  delete $('live-view').afterGuestLogin;
  const guestChannel=new URLSearchParams(location.search).get('channel');
  restoredPageOwner=user;showLive(false);
+ if(aiRequest||new URLSearchParams(location.search).has('aiSettings')){linkedMember=null;view('agent-access');return;}
  if(destination){
   linkedMember=null;
   if(destination!=='live'){

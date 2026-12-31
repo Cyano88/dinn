@@ -1,3 +1,4 @@
+import {liveOAuth} from './live-oauth.mjs';
 import {sceneVideos,videoEnabled} from './live-scene-video.mjs';
 import {broadcastRelay} from './live-broadcast.mjs';
 import {liveFunding} from './live-funding.mjs';
@@ -26,6 +27,7 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
  const configured=new URL(env.DINN_PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://dinnlabs.com');
  if(configured.protocol!=='https:'||configured.username||configured.password)throw Error('LIVE requires an HTTPS public URL.');
  const site=configured.origin;
+ const oauth=liveOAuth({site,verifyViewer,now});
  const topics=topicsService(undefined,undefined,Date.now,undefined,scanner);
  const xPairs=suggestX??xSuggestions(env);
  const suggestions=suggestPairs??pairService(topics.markets,{env,now});
@@ -76,6 +78,12 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    return reject(403);
   }
   const path=req.url.split('?')[0];
+  if(path.startsWith('/live/oauth/')||path.startsWith('/.well-known/')||path==='/live/mcp/account'){
+   return oauth(req,res,path,async viewer=>{
+    const {serveDiscovery}=await import('./live-mcp.mjs');
+    return serveDiscovery(req,res,site,rooms,{shows,replays:twitch.replays,viewer});
+   });
+  }
   if(path==='/live/mcp'){
    const {serveDiscovery}=await import('./live-mcp.mjs');
    return serveDiscovery(req,res,site,rooms,{shows,replays:twitch.replays});
