@@ -322,8 +322,26 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await resumed.waitForSelector('#showId');
  assert.equal(await resumed.inputValue('#showId'),'balloon');
  assert.equal(await resumed.inputValue('[name=season]'),'2');
- mode='unlinked';await p.reload();const unlinked=p.frames()[1];
+ mode='unlinked';
+ await resumed.evaluate(()=>sessionStorage.setItem('dinn-studio-draft-v2',JSON.stringify(['Lesson','13','','','','',''])));
+ await p.reload();let unlinked=p.frames()[1];
  await unlinked.waitForSelector('#connect');
+ assert.deepEqual(errors,[]);
+ await unlinked.evaluate(()=>{
+  const control=document.querySelector('#settings [name=category]');
+  const original=control.value;
+  for(const option of control.options){
+   control.value=option.value;
+   control.dispatchEvent(new Event('input',{bubbles:true}));
+   if(!document.querySelector('#cover svg')||!document.querySelector('#pair').textContent.includes(option.textContent))throw Error('Missing preview for '+option.textContent);
+  }
+  control.value=original;control.dispatchEvent(new Event('input',{bubbles:true}));
+ });
+ assert.equal(await unlinked.inputValue('[name=title]'),'Lesson');
+ await unlinked.evaluate(()=>sessionStorage.removeItem('dinn-studio-draft-v2'));
+ await p.reload();const cleanFrame=p.frames()[1];
+ await cleanFrame.waitForSelector('#connect');
+ unlinked=cleanFrame;
  assert.equal(await unlinked.innerText('#connect'),'Connect Twitch');
  assert.equal(await unlinked.isVisible('[name=channel]'),false);
  assert.equal(await unlinked.isVisible('[value=player]'),false);

@@ -17,11 +17,21 @@ const shapes=[
 ];
 palette.push(['#fae3c1','#86471c'],['#cfe8d8','#204831'],['#233648','#dcebf8']);
 shapes.push('<rect x="105" y="49" width="150" height="102" rx="12"/><path fill="var(--bg)" d="M165 74v52l42-26Z"/>','<path d="M110 145V92h34v53zm53 0V60h34v85zm53 0V28h34v117z"/>','<circle cx="180" cy="100" r="54"/><ellipse cx="180" cy="100" rx="118" ry="18" fill="none" stroke="currentColor" stroke-width="6" transform="rotate(-25 180 100)"/>');
+// New categories must never block Studio startup or a Twitch return.
+palette.push(['#cff4e5','#135643'],['#d7eafd','#163e68'],['#ffe6bd','#703912'],['#f5dcef','#7a2459'],['#dce9f9','#203956']);
+shapes.push(
+ '<path d="M161 36h38v46h46v36h-46v46h-38v-46h-46V82h46Z"/>',
+ '<path d="M101 74l35-34v22h115v24H136v22zm158 52-35 34v-22H109v-24h115V92z"/>',
+ '<path d="M150 58V36h60v22h45v99H105V58zm14 0h32V48h-32Z" fill-rule="evenodd"/><path stroke="var(--bg)" stroke-width="7" d="M105 95h150M180 87v25"/>',
+ '<path d="M150 51l87-17v92a24 19 0 1 1-14-17V70l-59 12v58a24 19 0 1 1-14-17Z"/>',
+ '<path d="M94 50q44-8 81 13v99q-37-21-81-13Zm172 0q-44-8-81 13v99q37-21 81-13Z"/>'
+);
 function art(id){
- const [bg,ink]=palette[id];
+ const index=typeof shapes[id]==='string'&&palette[id]?id:3;
+ const [bg,ink]=palette[index];
  const box=el('div','');box.className='art';
  // Only static artwork enters the SVG. User-entered text always goes through textContent.
- box.innerHTML='<svg aria-hidden="true" viewBox="0 0 360 200" fill="'+ink+'" color="'+ink+'"><rect width="360" height="200" fill="'+bg+'"/><g fill="none" stroke="'+ink+'" opacity=".18">'+[99,121,145,172,202].map(r=>'<circle cx="180" cy="100" r="'+r+'"/>').join('')+'</g>'+shapes[id].replaceAll('var(--bg)',bg)+'</svg>';
+ box.innerHTML='<svg aria-hidden="true" viewBox="0 0 360 200" fill="'+ink+'" color="'+ink+'"><rect width="360" height="200" fill="'+bg+'"/><g fill="none" stroke="'+ink+'" opacity=".18">'+[99,121,145,172,202].map(r=>'<circle cx="180" cy="100" r="'+r+'"/>').join('')+'</g>'+shapes[index].replaceAll('var(--bg)',bg)+'</svg>';
  return box;
 }
 let category='All';
