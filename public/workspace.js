@@ -1842,7 +1842,7 @@ function renderToolDirectory(capabilities){
 }
 let aiRequest=new URLSearchParams(location.search).get('aiRequest');
 let purchaseInvite=/^#share-analysis=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1];
-if(purchaseInvite)history.replaceState(history.state,'',location.pathname+location.search);
+if(purchaseInvite)window.history.replaceState(window.history.state,'',location.pathname+location.search);
 let aiGeneration=0;
 async function showConnections(refresh=false){
  const root=$('ai-accounts'),generation=++aiGeneration,viewer=user;
