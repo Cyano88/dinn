@@ -1,3 +1,5 @@
+import {purchaseConnector} from '../../src/purchase-connector.mjs';
+import {episode} from '../../src/episode-checkout.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -9,11 +11,18 @@ import {serveDiscovery} from '../../src/live-mcp.mjs';
 test('MCP grants require explicit account-bound consent, PKCE and a valid callback',async t=>{
  const db=new PGlite();
  let time=Date.now();
- const site='https://dinnlabs.com',oauth=liveOAuth({site,verifyViewer:async x=>['alice','bob'].includes(x)?x:null,now:()=>time,database:()=>db});
+ const agent={active:()=>true,episode,order:'bbbbbbbb-1111-4111-8111-111111111111',amount:'500000',wallet:'payer',accepts:t=>t==='a'.repeat(64)};
+ const sales={async purchase(buyer,input){
+  assert.equal(buyer,'payer');assert.deepEqual(input,{id:agent.order,statusOnly:true});
+  return {state:'delivered',analysis:'Approved purchase'};
+ }};
+ const purchases=purchaseConnector({database:()=>db,pilot:()=>({agent,sales}),now:()=>time});
+ const site='https://dinnlabs.com',oauth=liveOAuth({site,purchases,verifyViewer:async x=>['alice','bob'].includes(x)?x:null,now:()=>time,database:()=>db});
  const path='/live/mcp/account';
  const rooms={directory:()=>['yes','no'].map(showId=>({showId,title:showId,link:'/live/watch/#'+'a'.repeat(36)}))};
  const server=createServer(async(req,res)=>{
-  try{await oauth(req,res,req.url.split('?')[0],viewer=>serveDiscovery(req,res,site,rooms,{viewer,shows:async()=>({followedChannels:async id=>id==='alice'?[{shows:['yes']}]:[]})}))}
+  if(req.url==='/manage')return purchases.manage(req,res);
+  try{await oauth(req,res,req.url.split('?')[0],(viewer,app,access)=>serveDiscovery(req,res,site,rooms,{viewer,readPurchase:app==='ChatGPT'?()=>purchases.read(viewer,access):undefined,shows:async()=>({followedChannels:async id=>id==='alice'?[{shows:['yes']}]:[]})}))}
   catch(e){console.error(e);res.writeHead(500);res.end()}
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -61,6 +70,24 @@ test('MCP grants require explicit account-bound consent, PKCE and a valid callba
    assert.deepEqual(result.result.structuredContent.streams.map(r=>r.title),['yes']);
    assert.deepEqual((await (await post('connections',{},'bob')).json()).apps,[]);
    assert.deepEqual((await (await post('connections',{},'alice')).json()).apps,[app]);
+   const read=async(token,args={})=>(await post('mcp',{jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'read_dinn_purchase',arguments:args}},token)).json();
+   const manage=async(action,token='a'.repeat(64))=>fetch(root+'/manage',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({action})});
+   if(app==='ChatGPT'){
+    assert.equal((await read(access_token)).result.structuredContent.state,'not_linked');
+    assert.equal((await manage('invite','bogus')).status,403);
+    const expired=await (await manage('invite')).json();
+    time+=600001;
+    assert.equal((await post('share-purchase',expired,'alice')).status,400);
+    const invite=await (await manage('invite')).json();
+    assert.equal((await post('share-purchase',invite,'alice')).status,200);
+    assert.equal((await post('share-purchase',invite,'alice')).status,400);
+    assert.ok((await read(access_token,{order:agent.order})).error);
+    assert.equal((await read(access_token)).result.structuredContent.analysis,'Approved purchase');
+    assert((await (await manage('status')).json()).lastRead);
+    assert.equal((await post('unshare-purchase',{},'alice')).status,200);
+    assert.equal((await read(access_token)).result.structuredContent.state,'not_linked');
+    assert.equal((await post('share-purchase',await (await manage('invite')).json(),'alice')).status,200);
+   }else assert.ok((await read(access_token)).error);
    time+=3600001;
    assert.equal((await call(access_token)).status,401);
    const rotate=()=>post('token',{client_id,grant_type:'refresh_token',refresh_token});
@@ -68,6 +95,7 @@ test('MCP grants require explicit account-bound consent, PKCE and a valid callba
    const rotated=await (await rotate()).json();
    assert.equal((await rotate()).status,400);
    assert.equal((await call(rotated.access_token)).status,200);
+   if(app==='ChatGPT')assert.equal((await read(rotated.access_token)).result.structuredContent.analysis,'Approved purchase');
    await post('disconnect',{app},'alice');
    assert.equal((await call(rotated.access_token)).status,401);
    assert.equal((await post('token',{client_id,grant_type:'refresh_token',refresh_token:rotated.refresh_token})).status,400);

@@ -1,3 +1,4 @@
+import {purchaseConnector} from './purchase-connector.mjs';
 import {checkout,scoped} from './episode-checkout.mjs';
 import {reviewService,reviewEpisode} from './episode-review.mjs';
 import {createReadStream as speechStream} from 'node:fs';
@@ -31,7 +32,7 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
  const configured=new URL(env.DINN_PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://dinnlabs.com');
  if(configured.protocol!=='https:'||configured.username||configured.password)throw Error('LIVE requires an HTTPS public URL.');
  const site=configured.origin;
- const oauth=liveOAuth({site,verifyViewer,now});
+
  const topics=topicsService(undefined,undefined,Date.now,undefined,scanner);
  const xPairs=suggestX??xSuggestions(env);
  const suggestions=suggestPairs??pairService(topics.markets,{env,now});
@@ -73,6 +74,9 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
   }
  });
  let pilot;
+ const purchases=single?purchaseConnector({database:async()=>(await import('./community.mjs')).pilotDatabase(),
+  pilot:()=>pilot,watchable:reviewer.watchable,now}):null;
+ const oauth=liveOAuth({site,verifyViewer,now,purchases});
  if(reviewEpisode(reviewEnv))void reviewer.start().then(async()=>{
   if(!single)return;
   const {startBasePilot}=await import('./ai-sale-runtime.mjs');
@@ -100,11 +104,13 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    return reject(403);
   }
   const path=req.url.split('?')[0];
+  if(path==='/live/paid/connect'&&purchases)return purchases.manage(req,res);
   if(path.startsWith('/live/paid/episodes/'))return checkout(req,res,pilot,reviewer.watchable);
   if(path.startsWith('/live/oauth/')||path.startsWith('/.well-known/')||path==='/live/mcp/account'){
-   return oauth(req,res,path,async viewer=>{
+   return oauth(req,res,path,async (viewer,app,access)=>{
     const {serveDiscovery}=await import('./live-mcp.mjs');
-    return serveDiscovery(req,res,site,rooms,{shows,replays:twitch.replays,viewer});
+    return serveDiscovery(req,res,site,rooms,{shows,replays:twitch.replays,viewer,
+     readPurchase:app==='ChatGPT'&&purchases?()=>purchases.read(viewer,access):undefined});
    });
   }
   if(path==='/live/mcp'){

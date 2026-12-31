@@ -32,17 +32,20 @@ function params(p){
  return result;
 }
 
-export function liveOAuth({site,verifyViewer,now=Date.now,database=async()=> (await import('./community.mjs')).pilotDatabase()}){
+export function liveOAuth({site,verifyViewer,purchases,now=Date.now,database=async()=> (await import('./community.mjs')).pilotDatabase()}){
  const resource=site+'/live/mcp/account',base=site+'/live/oauth/';
  const metadata='/.well-known/oauth-protected-resource/live/mcp/account';
  let ready;
  async function query(sql,args){
   const db=await database();
-  ready??=Promise.all(schema.split(";").filter(q=>q.trim()).map(q=>db.query(q))).catch(e=>{ready=null;throw e});
+  ready??=Promise.all(schema.split(";").filter(q=>q.trim()).map(q=>db.query(q))).then(()=>db.query(`ALTER TABLE dinn_ai_grants
+    ADD COLUMN IF NOT EXISTS purchase_order uuid UNIQUE,
+    ADD COLUMN IF NOT EXISTS purchase_read bigint`)).catch(e=>{ready=null;throw e});
   await ready;
   return (await db.query(sql,args)).rows;
  }
  let windowEnd=0,requests=0;
+ if(purchases)purchases.ready=()=>query('SELECT 1',[]);
  return async function handle(req,res,path,next){
   res.setHeader('Cache-Control','no-store');
   const send=(status,value)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value))};
@@ -57,12 +60,12 @@ export function liveOAuth({site,verifyViewer,now=Date.now,database=async()=> (aw
   });
   const bearer=req.headers.authorization?.match(/^Bearer (\S{1,12000})$/i)?.[1];
   if(path==='/live/mcp/account'){
-   const [grant]=bearer?await query('SELECT owner FROM dinn_ai_grants WHERE access=$1 AND until_at>$2 AND expires>$2',[hash(bearer),t]):[];
+   const [grant]=bearer?await query('SELECT owner,app FROM dinn_ai_grants WHERE access=$1 AND until_at>$2 AND expires>$2',[hash(bearer),t]):[];
    if(!grant){
     res.setHeader('WWW-Authenticate','Bearer resource_metadata="'+site+metadata+'", scope="'+scope+'"');
     return fail('invalid_token',401);
    }
-   return next(grant.owner);
+   return next(grant.owner,grant.app,hash(bearer));
   }
   const action=path.slice('/live/oauth/'.length);
   if(req.method!==(action==='authorize'?'GET':'POST'))return fail('invalid_request',405);
@@ -107,7 +110,7 @@ export function liveOAuth({site,verifyViewer,now=Date.now,database=async()=> (aw
     rows=await query(`WITH approved AS (DELETE FROM dinn_ai_requests WHERE client=$4 AND expires>$5 AND code=$6 AND challenge=$7 AND callback=$8 RETURNING owner)
      INSERT INTO dinn_ai_grants(owner,app,client,access,refresh,until_at,expires)
      SELECT owner,$9,$4,$1,$2,$3,$10 FROM approved
-     ON CONFLICT(owner,app) DO UPDATE SET client=excluded.client,access=excluded.access,refresh=excluded.refresh,until_at=excluded.until_at,expires=excluded.expires RETURNING app`,
+     ON CONFLICT(owner,app) DO UPDATE SET purchase_order=NULL,purchase_read=NULL,client=excluded.client,access=excluded.access,refresh=excluded.refresh,until_at=excluded.until_at,expires=excluded.expires RETURNING app`,
      [...values,hash(p.code),hash(p.code_verifier),p.redirect_uri,provider(p.redirect_uri),t+30*86400000]);
    }else if(p.grant_type==='refresh_token'&&p.refresh_token){
     rows=await query(`UPDATE dinn_ai_grants SET access=$1,refresh=$2,until_at=LEAST($3::bigint,expires)
@@ -119,6 +122,16 @@ export function liveOAuth({site,verifyViewer,now=Date.now,database=async()=> (aw
   if(req.headers.origin!==site||!bearer)return fail('unauthorized',401);
   const owner=await verifyViewer(bearer).catch(()=>null);
   if(!owner)return fail('unauthorized',401);
+  if(action==='share-purchase'&&purchases){
+   try{
+    if(!await purchases.link(owner,p.ticket))return fail('expired');
+    return send(200,{linked:true});
+   }catch{return fail('unavailable',409)}
+  }
+  if(action==='unshare-purchase'){
+   await query("UPDATE dinn_ai_grants SET purchase_order=NULL,purchase_read=NULL WHERE owner=$1 AND app='ChatGPT'",[owner]);
+   return send(200,{linked:false});
+  }
   if(action==='disconnect'&&['Claude','ChatGPT'].includes(p.app)){
    await query('DELETE FROM dinn_ai_requests WHERE owner=$1 AND callback LIKE $2',[owner,p.app==='Claude'?'https://claude.ai/%':'https://chatgpt.com/%']);
    await query('DELETE FROM dinn_ai_grants WHERE owner=$1 AND app=$2',[owner,p.app]);
@@ -126,8 +139,8 @@ export function liveOAuth({site,verifyViewer,now=Date.now,database=async()=> (aw
   }
   if(action==='connections'){
    await query('DELETE FROM dinn_ai_grants WHERE owner=$1 AND expires<=$2',[owner,t]);
-   const rows=await query('SELECT app FROM dinn_ai_grants WHERE owner=$1 AND expires>$2',[owner,t]);
-   return send(200,{apps:rows.map(r=>r.app)});
+   const rows=await query('SELECT app,purchase_order FROM dinn_ai_grants WHERE owner=$1 AND expires>$2',[owner,t]);
+   return send(200,{apps:rows.map(r=>r.app),shared:rows.some(r=>r.app==='ChatGPT'&&r.purchase_order)});
   }
   if(typeof p.id!=='string'||p.id.length!==43)return fail();
   if(action==='review'){

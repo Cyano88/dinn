@@ -1841,6 +1841,8 @@ function renderToolDirectory(capabilities){
  }
 }
 let aiRequest=new URLSearchParams(location.search).get('aiRequest');
+let purchaseInvite=/^#share-analysis=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1];
+if(purchaseInvite)history.replaceState(history.state,'',location.pathname+location.search);
 let aiGeneration=0;
 async function showConnections(refresh=false){
  const root=$('ai-accounts'),generation=++aiGeneration,viewer=user;
@@ -1880,13 +1882,29 @@ async function showConnections(refresh=false){
    root.append(node('strong','Connect '+app+' to Dinn?'),node('p',app+' can see which channels you follow are live, browse public shows and read shared recaps.'),node('p','Read only for 30 days. No wallet access. Disconnect anytime.'),controls);
    return;
   }
-  const {apps}=await request('connections');
-  const status=JSON.stringify([...apps].sort());
+  const {apps,shared}=await request('connections');
+  if(!current())return;
+  if(purchaseInvite&&apps.includes('ChatGPT')&&!shared){
+   $('ai-advanced').hidden=true;
+   const controls=node('div','','ai-row');
+   const finish=()=>{root.dataset.apps='';purchaseInvite=null;$('ai-advanced').hidden=false;void showConnections()};
+   controls.append(button('Cancel',finish,'ai-secondary'),button('Share with ChatGPT',async()=>{
+    for(const b of controls.children)b.disabled=true;
+    try{
+     await request('share-purchase',{ticket:purchaseInvite});
+     purchaseInvite=null;
+     root.replaceChildren(node('strong','Shared with ChatGPT'),node('p','Ask ChatGPT to read your Shy Explains purchase using Dinn.'),button('Done',finish));
+    }catch(e){fail(e)}
+   }));
+   root.replaceChildren(node('strong','How AI Agents Can Pay Human Creators'),node('p','Share this Shy Explains analysis with your connected ChatGPT account. ChatGPT can read it until you stop sharing or access expires. No charge or wallet access.'),controls);
+   return;
+  }
+  const status=JSON.stringify([shared,...[...apps].sort()]);
   if(refresh===true&&root.dataset.apps===status&&root.children.length)return;
   root.dataset.apps=status;
   root.replaceChildren();
   const clients=node('div','','ai-clients');
-  root.append(clients,node('p','Find live shows and recaps from the channels you follow.'));
+  root.append(clients,node('p',purchaseInvite&&!apps.includes('ChatGPT')?'Connect ChatGPT to share your Shy Explains purchase.':'Find live shows and recaps from the channels you follow.'));
   for(const app of ['ChatGPT','Claude']){
    const linked=apps.includes(app);
    const guide=node('div','','ai-guide');
@@ -1909,7 +1927,15 @@ async function showConnections(refresh=false){
      disconnect.disabled=true;
      try{await request('disconnect',{app});await showConnections()}catch(e){fail(e)}
     },'ai-secondary');
-    guide.append(node('strong',app+' is connected'),disconnect);
+    guide.append(node('strong',app+' is connected'));
+    if(shared&&app==='ChatGPT'){
+     const stop=button('Stop sharing',async()=>{
+      stop.disabled=true;
+      try{await request('unshare-purchase');await showConnections()}catch(e){fail(e)}
+     },'ai-secondary');
+     guide.append(node('p','Shy Explains analysis shared'),stop);
+    }
+    guide.append(disconnect);
    }else{
     const link=node('a','Set up in '+app);
     const hint=node('p',app==='Claude'?'Dinn copies the address when you open Claude. Paste it into a custom connector and choose OAuth with automatic registration.':'Dinn copies the address. In Plugins, select +, then Add custom MCP server. Name it Dinn, paste into Server URL and choose OAuth.');

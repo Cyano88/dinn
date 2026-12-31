@@ -1,3 +1,4 @@
+import {purchaseTool} from './purchase-connector.mjs';
 import {Server} from '@modelcontextprotocol/sdk/server/index.js';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {CallToolRequestSchema,ListToolsRequestSchema,McpError,ErrorCode} from '@modelcontextprotocol/sdk/types.js';
@@ -77,8 +78,16 @@ export async function serveDiscovery(req,res,site,rooms,source){
  if(!body||typeof body!=='object'||Array.isArray(body))return reject(400);
  const server=new Server({name:'dinn-live',version:'1.0.0'},{capabilities:{tools:{}}});
  const tools=source.viewer?[tool,upcoming,recap,following]:[tool,upcoming,recap];
+ if(source.viewer&&source.readPurchase)tools.push(purchaseTool);
  server.setRequestHandler(ListToolsRequestSchema,()=>({tools}));
  server.setRequestHandler(CallToolRequestSchema,async({params})=>{
+  if(params.name===purchaseTool.name&&source.viewer&&source.readPurchase){
+   if(Object.keys(params.arguments??{}).length)throw new McpError(ErrorCode.InvalidParams,'This tool accepts no arguments');
+   try{
+    const result=await source.readPurchase();
+    return {content:[{type:'text',text:JSON.stringify(result)}],structuredContent:result};
+   }catch{return {isError:true,content:[{type:'text',text:'Dinn could not verify this purchase. No charge was made.'}]}}
+  }
   const args=options(params.arguments);
   if(!tools.some(t=>t.name===params.name))throw new McpError(ErrorCode.InvalidParams,'Unknown tool');
   if(params.name===recap.name&&args.limit>12)throw new McpError(ErrorCode.InvalidParams,'Request up to 12 recaps.');
