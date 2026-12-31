@@ -1941,3 +1941,15 @@ const researchTarget=new URLSearchParams(location.search).get('research');
 if(new URLSearchParams(location.search).get('chain')==='8453'&&/^0x[0-9a-f]{40}$/i.test(researchTarget||'')&&!$('prompt').value){
  $('prompt').value='Research '+researchTarget+' on Base';$('prompt').dispatchEvent(new Event('input'));
 }
+
+// Only offer an explicit review on the operator's deployment link.
+if(new URLSearchParams(location.search).get('review')==='xl-adapter'){
+ window.addEventListener('launchflow:auth',({detail})=>{
+  if(detail?.state!=='connected'||detail.source!=='embedded'||detail.address?.toLowerCase()!=='0x1e6304087f981b8e88daa89e8fc391217373d496')return;
+  import('../ui/xl-review.js').then(({openReview})=>openReview(()=>{
+   const wallet=account,session=epoch,connected=provider;
+   return {wallet,provider:connected,sendTransaction:walletSendTransaction,
+    current:()=>walletSource==='embedded'&&epoch===session&&account===wallet&&provider===connected};
+  }));
+ });
+}
