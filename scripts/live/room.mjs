@@ -716,7 +716,7 @@ if(host){
    const native=media?.active;
    const result=native?await startConfirmedStream(()=>post('start',data),()=>media.active):await post('start',data);
    if(native&&!media.active){await post(result.key+'/end',{});throw Error('Broadcast stopped.')}
-   if(native)media.beginTranscript?.(result.eventId);
+   if(native)media.beginTranscript?.(data.listed?result.eventId:null);
    if(hosted&&!data.eventId&&!data.resumeKey)$('settings').consumeDraft?.();
    open(result);
    if(data.resumeKey){$('settings').recovery=null;$('settings').removeAttribute('data-recovery');$('streamRecovery').hidden=true}

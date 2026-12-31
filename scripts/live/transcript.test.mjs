@@ -69,3 +69,44 @@ test('cloud-only recognition engines are never started',()=>{
  const c=liveTranscript({button,label:{},engine:Cloud,save(){}});
  c.begin('episode');c.sync({});assert(button.hidden);c.close();
 });
+
+test('unavailable native pack offers local download, then requires separate consent and a confirmed broadcast',async()=>{
+ const saved=[],button={hidden:true,setAttribute(){},removeAttribute(){}},label={};
+ let loads=0,reader,closed=false;
+ class Native{static async available(){return 'unavailable'}}
+ Native.prototype.processLocally=false;
+ class Local{
+  static async install(){return ++loads>1}
+  static async available(){return 'available'}
+  static close(){closed=true}
+  start(track){reader=this;this.track=track}
+  abort(){this.stopped=true}
+ }
+ const c=liveTranscript({engine:Native,fallback:Local,button,label,save:(...args)=>saved.push(args)});
+ await Promise.resolve();
+ assert.match(label.textContent,/44 MB/);
+ assert.equal(loads,0);
+ const track={enabled:true,readyState:'live'};
+ c.sync(track);
+ await button.onclick();assert.match(label.textContent,/unavailable/);
+ await button.onclick();assert.equal(button.textContent,'Transcribe mic');
+ c.begin('ep');assert.equal(reader,undefined);
+ await button.onclick();assert.equal(reader.track,track);
+ const line={resultIndex:0,results:[{isFinal:true,0:{transcript:'English test'}}]};
+ reader.onresult(line);c.sync(null);reader.onresult(line);
+ assert(reader.stopped);assert.deepEqual(saved,[['ep','English test']]);
+ c.close();assert(closed);assert(button.hidden);
+});
+test('closing the preview while the speech pack loads releases the worker',async()=>{
+ const button={hidden:true,setAttribute(){},removeAttribute(){}};
+ let complete,closed=false;
+ class Local{
+  static async available(){return 'downloadable'}
+  static install(){return new Promise(resolve=>{complete=resolve})}
+  static close(){closed=true}
+ }
+ const c=liveTranscript({fallback:Local,button,label:{},save(){}});
+ await Promise.resolve();
+ const pending=button.onclick();c.close();complete(true);await pending;
+ assert(closed);assert(button.hidden);assert.equal(button.onclick,null);
+});

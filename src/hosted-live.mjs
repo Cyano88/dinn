@@ -1,3 +1,5 @@
+import {createReadStream as speechStream} from 'node:fs';
+import {pipeline as sendSpeechAsset} from 'node:stream/promises';
 import {liveOAuth} from './live-oauth.mjs';
 import {sceneVideos,videoEnabled} from './live-scene-video.mjs';
 import {broadcastRelay} from './live-broadcast.mjs';
@@ -17,7 +19,7 @@ import {createRooms} from '../scripts/live/rooms.mjs';
 import {twitchApi} from '../scripts/live/twitch.mjs';
 
 
-const assets=new Set(['scene-clock.mjs','transcript.mjs','scenes.mjs','intermission.mjs','broadcast.mjs','share-channel.mjs','artwork.mjs','channel-gifts.mjs','channel.mjs','support.mjs','player.html','player.mjs','pending.mjs','sheet-drag.mjs','schedule.mjs','episode.css','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
+const assets=new Set(['offline-speech.mjs','speech-input.mjs','scene-clock.mjs','transcript.mjs','scenes.mjs','intermission.mjs','broadcast.mjs','share-channel.mjs','artwork.mjs','channel-gifts.mjs','channel.mjs','support.mjs','player.html','player.mjs','pending.mjs','sheet-drag.mjs','schedule.mjs','episode.css','app.mjs','catalog.mjs','live.css','room.mjs','chat-ui.mjs','earnings.mjs']);
 async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
@@ -132,6 +134,19 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    if(!post&&path==='/live/twitch/callback')return redirect('/?live=studio&reconnect=twitch');
    if(dashboard)return reject(403);
    return reject(403);
+  }
+  if(!post&&(file==='vosk-008.js'||file==='english-015.tgz')){
+   const worker=file==='vosk-008.js';
+   res.setHeader('Cache-Control','private, max-age=2592000, immutable');
+   res.setHeader('Content-Type',worker?'application/javascript':'application/gzip');
+   if(worker){
+    // Emscripten generates bindings inside this worker only. Studio retains its strict policy.
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-eval'; connect-src "+site+"/live/english-015.tgz data:; frame-ancestors 'none'");
+    res.setHeader('Content-Encoding','gzip');
+   }
+   const url=new URL('../scripts/live/speech/'+(worker?'worker.gz':'english.tgz'),import.meta.url);
+   try{await sendSpeechAsset(speechStream(url),res)}catch(error){if(!res.destroyed)throw error}
+   return;
   }
   const prefix=guest?'/live/watch':'/live';
   const local=path.slice(prefix.length);

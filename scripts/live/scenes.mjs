@@ -17,6 +17,7 @@ async function deviceIntro(channel,value){
 }
 ﻿import {intermission} from './intermission.mjs';
 
+import {offlineSpeech} from './offline-speech.mjs';
 import {liveTranscript} from './transcript.mjs';
 // Keep the same two recorder tracks for the entire broadcast.
 export function createScenes(form,changed,audioPreferences={micOn:true}){
@@ -26,7 +27,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
  canvas.width=1920;canvas.height=1080;
  const audio=new AudioContext({sampleRate:48000}),out=audio.createMediaStreamDestination();
  const sources={},controls=$('sceneControls');
- const transcript=liveTranscript({engine:window.SpeechRecognition||window.webkitSpeechRecognition,
+ const transcript=liveTranscript({fallback:offlineSpeech(audio),engine:window.SpeechRecognition||window.webkitSpeechRecognition,
   button:$('transcribeMic'),label:$('transcriptStatus'),save:window.frameElement?.saveTranscript});
  function syncTranscript(){
   const track=sources.mic?.stream.getAudioTracks()[0];
