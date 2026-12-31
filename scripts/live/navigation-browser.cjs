@@ -148,6 +148,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     await page.getByRole('button',{name:'Connect '+app}).click();
     assert.equal(await page.locator('#live-connector input:visible,#live-connector .ai-row button:visible').count(),0);
     const setup=page.getByRole('link',{name:'Set up in '+app});
+    assert.equal(await setup.getAttribute('href'),app==='ChatGPT'?'https://chatgpt.com/plugins':'https://claude.ai/settings/connectors');
+    if(app==='ChatGPT')assert.match(await page.locator('.ai-guide').innerText(),/Add custom MCP server.*Server URL/);
     await setup.evaluate(a=>{a.addEventListener('click',e=>e.preventDefault(),{once:true});a.click()});
     await page.waitForFunction(()=>window.copied==='https://dinnlabs.com/live/mcp/account');
     await page.evaluate(()=>window.copied=null);

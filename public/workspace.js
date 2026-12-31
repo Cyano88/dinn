@@ -1912,17 +1912,17 @@ async function showConnections(refresh=false){
     guide.append(node('strong',app+' is connected'),disconnect);
    }else{
     const link=node('a','Set up in '+app);
-    const hint=node('p',app==='Claude'?'Dinn copies the address when you open Claude. Paste it into a custom connector and choose OAuth with automatic registration.':'Dinn copies the address when you open ChatGPT. Paste it into a custom MCP plugin and choose OAuth.');
+    const hint=node('p',app==='Claude'?'Dinn copies the address when you open Claude. Paste it into a custom connector and choose OAuth with automatic registration.':'Dinn copies the address. In Plugins, select +, then Add custom MCP server. Name it Dinn, paste into Server URL and choose OAuth.');
     hint.setAttribute('role','status');
     link.onclick=async()=>{
      try{
       await navigator.clipboard.writeText($('account-mcp-url').value);
-      hint.textContent='Address copied. Finish setup in '+app+' and approve access in Dinn.';
+      hint.textContent=app==='ChatGPT'?'Address copied. In Plugins, select +, then Add custom MCP server. Name it Dinn, paste into Server URL and choose OAuth.':'Address copied. Finish setup in Claude and approve access in Dinn.';
      }catch{
       hint.textContent='Copy the personalized address under Advanced setup to continue.';
      }
     };
-    link.href=app==='Claude'?'https://claude.ai/settings/connectors':'https://chatgpt.com/';
+    link.href=app==='Claude'?'https://claude.ai/settings/connectors':'https://chatgpt.com/plugins';
     link.target='_blank';link.rel='noopener noreferrer';
     guide.append(hint,link);
    }
