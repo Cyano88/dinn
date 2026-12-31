@@ -1844,7 +1844,7 @@ let aiRequest=new URLSearchParams(location.search).get('aiRequest');
 let aiGeneration=0;
 async function showConnections(refresh=false){
  const root=$('ai-accounts'),generation=++aiGeneration,viewer=user;
- if(refresh!==true)root.replaceChildren();
+ if(refresh!==true){root.replaceChildren();$('ai-advanced').open=false;}
  if(!viewer||$('agent-access-view').hidden||root.hidden)return;
  const current=()=>generation===aiGeneration&&user===viewer&&!$('agent-access-view').hidden;
  const node=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n};
@@ -1892,6 +1892,7 @@ async function showConnections(refresh=false){
    const guide=node('div','','ai-guide');
    const action=button('',async()=>{
 
+    $('ai-advanced').open=false;
     const wasOpen=guide.isConnected;
     root.querySelectorAll('.ai-guide').forEach(g=>g.remove());
     root.querySelectorAll('[aria-expanded]').forEach(b=>b.setAttribute('aria-expanded','false'));
@@ -1910,18 +1911,20 @@ async function showConnections(refresh=false){
     },'ai-secondary');
     guide.append(node('strong',app+' is connected'),disconnect);
    }else{
-    const field=node('input'),copyRow=node('div','','ai-row');
-    field.readOnly=true;field.value=new URL('/live/mcp/account',location.origin).href;
-    field.setAttribute('aria-label',app+' connector URL');
-    const copy=button('Copy link',async()=>{
-     try{await navigator.clipboard.writeText(field.value);copy.textContent='Copied'}catch{field.focus();field.select();copy.textContent='Select & copy'}
-     setTimeout(()=>copy.textContent='Copy link',2000);
-    });
-    copyRow.append(field,copy);
-    const link=node('a','Open '+app);
+    const link=node('a','Set up in '+app);
+    const hint=node('p',app==='Claude'?'Dinn copies the address when you open Claude. Paste it into a custom connector and choose OAuth with automatic registration.':'Dinn copies the address when you open ChatGPT. Paste it into a custom MCP plugin and choose OAuth.');
+    hint.setAttribute('role','status');
+    link.onclick=async()=>{
+     try{
+      await navigator.clipboard.writeText($('account-mcp-url').value);
+      hint.textContent='Address copied. Finish setup in '+app+' and approve access in Dinn.';
+     }catch{
+      hint.textContent='Copy the personalized address under Advanced setup to continue.';
+     }
+    };
     link.href=app==='Claude'?'https://claude.ai/settings/connectors':'https://chatgpt.com/';
     link.target='_blank';link.rel='noopener noreferrer';
-    guide.append(node('p',app==='Claude'?'In Connectors, add a custom connector. Paste this link and choose OAuth with automatic registration.':'Add a custom MCP plugin in ChatGPT, paste this link and choose OAuth. Your workspace must allow custom plugins.'),copyRow,node('p','Approve read-only access in Dinn.'),link);
+    guide.append(hint,link);
    }
    clients.append(action);
   }
@@ -1936,8 +1939,9 @@ function renderAgentAccess(manifest,checking=false){
  void showConnections();
  connector.hidden=manifest?.liveMcp!=='/live/mcp';
  if(!connector.hidden){
-  const input=$('live-mcp-url'),copy=$('copy-live-mcp');
-  input.value=new URL('/live/mcp',location.origin).href;
+  $('ai-manual').hidden=$('ai-accounts').hidden;
+  for(const [input,copy,path] of [[$('live-mcp-url'),$('copy-live-mcp'),'/live/mcp'],[$('account-mcp-url'),$('copy-account-mcp'),'/live/mcp/account']]){
+  input.value=new URL(path,location.origin).href;
   let timer;
   copy.onclick=async()=>{
    clearTimeout(timer);
@@ -1945,6 +1949,7 @@ function renderAgentAccess(manifest,checking=false){
    catch{input.focus();input.select();copy.textContent='Select & copy'}
    timer=setTimeout(()=>copy.textContent='Copy link',2000);
   };
+  }
  }
  const cards=$('agent-marketplace');
  const baseEntry=manifest?.marketplaces?.base,baseLive=baseEntry?.status==='available'&&baseEntry.endpoint==='/api/paid/research'&&Number(baseEntry.pricePerCallUsdc)>0;

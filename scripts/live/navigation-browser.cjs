@@ -144,13 +144,20 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
 
    await page.locator('#ai-accounts button').first().waitFor();
    assert.deepEqual(await page.locator('#ai-accounts .ai-client path').evaluateAll(paths=>paths.map(p=>getComputedStyle(p).fill)),['rgb(16, 18, 16)','rgb(217, 119, 87)']);
-   await page.locator('#ai-accounts button').first().click();
-   await page.locator('#ai-accounts input').waitFor();
-   assert.equal(await page.locator('#ai-accounts input').inputValue(),'https://dinnlabs.com/live/mcp/account');
+   for(const app of ['ChatGPT','Claude']){
+    await page.getByRole('button',{name:'Connect '+app}).click();
+    assert.equal(await page.locator('#live-connector input:visible,#live-connector .ai-row button:visible').count(),0);
+    const setup=page.getByRole('link',{name:'Set up in '+app});
+    await setup.evaluate(a=>{a.addEventListener('click',e=>e.preventDefault(),{once:true});a.click()});
+    await page.waitForFunction(()=>window.copied==='https://dinnlabs.com/live/mcp/account');
+    await page.evaluate(()=>window.copied=null);
+   }
    await page.locator('#ai-advanced summary').click();
+   await page.click('#copy-account-mcp');
+   assert.equal(await page.evaluate(()=>window.copied),'https://dinnlabs.com/live/mcp/account');
    await page.click('#copy-live-mcp');
    assert.equal(await page.evaluate(()=>window.copied),'https://dinnlabs.com/live/mcp');
-   await page.getByRole('button',{name:'Copy link',exact:true}).waitFor();
+   await page.locator('#copy-live-mcp').getByText('Copy link').or(page.locator('#copy-live-mcp',{hasText:'Copy link'})).first().waitFor();
    await page.locator('#ai-advanced summary').click();
    connected=true;
    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
