@@ -26,6 +26,14 @@ export async function liveOperatorId(token){
  const owner=await verifySession(token);
  return typeof owner==='string'&&createHash('sha256').update(owner).digest('hex')===adminFingerprint?owner:null;
 }
+// Studio pilot only. Admin, waitlist, launch and funding permissions stay separate.
+const studioPilot='30dc90fa84ef66e9e24ed674fc5f52605470698a2414dfff9f82be54571b5dd6';
+export async function studioCreatorId(token,authenticate=verifySession){
+ const owner=await authenticate(token);
+ if(typeof owner!=='string')return null;
+ const fingerprint=createHash('sha256').update(owner).digest('hex');
+ return fingerprint===adminFingerprint||fingerprint===studioPilot?owner:null;
+}
 export async function isLiveOperator(token){return Boolean(await liveOperatorId(token))}
 export async function waitlistRoute(req,res,path,{body,json,allowedOrigins,verify=verifySession}) {
   if (path === '/waitlist/admin') {

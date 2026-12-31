@@ -2,6 +2,7 @@ import {Pool} from 'pg';
 import {studioNews} from './equity-context.mjs';
 import {programStories,validStory,netflixCharts} from './live-coverage.mjs';
 import {pairs} from './live-topics.mjs';
+import {shows} from '../scripts/live/catalog.mjs';
 
 const prompts=[
  'What changed, and who will notice first?',
@@ -84,7 +85,7 @@ export function scanner({db,read=studioNews,chart=netflixCharts,rank=rankBatch,n
   if(!(previous.rankDue>t)){
    next.reviewed=(previous.reviewed||[]).filter(p=>p.until>t);
    const seen=new Set(next.reviewed.map(p=>p.url)),items=[];
-   const categories=['Dating and reality','Gaming','Tech','AI','Sports','Automotive','Entertainment','Crypto','Space'];
+   const categories=shows.map(s=>s.category);
    groups.forEach((group,i)=>{
     const articles=group.flatMap(s=>next.rows[s].recentArticles);
     for(const a of programStories(articles,i,{strict:true,now:t}).slice(0,3)){

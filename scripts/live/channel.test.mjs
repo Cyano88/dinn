@@ -121,3 +121,18 @@ test('pair recommendations share checks, skip missing markets and reject disable
  assert.deepEqual(a,b);assert.deepEqual(a.map(x=>x.symbol),['B','C']);assert.equal(reads,3);
  now=130000;paused=true;await assert.rejects(suggest(0));
 });
+
+test('new categories keep previous show IDs and filter research by topic',async()=>{
+ const {programStories}=await import('../../src/live-coverage.mjs');
+ assert.deepEqual(shows.slice(9).map(s=>s.category),['Health','Forex','Business','Music','Education']);
+ assert.equal(shows[6].category,'Entertainment');
+ assert.equal(shows[0].category,'Dating & reality');
+ for(const show of shows)assert.ok(pairs[show.id].includes(show.stock));
+ const headlines=['New vaccine trial results','Dollar falls as central banks cut interest rates','Quarterly earnings surprise','New albums arrive on Apple Music','New courses for students'];
+ const stories=headlines.map((title,i)=>({title,url:'https://example.org/'+i,source:'Desk',symbol:shows[9+i].stock,publishedAt:new Date().toISOString()}));
+ for(let i=0;i<headlines.length;i++)assert.deepEqual(programStories(stories,9+i,{strict:true}).map(a=>a.title),[headlines[i]]);
+});
+test('unknown Studio users and lookalike handles cannot gain pilot access',async()=>{
+ const {studioCreatorId}=await import('../../src/waitlist.mjs');
+ for(const who of ['UseVeilDesk','@UseVeilDesk','did:privy:other',null])assert.equal(await studioCreatorId('token',async()=>who),null);
+});

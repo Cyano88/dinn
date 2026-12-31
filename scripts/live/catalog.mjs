@@ -19,7 +19,12 @@ export const shows = [
   ['Automotive','Road Test','TSLAc','Follow an electric road trip. Choose the next driving test.','City traffic','Highway range'],
   ['Entertainment','After Credits','NFLXc','What makes a series worth a second season?','The cast','The ending'],
   ['Crypto','Market Notes','MSTRc','Which source should we unpack first?','Company filings','Market data'],
-  ['Space','Launch Window','SPCXc','What should we cover first?','The mission','The hardware']
+  ['Space','Launch Window','SPCXc','What should we cover first?','The mission','The hardware'],
+  ['Health','Health Brief','LLYc','Which health topic should we explore?','New research','Digital care'],
+  ['Forex','The London Open','CRCLc','Which currency pair should we chart first?','EUR/USD','GBP/USD'],
+  ['Business','Founder Desk','AMZNc','What should we unpack in this earnings report?','Revenue growth','Operating costs'],
+  ['Music','On Repeat','AAPLc','Which release should we talk about next?','New singles','Debut albums'],
+  ['Education','Study Hall','GOOGLc','How should we work through this topic?','Live lesson','Open questions']
 ].map(([category,title,stock,description,a,b],id)=>({id,category,title,stock,description,choices:[a,b]}));
 
 export function selectShows(category,query) {

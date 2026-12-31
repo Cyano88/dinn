@@ -187,7 +187,13 @@ export function mountChannel(root,prepare){
   0:{NFLXc:'Dating series and reality shows'},
   1:{NVDAc:'GeForce graphics and PC gaming',MSFTc:'Xbox and Game Pass'},
   2:{GOOGLc:'Android and Pixel devices',MSFTc:'Windows and Surface devices'},
-  4:{AMZNc:'Live sports on Prime Video',NFLXc:'Live events and sports documentaries'}
+  4:{AMZNc:'Live sports on Prime Video',NFLXc:'Live events and sports documentaries'},
+  6:{AAPLc:'Apple TV shows and films'},
+  9:{HIMSc:'Online health care',LLYc:'Pharmaceutical research',MRNAc:'Vaccine research'},
+  10:{CRCLc:'Cross-border payments with USDC'},
+  11:{AMZNc:'Online retail and logistics',MSFTc:'Enterprise software',AAPLc:'Consumer products and services',TSLAc:'Manufacturing and sales'},
+  12:{AAPLc:'Apple Music',GOOGLc:'YouTube Music',AMZNc:'Amazon Music'},
+  13:{GOOGLc:'Google Classroom',MSFTc:'Microsoft Education',AAPLc:'Learning with iPad'}
  };
  function pairName(p){return descriptions[p.symbol]?.[0]||p.name||p.symbol}
  function renderOptions(){

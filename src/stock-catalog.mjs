@@ -2,7 +2,8 @@
 export const pairs=[
  ['NFLXc','METAc'],['NVDAc','TTWOc','MSFTc','AMDc','GMEc'],['AAPLc','GOOGLc','MSFTc'],
  ['NVDAc','GOOGLc','MSFTc','AMDc','AMZNc','METAc','AVGOc','MRVLc','MUc','ORCLc','INTCc','PLTRc'],['AMZNc','NFLXc'],['TSLAc'],
- ['NFLXc','AMZNc','DISc','AAPLc'],['MSTRc','CRCLc'],['SPCXc']
+ ['NFLXc','AMZNc','DISc','AAPLc'],['MSTRc','CRCLc'],['SPCXc'],['HIMSc','LLYc','MRNAc'],
+ ['CRCLc'],['AMZNc','MSFTc','AAPLc','TSLAc'],['AAPLc','GOOGLc','AMZNc'],['GOOGLc','MSFTc','AAPLc']
 ];
 const bundled=new Set(pairs.flat());
 export function localStockIcon(symbol){

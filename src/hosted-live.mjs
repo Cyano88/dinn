@@ -8,7 +8,7 @@ import {pairs,topicsService} from './live-topics.mjs';
 import {calendarRoute} from './live-pages.mjs';
 import {readFile} from 'node:fs/promises';
 import {randomBytes} from 'node:crypto';
-import {liveOperatorId,verifySession} from './waitlist.mjs';
+import {studioCreatorId,verifySession} from './waitlist.mjs';
 import {liveMembers} from './live-members.mjs';
 import {chatPass} from './live-chat.mjs';
 import {createRooms} from '../scripts/live/rooms.mjs';
@@ -20,7 +20,7 @@ async function publicProfile(owner){
  const {liveProfileId}=await import('./community.mjs');
  return liveProfileId(owner);
 }
-export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,verify=liveOperatorId,verifyViewer=verifySession,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
+export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,verify=studioCreatorId,verifyViewer=verifySession,profileFor=publicProfile,store,canGift=async owner=>(await import('./community.mjs')).canGiftStack(owner),env=process.env,request=fetch,now=Date.now}={}){
  funding??=liveFunding({env,now,verifyCreator:async owner=>(await import('./community.mjs')).channelOwnerWallet(owner)});
  const configured=new URL(env.DINN_PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://dinnlabs.com');
  if(configured.protocol!=='https:'||configured.username||configured.password)throw Error('LIVE requires an HTTPS public URL.');
@@ -129,7 +129,7 @@ export function liveRouter({funding,gifting=channelGifts(),scanner,suggestPairs,
   if(!guest&&local==='/studio/pairs'){
    if(post)return reject(405);
    const raw=new URL(req.url,site).searchParams.get('category');
-   if(!raw||!/^\d$/.test(raw)||!pairs[Number(raw)])return reject(400);
+   if(!raw||!/^(?:0|[1-9]\d?)$/.test(raw)||!pairs[Number(raw)])return reject(400);
    try{
     const options=await suggestions(Number(raw));
     res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});

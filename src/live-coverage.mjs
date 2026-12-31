@@ -28,7 +28,12 @@ const categoryTerms=[
  /\b(ev|car|cars|vehicle|robotaxi|autopilot|driving|model [ysx3])\b/i,
  /\b(prime video|hulu|thrillers?|series|premiere|murder|top 10|horror|season|finale|film|movies?|trailer|drama|shows?|streaming)\b/i,
  /\b(bitcoin|crypto|btc|ethereum|usdc|stablecoins?|blockchain)\b/i,
- /\b(rocket|space|spacex|orbit|starship|starlink|satellites?)\b/i
+ /\b(rocket|space|spacex|orbit|starship|starlink|satellites?)\b/i,
+ /\b(health|clinical trials?|medicine|treatment|vaccines?|drugs?|telehealth|FDA)\b/i,
+ /\b(forex|fx|foreign exchange|exchange rates?|currency|currencies|dollar|euro|yen|sterling|naira|central banks?|interest rates?|monetary policy|cross.border payments?|EURUSD|GBPUSD|USDJPY)\b/i,
+ /\b(earnings|revenue|sales|mergers?|acquisitions?|profits?|startups?|business|founders?|entrepreneurs?|IPO)\b/i,
+ /\b(music|albums?|songs?|concerts?|artists?|grammys?|musicians?|playlists?|festivals?)\b/i,
+ /\b(education|learning|schools?|universities|students?|classrooms?|teachers?|courses?|scholarships?|tutoring)\b/i
 ];
 export function validStory(a){
  const title=a.title?.trim()||'';

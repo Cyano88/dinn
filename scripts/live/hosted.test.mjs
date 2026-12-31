@@ -250,7 +250,8 @@ test('studio suggests only verified options and protects saved pairs after token
   const api='/live/studio/channel',url='/live/studio/pairs?category=3';
   assert.equal((await call(url)).status,403);
   const {cookie}=await call('/live/access',{token:'operator',body:{}});
-  assert.equal((await call('/live/studio/pairs?category=9',{cookie})).status,400);
+  for(const id of ['9','10','11','12','13'])assert.equal((await call('/live/studio/pairs?category='+id,{cookie})).status,200);
+  for(const id of ['14','010','-1','1.1'])assert.equal((await call('/live/studio/pairs?category='+id,{cookie})).status,400);
   assert.equal(JSON.parse((await call(url,{cookie})).body).options[0].address,address);
   const body={name:'GPU Lab',category:3,description:'AI chips',pairAddress:address};
   const save=extra=>call(api,{cookie,body:{...body,...extra}});
