@@ -343,7 +343,7 @@ export function mountChannel(root,prepare){
   feed.hidden=!channel;
   if(channel)topics.textContent='Trending in '+shows[channel.category].category;
   cancel.hidden=!channel;cancel.textContent='Cancel';
-  if(channel&&!settings.elements.showId.value&&!settings.elements.title.value)settings.elements.category.value=String(channel.category);
+  if(channel)settings.dispatchEvent(new CustomEvent('channel-default',{detail:channel.category}));
   submit.textContent=channel?'Save changes':'Create channel';
   networkRow.querySelector('.networkHint').hidden=!!channel?.token||!!channel?.launch_pending;
   extras.open=!!channel;

@@ -12,7 +12,7 @@ function signIn(hash,pending){
  const location=new URL('https://dinnlabs.com/?live=watch'+hash);
  const browser={state:{retained:true},replaceState(state,_,url){saved={state,url:String(url)}}};
  const liveView={};
- const context={$:id=>id==='live-view'?liveView:null,URL,URLSearchParams,location,history:[],user:'viewer',linkedMember:null,
+ const context={$:id=>id==='live-view'?liveView:null,URL,URLSearchParams,location,history:[],user:'viewer',aiRequest:null,linkedMember:null,
   window:{history:browser,addEventListener(_,fn){callback=fn}},
   sessionStorage:{getItem(){return JSON.stringify(pending)}},showLive(){},
   view(name,target){context.savePage(name,target)}

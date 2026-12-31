@@ -2041,3 +2041,7 @@ dialog>.grip-bar{display:none}
 }
 
 #ai-accounts .ai-client svg path:not([fill]){fill:#101210}
+@media(max-width:600px){
+ #live-view.replay-open .live-replay{grid-template-columns:minmax(0,1fr)}
+ #live-view.replay-open .replay-video{width:100vw;max-width:none;margin-inline:calc(50% - 50vw);border-radius:0}
+}

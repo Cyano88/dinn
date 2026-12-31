@@ -1343,3 +1343,8 @@ dialog>.grip-bar{display:none}
 
 #studio>#roomInfo.stream-end{grid-column:1/-1;order:-1;width:100%;box-sizing:border-box;scroll-margin-top:12px}
 #studio>#roomInfo:empty{display:none}
+#studio[data-finished] > :not(#roomInfo){display:none!important}
+#studio[data-finished] > #roomInfo.stream-end{min-height:60dvh;justify-content:center}
+#portraitCamera:not([hidden]){display:flex;flex:1 0 100%;align-items:center;justify-content:space-between;gap:10px;font-size:13px;line-height:1.4;color:#405548}
+#portraitCamera button{flex:none}
+#portraitCamera button[aria-pressed=true]{background:#1c2b22;color:white}

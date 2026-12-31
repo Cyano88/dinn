@@ -126,16 +126,30 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
   if(v){v.pause();URL.revokeObjectURL(v.src);v.removeAttribute('src');v.load()}
  }
  const clear=s=>s?.getTracks().forEach(t=>t.stop());
+ let cropPortrait=false;
+ const framing=$('portraitCamera'),fill=$('fillLandscape');
+ function syncFraming(){
+  const video=sources.camera?.video;
+  const portrait=video?.videoWidth>0&&video.videoHeight>video.videoWidth;
+  if(!portrait)cropPortrait=false;
+  framing.hidden=closed||layout!=='camera'||!!hold||!portrait;
+  fill.setAttribute('aria-pressed',String(cropPortrait));
+  fill.textContent=cropPortrait?'Show full view':'Crop to fill';
+  framing.firstElementChild.textContent=cropPortrait?'Landscape crop':'Turn your phone sideways for landscape.';
+ }
+ fill.onclick=()=>{cropPortrait=!cropPortrait;syncFraming();paint()};
  function release(key){
   const source=sources[key];
   if(!source)return;
   delete sources[key];
+  if(key==='camera'){source.video.onresize=null;syncFraming()}
   if(key==="mic"){level=0;source.meter?.disconnect();displayLevel(0)}
   source.node?.disconnect();source.gain?.disconnect();
   clear(source.stream);
   if(source.video)source.video.srcObject=null;
  }
  function sync(){
+  syncFraming();
   for(const [key,s] of Object.entries(sources)){
    const audible=!hold&&(key==='mic'?audioPreferences.micOn:tabOn);
    if(s.gain)s.gain.gain.value=audible ? (tabOn ? (key==='mic' ? .52 : .28) : .70) : 0;
@@ -242,6 +256,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
      }else ended(key,s);
     };
     release(key);sources[key]=s;delete pending[key];
+    if(key==='camera')s.video.onresize=syncFraming;
    }
    if(kind==='camera'){release('screen');tabOn=false}
    if(kind==='screen')release('camera');
@@ -251,7 +266,8 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
  }
  function fit(video,x,y,w,h){
   if(!video?.videoWidth||video.readyState<2)return;
-  const ratio=Math.min(w/video.videoWidth,h/video.videoHeight);
+  const fillFrame=cropPortrait&&layout==='camera'&&video.videoHeight>video.videoWidth;
+  const ratio=(fillFrame?Math.max:Math.min)(w/video.videoWidth,h/video.videoHeight);
   const a=video.videoWidth*ratio,b=video.videoHeight*ratio;
   ctx.drawImage(video,x+(w-a)/2,y+(h-b)/2,a,b);
  }

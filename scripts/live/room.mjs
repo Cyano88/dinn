@@ -67,15 +67,16 @@ function finishScreen(){
  status.classList.add('stream-end');
  status.replaceChildren(title,caption,link);
  if(host){
+  if(hosted)$('studio').dataset.finished='true';
   $('studio').prepend(status);
   status.scrollIntoView({block:'start',behavior:'instant'});
  }
  const studio=host&&window.frameElement;
  if(studio?.canDraftRecap?.(hostEpisode)){
   const episode=hostEpisode;
-  caption.textContent='Drafting sends your transcript to 0G. Only you see the draft.';
+  caption.textContent='Your stream has ended. Create a private recap with 0G using your transcript.';
   const draft=document.createElement('button');
-  draft.type='button';draft.className='recap-start';draft.textContent='Draft recap';
+  draft.type='button';draft.className='recap-start';draft.textContent='Create recap';
   draft.onclick=()=>{
    if(!studio.startRecap(episode)){
     draft.remove();link.classList.remove('end-secondary');
@@ -527,7 +528,7 @@ function subscribe(id,retries=0){
  support?.reset();
  stock='';viewers=[];picked.clear();lastExample=null;
  key=id;source?.close();
- if(host)$('pollRoom').before($('roomInfo'));
+ if(host){delete $('studio').dataset.finished;$('pollRoom').before($('roomInfo'))}
  finished=false;$('roomInfo').classList.remove('stream-end');
  if(!host){
   $('expandWatch').hidden=!hosted||(!window.frameElement?.openChatSignIn&&window.parent!==window)||!document.fullscreenEnabled;
@@ -716,6 +717,7 @@ if(host){
    const result=native?await startConfirmedStream(()=>post('start',data),()=>media.active):await post('start',data);
    if(native&&!media.active){await post(result.key+'/end',{});throw Error('Broadcast stopped.')}
    if(native)media.beginTranscript?.(result.eventId);
+   if(hosted&&!data.eventId&&!data.resumeKey)$('settings').consumeDraft?.();
    open(result);
    if(data.resumeKey){$('settings').recovery=null;$('settings').removeAttribute('data-recovery');$('streamRecovery').hidden=true}
    $('settings').artwork?.clear();
