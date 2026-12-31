@@ -70,7 +70,7 @@ def studio_rows(model, audio):
             spans.append([left, right])
     for left, right in spans:
         parts, _ = model.transcribe(audio[left:right], language="en", word_timestamps=True,
-                                    hotwords="Dinn Labs, AI, Web2, Web3, cryptocurrency",
+                                    no_repeat_ngram_size=5,
                                     temperature=0, condition_on_previous_text=False)
         for part in parts:
             if part.text.strip() and part.end > part.start:

@@ -344,7 +344,11 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     const edit=el('button','episode-recap',e.aiRecap?'Edit recap':'Publish recap');
     items.append(action,edit);
     if(processing?.done){
-     edit.disabled=true;edit.textContent='Finishing captions...';
+     edit.disabled=true;
+     const dots=document.createElement('i');
+     dots.className='caption-progress';dots.setAttribute('aria-hidden','true');
+     dots.append(document.createElement('i'),document.createElement('i'),document.createElement('i'));
+     edit.replaceChildren('Finishing captions',dots);
      processing.done.then(result=>{
       if(run!==version||getOwner()!==owner)return;
       edit.disabled=false;

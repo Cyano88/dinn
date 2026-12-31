@@ -90,7 +90,11 @@ function finishScreen(){
   link.before(draft);
  }
  if(processing){
-  caption.textContent='Finishing captions. Keep this tab open.';
+  caption.setAttribute('role','status');
+  const dots=document.createElement('i');
+  dots.className='caption-progress';dots.setAttribute('aria-hidden','true');
+  dots.append(document.createElement('i'),document.createElement('i'),document.createElement('i'));
+  caption.replaceChildren('Finishing captions',dots,' Keep this tab open.');
   processing.then(result=>{
    if(!caption.isConnected)return;
    if(!result?.available||!studio.canDraftRecap(hostEpisode)){

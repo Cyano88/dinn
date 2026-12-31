@@ -6,6 +6,20 @@ import {join,isAbsolute} from 'node:path';
 
 const script=fileURLToPath(new URL('../scripts/live/replay-captions.py',import.meta.url));
 const limit=32000*90;
+// Withhold decoder loops while retaining timestamps and neighboring speech.
+export function captionRow(row){
+ if(row.gap)return row;
+ const words=row.text.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+ for(let size=1;size<=4;size++){
+  let repeated=0;
+  for(let i=size;i<words.length;i++){
+   repeated=words[i]===words[i-size]?repeated+1:0;
+   if(repeated+size>=Math.max(8,4*size))return {start:row.start,gap:true};
+  }
+ }
+ return row;
+}
+
 export function recognizeMic(pcm,env,signal){
  return new Promise((resolve,reject)=>{
   const child=spawn(env.DINN_CAPTION_PYTHON,['-I',script,'--studio',env.DINN_CAPTION_MODEL],{
@@ -84,7 +98,7 @@ export function captionService({env,shows,now=Date.now,recognize=recognizeMic}){
    cooldown.set(owner,now()+Math.max(3000,size/64));
    const rows=await recognize(pcm,env,controller.signal);
    if(!await allowed())return send(403);
-   return send(200,{rows});
+   return send(200,{rows:rows.map(captionRow)});
   }catch{return send(503)}
   finally{pcm?.fill(0);if(locked)busy=false}
  };

@@ -5,7 +5,7 @@ import {EventEmitter} from 'node:events';
 import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {captionService} from '../../src/live-captions.mjs';
+import {captionService,captionRow} from '../../src/live-captions.mjs';
 import {tabTranscripts} from '../../public/tab-transcripts.js';
 
 const id='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
@@ -79,4 +79,12 @@ test('a renewed session only retries an interrupted same-account segment once',a
  const job=tab.start('host',id,async()=>++calls===1?new Response('',{status:403}):response('recovered'),async()=>++renewals);
  job.push(0,frame());assert((await job.end()).available);assert.equal(calls,2);assert.equal(renewals,1);
  tab.clear();
+});
+
+test('decoder loops become review gaps without rewriting normal speech',()=>{
+ for(const text of ['Web2, '.repeat(80),'Thank you! '.repeat(7)]){
+  assert.deepEqual(captionRow({start:4,text}),{start:4,gap:true});
+ }
+ for(const row of [{start:0,gap:true},{start:4,text:'No, no, no. Use a blue notebook.'}])
+  assert.deepEqual(captionRow(row),row);
 });
