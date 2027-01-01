@@ -1,3 +1,4 @@
+import {verifyPaymentSchema} from './hosted-preflight.mjs';
 import assert from 'node:assert/strict';
 import {getAddress} from 'viem';
 import {checkWalletPolicy} from './wallet-identity.mjs';
@@ -25,10 +26,7 @@ export function coinbaseTask({client,budgets,order,now=Date.now}){
    assert(q.url===url&&q.maxAtomic===amount&&q.asset===saleAsset(8453));
    assert(q.headers?.Authorization==='Bearer '+token);
    const {tools}=await client.listTools();
-   const schema=tools.find(t=>t.name==='initiate_x402_request')?.inputSchema;
-   const fields=['url','method','maxPayment','scheme','expectedPayTo','expectedNetwork','expectedAsset','agentWalletId'];
-   assert(fields.every(k=>Object.hasOwn(schema?.properties??{},k)));
-   assert((schema.required??[]).every(k=>fields.includes(k)));
+   verifyPaymentSchema(tools);
    const initial=await check();
    const deadline=Math.min(expiresAt,now()+15000);
    const wallet=budgets.bind(id,{

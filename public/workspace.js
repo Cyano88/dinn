@@ -1886,6 +1886,25 @@ async function showConnections(refresh=false){
   }
   const {apps,shared,budget,daily,grantExpiry}=await request('connections');
   if(!current())return;
+  if(new URLSearchParams(location.search).get('walletCheck')==='1'){
+   const box=node('div','','dot-daily'),actions=node('div','','ai-row');
+   const check=button('Review in Coinbase',async()=>{
+    check.disabled=true;
+    try{
+     const {getAccessToken}=await import('/auth/entry.js');
+     const token=await getAccessToken();
+     if(!current()||!token)throw Error();
+     const response=await fetch('/live/wallet/start',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token}});
+     if(!response.ok)throw Error();
+     const target=new URL((await response.json()).url);
+     if(!current()||target.origin!=='https://wallet-mcp.coinbase.com'||target.pathname!=='/authorize')throw Error();
+     location.assign(target.href);
+    }catch{if(current())box.replaceChildren(node('strong','Wallet check unavailable'),node('p','Sign in with the Dinn operator account to continue.'))}
+   });
+   actions.append(button('Cancel',()=>location.replace('/?aiSettings=1'),'ai-secondary'),check);
+   box.append(node('strong','Check hosted wallet access'),node('p','Coinbase may ask for permission to spend from your agent wallet. Continue only for 0x95e3?6229. Dinn will check the wallet and its limits without making a payment or saving the session.'),actions);
+   root.replaceChildren(box);return;
+  }
   if(dailyPair){
    const [,payer,pair,end,max]=dailyPair;
    const deadline=Number(end),limit=Number(max);

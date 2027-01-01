@@ -5,6 +5,7 @@ import {checkout,scoped} from './episode-checkout.mjs';
 import {reviewService,reviewEpisode} from './episode-review.mjs';
 import {createReadStream as speechStream} from 'node:fs';
 import {pipeline as sendSpeechAsset} from 'node:stream/promises';
+import {hostedWalletCheck} from './hosted-wallet-check.mjs';
 import {liveOAuth} from './live-oauth.mjs';
 import {sceneVideos,videoEnabled} from './live-scene-video.mjs';
 import {broadcastRelay} from './live-broadcast.mjs';
@@ -89,6 +90,7 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
   decide:(...args)=>marketplace.orders.decide(...args),
   details:(...args)=>marketplace?.orders?.details(...args)
  }:null;
+ const checkWallet=hostedWalletCheck();
  const oauth=liveOAuth({site,verifyViewer,now,purchases,permission});
  let startup='episode review';
  if(catalog||reviewEpisode(reviewEnv))void reviewer.start().then(async()=>{
@@ -128,6 +130,7 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    return reject(403);
   }
   const path=req.url.split('?')[0];
+  if(site==='https://dinnlabs.com'&&path.startsWith('/live/wallet/'))return checkWallet(req,res);
   if(path==='/live/paid/connect'&&purchases)return purchases.manage(req,res);
   if(path==='/live/paid/daily'&&marketplace?.orders){
    if(req.method!=='POST'||req.headers.origin)return reject(403);
