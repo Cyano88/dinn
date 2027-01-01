@@ -2439,6 +2439,10 @@ dialog.shared-claim[open] button.subtle{border:0;background:transparent;color:#4
  .air-list .idea-section h2{font-size:17px;margin:20px 0 12px}
 }
 
+.idea-grid .idea-cover.idea-category{place-items:end start}
+.idea-grid .idea-category:after{background:linear-gradient(0deg,#080812c9,transparent 75%)}
+.idea-grid .idea-category .idea-word{margin:0 0 7% 7%;max-width:86%;font:inherit;font-size:clamp(15px,8.6cqw,30px);font-weight:750;line-height:1.06;color:white;letter-spacing:-.035em;text-align:left;text-transform:none;align-self:end}
+.idea-grid .idea-couple.idea-category .idea-word{font-size:8.1cqw}
 .idea-reel{position:relative;isolation:isolate;overflow:hidden;container-type:inline-size;height:clamp(330px,34vw,470px);--ease-idea:cubic-bezier(.2,.7,.2,1)}
 #live-view .idea-reel .idea-feature{position:absolute;inset:0;height:100%;pointer-events:none;touch-action:pan-y pinch-zoom}
 .idea-reel .idea-feature .idea-cover{position:absolute;left:30%;top:0;width:40%;height:88%;aspect-ratio:auto;border-radius:16px;pointer-events:auto;transform-origin:center 43%;align-items:start;padding-top:0;box-sizing:border-box}
@@ -2446,6 +2450,9 @@ dialog.shared-claim[open] button.subtle{border:0;background:transparent;color:#4
 .idea-reel [data-slot="1"] .idea-cover{transform:translate3d(97%,6%,0) scale(.87)}
 .idea-reel [data-slot="3"] .idea-cover{transform:translate3d(-97%,6%,0) scale(.87)}
 .idea-reel [data-slot="2"] .idea-cover{opacity:0;visibility:hidden;transform:translate3d(175%,8%,0) scale(.75)}
+.idea-reel .idea-cover:after{opacity:.96}
+.idea-reel .selected .idea-cover:after{opacity:.55}
+.idea-reel .idea-feature:not(.selected) img{transform:scale(1.055)}
 .idea-reel .selected{z-index:1}
 .idea-copy{position:absolute;display:grid;left:24%;width:52%;bottom:21%;background:white;box-sizing:border-box;padding:clamp(14px,2cqw,24px);border:1px solid #18181b24;border-radius:17px;box-shadow:0 7px 22px #0001;gap:9px;visibility:hidden}
 .selected .idea-copy{visibility:visible;pointer-events:auto}
@@ -2466,12 +2473,14 @@ dialog.shared-claim[open] button.subtle{border:0;background:transparent;color:#4
 
 @keyframes idea-type{from{opacity:0;transform:translate3d(0,12px,0) scale(.97)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:no-preference){
- .idea-reel .idea-cover{transition:transform .72s var(--ease-idea),opacity .35s}
+ .idea-reel .idea-cover{transition:transform .82s cubic-bezier(.22,.72,.2,1),opacity .42s}
  .idea-reel [data-slot="2"] .idea-cover{transition:none}
- .idea-reel .arriving .idea-cover{transition:opacity .46s}
+ .idea-reel .arriving .idea-cover,.idea-reel.jump .idea-cover{transition:opacity .52s}
+ .idea-reel .idea-cover img{transition:transform 1.05s var(--ease-idea)}
+ .idea-reel .idea-cover:after{transition:opacity .65s ease}
  .idea-reel .selected .idea-question{animation:idea-type .5s var(--ease-idea) both}
 
- .idea-reel .selected .idea-word{animation:idea-type .64s var(--ease-idea) both}
+
 
  .idea-step[aria-current=true] span{animation:idea-clock var(--idea-period) linear both}
  .idea-reel:is(.is-paused,.touching,:has(:focus-visible)) .idea-step span,body:has(dialog[open]) .idea-step span{animation-play-state:paused}

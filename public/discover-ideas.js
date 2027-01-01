@@ -35,12 +35,12 @@ function poster([key,category,name],wide=false){
  return frame;
 }
 
-const hooks=[
- 'Your stream ends. Your expertise can keep earning.',
- 'Sell highlights you approve to AI agents.',
- 'Gift your viewers tokenized stocks.',
- 'Turn a trending story into your next show.'
-];
+const hooks={
+ music:'Show how you made the beat. Earn from the breakdown.',
+ gaming:'One life left. Let chat pick your next move.',
+ football:'Break down the match. Gift fans tokenized stocks.',
+ cinema:'Turn a season finale into a live fan debate.'
+};
 
 function preview(idea,studio,onboard=false){
  const [,category,name,title,description]=idea;
@@ -52,8 +52,8 @@ function preview(idea,studio,onboard=false){
  const start=node('button','idea-start','Open Creator Studio');
  start.type='button';start.onclick=()=>{panel.close();studio()};
  if(onboard){
-  panel.append(head,node('h3','','Host your first show'),node('p','','Create a channel and connect Twitch to stream on Dinn. Choose which highlights AI agents can buy. You earn 70% of each sale.'),node('p','','With a channel token, half of your net creator fees funds tokenized stock gifts for eligible viewers.'),start);
-  const browse=node('button','idea-browse','Explore show ideas');
+  panel.append(head,node('h3','',title),node('p','',description),node('p','','Create a channel and connect Twitch to stream on Dinn. Choose which highlights AI agents can buy. You earn 70% of each sale.'),node('p','','With a channel token, half of your net creator fees funds tokenized stock gifts for eligible viewers.'),start);
+  const browse=node('button','idea-browse','Explore categories');
   browse.type='button';
   browse.onclick=()=>{panel.close();document.querySelector('.idea-grid .idea-card')?.focus()};
   panel.append(browse);
@@ -78,7 +78,7 @@ function reel(cards){
  const steps=cards.map((card,i)=>{
   const step=control('Show '+card.querySelector('.idea-word').textContent,'idea-step',()=>{
    if(index===i)stage.classList.toggle('is-paused');
-   else move(i);
+   else return move(i);
    paint();
   });
   const fill=node('span','');
@@ -97,7 +97,7 @@ function reel(cards){
  function move(next){
   const target=(next+cards.length)%cards.length;
   if(target===index)return;
-  stage.classList.toggle('reverse',next<index);
+  stage.classList.toggle('jump',Math.abs(index-target)===2);
   const focus=cards[index]===document.activeElement;
   index=target;
   paint();
@@ -150,7 +150,7 @@ export function renderExamples(root,choices,studio,featured){
  group.setAttribute('aria-label','Show ideas');
  const grid=node('div','idea-grid'),slides=[];
  for(const [i,idea] of choices.entries()){
-  const [,category,name,title]=idea,wide=featured&&i<4;
+  const [key,category,name,title]=idea,wide=featured&&choices.length>=4&&i<4;
   const card=node('button',wide?'idea-card idea-feature':'idea-card');
   card.type='button';card.setAttribute('aria-label','Preview show idea: '+name+' \u00b7 '+category);
   const art=poster(idea,wide);
@@ -159,12 +159,16 @@ export function renderExamples(root,choices,studio,featured){
    const copy=node('span','idea-copy');
    const demo=['localhost','127.0.0.1'].includes(location.hostname);
    art.append(node('b','idea-tag',demo?'Live':'Show idea'));
-   card.setAttribute('aria-label',hooks[i]+' Get started');
-   copy.append(node('span','idea-question',hooks[i]),node('span','idea-open','Get started'));
+   card.setAttribute('aria-label',hooks[key]+' Get started');
+   copy.append(node('span','idea-question',hooks[key]),node('span','idea-open','Get started'));
    card.append(copy);
    slides.push(card);
   }else{
-   card.append(node('strong','',title),node('small','',category));
+   if(choices.length>1){
+    art.classList.add('idea-category');
+    art.querySelector('.idea-word').textContent=category;
+    card.setAttribute('aria-label',category+' show idea: '+name);
+   }else card.append(node('strong','',title),node('small','',category));
    grid.append(card);
   }
   card.onclick=e=>{
@@ -175,6 +179,6 @@ export function renderExamples(root,choices,studio,featured){
   };
  }
  if(slides.length)group.append(slides.length>1?reel(slides):slides[0]);
- if(grid.children.length)group.append(node('h2','',featured?'More show ideas':'Show ideas'),grid);
+ if(grid.children.length)group.append(node('h2','',choices.length>1?'Explore categories':'Show idea'),grid);
  root.append(group);
 }
