@@ -101,11 +101,23 @@ test('MCP grants require explicit account-bound consent, PKCE and a valid callba
    assert.equal((await call(access_token)).status,401);
    const rotate=()=>post('token',{client_id,grant_type:'refresh_token',refresh_token});
    assert.equal((await post('token',{client_id,grant_type:'refresh_token',refresh_token,scope:'wallet:write'})).status,400);
+   const binding=async()=> (await db.query('SELECT COALESCE(order_binding,access) AS id FROM dinn_ai_grants WHERE app=$1',[app])).rows[0].id;
+   const before=await binding();
    const rotated=await (await rotate()).json();
+   assert.equal(await binding(),before);
+   assert.equal((await call(access_token)).status,401);
    assert.equal((await rotate()).status,400);
    assert.equal((await call(rotated.access_token)).status,200);
    if(app==='ChatGPT')assert.equal((await read(rotated.access_token)).result.structuredContent.analysis,'Approved purchase');
+   const consent=await start();
+   assert.equal((await post('review',consent,'alice')).status,200);
+   const replacement=new URL((await (await post('decide',{...consent,allow:true},'alice')).json()).redirect);
+   const fresh=await (await post('token',{...exchange,code:replacement.searchParams.get('code')})).json();
+   assert.ok(fresh.access_token);
+   assert.notEqual(await binding(),before);
+   assert.equal((await call(rotated.access_token)).status,401);
    await post('disconnect',{app},'alice');
+   assert.equal((await call(fresh.access_token)).status,401);
    assert.equal((await call(rotated.access_token)).status,401);
    assert.equal((await post('token',{client_id,grant_type:'refresh_token',refresh_token:rotated.refresh_token})).status,400);
   }

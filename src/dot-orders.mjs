@@ -28,7 +28,7 @@ export function orders({db,sales,watchable,now=Date.now,excluded=[]}){
  const one=async(sql,args)=>(await db.query(sql,args)).rows[0];
  const load=id=>one('SELECT * FROM dinn_dot_orders WHERE id=$1',[id]);
  const grant=async(owner,access,id,spending=false)=>!!await one(`SELECT 1 FROM dinn_dot_orders d
-  JOIN dinn_ai_grants g ON g.owner=d.owner AND g.access=d.access
+  JOIN dinn_ai_grants g ON g.owner=d.owner AND COALESCE(g.order_binding,g.access)=d.access
   WHERE d.owner=$1 AND d.access=$2 AND d.id=$3 AND d.allowed_until>$4
   AND g.app='ChatGPT' AND g.until_at>$4 AND g.expires>$4 AND (NOT $5::boolean OR d.may_spend)`,[owner,access,id,now(),spending]);
  // Only query metadata for a bounded set of previously verified replay IDs.
@@ -125,7 +125,7 @@ export function orders({db,sales,watchable,now=Date.now,excluded=[]}){
     const job=await one(`UPDATE dinn_dot_orders d SET handed_off=$2,listening_until=NULL
      FROM dinn_ai_grants g WHERE d.id=$1 AND d.handed_off IS NULL AND d.may_spend
      AND d.dispatched+90000>$2 AND d.allowed_until>$2 AND d.expires>$2
-     AND g.owner=d.owner AND g.app='ChatGPT' AND g.access=d.access AND g.until_at>$2 AND g.expires>$2
+     AND g.owner=d.owner AND g.app='ChatGPT' AND COALESCE(g.order_binding,g.access)=d.access AND g.until_at>$2 AND g.expires>$2
      RETURNING d.id`,[row.id,now()]);
     return {run:!!job,order:row.id,episode:row.episode};
    }

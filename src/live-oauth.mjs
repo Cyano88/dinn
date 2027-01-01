@@ -40,7 +40,7 @@ export function liveOAuth({site,verifyViewer,purchases,permission,now=Date.now,d
   const db=await database();
   ready??=Promise.all(schema.split(";").filter(q=>q.trim()).map(q=>db.query(q))).then(()=>db.query(`ALTER TABLE dinn_ai_grants
     ADD COLUMN IF NOT EXISTS purchase_order uuid UNIQUE,
-    ADD COLUMN IF NOT EXISTS purchase_read bigint`)).catch(e=>{ready=null;throw e});
+    ADD COLUMN IF NOT EXISTS order_binding text, ADD COLUMN IF NOT EXISTS purchase_read bigint`)).catch(e=>{ready=null;throw e});
   await ready;
   return (await db.query(sql,args)).rows;
  }
@@ -60,12 +60,12 @@ export function liveOAuth({site,verifyViewer,purchases,permission,now=Date.now,d
   });
   const bearer=req.headers.authorization?.match(/^Bearer (\S{1,12000})$/i)?.[1];
   if(path==='/live/mcp/account'){
-   const [grant]=bearer?await query('SELECT owner,app,purchase_order FROM dinn_ai_grants WHERE access=$1 AND until_at>$2 AND expires>$2',[hash(bearer),t]):[];
+   const [grant]=bearer?await query('SELECT owner,app,purchase_order,COALESCE(order_binding,access) AS binding FROM dinn_ai_grants WHERE access=$1 AND until_at>$2 AND expires>$2',[hash(bearer),t]):[];
    if(!grant){
     res.setHeader('WWW-Authenticate','Bearer resource_metadata="'+site+metadata+'", scope="'+scope+'"');
     return fail('invalid_token',401);
    }
-   return next(grant.owner,grant.app,hash(bearer),grant.purchase_order);
+   return next(grant.owner,grant.app,hash(bearer),grant.purchase_order,grant.binding);
   }
   const action=path.slice('/live/oauth/'.length);
   if(req.method!==(action==='authorize'?'GET':'POST'))return fail('invalid_request',405);
@@ -110,10 +110,11 @@ export function liveOAuth({site,verifyViewer,purchases,permission,now=Date.now,d
     rows=await query(`WITH approved AS (DELETE FROM dinn_ai_requests WHERE client=$4 AND expires>$5 AND code=$6 AND challenge=$7 AND callback=$8 RETURNING owner)
      INSERT INTO dinn_ai_grants(owner,app,client,access,refresh,until_at,expires)
      SELECT owner,$9,$4,$1,$2,$3,$10 FROM approved
-     ON CONFLICT(owner,app) DO UPDATE SET purchase_order=NULL,purchase_read=NULL,client=excluded.client,access=excluded.access,refresh=excluded.refresh,until_at=excluded.until_at,expires=excluded.expires RETURNING app`,
+     ON CONFLICT(owner,app) DO UPDATE SET order_binding=NULL,purchase_order=NULL,purchase_read=NULL,client=excluded.client,access=excluded.access,refresh=excluded.refresh,until_at=excluded.until_at,expires=excluded.expires RETURNING app`,
      [...values,hash(p.code),hash(p.code_verifier),p.redirect_uri,provider(p.redirect_uri),t+30*86400000]);
    }else if(p.grant_type==='refresh_token'&&p.refresh_token){
-    rows=await query(`UPDATE dinn_ai_grants SET access=$1,refresh=$2,until_at=LEAST($3::bigint,expires)
+    // Only refresh preserves the original order binding. New consent resets it.
+    rows=await query(`UPDATE dinn_ai_grants SET order_binding=COALESCE(order_binding,access),access=$1,refresh=$2,until_at=LEAST($3::bigint,expires)
      WHERE client=$4 AND expires>$5 AND refresh=$6 RETURNING app,expires`,[...values,hash(p.refresh_token)]);
    }else return fail('unsupported_grant_type');
    if(!rows.length)return fail('invalid_grant');
@@ -138,7 +139,7 @@ export function liveOAuth({site,verifyViewer,purchases,permission,now=Date.now,d
    return send(200,{});
   }
   if(permission&&['dot-prepare','dot-budget'].includes(action)){
-   const [grant]=await query("SELECT access FROM dinn_ai_grants WHERE owner=$1 AND app='ChatGPT' AND until_at>$2 AND expires>$2",[owner,t]);
+   const [grant]=await query("SELECT COALESCE(order_binding,access) AS access FROM dinn_ai_grants WHERE owner=$1 AND app='ChatGPT' AND until_at>$2 AND expires>$2",[owner,t]);
    try{
     if(action==='dot-prepare')return send(200,await permission.prepare(owner,grant?.access,p));
     await permission.decide(owner,grant?.access,p.order,p.allow);return send(200,{ok:true})}
@@ -149,7 +150,7 @@ export function liveOAuth({site,verifyViewer,purchases,permission,now=Date.now,d
    const rows=await query('SELECT app,purchase_order FROM dinn_ai_grants WHERE owner=$1 AND expires>$2',[owner,t]);
    let budget;
    if(permission){
-    const [grant]=await query("SELECT access FROM dinn_ai_grants WHERE owner=$1 AND app='ChatGPT' AND until_at>$2 AND expires>$2",[owner,t]);
+    const [grant]=await query("SELECT COALESCE(order_binding,access) AS access FROM dinn_ai_grants WHERE owner=$1 AND app='ChatGPT' AND until_at>$2 AND expires>$2",[owner,t]);
     budget=await permission.details(owner,grant?.access);
    }
    return send(200,{budget,apps:rows.map(r=>r.app),shared:rows.some(r=>r.app==='ChatGPT'&&r.purchase_order)});

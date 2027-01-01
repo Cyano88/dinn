@@ -145,13 +145,13 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
   }
   if(path.startsWith('/live/paid/episodes/'))return checkout(req,res,pilot,reviewer.watchable);
   if(path.startsWith('/live/oauth/')||path.startsWith('/.well-known/')||path==='/live/mcp/account'){
-   return oauth(req,res,path,async (viewer,app,access,sharedOrder)=>{
+   return oauth(req,res,path,async (viewer,app,access,sharedOrder,orderBinding)=>{
     const {serveDiscovery}=await import('./live-mcp.mjs');
     return serveDiscovery(req,res,site,rooms,{shows,replays:twitch.replays,viewer,
      offers:app==='ChatGPT'&&marketplace?.orders?
       ids=>marketplace.orders.offers(viewer,ids):undefined,
      dot:app==='ChatGPT'&&marketplace?.orders?
-      (name,args)=>marketplace.orders.call(viewer,access,name,args):undefined,
+      (name,args)=>marketplace.orders.call(viewer,orderBinding,name,args):undefined,
      sharedEpisode:app==='ChatGPT'&&sharedOrder&&sharedOrder===pilot?.agent?.order?pilot.agent.episode:undefined,
      readPurchase:app==='ChatGPT'&&purchases?()=>purchases.read(viewer,access):undefined});
    });

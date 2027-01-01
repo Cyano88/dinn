@@ -43,7 +43,7 @@ test('two creators, two buyers, isolated dispatch, receipt and revocation',async
  t.after(async()=>{await review.close();await pg.close()});
  await pg.exec(`CREATE TABLE dinn_live_shows(id int primary key,owner text,archived boolean);
  CREATE TABLE dinn_live_events(id uuid primary key,title text,show_id int,revision int,listed boolean,state text,stream_id text,ai_recap text);
- CREATE TABLE dinn_ai_grants(owner text,app text,access text,until_at bigint,expires bigint);
+ CREATE TABLE dinn_ai_grants(owner text,app text,access text,until_at bigint,expires bigint,order_binding text);
  INSERT INTO dinn_live_shows VALUES (1,'host',false),(2,'chef',false);
  INSERT INTO dinn_live_events VALUES ('${ids[0]}','First',1,1,true,'started','1','Overview'),
  ('${ids[1]}','Second',2,1,true,'started','2','Summary');
@@ -77,6 +77,7 @@ test('two creators, two buyers, isolated dispatch, receipt and revocation',async
  await assert.rejects(svc.prepare('a','aa',{episode:ids[0],payer}));
  await assert.rejects(svc.decide('b','bb',a.order,true));
  await svc.decide('a','aa',a.order,true);
+ await pg.exec("UPDATE dinn_ai_grants SET order_binding=access,access='rotated' WHERE owner='a'");
  assert.equal((await svc.details('b','bb')).enabled,false);
  const args={episode:'https://dinnlabs.com/live/shows/'+ids[0],maxUSDC:'0.50'};
  const buy=()=>svc.call('a','aa','buy_dinn_analysis',args);

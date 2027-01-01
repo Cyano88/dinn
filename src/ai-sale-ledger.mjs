@@ -60,7 +60,7 @@ export function saleLedger(db,clientFor){
   const updated=await db.query(`UPDATE dinn_ai_sales SET reserved_nonce=$2,start_block=$3,valid_before=$4
    WHERE id=$1 AND payment IS NULL AND reserved_nonce IS NULL AND $4>extract(epoch from now())
    ${delegated?`AND EXISTS(SELECT 1 FROM dinn_dot_orders d
-     JOIN dinn_ai_grants g ON g.owner=d.owner AND g.access=d.access AND g.app='ChatGPT'
+     JOIN dinn_ai_grants g ON g.owner=d.owner AND COALESCE(g.order_binding,g.access)=d.access AND g.app='ChatGPT'
      JOIN dinn_ai_licenses l ON l.episode=d.episode AND l.chain_id=8453 AND l.product='archive-analysis'
      WHERE d.id=$1 AND d.may_spend AND d.dispatched IS NOT NULL AND l.revision=d.revision AND l.revoked_at IS NULL
      AND l.analysis IS NOT NULL AND l.expires_at>now()+interval '1 day'
