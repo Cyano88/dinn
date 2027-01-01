@@ -395,7 +395,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      };
     }
     if(e.analysisReview){
-     const review=el('button','episode-recap','AI earnings');
+     const review=el('button','episode-recap','Review highlights');
      items.append(review);
      review.onclick=()=>{
       const menu=review.closest('details');
@@ -407,7 +407,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
       const close=el('button','','Cancel'),submit=el('button','','Approve sale');
       const controls=el('footer','sheet-actions'),form=el('div','highlight-review');
       controls.append(close,submit);submit.hidden=true;
-      dialog.append(el('h2','','AI earnings'),el('strong','',e.title),form,note,controls);
+      dialog.append(el('h2','','Replay highlights'),el('strong','',e.title),form,note,controls);
       dialog.onclose=()=>{dialog.remove();menu?.querySelector('summary')?.focus({preventScroll:true})};
       close.onclick=()=>dialog.close();
       dialog.oncancel=event=>{if(close.disabled)event.preventDefault()};
@@ -440,7 +440,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
        }
        if(!approved||pilot){
         const file=el('input',''),generate=el('button','',pilot?'Preview highlights':'Find highlights');
-        file.type='file';file.accept='.vtt,.srt';file.setAttribute('aria-label','Timestamped captions');
+        file.type='file';file.hidden=true;file.accept='.vtt,.srt';file.setAttribute('aria-label','Timestamped captions');
         const captured=transcripts.get(owner,e.id);
         const speech=el('div',''),words=el('textarea','');
         let reviewed;
@@ -449,15 +449,31 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
          words.setAttribute('aria-label','Review mic transcript');
          speech.append(words);reviewed=reviewSpeech(speech,words,captured);
         }
-        generate.disabled=!captured;
-        file.onchange=()=>{speech.hidden=!!file.files.length;generate.disabled=!captured&&!file.files.length};
-        form.append(el('p','',captured?'Use the mic transcript or choose captions from the replay.':'Choose SRT or VTT captions from this replay.'),speech,file,
-         el('small','','0G selects excerpts from these captions. Check each one against the replay.'),generate);
+        const more=el('details','recap-source'),choose=el('button','recap-upload','Add captions');
+        const message=el('p','',captured?'Check your captions before finding highlights.':'No captions saved for this replay.');
+        const privacy=el('small','','Dinn uses 0G to find moments in your captions. You decide what to sell.');
+        choose.type='button';choose.onclick=()=>file.click();
+        more.append(el('summary','','More options'),file,choose);
+        const sync=()=>{
+         const uploaded=!!file.files.length;
+         speech.hidden=!captured||uploaded;
+         generate.hidden=privacy.hidden=!captured&&!uploaded;
+         choose.textContent=uploaded?'Replace captions':'Add captions';
+         message.textContent=uploaded?'Captions added.':captured?'Check your captions before finding highlights.':'No captions saved for this replay.';
+        };
+        file.onchange=()=>{
+         if(file.files[0]&&(!/\.(srt|vtt)$/i.test(file.files[0].name)||file.files[0].size>128000)){
+          file.value='';note.textContent='Choose a subtitle file under 128 KB.';
+         }else{note.textContent='';more.open=false}
+         sync();
+        };
+        sync();
+        form.append(message,speech,privacy,generate,more);
         generate.onclick=async()=>{
          if(!current()||generate.disabled)return;
          const speechText=file.files.length?'':reviewed?.();
          if(!file.files.length&&!speechText){note.textContent='Check the transcript first. If it expired, choose a caption file.';return}
-         file.disabled=generate.disabled=submit.disabled=words.disabled=true;
+         choose.disabled=file.disabled=generate.disabled=submit.disabled=words.disabled=true;
          note.textContent='Finding highlights...';
          try{
           const upload=file.files[0];
@@ -492,8 +508,8 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
           submit.disabled=true;submit.hidden=false;
          }catch{
           if(!current())return;
-          file.disabled=generate.disabled=words.disabled=false;submit.disabled=!approved;
-          note.textContent='Could not select enough highlights. Check the captions (128 KB max) or retry in 90 seconds.';
+          choose.disabled=file.disabled=generate.disabled=words.disabled=false;submit.disabled=!approved;
+          note.textContent='No highlights found. Check your captions or try again in 90 seconds.';
          }
         };
        }
@@ -533,11 +549,13 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      if(e.aiRecap)dialog.append(remove);
      const source=el('details','recap-source');
      const picker=el('input',''),text=el('textarea',''),draft=el('button','','Draft recap');
-     picker.type='file';picker.accept='.txt,.srt,.vtt';picker.setAttribute('aria-label','Transcript file');
+     const chooseTranscript=el('button','recap-upload','Add transcript');
+     chooseTranscript.type='button';chooseTranscript.onclick=()=>picker.click();
+     picker.hidden=true;picker.type='file';picker.accept='.txt,.srt,.vtt';picker.setAttribute('aria-label','Transcript file');
      text.rows=3;text.maxLength=500000;text.placeholder='Paste a transcript or choose a file';text.setAttribute('aria-label','Transcript text');
      const note=el('small','','Drafting sends this text to 0G. Dinn saves only the recap you publish.');
      const status=el('p','');status.setAttribute('role','status');
-     source.append(el('summary','','Draft from transcript'),text,picker,note,draft,status);
+     source.append(el('summary','','Draft from transcript'),text,picker,chooseTranscript,note,draft,status);
      const captured=transcripts.get(owner,e.id);
      const cached=!e.aiRecap&&transcripts.draft(owner,e.id);
      let discard,reviewed;
@@ -556,11 +574,11 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
       text.value=captured;source.open=true;
       const review=el('div','');draft.before(review);reviewed=reviewSpeech(review,text,captured);
       source.querySelector('summary').textContent='Live transcript';
-      picker.hidden=true;
+      chooseTranscript.hidden=true;
       discard=el('button','','Delete transcript');
       discard.type='button';
       discard.onclick=()=>{
-       transcripts.drop(e.id);reviewed=null;review.remove();text.value='';discard.remove();picker.hidden=false;
+       transcripts.drop(e.id);reviewed=null;review.remove();text.value='';discard.remove();chooseTranscript.hidden=false;
        source.open=false;source.querySelector('summary').textContent='Draft from transcript';
       };
       source.append(discard);
@@ -584,7 +602,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
       if(!file)return;
       status.textContent='';text.value='';
       if(file.size>500000||!/[.](txt|srt|vtt)$/i.test(file.name)){
-       status.textContent='Choose a TXT, SRT or VTT file under 500 KB.';picker.value='';return;
+       status.textContent='Choose a transcript or subtitle file under 500 KB.';picker.value='';return;
       }
       try{
        const value=await file.text();
@@ -609,7 +627,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
       }catch{status.textContent='Could not draft a recap. You can still write your own.'}
       finally{input.readOnly=false}
      };
-     spin(draft,[save,remove,text,picker,...(discard?[discard]:[])]);
+     spin(draft,[save,remove,text,picker,chooseTranscript,...(discard?[discard]:[])]);
      dialog.oncancel=ev=>{if(cancel.disabled)ev.preventDefault()};
      async function update(recap){
       if(run!==version||owner!==getOwner()){dialog.close();return}
