@@ -1470,7 +1470,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      if(!await session||!current())throw Error();
      return channelRead('/live/studio/'+path,{},run);
     };
-    await Promise.all([renderAIRevenue(ai,el,read,current),
+    await Promise.all([renderAIRevenue(ai,el,read,current,()=>navigate('mine')),
      renderEarnings(tokens,el,read,current,data=>data&&onChannelLaunch?onChannelLaunch(data,false):navigate('studio'),community,onFundEveryone)]);
     if(run===version)restorePosition();
     return;

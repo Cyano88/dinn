@@ -77,6 +77,15 @@ export function limitedRelay({agent,cap,client,signer,db,resolveAgent},deploymen
 }
 
 // Keep the watcher running in recovery-only mode even after the offer expires.
+// Only a confirmed terminal record can retire recovery for a removed episode.
+export async function retiredOrder(db,agent){
+ const {rows}=await db.query(`SELECT 1 FROM dinn_ai_sales
+  WHERE chain_id=8453 AND id=$1 AND quote->>'episode'=$2
+  AND ((payout IS NOT NULL AND settled_at IS NOT NULL AND refund IS NULL)
+    OR (refund IS NOT NULL AND payout IS NULL))`,[agent.order,agent.episode]);
+ return rows.length===1;
+}
+
 export async function startBasePilot({env,site,shows,watchable,now=Date.now,catalog=false,excluded=[]}){
  const reviewOnly=!catalog&&env.DINN_AI_SALES_REVIEW==='1';
  if(reviewOnly)assert(env.DINN_AI_SALES_RECOVERY!=='1'&&env.DINN_AI_SALES_ENABLED!=='1');
@@ -87,7 +96,13 @@ export async function startBasePilot({env,site,shows,watchable,now=Date.now,cata
  await (await shows()).publicRecordings(catalog?[]:[agent.episode]);
  const db=await pilotDatabase();
  const {rows:[episode]}=catalog?{rows:[]}:await db.query('SELECT s.owner FROM dinn_live_events e JOIN dinn_live_shows s ON s.id=e.show_id WHERE e.id=$1',[agent.episode]);
- if(!catalog)assert(episode?.owner);
+ if(!catalog&&!episode?.owner){
+  if(!reviewOnly&&await retiredOrder(db,agent)){
+   console.info('Legacy AI order settled. Original episode removed.');
+   return;
+  }
+  throw Error('Legacy AI episode unavailable');
+ }
  if(reviewOnly){
   const creator=(await wallet(episode.owner))?.toLowerCase();
   assert(/^0x[0-9a-f]{40}$/.test(creator)&&new Set([creator,agent.wallet,pin.treasury.toLowerCase()]).size===3);

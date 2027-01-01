@@ -88,13 +88,17 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
   details:(...args)=>marketplace?.orders?.details(...args)
  }:null;
  const oauth=liveOAuth({site,verifyViewer,now,purchases,permission});
+ let startup='episode review';
  if(catalog||reviewEpisode(reviewEnv))void reviewer.start().then(async()=>{
   if(!single&&!catalog)return;
   const {startBasePilot}=await import('./ai-sale-runtime.mjs');
+  startup='AI catalogue';
   if(catalog&&mode!=='review')marketplace=await startBasePilot({env,site,shows,watchable:reviewer.watchable,now,catalog:true,
    excluded:single?[env.DINN_AI_SALES_EPISODE]:[]});
+  if(marketplace?.orders)console.info('AI catalogue checkout ready');
+  startup='legacy AI recovery';
   if(single)pilot=await startBasePilot({env,site,shows,watchable:reviewer.watchable,now});
- }).catch(()=>console.error('Episode review initialization failed'));
+ }).catch(()=>console.error('Initialization failed:',startup));
  const videos=sceneVideos({env,request,now});
  const listingAllowed=async owner=>canPublishWithoutX(owner)||Boolean(await profileFor(owner));
  const relay=broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor:listingAllowed});

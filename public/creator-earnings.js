@@ -407,13 +407,18 @@ export async function renderEarnings(root,el,read,current,channel,request,fund){
  finally{clearTimeout(delay);if(current())root.removeAttribute('aria-busy')}
 }
 
-export async function renderAIRevenue(root,el,read,current){
+export async function renderAIRevenue(root,el,read,current,openChannel){
+ root.hidden=false;
  root.setAttribute('aria-busy','true');
  const money=atomic=>{
-  const cents=BigInt(atomic)/10000n;
-  return (cents/100n).toLocaleString() + '.' + String(cents%100n).padStart(2,'0')+' USDC';
+  const units=BigInt(atomic);
+  const fraction=String(units%1000000n).padStart(6,'0').replace(/0+$/,'').padEnd(2,'0');
+  return (units/1000000n).toLocaleString('en-US')+'.'+fraction;
  };
  const heading=el('h2','','AI earnings');
+ const hero=el('header','ai-total');
+ hero.append(heading);
+ root.replaceChildren(hero);
  try{
   const response=await read('ai-earnings');
   if(!current())return;
@@ -421,26 +426,51 @@ export async function renderAIRevenue(root,el,read,current){
   if(!response.ok)throw Error();
   const data=await response.json();
   if(!current())return;
-  const total=el('div','reserve-row');
-  total.append(heading,el('strong','',money(data.total)));
-  root.replaceChildren(total);
+  const value=el('div','ai-value'),amount=el('strong','',money(data.total));
+  const currency=el('span','','USDC');
+  if(amount.textContent.length>9)value.classList.add('long');
+  value.append(amount,currency);
+  hero.append(value);
   if(!data.count){
-   root.append(el('p','','Open a public replay in My channel and choose Earn from AI.'));
+   hero.append(el('p','','Earn from AI highlights on your public replays.'));
+   if(openChannel){
+    const link=el('button','ai-link','My channel');
+    link.onclick=()=>{if(current())openChannel()};
+    hero.append(link);
+   }
    return;
   }
-  const history=el('details','');
-  history.append(el('summary','',data.count===1?'1 purchase':data.count+' purchases'+(data.count>10?' (latest 10)':'')));
+  hero.append(el('p','',data.count===1?'1 purchase':data.count.toLocaleString()+' purchases'));
+  const list=el('ul','ai-payments');
+  list.setAttribute('aria-label','Recent payments');
   for(const sale of data.recent){
-   const row=el('div','reserve-row'),description=el('div','');
-   description.append(el('span','',sale.title||'Replay highlights'),el('small','',new Date(sale.date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})));
-   row.append(description,el('strong','',money(sale.amount)));
-   history.append(row);
+   const row=el('li',''),description=el('div','');
+   const icon=el('img','');
+   icon.src='/brand/wallet/usdc.svg';icon.alt='';icon.width=32;icon.height=32;
+   const date=new Date(sale.date);
+   const time=el('time','',date.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}));
+   time.dateTime=date.toISOString();
+   description.append(el('span','',sale.title||'Replay highlights'),time);
+   row.append(icon,description,el('strong','','+'+money(sale.amount)+' USDC'));
+   list.append(row);
   }
-  root.append(history);
+  root.append(list);
+  if(list.children.length>2){
+   const more=el('button','ai-link');
+   function expand(show){
+    Array.from(list.children).forEach((item,i)=>item.hidden=!show&&i>=2);
+    more.setAttribute('aria-expanded',String(show));
+    more.textContent=show?'Show less':data.count>10?'View latest 10 payments':'View all payments';
+   }
+   expand(false);
+   more.onclick=()=>expand(more.getAttribute('aria-expanded')!=='true');
+   root.append(more);
+  }
  }catch{
   if(!current())return;
-  const retry=el('button','','Try again');
-  retry.onclick=()=>{retry.disabled=true;void renderAIRevenue(root,el,read,current)};
-  root.replaceChildren(heading,el('p','','AI earnings unavailable.'),retry);
+  const retry=el('button','ai-link','Try again');
+  retry.onclick=()=>{retry.disabled=true;void renderAIRevenue(root,el,read,current,openChannel)};
+  hero.replaceChildren(heading,el('p','','Could not load AI earnings.'),retry);
+  root.replaceChildren(hero);
  }finally{root.removeAttribute('aria-busy')}
 }

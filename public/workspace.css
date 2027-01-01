@@ -2086,14 +2086,28 @@ dialog>.grip-bar{display:none}
 .recap-editor .recap-upload{background:transparent;color:#141416;text-decoration:underline;text-underline-offset:3px;min-height:44px}
 .recap-editor .highlight-review>p{text-align:center;margin:4px auto}
 
-.creator-dashboard .ai-revenue{padding:18px;border:1px solid #e5e5e9;border-radius:18px;margin-bottom:18px}
-.creator-dashboard .ai-revenue:empty,.creator-dashboard .ai-revenue[hidden]{display:none}
-.creator-dashboard .ai-revenue :is(p,summary){margin:10px 0 0;font-size:14px}
-.creator-dashboard .ai-revenue summary{cursor:pointer;padding:8px 0}
-.creator-dashboard .ai-revenue details .reserve-row{padding:12px 0;border-top:1px solid #e5e5e9;font-size:14px}
-.creator-dashboard .ai-revenue small{display:block;margin-top:4px;color:#515157}
-.creator-dashboard .ai-revenue span{overflow-wrap:anywhere}
-.creator-dashboard .ai-revenue strong{white-space:nowrap}
+.creator-dashboard .ai-revenue{margin:0 auto 24px;text-align:center;max-width:550px;font-variant-numeric:tabular-nums}
+.creator-dashboard .ai-revenue[hidden],.ai-payments li[hidden]{display:none}
+.creator-dashboard .ai-revenue .ai-total{display:grid;margin:0;justify-content:center;justify-items:center;align-content:center;gap:8px;min-height:132px;padding:8px 0 18px}
+.creator-dashboard .ai-total h2,.creator-dashboard .ai-total p{margin:0;font-size:14px;line-height:1.45;color:#62626a;font-weight:500}
+.ai-revenue .ai-value{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:7px;line-height:1.1;color:#141416}
+.ai-value strong{font-size:clamp(38px,11vw,50px);letter-spacing:-.055em;overflow-wrap:anywhere}
+.ai-value.long strong{font-size:clamp(22px,6vw,32px)}
+.ai-value span{font-weight:600;font-size:16px;letter-spacing:-.025em}
+.ai-revenue[aria-busy=true] .ai-total:after{content:"";width:16px;height:16px;border:2px solid #dedee3;border-top-color:#141416;border-radius:50%;animation:giftReviewSpin .8s linear infinite}
+@media(prefers-reduced-motion:reduce){.ai-revenue[aria-busy=true] .ai-total:after{animation:none}}
+.ai-revenue .ai-payments{list-style:none;margin:0;padding:0;text-align:left}
+.ai-payments li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:16px 0;border-top:1px solid #ececf0;font-size:14px}
+.ai-payments li span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-weight:600}
+.ai-payments time{display:block;margin-top:4px;color:#676770;font-size:12px}
+.ai-payments strong{font-size:13px;font-weight:650}
+.creator-dashboard .ai-revenue button.ai-link{display:inline-flex;align-items:center;justify-content:center;margin:0;min-height:44px;border:none;background:transparent;color:#212126;font-size:13px;font-weight:600}
+.ai-revenue>.ai-link::after{content:"";width:6px;height:6px;margin:-3px 0 0 10px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
+.ai-revenue>.ai-link[aria-expanded=true]::after{transform:rotate(225deg);margin-top:4px}
+.creator-dashboard .token-revenue .earnings-intro{padding:24px 18px;background:#f6f6f8}
+.creator-dashboard .token-revenue .earnings-intro button{background:white;border:1px solid #dedee4;color:#1a1a20}
+@media(max-width:360px){.ai-payments li{gap:8px;font-size:13px}.ai-payments strong{font-size:12px}.ai-payments img{width:26px;height:26px}}
+
 .recap-editor .sale-quotes{max-height:32dvh;overflow:auto;overscroll-behavior:contain}
 .recap-editor .sale-quotes>div{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid #e5e5e9;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
 .recap-editor .sale-quotes time{font-variant-numeric:tabular-nums;color:#515157;font-size:12px;padding-top:2px}

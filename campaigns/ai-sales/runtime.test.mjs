@@ -45,3 +45,21 @@ test('creator review has no buyer, offer or relay methods and cannot coexist wit
   await assert.rejects(startBasePilot({env:{DINN_AI_SALES_REVIEW:'1',['DINN_AI_SALES_'+key]:'1'}}),assert.AssertionError);
  }
 });
+
+test('removed episodes only retire an exact settled or refunded legacy order',async t=>{
+ const {PGlite}=await import('@electric-sql/pglite');
+ const {retiredOrder}=await import('../../src/ai-sale-runtime.mjs');
+ const db=new PGlite();t.after(()=>db.close());
+ const {agent}=basePilotSettings(env);
+ await db.exec('CREATE TABLE dinn_ai_sales(chain_id integer,id uuid,quote jsonb,payout text,settled_at timestamptz,refund text)');
+ assert.equal(await retiredOrder(db,agent),false);
+ await db.query("INSERT INTO dinn_ai_sales VALUES(8453,$1,$2,NULL,NULL,NULL)",[agent.order,JSON.stringify({episode:agent.episode})]);
+ assert.equal(await retiredOrder(db,agent),false);
+ await db.exec("UPDATE dinn_ai_sales SET payout='confirmed',settled_at=now()");
+ assert.equal(await retiredOrder(db,agent),true);
+ assert.equal(await retiredOrder(db,{order:agent.order,episode:'different'}),false);
+ await db.exec("UPDATE dinn_ai_sales SET payout=NULL,settled_at=NULL,refund='confirmed'");
+ assert.equal(await retiredOrder(db,agent),true);
+ await db.exec("UPDATE dinn_ai_sales SET chain_id=196");
+ assert.equal(await retiredOrder(db,agent),false);
+});

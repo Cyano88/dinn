@@ -11,6 +11,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.route('**/*',async r=>{
   const path=new URL(r.request().url()).pathname;
   if(path==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('public/index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')});
+  if(path==='/live/studio/ai-earnings')return r.fulfill({json:{total:'350000',count:1,recent:[{title:null,date:'2026-12-31T21:49:00Z',amount:'350000'}]}});
   if(path==='/live/access')return r.fulfill({json:{allowed:true}});
   if(path==='/live/directory'||path==='/live/program')return r.fulfill({json:{rooms:[],events:[],recent:[]}});
   if(path==='/live/studio/channel')return r.fulfill({json:{channel:{id:'fixture',pair:'GOOGLc',pair_address:'fixture',reserveReady:true}}});
@@ -43,6 +44,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  const tab=page.locator('#live-sections button').last();
  await tab.click();
  await page.getByRole('button',{name:'Plan a gift'}).waitFor();
+ await page.locator('.ai-payments li').waitFor();
+ assert(await page.locator('.ai-total').evaluate(n=>Array.from(n.children).every(c=>Math.abs(c.getBoundingClientRect().left+c.offsetWidth/2-n.getBoundingClientRect().left-n.offsetWidth/2)<2)));
+ assert.equal(await page.locator('.ai-value strong').textContent(),'0.35');
+ assert.equal(await page.locator('.ai-payments strong').textContent(),'+0.35 USDC');
  await page.screenshot({path:'output/earnings-'+width+'.png'});
  if(width===390){
   await page.getByRole('button',{name:'Plan a gift'}).click();
@@ -192,6 +197,21 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    assert.ok(await page.locator('.earnings-intro').evaluate(n=>Array.from(n.children).every(c=>Math.abs(c.getBoundingClientRect().left+c.offsetWidth/2-n.getBoundingClientRect().left-n.offsetWidth/2)<2)));
   }
  }
+ await page.evaluate(async()=>{
+  const {renderAIRevenue}=await import('/creator-earnings.js');
+  const el=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;if(text)n.textContent=text;return n};
+  const root=document.querySelector('.ai-revenue');
+  window.aiTest=async count=>renderAIRevenue(root,el,async()=>Response.json({count,total:String(count*350000),recent:Array.from({length:Math.min(10,count)},()=>({title:'LongEpisode'.repeat(15),date:'2026-12-31T21:49:00Z',amount:'350000'}))}),()=>true,()=>window.opened=true);
+  await window.aiTest(12);
+ });
+ assert.equal(await page.locator('.ai-payments li:visible').count(),2);
+ await page.getByText('View latest 10 payments').click();
+ assert.equal(await page.locator('.ai-payments li:visible').count(),10);
+ assert(await page.locator('.ai-revenue').evaluate(e=>e.scrollWidth<=e.clientWidth));
+ await page.getByText('Show less').click();
+ await page.evaluate(()=>window.aiTest(0));
+ await page.locator('.ai-revenue .ai-link').click();
+ assert.equal(await page.evaluate(()=>window.opened),true);
  assert.deepEqual(errors,[]);console.log(width,'passed');
  }
  }finally{await browser.close()}
