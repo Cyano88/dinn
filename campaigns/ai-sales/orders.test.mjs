@@ -60,6 +60,10 @@ test('two creators, two buyers, isolated dispatch, receipt and revocation',async
  assert.ok(drafts[1].analysis.endsWith(captions));
  const sales={purchase:async()=>({state:'quoted'}),offer:async()=>({amountAtomic:'500000',chainId:8453,revision:1})};
  const svc=orders({db,sales,watchable,now});
+ assert.deepEqual((await svc.offers('host',ids)).map(r=>r.episode),[ids[1]]);
+ assert.equal((await svc.offers('a',ids)).length,2);
+ assert.deepEqual(await svc.offers('a',[]),[]);
+ await assert.rejects(svc.offers('a',Array(13).fill(ids[0])));
  const payer='0x'+'56'.repeat(20),other='0x'+'78'.repeat(20);
  const budgets=taskBudgets(':memory:',now);t.after(()=>budgets.close());
  const coinbase={callTool:async()=>({structuredContent:{activeSigner:{source:'agentWallet',mode:'headless',address:payer,walletId:'w'},supportedChains:['base'],

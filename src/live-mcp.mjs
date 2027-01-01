@@ -39,7 +39,16 @@ async function episodes(source,rooms,site,{search,limit},past){
   // Recheck consent after waiting for the archive provider.
   rows=(await db.forAssistant(true,search,size)).filter(e=>verified.has(e.id)&&verified.get(e.id)===e.revision);
  }
- return {episodes:rows.filter(e=>!rooms.activeEvent(e.id)).slice(0,limit).map(e=>({
+ const visible=rows.filter(e=>!rooms.activeEvent(e.id)).slice(0,limit);
+ const paid=new Set();
+ if(past&&visible.length&&source.viewer&&source.dot&&source.offers){
+  try{
+   for(const row of await source.offers(visible.map(e=>e.id)))paid.add(row.episode);
+  }catch{/* Keep free recaps usable when the sales catalogue is offline. */}
+ }
+ return {episodes:visible.map(e=>({
+  ...(paid.has(e.id)?{paidHighlights:{price:'0.50',currency:'USDC',network:'Base',
+   checkTool:dotTools[0].name,description:'Optional creator-approved excerpts. Check existing access first. Never purchase without an explicit request.'}}:{}),
   title:e.title,show:e.showName,channel:e.channel,category:e.categoryName,
   startsAt:new Date(e.starts).toISOString(),episode:new URL('/live/shows/'+e.id,site).href,
   ...(past?{replayAvailable:true,creatorRecap:e.ai_recap||null}:{})

@@ -31,14 +31,20 @@ export function orders({db,sales,watchable,now=Date.now,excluded=[]}){
   JOIN dinn_ai_grants g ON g.owner=d.owner AND g.access=d.access
   WHERE d.owner=$1 AND d.access=$2 AND d.id=$3 AND d.allowed_until>$4
   AND g.app='ChatGPT' AND g.until_at>$4 AND g.expires>$4 AND (NOT $5::boolean OR d.may_spend)`,[owner,access,id,now(),spending]);
- async function eligible(owner,episode){
-  if(excluded.includes(episode))return false;
-  const offer=await one(`SELECT l.revision FROM dinn_ai_licenses l
+ // Only query metadata for a bounded set of previously verified replay IDs.
+ async function offers(owner,episodes){
+  assert(owner&&Array.isArray(episodes)&&episodes.length<=12);
+  const ids=episodes.filter(id=>uuid.test(id)&&!excluded.includes(id));
+  if(!ids.length)return [];
+  return (await db.query(`SELECT l.episode,l.revision FROM dinn_ai_licenses l
    JOIN dinn_live_events e ON e.id=l.episode JOIN dinn_live_shows s ON s.id=e.show_id
-   WHERE l.episode=$1 AND l.owner<>$2 AND l.owner=s.owner AND l.chain_id=8453
+   WHERE l.episode=ANY($1::uuid[]) AND l.owner<>$2 AND l.owner=s.owner AND l.chain_id=8453
    AND l.amount=500000 AND l.product='archive-analysis' AND l.analysis IS NOT NULL
    AND l.revoked_at IS NULL AND l.expires_at>now()+interval '1 day 15 minutes'
-   AND l.episode_revision=e.revision AND e.listed AND NOT s.archived`,[episode,owner]);
+   AND l.episode_revision=e.revision AND e.listed AND NOT s.archived`,[ids,owner])).rows;
+ }
+ async function eligible(owner,episode){
+  const [offer]=await offers(owner,[episode]);
   return offer&&await watchable(episode)?offer:null;
  }
  async function prepare(owner,access,{episode,payer,pair,deadline}){
@@ -171,5 +177,5 @@ export function orders({db,sales,watchable,now=Date.now,excluded=[]}){
     WHERE token_hash=$1 AND expires>$2 AND dispatched IS NULL`,[hash(token),now()]);
   return row?{order:row.id,episode:row.episode,payer:row.payer,expiresAt:Number(row.expires),revision:row.revision,amount:'500000'}:null;
  }
- return {prepare,details,decide,call,route,paired};
+ return {prepare,details,decide,call,route,paired,offers};
 }

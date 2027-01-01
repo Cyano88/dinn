@@ -36,6 +36,16 @@ test('public discovery over MCP only returns watchable directory entries',async 
  assert.equal(replay.replayAvailable,true);
  assert.equal(replay.episode,'https://dinnlabs.com/live/shows/e2');
  assert.equal(replay.creatorRecap,null);
+ assert.equal(replay.paidHighlights,undefined);
+ source.viewer='buyer';source.dot=()=>assert.fail('discovery must never dispatch');
+ source.offers=async ids=>{assert.deepEqual(ids,['e2']);return [{episode:'e2',analysis:'private'}]};
+ const [offer]=await recaps();
+ assert.equal(offer.paidHighlights.price,'0.50');
+ assert.equal(offer.paidHighlights.checkTool,'check_dinn_analysis');
+ assert(!JSON.stringify(offer).includes('private'));
+ source.offers=async()=>{throw Error()};
+ assert.deepEqual(await recaps(),[replay]);
+ delete source.viewer;delete source.dot;delete source.offers;
  available=false;assert.deepEqual(await recaps(),[]);
  available=true;revoke=true;assert.deepEqual(await recaps(),[]);
  const call=args=>client.callTool({name:tools[0].name,arguments:args});

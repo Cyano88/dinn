@@ -148,6 +148,8 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    return oauth(req,res,path,async (viewer,app,access,sharedOrder)=>{
     const {serveDiscovery}=await import('./live-mcp.mjs');
     return serveDiscovery(req,res,site,rooms,{shows,replays:twitch.replays,viewer,
+     offers:app==='ChatGPT'&&marketplace?.orders?
+      ids=>marketplace.orders.offers(viewer,ids):undefined,
      dot:app==='ChatGPT'&&marketplace?.orders?
       (name,args)=>marketplace.orders.call(viewer,access,name,args):undefined,
      sharedEpisode:app==='ChatGPT'&&sharedOrder&&sharedOrder===pilot?.agent?.order?pilot.agent.episode:undefined,
