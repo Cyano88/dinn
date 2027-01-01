@@ -1282,8 +1282,12 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
    }
    const allowIdeas=!onlyFollowing&&!directory&&!pageIndex&&!query&&!data.shared&&!data.unavailable;
    if(allowIdeas&&!program.filter.value)examples=examplesFor(rooms,data);
-   const suggestions=allowIdeas?examples:[];
-   const choices=[...new Set([...suggestions.map(i=>i[1]),...(data.categories||[]),...rooms.map(r=>r.category),...data.upcoming.concat(data.recent).map(r=>r.categoryName)].filter(Boolean))].sort();
+   // A category response contains only a subset of episodes. Keep the original
+   // category choices, but retire examples as live rooms arrive during polling.
+   const suggestions=allowIdeas?(program.filter.value
+    ?examplesFor(rooms,data).filter(idea=>examples.includes(idea))
+    :examples):[];
+   const choices=[...new Set([...(allowIdeas?examples:[]).map(i=>i[1]),...(data.categories||[]),...rooms.map(r=>r.category),...data.upcoming.concat(data.recent).map(r=>r.categoryName)].filter(Boolean))].sort();
    if(!onlyFollowing&&query)rooms=rooms.filter(r=>[r.handle,r.channel,r.channelTitle,r.showName,r.title].some(s=>s?.toLowerCase().includes(query)));
    const filter=program.filter.value;
    if(choices.includes(filter)&&choices.length>1){
@@ -1291,7 +1295,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     for(const k of ['upcoming','recent'])data[k]=data[k].filter(e=>e.categoryName===filter);
    }
    updated=Date.now();
-   const next=JSON.stringify([rooms,data,offline,choices,rooms.length||data.upcoming.length||data.recent.length?Math.floor(updated/60000):0]);
+   const next=JSON.stringify([rooms,data,offline,choices,filter,suggestions.map(i=>i[0]),rooms.length||data.upcoming.length||data.recent.length?Math.floor(updated/60000):0]);
    if(next!==signature||grid.hasAttribute("data-stale")){
     grid.removeAttribute("data-stale");
     if(signature&&scroll===null)scroll=root.scrollTop;

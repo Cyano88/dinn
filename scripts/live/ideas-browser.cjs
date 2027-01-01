@@ -30,6 +30,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   const cards=page.locator('.idea-card');
   await cards.first().waitFor();
   assert.equal(await cards.count(),10);
+  assert.equal(await page.locator('.idea-demo').count(),0);
   await page.waitForFunction(()=>Array.from(document.querySelectorAll('.idea-cover img')).every(e=>e.naturalWidth>0));
   await page.evaluate(()=>document.fonts.ready);
   const shot=async label=>{
@@ -109,6 +110,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.getByText('Actual recording 0',{exact:true}).first().waitFor();
   assert.equal(await cards.count(),5);
   assert.equal(await page.locator('.idea-gaming,.idea-feature').count(),0);
+  const coverage=await page.evaluate(async()=>{
+   const {examplesFor}=await import('/discover-ideas.js');
+   const data={upcoming:[{categoryName:'Music'}],recent:[{categoryName:'Sports',replay:'a'}]};
+   return examplesFor([{category:'Gaming'}],data).map(i=>i[1]);
+  });
+  assert.equal(coverage.length,3);
+  assert(!coverage.some(c=>['Music','Sports','Gaming'].includes(c)));
   count=10;await page.reload();
   const result=await page.evaluate(async()=>{
    const {examplesFor}=await import('/discover-ideas.js');

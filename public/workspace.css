@@ -1289,7 +1289,7 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .broadcast-art :is(strong,small),.stream-cover b.broadcast-live,.idea-reel .idea-tag{position:absolute;top:10px;left:10px;background:rgba(14,14,18,.86);color:white;font-size:12px;font-weight:650;line-height:1.25;padding:5px 9px;border-radius:7px;max-width:calc(100% - 20px)}
 .broadcast-art small{inset:auto 10px 10px auto;font-variant-numeric:tabular-nums}
 .broadcast-art .broadcast-live,.stream-cover b.broadcast-live,.idea-reel .idea-tag{display:inline-flex;align-items:center;gap:6px;text-transform:uppercase;letter-spacing:.04em}
-:is(.broadcast-live,.idea-tag):before{content:"";width:8px;height:8px;border-radius:50%;background:#ff414b}
+:is(.broadcast-live,.idea-demo):before{content:"";width:8px;height:8px;border-radius:50%;background:#ff414b}
 .broadcast-card>:is(b,a),.episode-heading>:is(b,a){display:block;font-size:16px;line-height:1.35;letter-spacing:-.02em;color:#141416}
 .broadcast-card .broadcast-byline{display:flex;align-items:center;gap:7px;font-size:13px;margin-top:5px}
 .broadcast-byline .broadcast-profile{min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font-size:13px}
@@ -1298,7 +1298,7 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .broadcast-byline img{flex:none;width:24px;height:24px;border-radius:50%;object-fit:cover;margin:0}
 @keyframes live-breathe{50%{opacity:.65;transform:scale(.84)}}
 @media(prefers-reduced-motion:no-preference){
- :is(.broadcast-live,.idea-tag):before{animation:live-breathe 1.8s ease-in-out infinite}
+ :is(.broadcast-live,.idea-demo):before{animation:live-breathe 1.8s ease-in-out infinite}
  .broadcast-card.interactive:is(:hover,:focus-within) .broadcast-art>img{transform:scale(1.035)}
 }
 

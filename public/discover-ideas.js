@@ -158,7 +158,7 @@ export function renderExamples(root,choices,studio,featured){
   if(wide){
    const copy=node('span','idea-copy');
    const demo=['localhost','127.0.0.1'].includes(location.hostname);
-   art.append(node('b','idea-tag',demo?'Live':'Show idea'));
+   art.append(node('b',demo?'idea-tag idea-demo':'idea-tag',demo?'Live':'Show idea'));
    card.setAttribute('aria-label',hooks[key]+' Get started');
    copy.append(node('span','idea-question',hooks[key]),node('span','idea-open','Get started'));
    card.append(copy);
