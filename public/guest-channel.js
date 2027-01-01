@@ -11,7 +11,7 @@ export function mountGuestChannel(show){
  function choose(destination){
   try{sessionStorage.setItem(intentKey,JSON.stringify({destination,expires:Date.now()+600000}))}catch{}
   title.textContent='Sign in to Dinn';
-  description.textContent=destination==='wallet'?'Access your portfolio and creator earnings.':destination==='assistant'?'Ask Dinn about stocks, shows and creators.':'Follow creators, join live chats and save upcoming shows.';
+  description.textContent=destination==='studio'?'Set up your channel and plan a show.':destination==='wallet'?'Access your portfolio and creator earnings.':destination==='assistant'?'Ask Dinn about stocks, shows and creators.':'Follow creators, join live chats and save upcoming shows.';
   modal.showModal();
  }
  function leave(){
@@ -26,7 +26,7 @@ export function mountGuestChannel(show){
    if(detail.authenticated){
     try{
      const intent=JSON.parse(sessionStorage.getItem(intentKey));
-     if(intent?.expires>Date.now()&&['wallet','assistant','live'].includes(intent.destination))root.afterGuestLogin=intent.destination;
+     if(intent?.expires>Date.now()&&['wallet','assistant','live','studio'].includes(intent.destination))root.afterGuestLogin=intent.destination;
     }catch{}
     clearIntent();
    }
@@ -47,7 +47,7 @@ export function mountGuestChannel(show){
    const b=document.createElement('button');b.type='button';b.textContent=label;b.className=cls;
    b.onclick=click;parent.append(b);return b;
   }
-  root.guestSignIn=()=>{if(!modal.open)choose('live')};
+  root.guestSignIn=target=>{if(!modal.open)choose(target==='studio'?'studio':'live')};
   modal.onclose=clearIntent;
   action(nav,'Ask Dinn',()=>choose('assistant'));
   action(nav,'Portfolio',()=>choose('wallet'));

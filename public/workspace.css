@@ -1893,7 +1893,7 @@ html[data-pointer] :is(#workspace,dialog,#auth-gate) :is(input,select,textarea,.
 .category-arrow{position:absolute;z-index:1;inset-block:0;display:grid;place-items:center;width:36px;border:0;padding:0;cursor:pointer;color:#222226;background:var(--category-bg,#fff)}
 .category-arrow:first-child{left:0;box-shadow:7px 0 10px #fff}
 .category-arrow:last-child{right:0;box-shadow:-7px 0 10px #fff}
-.category-arrow .rail-glyph{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
+.category-arrow .rail-glyph{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
 .category-rail .discover-categories{scroll-padding-inline:42px;overscroll-behavior-x:contain}
 @media(pointer:coarse){.category-arrow{width:40px}}
 
@@ -2390,3 +2390,51 @@ dialog.shared-claim[open] p[role=alert]{color:#ac2533}
 dialog.shared-claim[open] button:is(.gift-main,.subtle){width:100%;margin:0;min-height:46px}
 dialog.shared-claim[open] button.gift-main{display:flex;justify-content:center;align-items:center;background:#141416;color:white}
 dialog.shared-claim[open] button.subtle{border:0;background:transparent;color:#494951;margin-top:6px}
+
+/* Discover editorial covers */
+.idea-section{margin:14px 0 28px;min-width:0}
+.idea-section .idea-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 18px}
+.air-list .idea-section h2{font-size:19px;letter-spacing:-.035em;margin:24px 0 14px}
+#live-view button.idea-card{display:block;padding:0;margin:0;width:100%;border:0;min-width:0;background:none;color:#18181b;text-align:left;font:inherit;cursor:pointer;align-self:start;border-radius:14px}
+.idea-cover{container-type:inline-size;isolation:isolate;display:grid;place-items:center;position:relative;overflow:hidden;aspect-ratio:16/9;border-radius:14px;background:#282830;color:#fff}
+.idea-cover img,.idea-cover:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.idea-cover:after{content:"";z-index:-1;background:linear-gradient(0deg,#06040e80,transparent 80%),#09081033}
+.idea-cover .idea-word{max-width:94%;color:white;text-align:center;font-size:13cqw;line-height:.94;font-weight:850;letter-spacing:-.06em;text-shadow:0 2px 16px #0004}
+.idea-music .idea-word,.idea-cinema .idea-word{font:italic 500 16cqw/.9 Georgia,serif;color:#fff3c6;letter-spacing:-.065em}
+.idea-gaming .idea-word,.idea-football .idea-word,.idea-rocket .idea-word{font-style:italic;text-transform:uppercase;font-weight:900;color:#efff72}
+.idea-gaming .idea-word{color:#ffd0ed;font-size:16cqw}
+.idea-rocket .idea-word{color:white;font-style:normal;letter-spacing:.12em}
+.idea-couple .idea-word{font:italic 500 17cqw/1 Georgia,serif;color:#ffe2e7}
+.idea-headphones .idea-word{text-transform:uppercase;color:#fff}
+.idea-car .idea-word{align-self:end;justify-self:start;margin:0 0 6% 6%;font-style:italic}
+.idea-forex .idea-word{font-family:Georgia,serif;font-weight:400;color:white}
+.idea-ai .idea-word{color:#fff1a1}
+.idea-card strong,.idea-card small{display:block}
+.idea-card strong{margin:10px 0 4px;font-size:15px;line-height:1.32;letter-spacing:-.025em;font-weight:650}
+.idea-card small,.idea-sheet small{color:#64646d;font-size:13px}
+.idea-feature .idea-cover{aspect-ratio:3.15;border-radius:20px}
+.idea-feature .idea-cover:after{background:linear-gradient(0deg,#090409c9,#1607093b 55%,#12060950)}
+.idea-feature .idea-cover .idea-word{font-size:clamp(36px,10cqw,116px)}
+.idea-label,.idea-pitch{position:absolute;font-size:13px;font-weight:600;line-height:1.3}
+.idea-label{left:18px;top:16px;padding:6px 11px;background:#110c0aaa;border-radius:20px}
+.idea-pitch{bottom:11%;font-size:clamp(14px,1.7cqw,20px);text-shadow:0 1px 5px #000}
+.idea-sheet{text-align:center;box-sizing:border-box}
+.idea-sheet .idea-cover{display:grid;margin:12px 0 16px}
+.idea-sheet .idea-cover .idea-word{font-size:13cqw}.idea-sheet h3{margin:6px 0;font-size:20px;letter-spacing:-.035em;text-wrap:balance}
+.idea-sheet p{margin:10px auto 18px;font-size:14px;line-height:1.5;color:#505058;text-wrap:pretty}
+.air-dialog.idea-sheet .idea-start{width:100%;border:0;border-radius:24px;min-height:46px;background:#141416;color:white;font-weight:600;cursor:pointer}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ .idea-card img{transition:transform .38s cubic-bezier(.2,.7,.2,1)}
+ .idea-card:hover img{transform:scale(1.045)}
+}
+@media(max-width:800px){
+ .idea-section .idea-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:19px 12px}
+ .idea-feature .idea-cover{aspect-ratio:1.68;border-radius:16px}
+ .idea-feature .idea-cover .idea-word{font-size:16cqw}
+ .idea-grid>.idea-card:last-child:nth-child(odd){grid-column:1/-1}
+ .idea-label{left:12px;top:12px;font-size:11px}
+ .idea-cover{border-radius:11px}
+ .idea-card strong{font-size:14px;margin-top:8px}
+ .idea-card small{font-size:12px}
+ .air-list .idea-section h2{font-size:17px;margin:20px 0 12px}
+}

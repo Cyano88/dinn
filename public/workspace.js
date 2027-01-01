@@ -2172,6 +2172,7 @@ window.addEventListener('launchflow:auth',()=>{
    const url=new URL(location.href);url.searchParams.delete('channel');url.searchParams.delete('live');
    window.history.replaceState(window.history.state,'',url);
   }
+  if(destination==='studio'){view('live','studio');return;}
   view(destination,destination==='live'&&/^[a-f0-9-]{36}$/.test(guestChannel||'')?'channel:'+guestChannel:null);
   return;
  }

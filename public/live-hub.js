@@ -1,4 +1,5 @@
 import {tabTranscripts} from './tab-transcripts.js';
+import {examplesFor,renderExamples} from './discover-ideas.js';
 import {featuredLive} from './live-feature.js';
 import {renderChannel,followButton} from './live-channel.js';
 import {artworkField} from '../scripts/live/artwork.mjs';
@@ -904,7 +905,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
  const search=el('input','stream-search'),tools=el('div','discover-tools');
  search.type='search';search.maxLength=80;search.placeholder='Search Dinn LIVE';
  search.setAttribute('aria-label','Search channels, shows or episodes');
- let pageIndex=0,searchDelay;
+ let pageIndex=0,searchDelay,examples=[];
  let seekPast=false;
  function browse(page=0,seek=false){
   if(!active||last||mineOpen||feesOpen)return;
@@ -1279,7 +1280,10 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     offline=(followed.shows||[]).filter(e=>!rooms.some(r=>r.showId===e.id));
     for(const k of ['upcoming','recent'])data[k]=data[k].filter(e=>ids.has(e.showId));
    }
-   const choices=[...new Set([...(data.categories||[]),...rooms.map(r=>r.category),...data.upcoming.concat(data.recent).map(r=>r.categoryName)].filter(Boolean))].sort();
+   const allowIdeas=!onlyFollowing&&!directory&&!pageIndex&&!query&&!data.shared&&!data.unavailable;
+   if(allowIdeas&&!program.filter.value)examples=examplesFor(rooms,data);
+   const suggestions=allowIdeas?examples:[];
+   const choices=[...new Set([...suggestions.map(i=>i[1]),...(data.categories||[]),...rooms.map(r=>r.category),...data.upcoming.concat(data.recent).map(r=>r.categoryName)].filter(Boolean))].sort();
    if(!onlyFollowing&&query)rooms=rooms.filter(r=>[r.handle,r.channel,r.channelTitle,r.showName,r.title].some(s=>s?.toLowerCase().includes(query)));
    const filter=program.filter.value;
    if(choices.includes(filter)&&choices.length>1){
@@ -1305,6 +1309,9 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      program.filter.replaceChildren(new Option('All',''),...choices.map(v=>new Option(v,v)));
      program.filter.value=selected;program.filter.hidden=true;
     }else program.render(data,onlyFollowing,offline,choices);
+    const empty=!rooms.length&&!data.upcoming.length&&!data.recent.length;
+    const ideas=filter?(empty?suggestions.filter(i=>i[1]===filter):[]):suggestions;
+    renderExamples(program.sections,ideas,()=>root.guestSignIn?root.guestSignIn('studio'):navigate('studio'),empty);
     if(playShared&&data.shared?.event?.id===playShared&&!onlyFollowing&&!directory){
      const episodeId=playShared;playShared=null;
      const url=new URL(location.href);url.searchParams.delete('play');
