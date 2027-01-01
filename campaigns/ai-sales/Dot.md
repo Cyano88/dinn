@@ -14,7 +14,7 @@ Disabled by default. This checkout supports multiple verified creators and conne
 ## Buyer
 
 1. Connect ChatGPT with Dinn. The read grant alone cannot spend. Use check_dinn_analysis with the exact replay URL to check availability.
-2. Run `node campaigns/ai-sales/connect.mjs <replay-url>` on the buyer's Windows machine with Chrome installed. To restrict a test to a single existing wallet, set DINN_EXPECTED_AGENT to its public address. A new wallet is unnecessary. Coinbase may ask the buyer to renew headless access. Keep credentials and pairing links private.
+2. Run `node campaigns/ai-sales/connect.mjs <replay-url>` on the buyer's Windows machine with Chrome installed. Set DINN_EXPECTED_AGENT to the public address of the existing agent wallet to enable protected session reuse. Without it, Coinbase credentials remain in memory. A new wallet is unnecessary. Coinbase may ask the buyer to renew headless access. Keep credentials and pairing links private.
 3. Confirm the episode, wallet and price in the signed-in Dinn window. Allow one 0.50 USDC purchase and keep the helper running. The pairing lasts up to 15 minutes. Only the hash of the private task token goes through Chrome.
 4. Only an explicit purchase request should invoke buy_dinn_analysis with maxUSDC set to the string 0.50. Check status with check_dinn_analysis. A timeout or missing receipt never authorizes a replacement payment. Reopening a dispatched order shares read access only.
 5. A verified buyer payment permits early delivery. Only finalized distribution confirms earnings. Verify the receipt payment and payout hashes, the 350000 USDC atomic units to the creator and 150000 to the platform.
@@ -24,3 +24,11 @@ Disabled by default. This checkout supports multiple verified creators and conne
 Postgres persists worker readiness, dispatch, handoff, the payment window and settlement. Each wallet job is handed off once. A transaction-level advisory lock serializes nonce selection for relay submissions. Draft review still uses in-process state. If a worker disappears after dispatch, inspect the existing order and chain events. An uncertain dispatch stays blocked. Do not reset it to retry blindly.
 
 Before public release test two unrelated signed-in accounts, actual wallet handoff, a revoked approval, an interrupted response, receipt reread, source timestamps and the final split. Verify audit logs contain no captions or secrets. The automated suite uses simulated wallet and chain responses.
+
+## Restarting the Windows helper
+
+With a pinned agent wallet, Dinn protects the Coinbase grant and active order using Windows CurrentUser data protection under LocalAppData. Use the same Windows account, app registration, wallet address and episode when restarting. Keep the helper running during checkout. It can reuse a valid session and refresh when Coinbase supplies a refresh token. A renewal or a revoked grant can still require a Coinbase prompt.
+
+An existing unspent task can resume within its original 15-minute window. Restarting never extends it. A new episode needs its own Dinn permission. Check the original receipt if payment was attempted. Do not delete the order database or retry an uncertain charge.
+
+Stop the helper and run `node campaigns/ai-sales/connect.mjs --forget` to remove the local protected session. This retains the spending ledger. Revoke the separate permissions in Dinn and Coinbase to end provider access.

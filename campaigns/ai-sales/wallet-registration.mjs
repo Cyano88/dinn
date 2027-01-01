@@ -6,7 +6,7 @@ export const origin='https://wallet-mcp.coinbase.com';
 export const port=49183;
 export const redirectUrl='http://127.0.0.1:'+port+'/callback';
 
-// Persist public app identity only. Session credentials remain in memory.
+// Public registration only. The protected wallet session uses separate storage.
 export function registration(dir){
  const file=join(dir,'coinbase-public-client.json');
  function project(info){

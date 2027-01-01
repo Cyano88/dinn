@@ -65,7 +65,7 @@ import {saleAsset} from '../../src/ai-sale.mjs';
 import {erc20Abi} from 'viem';
 
 // Only the hash of the private wallet ticket travels through the browser.
-export async function pairWallet({expectedPayer,episode,coinbase,budgets,client,open,now=Date.now,request=fetch}){
+export async function pairWallet({expectedPayer,session,episode,coinbase,budgets,client,open,now=Date.now,request=fetch}){
  assert(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(episode));
  const result=await coinbase.callTool({name:'get_wallets',arguments:{}});
  assert(!result.isError);
@@ -74,6 +74,15 @@ export async function pairWallet({expectedPayer,episode,coinbase,budgets,client,
  if(expectedPayer)assert(payer===expectedPayer.toLowerCase(),'Wrong agent wallet');
  checkWalletPolicy(data,{payer,amount:'500000'});
  assert(await client.getChainId()===8453);
+ if(session){
+  session.verify(payer);
+  if(budgets.attempted(payer,episode))throw Error('Check original order status');
+  const previous=session.resume(episode,now());
+  if(previous){
+   assert(budgets.resumable(previous),'Original approval unavailable');
+   return previous;
+  }
+ }
  const amount=await client.readContract({abi:erc20Abi,address:saleAsset(8453),functionName:'balanceOf',args:[payer]});
  assert(amount>=500000n,'needs_funding');
  const token=randomBytes(32).toString('hex');
@@ -89,6 +98,7 @@ export async function pairWallet({expectedPayer,episode,coinbase,budgets,client,
   assert(order.payer===payer&&order.episode===episode&&order.amount==='500000'&&
    order.expiresAt>now()&&order.expiresAt<=deadline);
   budgets.authorize({payer,id:order.order,order:order.order,expires:order.expiresAt,cap:order.amount,episodes:[episode]});
+  session?.remember({...order,token});
   return {...order,token};
  }
  throw Error('expired');

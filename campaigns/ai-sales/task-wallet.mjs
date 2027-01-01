@@ -73,5 +73,15 @@ export function taskBudgets(file,now=Date.now){
    }
   };
  }
- return {authorize,revoke,bind,close:()=>db.close()};
+ function attempted(payer,episode){
+  return !!db.prepare('SELECT 1 FROM holds h JOIN tasks t ON t.id=h.task WHERE t.payer=? AND h.episode=?').get(getAddress(payer),episode);
+ }
+ function resumable(order){
+  return !!db.prepare(`SELECT 1 FROM tasks t JOIN allowed a ON a.task=t.id
+   JOIN single_orders s ON s.task=t.id WHERE t.id=? AND s.order_id=t.id AND
+   t.payer=? AND a.episode=? AND t.expires=? AND t.expires>? AND t.revoked=0 AND t.cap=500000
+   AND NOT EXISTS(SELECT 1 FROM holds WHERE task=t.id)`)
+   .get(order.order,getAddress(order.payer),order.episode,order.expiresAt,now());
+ }
+ return {authorize,revoke,bind,attempted,resumable,close:()=>db.close()};
 }
