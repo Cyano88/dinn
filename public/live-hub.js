@@ -1291,7 +1291,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     for(const k of ['upcoming','recent'])data[k]=data[k].filter(e=>e.categoryName===filter);
    }
    updated=Date.now();
-   const next=JSON.stringify([rooms,data,offline,choices,Math.floor(updated/60000)]);
+   const next=JSON.stringify([rooms,data,offline,choices,rooms.length||data.upcoming.length||data.recent.length?Math.floor(updated/60000):0]);
    if(next!==signature||grid.hasAttribute("data-stale")){
     grid.removeAttribute("data-stale");
     if(signature&&scroll===null)scroll=root.scrollTop;

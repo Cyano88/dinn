@@ -40,9 +40,52 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   assert.equal(await page.locator('.idea-cover img').count(),10);
   assert.equal(await page.locator('.idea-section .broadcast-live').count(),0);
   if(width<600)assert(await page.locator('.category-arrow:last-child svg').isVisible());
+  const stage=page.locator('.idea-reel');
+  const selected=stage.locator('.selected .idea-word');
+  const current=async()=>selected.textContent();
+  const swipe=async dx=>{
+   const client=await page.context().newCDPSession(page);
+   const b=await stage.boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2;
+   for(const [type,offset] of [['touchStart',0],['touchMove',dx/2],['touchMove',dx],['touchEnd',0]]){
+    await client.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:x+offset,y}]});
+   }
+   await client.detach();
+   assert.equal(await page.locator('.idea-sheet').count(),0);
+  };
+  await page.waitForTimeout(770);
   await shot('');
-  await cards.first().click();await page.waitForTimeout(300);await shot('-detail');
+  if(width===390){
+   await stage.locator('.idea-gaming').waitFor({state:'attached'});
+   await page.waitForFunction(()=>document.querySelector('.idea-reel .selected .idea-gaming'),null,{timeout:8000});
+   await page.waitForTimeout(700);
+   await shot('-gaming');
+   await swipe(-85);
+   assert.equal(await current(),'Extra Time');
+   await swipe(85);
+   assert.equal(await current(),'Last Life');
+  }
+  await stage.locator('.idea-pause').click();
+  await page.mouse.move(0,0);
+  const state=()=>stage.locator('[aria-current=true] span').evaluate(n=>getComputedStyle(n).animationPlayState);
+  assert.equal(await state(),'paused');
+  await stage.locator('.idea-step').last().click();
+  assert.equal(await current(),'After Credits');
+  await page.waitForTimeout(700);
+  await shot('-end');
+  await stage.locator('.idea-step').last().press('ArrowRight');
+  assert.equal(await current(),'Soundcheck');
+  await stage.locator('.idea-pause').click();
+  await page.mouse.move(0,0);
+  await stage.locator('.selected').click();
+  assert.equal(await state(),'paused');
+  await page.waitForTimeout(430);await shot('-detail');
   await page.locator('.idea-sheet .sheet-handle').click();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await stage.locator('.idea-pause').isVisible(),false);
+  assert.equal(await stage.locator('[aria-current=true] span').evaluate(n=>getComputedStyle(n).animationName),'none');
+  await stage.locator('.idea-step').nth(1).click();
+  assert.equal(await current(),'Last Life');
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.locator('.discover-categories').getByText('Gaming',{exact:true}).click();
   await page.waitForFunction(()=>document.querySelectorAll('.idea-card').length===1);
   await page.locator('.stream-search').fill('example');

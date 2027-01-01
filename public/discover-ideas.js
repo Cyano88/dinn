@@ -35,41 +35,144 @@ function poster([key,category,name],wide=false){
  return frame;
 }
 
-function preview(idea,studio){
+const hooks=[
+ 'Your stream ends. Your expertise can keep earning.',
+ 'Sell highlights you approve to AI agents.',
+ 'Gift your viewers tokenized stocks.',
+ 'Turn a trending story into your next show.'
+];
+
+function preview(idea,studio,onboard=false){
  const [,category,name,title,description]=idea;
  const panel=node('dialog','air-dialog idea-sheet');
- panel.setAttribute('aria-label',name+' show idea');
+ panel.setAttribute('aria-label',onboard?'Get started':name+' show idea');
  const head=node('header',''),close=node('button','sheet-handle','Close');
  close.type='button';close.onclick=()=>panel.close();
- head.append(node('h2','','Show idea'),close);
+ head.append(node('h2','',onboard?'Get started':'Show idea'),close);
  const start=node('button','idea-start','Open Creator Studio');
  start.type='button';start.onclick=()=>{panel.close();studio()};
- panel.append(head,poster(idea,true),node('small','',category),node('h3','',title),node('p','',description),start);
+ if(onboard){
+  panel.append(head,node('h3','','Host your first show'),node('p','','Create a channel and connect Twitch to stream on Dinn. Choose which highlights AI agents can buy. You earn 70% of each sale.'),node('p','','With a channel token, half of your net creator fees funds tokenized stock gifts for eligible viewers.'),start);
+  const browse=node('button','idea-browse','Explore show ideas');
+  browse.type='button';
+  browse.onclick=()=>{panel.close();document.querySelector('.idea-grid .idea-card')?.focus()};
+  panel.append(browse);
+ }else panel.append(head,poster(idea,true),node('small','',category),node('h3','',title),node('p','',description),start);
  panel.onclose=()=>panel.remove();
  panel.onclick=e=>{if(e.target===panel&&e.clientY<panel.getBoundingClientRect().top)panel.close()};
  document.body.append(panel);panel.showModal();
+}
+
+function reel(cards){
+ const stage=node('div','idea-reel');
+ stage.setAttribute('role','region');
+ stage.setAttribute('aria-roledescription','carousel');
+ stage.setAttribute('aria-label','Featured show ideas');
+ stage.style.setProperty('--idea-period','6s');
+ let index=0,origin,blockClick=false;
+ function control(name,cls,run){
+  const b=node('button',cls);
+  b.type='button';b.setAttribute('aria-label',name);b.onclick=run;return b;
+ }
+ const pause=control('Pause rotation','idea-pause',()=>{
+  const paused=stage.classList.toggle('is-paused');
+  pause.setAttribute('aria-label',paused?'Resume rotation':'Pause rotation');
+ });
+ const track=node('div','idea-steps');
+ const steps=cards.map((card,i)=>{
+  const step=control('Show '+card.querySelector('.idea-word').textContent,'idea-step',()=>move(i));
+  const fill=node('span','');
+  fill.onanimationend=e=>{
+   if(e.animationName!=='idea-clock'||index!==i||!stage.isConnected)return;
+   const rect=stage.getBoundingClientRect();
+   if(document.hidden||rect.bottom<rect.height/2||rect.top>innerHeight-rect.height/2){
+    fill.getAnimations().forEach(a=>a.play());
+    return;
+   }
+   move(i+1);
+  };
+  step.append(fill);track.append(step);
+  return step;
+ });
+ function move(next){
+  const target=(next+cards.length)%cards.length;
+  if(target===index)return;
+  stage.classList.toggle('reverse',next<index);
+  const focus=cards[index]===document.activeElement;
+  index=target;
+  paint();
+  if(focus)cards[index].focus({preventScroll:true});
+ }
+ function paint(){
+  cards.forEach((card,i)=>{
+   const slot=(i-index+cards.length)%cards.length;
+   card.classList.toggle('arriving',card.dataset.slot==='2');
+   card.dataset.slot=slot;
+   card.tabIndex=i===index?0:-1;
+   card.classList.toggle('selected',i===index);
+   steps[i].classList.toggle('past',i<index);
+   steps[i].setAttribute('aria-current',String(i===index));
+  });
+ }
+ stage.onkeydown=e=>{
+  if(!['ArrowRight','ArrowLeft'].includes(e.key)||e.altKey||e.metaKey||e.ctrlKey)return;
+  e.preventDefault();move(index+(e.key==='ArrowRight'?1:-1));
+ };
+ stage.ontouchstart=e=>{
+  blockClick=false;
+  origin=e.touches.length===1&&e.target.closest('.idea-card')?e.touches[0]:null;
+  stage.classList.toggle('touching',!!origin);
+ };
+ stage.ontouchcancel=()=>{origin=null;stage.classList.remove('touching')};
+ stage.addEventListener('touchend',e=>{
+  const start=origin,end=e.changedTouches[0];
+  stage.ontouchcancel();
+  if(!start||start.identifier!==end.identifier||e.touches.length)return;
+  const dx=end.clientX-start.clientX,dy=end.clientY-start.clientY;
+  if(Math.abs(dx)<12||Math.abs(dx)<Math.abs(dy)*1.3)return;
+  if(e.cancelable)e.preventDefault();
+  blockClick=true;
+  if(Math.abs(dx)>=40)move(index+(dx<0?1:-1));
+ },{passive:false});
+ stage.addEventListener('click',e=>{
+  if(blockClick&&e.detail&&e.target.closest('.idea-card')){e.preventDefault();e.stopPropagation()}
+  blockClick=false;
+ },true);
+ stage.append(...cards,pause,track);
+ paint();
+ return stage;
 }
 
 export function renderExamples(root,choices,studio,featured){
  if(!choices.length)return;
  const group=node('section','idea-section');
  group.setAttribute('aria-label','Show ideas');
- const grid=node('div','idea-grid');
+ const grid=node('div','idea-grid'),slides=[];
  for(const [i,idea] of choices.entries()){
-  const [,category,name,title]=idea,wide=featured&&i===0;
+  const [,category,name,title]=idea,wide=featured&&i<4;
   const card=node('button',wide?'idea-card idea-feature':'idea-card');
   card.type='button';card.setAttribute('aria-label','Preview show idea: '+name+' \u00b7 '+category);
   const art=poster(idea,wide);
   card.append(art);
   if(wide){
-   art.append(node('span','idea-label','Show idea \u00b7 '+category),node('span','idea-pitch',title));
-   group.append(card);
+   const copy=node('span','idea-copy');
+   art.append(node('span','idea-tag','Show idea \u00b7 '+category));
+   card.setAttribute('aria-label',hooks[i]+' Get started');
+   copy.append(node('span','idea-question',hooks[i]),node('span','idea-open','Get started'));
+   card.append(copy);
+   slides.push(card);
   }else{
    card.append(node('strong','',title),node('small','',category));
    grid.append(card);
   }
-  card.onclick=()=>preview(idea,studio);
+  card.onclick=e=>{
+   if(wide&&!card.classList.contains('selected')){
+    card.closest('.idea-reel').querySelectorAll('.idea-step')[i].click();return;
+   }
+   preview(idea,studio,wide);
+  };
  }
+ if(slides.length)group.append(slides.length>1?reel(slides):slides[0]);
  if(grid.children.length)group.append(node('h2','',featured?'More show ideas':'Show ideas'),grid);
  root.append(group);
 }
