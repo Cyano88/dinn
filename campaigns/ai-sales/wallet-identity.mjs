@@ -42,5 +42,5 @@ export function checkWalletPolicy(data,order){
  const limit=usdUnits(policy.dailyLimitUsd),remaining=usdUnits(policy.remainingUsd);
  assert(remaining<=limit&&remaining>=BigInt(order.amount));
  assert(usdUnits(policy.spentUsd)+remaining===limit,'Inconsistent wallet budget');
- return {wallet:signer.wallet,remainingUsdAtomic:String(remaining)};
+ return {wallet:signer.wallet,limitAtomic:String(limit),remainingUsdAtomic:String(remaining)};
 }

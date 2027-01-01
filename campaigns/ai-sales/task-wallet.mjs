@@ -14,6 +14,8 @@ const units=value=>{
 export function taskBudgets(file,now=Date.now){
  const db=new DatabaseSync(file);
  db.exec(`PRAGMA busy_timeout=5000;
+ CREATE TABLE IF NOT EXISTS daily_limits(task TEXT PRIMARY KEY,cap INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS spend_times(order_id TEXT PRIMARY KEY,spent INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,payer TEXT,cap INTEGER,expires INTEGER,revoked INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS single_orders(task TEXT PRIMARY KEY,order_id TEXT UNIQUE NOT NULL);
  CREATE TABLE IF NOT EXISTS allowed(task TEXT,episode TEXT,PRIMARY KEY(task,episode));
@@ -23,11 +25,15 @@ export function taskBudgets(file,now=Date.now){
   try{const value=fn();db.exec('COMMIT');return value}
   catch(error){db.exec('ROLLBACK');throw error}
  }
- function authorize({id,payer,cap,expires,episodes,order}){
+ function authorize({id,payer,cap,expires,episodes,order,dailyCap}){
   assert(uuid.test(id)&&Number.isSafeInteger(expires)&&expires>now()&&episodes.length>0);
   assert(getAddress(payer)!==zeroAddress);
   atomic(()=>{
    db.prepare('INSERT INTO tasks(id,payer,cap,expires) VALUES(?,?,?,?)').run(id,getAddress(payer),units(cap),expires);
+   if(dailyCap!==undefined){
+    assert(order===id&&Number.isInteger(dailyCap)&&dailyCap>=500000&&dailyCap<=10000000&&dailyCap%500000===0);
+    db.prepare('INSERT INTO daily_limits VALUES(?,?)').run(id,dailyCap);
+   }
    if(order!==undefined){
     assert(uuid.test(order)&&episodes.length===1);
     db.prepare('INSERT INTO single_orders VALUES(?,?)').run(id,order);
@@ -64,6 +70,13 @@ export function taskBudgets(file,now=Date.now){
      if(prior){assert(prior.task===id&&prior.episode===q.episode);return false}
      const used=db.prepare('SELECT COALESCE(sum(amount),0) AS total FROM holds WHERE task=?').get(id).total;
      assert(amount<=row.cap-used,'Task budget exceeded');
+     const daily=db.prepare('SELECT cap FROM daily_limits WHERE task=?').get(id);
+     if(daily){
+      assert(!attempted(task.payer,q.episode),'Check the existing receipt');
+      const spent=db.prepare('SELECT COALESCE(sum(h.amount),0) AS total FROM holds h JOIN tasks t ON t.id=h.task JOIN spend_times s ON s.order_id=h.order_id WHERE t.payer=? AND s.spent>?').get(task.payer,now()-86400000).total;
+      assert(amount<=daily.cap-spent,'Daily budget exhausted');
+     }
+     db.prepare('INSERT INTO spend_times VALUES(?,?)').run(q.order,now());
      db.prepare('INSERT INTO holds VALUES(?,?,?,?)').run(q.order,id,q.episode,amount);
      return true;
     });

@@ -2507,3 +2507,11 @@ dialog.shared-claim[open] button.subtle{border:0;background:transparent;color:#4
 }
 .highlight-review .highlight-check{display:grid;gap:4px;font-variant-numeric:tabular-nums;font-size:12px;color:#515157}
 .highlight-review .highlight-check textarea{min-height:72px;max-height:20dvh;font-size:16px;color:#18181b}
+
+.ai-connect .dot-daily{font-family:"Plus Jakarta Sans",system-ui,sans-serif;display:grid;gap:10px;min-width:0;width:min(100%,420px);margin:auto;text-align:center;font-variant-numeric:tabular-nums}
+.ai-connect .dot-daily p{margin:0;line-height:1.45;overflow-wrap:anywhere}
+.ai-connect .dot-daily [role=alert]:empty{display:none}
+.ai-connect .dot-daily .dot-options{display:flex;gap:3px;background:#f2f2f4;padding:3px;border-radius:12px}
+.ai-connect .dot-daily .dot-options button{flex:1 1 0;background:transparent;color:#343438;min-height:42px;padding:0 2px;min-width:0;border:0;border-radius:9px;font-size:13px}
+.ai-connect .dot-daily .dot-options button[aria-pressed=true]{background:#18181b;color:white}
+.ai-connect .dot-daily .ai-row{justify-content:center;flex-wrap:wrap}

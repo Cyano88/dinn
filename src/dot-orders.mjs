@@ -1,3 +1,4 @@
+import {dailyOrders,dailySchema} from './dot-daily.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
@@ -18,7 +19,7 @@ ALTER TABLE dinn_dot_orders ADD COLUMN IF NOT EXISTS may_spend boolean NOT NULL 
 ALTER TABLE dinn_dot_orders ADD COLUMN IF NOT EXISTS listening_until bigint,
  ADD COLUMN IF NOT EXISTS handed_off bigint, ADD COLUMN IF NOT EXISTS challenge text;
 REVOKE ALL ON dinn_dot_orders FROM PUBLIC;
-CREATE UNIQUE INDEX IF NOT EXISTS dinn_dot_active ON dinn_dot_orders(owner) WHERE access IS NOT NULL;
+${dailySchema}
 `;
 
 // Only a signed-in buyer can stage an order. MCP cannot select a wallet,
@@ -47,6 +48,7 @@ export function orders({db,sales,watchable,now=Date.now,excluded=[]}){
   const [offer]=await offers(owner,[episode]);
   return offer&&await watchable(episode)?offer:null;
  }
+ const daily=dailyOrders({one,now,hash,eligible});
  async function prepare(owner,access,{episode,payer,pair,deadline}){
   assert(owner&&access&&uuid.test(episode)&&!excluded.includes(episode));
   payer=getAddress(payer).toLowerCase();
@@ -60,7 +62,7 @@ export function orders({db,sales,watchable,now=Date.now,excluded=[]}){
   const row=await one(`INSERT INTO dinn_dot_orders(id,owner,episode,revision,payer,token_hash,expires)
    VALUES($1,$2,$3,$4,$5,$6,$7)
    ON CONFLICT(owner,episode,revision) DO UPDATE SET id=excluded.id,payer=excluded.payer,
-   token_hash=excluded.token_hash,expires=excluded.expires,access=NULL,allowed_until=NULL,created=now(),listening_until=NULL,handed_off=NULL,challenge=NULL,may_spend=false
+   daily=false,token_hash=excluded.token_hash,expires=excluded.expires,access=NULL,allowed_until=NULL,created=now(),listening_until=NULL,handed_off=NULL,challenge=NULL,may_spend=false
    WHERE dinn_dot_orders.dispatched IS NULL AND dinn_dot_orders.expires<=$8 RETURNING id`,
    [id,owner,episode,offer.revision,payer,pair??hash(token),expires,now()]);
   assert(row);
@@ -70,7 +72,7 @@ export function orders({db,sales,watchable,now=Date.now,excluded=[]}){
  async function details(owner,access){
   if(!access)return;
   const {rows}=await db.query(`SELECT d.*,e.title FROM dinn_dot_orders d JOIN dinn_live_events e ON d.episode=e.id
-   WHERE d.owner=$1 AND (d.expires>$2 OR d.dispatched IS NOT NULL)
+   WHERE d.owner=$1 AND NOT d.daily AND (d.expires>$2 OR d.dispatched IS NOT NULL)
    ORDER BY (d.access IS NOT NULL AND d.allowed_until>$2) DESC,d.created DESC LIMIT 30`,[owner,now()]);
   const row=rows[0];
   if(!row)return;
@@ -86,10 +88,10 @@ export function orders({db,sales,watchable,now=Date.now,excluded=[]}){
    return;
   }
   const selected=await load(id);
-  assert(selected?.owner===owner&&(selected.dispatched!==null||Number(selected.expires)>now()));
+  assert(selected?.owner===owner&&!selected.daily&&(selected.dispatched!==null||Number(selected.expires)>now()));
   // Switching episodes invalidates the previous delegation. A dispatched
   // order is read-only forever, even if the receipt was lost.
-  await db.query('UPDATE dinn_dot_orders SET access=NULL,allowed_until=NULL WHERE owner=$1 AND id<>$2 AND access IS NOT NULL',[owner,id]);
+  await db.query('UPDATE dinn_dot_orders SET access=NULL,allowed_until=NULL WHERE owner=$1 AND NOT daily AND id<>$2 AND access IS NOT NULL',[owner,id]);
   assert(await one(`UPDATE dinn_dot_orders SET access=$3,may_spend=(dispatched IS NULL),allowed_until=CASE WHEN dispatched IS NULL
    THEN LEAST(expires,$4::bigint+900000) ELSE $4::bigint+900000 END
    WHERE owner=$1 AND id=$2 AND (expires>$4 OR dispatched IS NOT NULL) RETURNING id`,[owner,id,access,now()]));
@@ -137,7 +139,14 @@ export function orders({db,sales,watchable,now=Date.now,excluded=[]}){
  async function call(owner,access,name,args){
   const episode=args?.episode?.slice(prefix.length);
   assert(uuid.test(episode)&&args.episode===prefix+episode);
-  const row=await one('SELECT * FROM dinn_dot_orders WHERE owner=$1 AND access=$2 AND episode=$3',[owner,access,episode]);
+  const buy=name==='buy_dinn_analysis';
+  assert((buy||name==='check_dinn_analysis')&&Object.keys(args).length===(buy?2:1)&&(!buy||args.maxUSDC==='0.50'));
+  const row=await one('SELECT * FROM dinn_dot_orders WHERE owner=$1 AND access=$2 AND episode=$3 ORDER BY dispatched DESC NULLS LAST,created DESC LIMIT 1',[owner,access,episode]);
+  if(!row||(row.dispatched===null&&Number(row.expires)<=now())){
+   if(await one('SELECT 1 FROM dinn_dot_orders WHERE owner=$1 AND episode=$2 AND dispatched IS NOT NULL',[owner,episode])){assert(!buy,'Check the original receipt');return {state:'check_existing_receipt'}}
+   const result=await daily.request(owner,access,episode,buy);
+   if(result)return {...result,episode:args.episode};
+  }
   if(!row&&name==='check_dinn_analysis'&&Object.keys(args).length===1){
    if(!await eligible(owner,episode))return {state:'unavailable'};
    return {state:'authorization_required',price:'0.50',currency:'USDC',network:'Base',episode:args.episode,
@@ -177,5 +186,5 @@ export function orders({db,sales,watchable,now=Date.now,excluded=[]}){
     WHERE token_hash=$1 AND expires>$2 AND dispatched IS NULL`,[hash(token),now()]);
   return row?{order:row.id,episode:row.episode,payer:row.payer,expiresAt:Number(row.expires),revision:row.revision,amount:'500000'}:null;
  }
- return {prepare,details,decide,call,route,paired,offers};
+ return {daily,prepare,details,decide,call,route,paired,offers};
 }

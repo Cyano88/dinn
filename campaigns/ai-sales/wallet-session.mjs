@@ -61,6 +61,11 @@ export function walletSession(dir,identity,expected){
    assert(!payer||address.toLowerCase()===payer,'Wrong agent');
    verified=true;write();
   },
+  daily(){assert(verified);return data.daily},
+  saveDaily(policy){
+   assert(verified&&payer&&(!policy||policy.payer===payer));
+   data.daily=policy;write();
+  },
   remember(order){
    assert(verified&&order.payer.toLowerCase()===payer&&order.amount==='500000');
    data.order=order;write();

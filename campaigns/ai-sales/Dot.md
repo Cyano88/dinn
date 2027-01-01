@@ -11,7 +11,15 @@ Disabled by default. This checkout supports multiple verified creators and conne
 - Sales stop at least one day before expiry to leave time for settlement. Revocation or a replay revision invalidates the saved excerpts. Buyers can keep previously delivered copies.
 - Enabled mode uses the pinned deployment, restricted gas relay, Base RPC, database and CDP facilitator. Verify configuration and recovery before taking payments. If intake must stop, use recovery mode to keep processing outstanding payouts and refunds.
 
-## Buyer
+## Optional daily budget
+
+Set DINN_EXPECTED_AGENT to the existing Coinbase agent wallet address. Start the Windows helper with `node campaigns/ai-sales/connect.mjs --daily 1` for a ceiling of 1 USDC per rolling 24 hours. Use a ceiling from 0.50 to 10 in increments of 0.50 within Coinbase's limit. This command opens the consent screen and cannot approve a budget. Select a limit and choose 24 hours, 1 week or 30 days. Access ends sooner if the connected ChatGPT grant expires. No automatic renewal.
+
+Keep the helper running. Restart with `node campaigns/ai-sales/connect.mjs --daily` on the same Windows account to resume an approved session. Only the local helper holds the wallet credentials. If Coinbase requires reconnection, follow the provider prompt. In Connect my AI, choose ChatGPT to pause, resume or stop future purchases. Reconnecting ChatGPT requires fresh consent. Completed transfers cannot be reversed.
+
+Each requested eligible replay costs 0.50 USDC on Base. The server counts dispatches and the wallet counts attempted payments. Both enforce a rolling 24-hour cap. An uncertain attempt can use a slot for 24 hours. Use check_dinn_analysis for receipts. Never resubmit an uncertain payment. Ordinary recap requests remain free. No user budget is enabled on deployment.
+
+## One-time purchase
 
 1. Connect ChatGPT with Dinn. The read grant alone cannot spend. Use check_dinn_analysis with the exact replay URL to check availability.
 2. Run `node campaigns/ai-sales/connect.mjs <replay-url>` on the buyer's Windows machine with Chrome installed. Set DINN_EXPECTED_AGENT to the public address of the existing agent wallet to enable protected session reuse. Without it, Coinbase credentials remain in memory. A new wallet is unnecessary. Coinbase may ask the buyer to renew headless access. Keep credentials and pairing links private.

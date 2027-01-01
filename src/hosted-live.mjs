@@ -83,6 +83,8 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
  const catalog=['review','enabled','recovery'].includes(mode);
  let marketplace;
  const permission=mode==='enabled'?{
+  daily:(...args)=>marketplace.orders.daily.manage(...args),
+  dailyStatus:(...args)=>marketplace?.orders?.daily.status(...args),
   prepare:(...args)=>marketplace.orders.prepare(...args),
   decide:(...args)=>marketplace.orders.decide(...args),
   details:(...args)=>marketplace?.orders?.details(...args)
@@ -127,6 +129,15 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
   }
   const path=req.url.split('?')[0];
   if(path==='/live/paid/connect'&&purchases)return purchases.manage(req,res);
+  if(path==='/live/paid/daily'&&marketplace?.orders){
+   if(req.method!=='POST'||req.headers.origin)return reject(403);
+   try{
+    const token=req.headers.authorization?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
+    const result=await marketplace.orders.daily.poll(token,req.headers['x-dinn-job']);
+    res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+    return res.end(JSON.stringify(result));
+   }catch{return reject(403)}
+  }
   if(path==='/live/paid/pair'&&marketplace?.orders){
    if(req.method!=='POST'||req.headers.origin)return reject(403);
    try{

@@ -17,9 +17,11 @@ import {mkdirSync} from 'node:fs';
 import {serverRpcUrl} from '../../src/rpc-config.mjs';
 
 const episode=/^(?:https:\/\/dinnlabs\.com\/live\/shows\/)?([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/.exec(process.argv[2]||'')?.[1];
+const daily=process.argv[2]==='--daily';
+const limit=process.argv[3]===undefined?undefined:Number(process.argv[3])*1000000;
 const forget=process.argv[2]==='--forget';
-if(!episode&&!forget){
- console.error('Usage: node campaigns/ai-sales/connect.mjs <Dinn replay URL>');
+if(!episode&&!forget&&!daily){
+ console.error('Usage: node campaigns/ai-sales/connect.mjs <Dinn replay URL> or --daily [maximum USDC]');
  process.exit(1);
 }
 function open(url){
@@ -94,10 +96,16 @@ try{
  const budgets=taskBudgets(join(dir,'orders.sqlite'));
  try{
   const chain=createPublicClient({chain:base,transport:http(serverRpcUrl(8453),{retryCount:1,timeout:10000})});
+  if(daily){
+   const {dailyWorker}=await import('./daily-worker.mjs');
+   const result=await dailyWorker({session,coinbase:client,client:chain,expectedPayer,budgets,open,limit});
+   console.log('Daily session',result.state);
+  }else{
   const order=await pairWallet({expectedPayer,episode,coinbase:client,budgets,client:chain,open,session:expectedPayer?session:null});
   console.log('Wallet connected. Waiting for the authorized ChatGPT purchase request.');
   const result=await waitForDot({order,budgets,coinbase:client,client:chain});
   console.log('Order status',result.state);
+  }
  }finally{budgets.close()}
 }catch(error){
  console.error(error.message==='needs_funding'?'The agent wallet needs 0.50 USDC on Base.':'Session stopped. Check Dinn for a receipt before trying again.');

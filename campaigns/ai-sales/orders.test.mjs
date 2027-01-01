@@ -154,6 +154,17 @@ test('two creators, two buyers, isolated dispatch, receipt and revocation',async
   }});
  assert.equal(pairing.episode,ids[1]);
  assert.equal((await svc.details('b','bb')).enabled,false);
+ const {createHash}=await import('node:crypto');
+ const ticket='ea'.repeat(32);
+ await svc.daily.manage('b','bb',{mode:'enable',payer,cap:1000000,days:1,deadline:time+600000,pair:createHash('sha256').update(ticket).digest('hex')});
+ assert.equal((await svc.daily.poll(ticket,'bc'.repeat(32))).state,'waiting');
+ const requestDaily=()=>svc.call('b','bb','buy_dinn_analysis',args);
+ assert.equal((await svc.call('b','bb','check_dinn_analysis',{episode:args.episode})).walletReady,true);
+ assert.equal((await requestDaily()).state,'requested');
+ assert.equal((await svc.daily.poll(ticket,'bc'.repeat(32))).episode,ids[0]);
+ assert.equal((await svc.daily.status('b','bb')).remaining,500000);
+ await svc.daily.manage('b','bb',{mode:'revoke'});
+ await assert.rejects(requestDaily());
  await pg.exec("DELETE FROM dinn_ai_grants WHERE owner='a'");
  await assert.rejects(buy());
 });
