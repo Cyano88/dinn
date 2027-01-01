@@ -8,6 +8,26 @@ import {pending,spin} from '../scripts/live/pending.mjs';
 import {programUI} from './live-program.js';
 import {icon} from './rail.js';
 import {renderEarnings} from './creator-earnings.js';
+export function captionComparison(container,notes){
+ if(!notes.length)return;
+ const changed=notes.filter(note=>note.alternative);
+ if(changed.length){
+  const panel=el('details','caption-comparison');
+  panel.append(el('summary','','Compare with 0G'));
+  for(const note of changed){
+   const line=el('p','');
+   line.append(el('strong','','Check '+[...new Set(note.stamps)].join(', ')),
+    el('span','',note.alternative));
+   panel.append(line);
+  }
+  container.append(panel);
+ }
+ if(notes.some(note=>note.unavailable)){
+  container.append(el('small','speech-help','0G was unable to check all the audio. Your Dinn captions are still available.'));
+ }else if(!changed.length){
+  container.append(el('small','speech-help','No differences in the audio checked by 0G.'));
+ }
+}
 const keyPattern=/^[a-f0-9]{36}$/;
 function el(tag,cls,text){
  const n=document.createElement(tag);n.className=cls;if(text)n.textContent=text;return n;
@@ -358,9 +378,10 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     function reviewSpeech(container,field,original){
      const label=el('label','speech-confirm'),checked=el('input','');
      checked.type='checkbox';
+     captionComparison(container,transcripts.comparisons(owner,e.id));
      const flagged=original.includes('[?]')||original.includes('[speech missing]');
      label.append(checked,flagged?' I checked the marked lines against the replay.':' I checked the transcript against the replay.');
-     if(flagged)container.append(el('small','speech-help','Check uncertain words and replace or remove any [speech missing] lines.'));
+     if(flagged)container.append(el('small','speech-help','Check [?] against the replay. Replace or remove any [speech missing] lines.'));
      container.append(label);
      field.addEventListener('input',()=>{checked.checked=false});
      let last=original;

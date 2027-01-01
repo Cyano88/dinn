@@ -29,7 +29,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
  const sources={},controls=$('sceneControls');
  const transcript=liveTranscript({fallback:offlineSpeech(audio),engine:window.SpeechRecognition||window.webkitSpeechRecognition,
   button:$('transcribeMic'),label:$('transcriptStatus'),save:window.frameElement?.saveTranscript});
- const auto=studioMic({audio,button:$('autoMic'),local:$('transcribeMic'),label:$('transcriptStatus'),startJob:window.frameElement?.startCaptions});
+ const auto=studioMic({audio,button:$('autoMic'),compare:$('compareMic'),local:$('transcribeMic'),label:$('transcriptStatus'),startJob:window.frameElement?.startCaptions});
  function syncTranscript(){
   const track=sources.mic?.stream.getAudioTracks()[0];
   const allowed=audio.state==='running'&&!hold&&audioPreferences.micOn&&track?.enabled&&!track.muted&&track.readyState==='live'?track:null;

@@ -24,3 +24,11 @@ node --env-file-if-exists=.env scripts/live/captions-browser.mjs /path/to/speech
 ```
 
 The browser harness uses simulated account ownership on loopback and real audio processing. Also test a signed-in public broadcast before rollout. Check mute, breaks, switching to My channel, editing a flagged line, expiry and deletion. The current worker allows one inference per application process. Check CPU, memory, concurrent streams, request timeouts and A/V drift under production load before enabling at scale.
+
+## Optional 0G comparison
+
+The server offers this only when DINN_CAPTION_COMPARE=1, OG_API_KEY is configured and DINN_CAPTION_COMPARE_OWNER_SHA256 matches the signed-in Studio owner. The server independently checks this on every upload. An unset fingerprint disables comparison. Auto captions alone uses the local worker. Each creator must separately opt in for the current session. Enabling comparison starts a fresh mic buffer. Disabling it excludes unsubmitted audio, including queued clips. A request already sent cannot be recalled. A pause or screen share without mic audio supplies no comparison audio.
+
+The server sends 16 kHz mono WAV to the 0G audio transcription endpoint using whisper-large-v3. This consumes inference credits. No episode identifiers, account information, local transcript or hints are attached. Provider processing is external to Dinn. The local worker supplies timestamps and the editable text. The untimed alternative is available only for review in the same tab. Differences are marked [?]. Review each against the replay before drafting or approving highlights. Neither agreement nor a lack of flagged words proves accuracy.
+
+0G runs in parallel, with a 65 second limit and at most five seconds of extra waiting after local inference. A failed comparison leaves the local captions intact. For an authorized public test recording only, add --compare to the Chrome harness command above. This sends its audio to 0G. Do not supply private recordings without explicit consent.

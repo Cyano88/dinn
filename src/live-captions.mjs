@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {setPriority,constants} from 'node:os';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -57,7 +58,36 @@ export function captionPaths(env){
  };
 }
 
-export function captionService({env,shows,now=Date.now,recognize=recognizeMic}){
+// Only explicit per-segment consent permits forwarding mic audio.
+export async function compareSpeech(pcm,key,signal,request=fetch){
+ const header=Buffer.alloc(44);
+ header.write('RIFF');header.writeUInt32LE(36+pcm.length,4);
+ header.write('WAVEfmt ',8);header.writeUInt32LE(16,16);
+ header.writeUInt16LE(1,20);header.writeUInt16LE(1,22);
+ header.writeUInt32LE(16000,24);header.writeUInt32LE(32000,28);
+ header.writeUInt16LE(2,32);header.writeUInt16LE(16,34);
+ header.write('data',36);header.writeUInt32LE(pcm.length,40);
+ const body=new FormData();
+ body.set('model','whisper-large-v3');
+ body.set('language','en');
+ body.set('response_format','json');
+ body.set('file',new Blob([header,pcm],{type:'audio/wav'}),'clip.wav');
+ const res=await request('https://router-api.0g.ai/v1/audio/transcriptions',{
+  method:'POST',redirect:'error',body,signal,
+  headers:{authorization:'Bearer '+key}
+ });
+ if(!res.ok){await res.body?.cancel();return null}
+ const text=(await res.json())?.text;
+ if(typeof text!=='string'||text.length>6000||!text.trim()||text.includes('\0'))return null;
+ const clean=text.replace(/\s+/g,' ').trim();
+ return captionRow({text:clean}).gap?null:clean;
+}
+
+export function captionService({env,shows,now=Date.now,recognize=recognizeMic,compare=compareSpeech}){
+ const pilot=env.DINN_CAPTION_COMPARE_OWNER_SHA256;
+ const key=env.DINN_CAPTION_COMPARE==='1'&&env.OG_API_KEY;
+ const eligible=owner=>!!key&&typeof owner==='string'&&!!owner&&
+  createHash('sha256').update(owner).digest('hex')===pilot;
  env=captionPaths(env);
  const model=env.DINN_CAPTION_MODEL,python=env.DINN_CAPTION_PYTHON;
  const ready=!!(model&&python&&isAbsolute(model)&&isAbsolute(python)&&existsSync(python)&&
@@ -71,7 +101,7 @@ export function captionService({env,shows,now=Date.now,recognize=recognizeMic}){
    res.end(JSON.stringify(data));
   };
   if(!valid())return send(403);
-  if(req.method==='GET')return send(200,{available:ready});
+  if(req.method==='GET')return send(200,{available:ready,comparison:ready&&eligible(session.owner)});
   if(!ready)return send(503);
   const id=req.headers['x-dinn-episode'],size=Number(req.headers['content-length']);
   if(req.method!=='POST'||req.headers['content-type']!=='application/octet-stream'||
@@ -96,10 +126,20 @@ export function captionService({env,shows,now=Date.now,recognize=recognizeMic}){
    busy=locked=true;
    for(const [key,until] of cooldown)if(until<=now())cooldown.delete(key);
    cooldown.set(owner,now()+Math.max(3000,size/64));
+   const opted=req.headers['x-dinn-compare']==='0g';
+   // Local recognition is authoritative. Bound the second pass independently
+   // and give it at most five seconds beyond completion of the local worker.
+   const extra=opted&&eligible(owner)?Promise.resolve().then(()=>compare(pcm,key,
+    AbortSignal.any([controller.signal,AbortSignal.timeout(65000)]))).catch(()=>null):null;
    const rows=await recognize(pcm,env,controller.signal);
+   let alternative=null,timer;
+   if(extra&&rows.length){
+    try{alternative=await Promise.race([extra,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),5000)})])}
+    finally{clearTimeout(timer)}
+   }
    if(!await allowed())return send(403);
-   return send(200,{rows:rows.map(captionRow)});
+   return send(200,{rows:rows.map(captionRow),...(opted?{alternative}:{})});
   }catch{return send(503)}
-  finally{pcm?.fill(0);if(locked)busy=false}
+  finally{controller.abort();pcm?.fill(0);if(locked)busy=false}
  };
 }

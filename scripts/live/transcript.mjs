@@ -108,13 +108,30 @@ export function liveTranscript({engine:Engine,fallback,button,label,save,clock=(
 
 // Independent of browser speech support. The parent owns delivery jobs so
 // switching from the end screen to My channel does not interrupt processing.
-export function studioMic({audio,button,local,label,startJob,request=fetch,clock=()=>performance.now()}){
+export function studioMic({audio,button,compare,local,label,startJob,request=fetch,clock=()=>performance.now()}){
  const noop={sync(){},begin(){},close(){}};
  if(!button||!startJob||!audio.audioWorklet||audio.sampleRate!==48000)return noop;
  let track,id,origin,job,source,node,filter,enabled=false,closed=false,loaded=false;
- let buffer,used=0,start=0;
+ let buffer,used=0,start=0,offered=false,consent;
+ function resetComparison(){
+  resetComparisonState();
+  if(compare)compare.checked=false;
+ }
+ if(compare){
+  resetComparison();
+  compare.onchange=()=>{
+   // A fresh worklet excludes samples buffered before the consent change.
+   resetComparisonState();detach();
+   if(enabled&&offered&&compare.checked)consent={allowed:true};
+   capture();
+  };
+ }
+ function resetComparisonState(){
+  if(consent)consent.allowed=false;
+  consent=null;
+ }
  function flush(){
-  if(used)job.push(start,buffer.slice(0,used));
+  if(used)job.push(start,buffer.slice(0,used),consent);
   used=0;buffer=null;
  }
  function detach(){
@@ -147,6 +164,7 @@ export function studioMic({audio,button,local,label,startJob,request=fetch,clock
   if(!closed&&data?.available){
    button.hidden=false;
    button.nextElementSibling.hidden=false;
+   offered=data.comparison===true;
   }
  }).catch(()=>{});
  button.onclick=async()=>{
@@ -165,6 +183,8 @@ export function studioMic({audio,button,local,label,startJob,request=fetch,clock
   local.disabled=enabled;
   button.setAttribute('aria-pressed',String(enabled));
   button.textContent=enabled?'Stop auto captions':'Auto captions';
+  if(compare)compare.parentElement.hidden=!enabled||!offered;
+  if(!enabled)resetComparison();
   if(enabled){label.textContent='Starts when live';capture()}
   else{detach();label.textContent='Auto captions stopped.'}
  };
@@ -174,6 +194,7 @@ export function studioMic({audio,button,local,label,startJob,request=fetch,clock
   close(){
    if(closed)return;
    closed=true;detach();job?.end();track=null;
+   if(compare){compare.onchange=null;compare.checked=false;compare.parentElement.hidden=true}
    button.onclick=null;button.hidden=button.nextElementSibling.hidden=true;
    button.textContent='Auto captions';button.removeAttribute('aria-pressed');local.disabled=false;
   }

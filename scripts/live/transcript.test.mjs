@@ -147,3 +147,37 @@ test('resuming an episode keeps its timeline and a deleted capture stays deleted
  tab.drop('episode');write('episode','[00:00:04] first\n[00:00:18] second');
  assert.equal(tab.get('host','episode'),'');
 });
+
+test('second-pass consent starts a fresh worklet, excludes old audio and resets after stopping',async t=>{
+ const {studioMic}=await import('./transcript.mjs');
+ const nodes=[],clips=[];
+ const original=[globalThis.AudioWorkletNode,globalThis.MediaStream];
+ t.after(()=>{[globalThis.AudioWorkletNode,globalThis.MediaStream]=original});
+ globalThis.MediaStream=class {};
+ globalThis.AudioWorkletNode=class {
+  constructor(){this.port={close(){}};nodes.push(this)}
+  disconnect(){}
+  speak(){this.port.onmessage({data:new Float32Array(12000)})}
+ };
+ const audio={sampleRate:48000,audioWorklet:{async addModule(){}},
+  createMediaStreamSource:()=>({connect(){},disconnect(){}}),
+  createBiquadFilter:()=>({frequency:{},connect(){},disconnect(){}})};
+ const button={hidden:true,nextElementSibling:{},setAttribute(){},removeAttribute(){}};
+ const compare={checked:true,parentElement:{hidden:true}};
+ const ctl=studioMic({audio,button,local:{getAttribute(){}},compare,label:{},
+  request:async()=>Response.json({available:true,comparison:true}),
+  startJob:()=>({push(start,samples,consent){clips.push(!!consent?.allowed)},end(){}})});
+ await new Promise(r=>setImmediate(r));
+ assert.equal(compare.checked,false);
+ await button.onclick();assert.equal(compare.parentElement.hidden,false);
+ ctl.sync({enabled:true,readyState:'live'});ctl.begin('episode');
+ nodes[0].speak();compare.checked=true;compare.onchange();
+ assert.equal(nodes[0].port.onmessage,null);
+ nodes[1].speak();ctl.sync(null);
+ ctl.sync({enabled:true,readyState:'live'});nodes[2].speak();
+ compare.checked=false;compare.onchange();nodes[3].speak();
+ await button.onclick();
+ assert.deepEqual(clips,[false,true,false,false]);
+ assert.equal(compare.parentElement.hidden,true);
+ await button.onclick();assert.equal(compare.checked,false);ctl.close();
+});

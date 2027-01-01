@@ -1372,3 +1372,6 @@ dialog>.grip-bar{display:none}
  .caption-progress>i:nth-child(3){animation-delay:.3s}
 }
 @keyframes captionPulse{0%,65%,100%{opacity:.35}32%{opacity:1}}
+
+#micTranscript .mic-compare:not([hidden]){display:flex;align-items:center;gap:8px;flex-basis:100%;min-height:42px;text-transform:none;letter-spacing:normal;font-size:13px;line-height:1.4;cursor:pointer}
+#micTranscript #compareMic{width:17px;height:17px;min-height:0;margin:0;flex:none;accent-color:#1c372b}

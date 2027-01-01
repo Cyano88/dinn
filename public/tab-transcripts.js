@@ -1,3 +1,26 @@
+// 0G returns plain text. Align words to local lines without assigning
+// provider text to timestamps or copying it into the creator's transcript.
+export function differences(rows,alternative){
+ const tokens=text=>text.toLowerCase().replace(/['\u2019]/g,'').match(/[\p{L}\p{N}]+/gu)||[];
+ const local=rows.flatMap((r,index)=>tokens(r.text||'').map(word=>({word,index})));
+ const other=tokens(alternative);
+ const flagged=new Set();
+ const m=local.length,n=other.length;
+ if(!m||!n||m*n>500000)return new Set(rows.map((_,i)=>i));
+ const table=Array.from({length:m+1},()=>new Uint16Array(n+1));
+ for(let i=m-1;i>=0;i--)for(let j=n-1;j>=0;j--){
+  table[i][j]=local[i].word===other[j]?1+table[i+1][j+1]:Math.max(table[i+1][j],table[i][j+1]);
+ }
+ let i=0,j=0;
+ while(i<m||j<n){
+  if(i<m&&j<n&&local[i].word===other[j]){i++;j++;continue}
+  flagged.add(local[Math.min(i,m-1)].index);
+  if(i<m&&(j===n||table[i+1][j]>=table[i][j+1]))i++;
+  else j++;
+ }
+ return flagged;
+}
+
 // Keep dictation in memory only, scoped to this tab and signed-in creator.
 export function tabTranscripts(getOwner,now=Date.now){
  const entries=new Map(),jobs=new Map();
@@ -34,11 +57,12 @@ export function tabTranscripts(getOwner,now=Date.now){
     // Deleted or expired captions must not be resurrected by the next cumulative update.
     return;
    }
+   const comparisons=entries.get(id)?.comparisons||[];
    remove(id);
    const ttl=7200000;
    const timer=setTimeout(()=>drop(episode),ttl);
    timer.unref?.();
-   entries.set(id,{owner,origin,until:now()+ttl,timer,text:(prior?prior+'\n'+text:text).slice(0,64000)});
+   entries.set(id,{owner,origin,comparisons,until:now()+ttl,timer,text:(prior?prior+'\n'+text:text).slice(0,64000)});
   };
  }
  function draft(owner,id,value){
@@ -57,30 +81,40 @@ export function tabTranscripts(getOwner,now=Date.now){
   const save=writer(owner);
   let queue=Promise.resolve(),pending=0,ended=false,partial=false,text='';
   const current=()=>!signal.aborted&&owner===getOwner()&&jobs.get(id)===job;
-  async function process(start,samples){
+  async function process(start,samples,consent){
    try{
     if(!current())return;
     let response;
     for(let attempt=0;attempt<4;attempt++){
      if(!current())return;
      response=await request('/live/studio/captions',{method:'POST',headers:{
-      'Content-Type':'application/octet-stream','X-Dinn-Episode':id
+      'Content-Type':'application/octet-stream','X-Dinn-Episode':id,...(consent?.allowed?{'X-Dinn-Compare':'0g'}:{})
      },body:samples,signal:AbortSignal.any([signal,AbortSignal.timeout(120000)])});
      if(response.status===403&&attempt===0&&current()&&await renew?.())continue;
      if(response.status!==429||attempt===3)break;
      await new Promise(resolve=>setTimeout(resolve,5000*(attempt+1)));
     }
     if(!response.ok)throw Error();
-    const {rows}=await response.json();
+    const {rows,alternative}=await response.json();
     if(!current())return;
-    for(const row of rows){
+    const compared=consent?.allowed&&rows.length>0;
+    const changes=compared&&alternative?differences(rows,alternative):new Set();
+    const stamps=[];
+    for(const [index,row] of rows.entries()){
      const stamp=new Date(start+row.start*1000).toISOString().slice(11,19);
      if(row.gap)partial=true;
-     const line='['+stamp+'] '+(row.gap?'[speech missing]':row.text);
+     const changed=changes.has(index)||compared&&alternative&&row.gap;
+     if(changed)stamps.push(stamp);
+     const line='['+stamp+'] '+(row.gap?'[speech missing]':(changed?'[?] ':'')+row.text);
      if(text.length+line.length+1>64000){partial=true;break}
      text+=(text?'\n':'')+line;
     }
     if(text)save(id,text);
+    if(compared&&text&&get(owner,id)){
+     const notes=entries.get(id).comparisons;
+     if(notes.length<128)notes.push({at:new Date(start).toISOString().slice(11,19),
+      stamps,alternative:stamps.length?alternative||'':'',unavailable:!alternative});
+    }
    }catch{
     partial=true;
     if(current()){
@@ -92,10 +126,10 @@ export function tabTranscripts(getOwner,now=Date.now){
    finally{samples.fill(0);pending--}
   }
   const job={
-   push(start,samples){
+   push(start,samples,consent){
     if(!current()||ended||pending>=4||samples.length<4000){partial=true;samples.fill(0);return}
     pending++;
-    queue=queue.then(()=>process(start,samples));
+    queue=queue.then(()=>process(start,samples,consent));
    },
    cancel(){controller.abort();text=''},
    end(){
@@ -113,5 +147,6 @@ export function tabTranscripts(getOwner,now=Date.now){
   };
   jobs.set(id,job);return job;
  }
- return {get,writer,drop,clear,draft,correct,elapsed,start,job:id=>jobs.get(id)};
+ function comparisons(owner,id){return get(owner,id)?entries.get(id).comparisons:[]}
+ return {get,writer,drop,clear,draft,correct,elapsed,start,comparisons,job:id=>jobs.get(id)};
 }
