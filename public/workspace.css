@@ -2495,3 +2495,15 @@ dialog.shared-claim[open] button.subtle{border:0;background:transparent;color:#4
 
  .idea-steps{bottom:-3px}
 }
+
+/* A compact visible action with a full touch target. */
+#live-view .feature-details .feature-watch{position:relative;min-height:34px;height:34px;font-weight:600;line-height:1;font-size:13px;padding:0 15px;flex:none;align-self:center}
+.feature-details .feature-watch::after{content:"";position:absolute;inset:-5px 0}
+.feature-details :is(.feature-extras,.feature-follow):empty{display:none}
+@container(max-width:960px){
+ .feature-details:has(.feature-extras:empty) .feature-info{flex:1 1 58%}
+ .feature-details:has(.feature-extras:empty) .feature-controls:not([hidden]){order:4;flex-basis:100%;justify-content:center}
+ .feature-details:has(.feature-extras:empty) .feature-meta{row-gap:4px}
+}
+.highlight-review .highlight-check{display:grid;gap:4px;font-variant-numeric:tabular-nums;font-size:12px;color:#515157}
+.highlight-review .highlight-check textarea{min-height:72px;max-height:20dvh;font-size:16px;color:#18181b}

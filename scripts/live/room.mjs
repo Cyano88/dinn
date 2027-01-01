@@ -96,18 +96,26 @@ function finishScreen(){
   link.before(draft);
  }
  if(processing){
+  const wave=document.createElement('i');
+  wave.className='wrap-wave';wave.setAttribute('aria-hidden','true');
+  for(let i=0;i<5;i++)wave.append(document.createElement('i'));
+  status.prepend(wave);
   caption.setAttribute('role','status');
   const dots=document.createElement('i');
   dots.className='caption-progress';dots.setAttribute('aria-hidden','true');
   dots.append(document.createElement('i'),document.createElement('i'),document.createElement('i'));
   caption.replaceChildren('Finishing captions',dots,' Keep this tab open.');
   processing.then(result=>{
+   wave.remove();
    if(!caption.isConnected)return;
    if(!result?.available||!studio.canDraftRecap(hostEpisode)){
     caption.textContent=result?.partial?'Transcription interrupted. Add a recap in My channel.':'Not enough speech for a recap.';return;
    }
    offerRecap(result.partial);
    if(result.saveFailed)caption.textContent='Some captions could not be saved. Review them before leaving this tab.';
+  },()=>{
+   wave.remove();
+   if(caption.isConnected)caption.textContent='Captions interrupted. Add a recap in My channel.';
   });
  }else offerRecap();
  if(!host){

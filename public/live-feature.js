@@ -109,7 +109,10 @@ export function featuredLive(watch,channel,mountFollow){
   live.textContent=episode?(episode.replay?'Replay':'Upcoming'):'Live';
   live.classList.toggle('recorded',!!episode);
   open.textContent=episode?(episode.replay?'Watch replay':'View channel'):'Watch live';
-  poster.setAttribute('aria-label',open.textContent+' - '+r.title);
+  const label=open.textContent+' - '+r.title;
+  open.setAttribute('aria-label',label);
+  poster.setAttribute('aria-label',label);
+  if(!episode||episode.replay)open.textContent='Watch';
   for(const link of [open,poster]){
    if(episode?.replay){link.dataset.replay=episode.title;link.dataset.episodeId=episode.id}
    else{delete link.dataset.replay;delete link.dataset.episodeId}

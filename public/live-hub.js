@@ -8,7 +8,7 @@ import {takeGuestWatch} from './guest-watch.js';
 import {pending,spin} from '../scripts/live/pending.mjs';
 import {programUI} from './live-program.js';
 import {icon} from './rail.js';
-import {replayQuotes,addsDetail} from './replay-quotes.mjs';
+import {replayQuotes,addsDetail,highlightPlan} from './replay-quotes.mjs';
 import {renderEarnings,renderAIRevenue} from './creator-earnings.js';
 export function captionComparison(container,notes){
  if(!notes.length)return;
@@ -483,11 +483,14 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
       send('status').then(({approved,used,expiresAt,pilot,readingMode})=>{
        if(!current())return;
        if(pilot&&!approved&&!e.replay){note.textContent='No active approval.';close.textContent='Done';return}
-       if(!approved&&!e.replay&&!replayQuotes(transcripts.get(owner,e.id))){note.textContent='Once the replay is ready, open Earn from AI in the episode menu.';close.textContent='Done';return}
+       if(!approved&&!e.replay&&!local()){note.textContent='Once the replay is ready, open Earn from AI in the episode menu.';close.textContent='Done';return}
        if(readingMode==='recovery'&&!approved){note.textContent='Sales are closed for this episode.';close.textContent='Done';return}
        if(used&&!approved&&!pilot&&!readingMode){note.textContent='This approval has ended.';close.textContent='Done';return}
        const input=el('textarea','');
        let draftId,selection;
+       const original=local(),corrections=new Map();
+       const plan=()=>highlightPlan(original,e.aiRecap,corrections);
+       const freshSelection=()=>!!selection&&local()===original&&plan().selection===selection;
        function keepFree(){
         form.replaceChildren();submit.hidden=true;close.disabled=false;close.textContent='Done';
         note.textContent='Your free recap already covers these highlights. This episode stays free.';
@@ -500,7 +503,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
          row.append(el('time','',line.slice(1,9)),el('span','',line.slice(11)));
          quotes.append(row);
         }
-        form.replaceChildren(el('p','',readingMode==='enabled'?'AI assistants pay 0.50 USDC for these excerpts. You earn 0.35 USDC per sale.':'Private preview. Sales are currently off.'),quotes);
+        form.replaceChildren(el('p','',readingMode==='enabled'?'Earn 0.35 USDC per sale. Buyers pay 0.50 USDC.':'Private preview. Sales are currently off.'),quotes);
         close.textContent='Keep free';
         if(readingMode!=='enabled')return;
         if(!e.replay){
@@ -518,7 +521,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
            if(response.ok){
             const fresh=(await response.json()).shows.flatMap(s=>s.episodes||[]).find(row=>row.id===e.id);
             if(!current())return;
-            if(!fresh?.analysisReview||fresh.revision!==e.revision||replayQuotes(transcripts.get(owner,e.id))!==selection)return failed();
+            if(!fresh?.analysisReview||fresh.revision!==e.revision||!freshSelection())return failed();
             if(fresh.replay){
              e.replay=fresh.replay;
              preview(selection);return;
@@ -531,7 +534,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
          return;
         }
         form.append(el('small','','Sales run for 6 days. Access lasts 7 days from publication. Buyers can save a copy.'));
-        note.textContent='By publishing, you confirm these quotes are accurate and yours to sell.';
+        note.textContent='Publish only if these quotes are accurate and yours to sell.';
         submit.hidden=false;submit.disabled=false;
        }
        note.textContent='';
@@ -540,28 +543,34 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
         submit.textContent='Stop selling';
         form.append(el('p','','Stop new purchases? Your replay and free recap stay public. Buyers may have saved a copy.'));
        }
-       const prepared=!approved&&!pilot&&readingMode&&replayQuotes(transcripts.get(owner,e.id));
        submit.hidden=!approved;
-       if(prepared){
-        selection=prepared;preview(prepared);
-       }else if(!approved&&!pilot){
-        const captured=local();
-        if(!captured){note.textContent='No highlights available.';close.textContent='Done';return}
-        const speech=el('div',''),words=el('textarea','');
-        words.rows=5;words.value=captured;words.maxLength=64000;
-        words.setAttribute('aria-label','Review mic transcript');
-        speech.append(words);
-        const reviewed=reviewSpeech(speech,words,captured);
-        const generate=el('button','','Review highlights');
-        form.append(speech,generate);
-        generate.onclick=()=>{
-         if(!current())return;
-         const clean=reviewed();
-         if(!clean){note.textContent='Check the marked lines first.';return}
-         selection=replayQuotes(clean);
-         if(!selection){note.textContent='There are too few complete quotes. Keep this episode free.';return}
-         note.textContent='';preview(selection);
-        };
+       if(!approved&&!pilot){
+        const {selection:ready,checks,covered}=plan();
+        close.textContent='Keep free';
+        if(covered)keepFree();
+        else if(ready&&readingMode){
+         selection=ready;preview(selection);
+        }else if(!checks.length||!readingMode){
+         note.textContent='Too few clear excerpts. This replay stays free.';
+        }else{
+         note.textContent='Check these lines against the replay. Clear any you want to skip.';
+         const fields=checks.map(({index,time,words})=>{
+          const label=el('label','highlight-check'),field=el('textarea','');
+          field.rows=2;field.maxLength=900;field.value=words;
+          label.append(el('time','',time),field);form.append(label);
+          return {index,field};
+         });
+         const next=el('button','','Review highlights');
+         next.type='button';form.append(next);
+         next.onclick=()=>{
+          if(!current()||local()!==original)return failed();
+          for(const {index,field} of fields)corrections.set(index,field.value);
+          selection=plan().selection;
+          if(!selection){note.textContent='Choose at least two clear excerpts that add to the free recap.';return}
+          note.textContent='';
+          preview(selection);
+         };
+        }
        }
        submit.onclick=async()=>{
         if(submit.disabled)return;
@@ -570,7 +579,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
         note.textContent='Saving...';
         try{
          if(selection){
-          if(replayQuotes(transcripts.get(owner,e.id))!==selection)throw Error();
+          if(!freshSelection())throw Error();
           const data=await send('draft',{episodeRevision:e.revision,captions:selection,selected:true});
           if(!current()||!data.draftId||data.analysis.split('\n\n').at(-1)!==selection)throw Error();
           if(data.noteRequired){keepFree();return}
@@ -1531,7 +1540,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
    current.transcriptElapsed=id=>account===getOwner()?transcripts.elapsed(account,id):0;
    let episode;
    current.canDraftRecap=id=>!!id&&id===episode&&current===frame&&run===version&&active&&account===getOwner()&&transcripts.get(account,id).trim().length>=40;
-   current.hasHighlights=id=>current.canDraftRecap(id)&&!!replayQuotes(transcripts.get(account,id));
+   current.hasHighlights=id=>current.canDraftRecap(id)&&!!highlightPlan(transcripts.get(account,id)).selection;
    current.startRecap=(id,sale=false)=>{
     if(!current.canDraftRecap(id))return false;
     recapRequest={account,id,sale,text:transcripts.get(account,id)};
