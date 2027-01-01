@@ -219,6 +219,17 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    await recovery.closeLive(owner,key);waiting.delete(key);
    res.writeHead(204);return res.end();
   }
+  if(!guest&&local==='/studio/ai-earnings'){
+   if(post||!catalog)return reject(404);
+   res.setHeader('Cache-Control','private, no-store');
+   const session=sessions.get(cookie);
+   try{
+    const result=await reviewer.history(session.owner);
+    if(session!==sessions.get(cookie)||session.until<=now())return reject(403);
+    res.writeHead(200,{'Content-Type':'application/json'});
+    return res.end(JSON.stringify(result));
+   }catch{return reject(503)}
+  }
   if(!guest&&local==='/studio/ai-sales'){
    if(!post||(!catalog&&!reviewEpisode(reviewEnv)))return reject(404);
    res.setHeader('Cache-Control','no-store');
@@ -323,11 +334,12 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
     const db=await shows();
     const list=await (db.catalogue?db.catalogue(owner):db.list(owner));
     const catalogue=new URL(req.url,site).searchParams.has('catalogue');
+    const approvals=catalogue&&catalog?await reviewer.approvals(owner).catch(()=>null):null;
     if(catalogue)await twitch.replays(db,list,rooms.activeEvent,owner).catch(()=>{});
     for(const show of list)for(const ep of show.episodes||[]){
      ep.watch=rooms.liveEvent(ep.id);ep.live=!!ep.watch;
      if(catalogue)ep.active=rooms.activeEvent(ep.id);
-     if(catalogue&&(ep.id===reviewEpisode(reviewEnv)||catalog)&&ep.listed&&!ep.active)ep.analysisReview=true;
+     if(catalogue&&(ep.id===reviewEpisode(reviewEnv)||catalog)&&ep.listed&&!ep.active){ep.analysisReview=true;ep.saleApproved=!!approvals?.has(ep.id)}
     }
     const identity=await db.channel?.(owner);
     const channel=identity?{id:identity.id,name:identity.name,category:identity.category,pair:identity.pair,token:identity.token,earnings:!!identity.viewer_vault,description:identity.description}:null;

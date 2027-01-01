@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {replayQuotes,addsDetail} from '../public/replay-quotes.mjs';
 import {cues,highlights} from './live-highlights.mjs';
 import assert from 'node:assert/strict';
 import {episodeSales,licenseSchema} from './ai-sale-licenses.mjs';
@@ -69,10 +70,17 @@ export function reviewService({env,database,wallet,watchable,now=Date.now,reques
   assert(env.DINN_DOT_MODE!=='recovery'&&input.episodeRevision===row.revision&&row.listed&&!row.archived&&row.state==='started'&&row.stream_id);
   if(input.action==='draft'){
    const rows=cues(input.captions);
-   assert(now()>=(cooldown.get(owner)||0));
-   cooldown.set(owner,now()+90000);
-   assert(await watchable(episode));
-   const analysis=await highlights(rows,env,request);
+   let analysis;
+   if(input.selected===true){
+    assert(open&&replayQuotes(input.captions)===input.captions);
+    assert(await watchable(episode));
+    analysis='Episode highlights from creator-supplied captions. Times are approximate. Check the replay for context.\n\n'+input.captions;
+   }else{
+    assert(now()>=(cooldown.get(owner)||0));
+    cooldown.set(owner,now()+90000);
+    assert(await watchable(episode));
+    analysis=await highlights(rows,env,request);
+   }
    const noteRequired=open&&!addsDetail(analysis,row.recap);
    const draft={owner,revision:row.revision,license:saved?.revision||0,digest:digest(analysis),id:randomUUID(),until:now()+600000};
    drafts.set(keyId,draft);
@@ -94,21 +102,29 @@ export function reviewService({env,database,wallet,watchable,now=Date.now,reques
   drafts.delete(keyId);
   return {approved:true,expiresAt};
  }
- return {watchable,review,start,close:async()=>clearInterval(await ready)};
+ async function approvals(owner){
+  const db=await database();
+  await start(db);
+  const {rows}=await db.query("SELECT episode FROM dinn_ai_licenses WHERE owner=$1 AND chain_id=8453 AND product='archive-analysis' AND revoked_at IS NULL AND expires_at>now() AND analysis IS NOT NULL",[owner]);
+  return new Set(rows.map(r=>r.episode));
+ }
+ async function history(owner){
+  const address=(await wallet(owner))?.toLowerCase();
+  assert(/^0x[a-f0-9]{40}$/.test(address));
+  const db=await database();
+  const {rows}=await db.query(`SELECT e.title,a.settled_at AS date,a.quote->>'creatorAmount' AS amount,
+    count(*) OVER() AS count,sum((a.quote->>'creatorAmount')::numeric) OVER() AS total
+    FROM dinn_ai_sales a LEFT JOIN dinn_live_events e ON e.id::text=a.quote->>'episode'
+    WHERE a.chain_id=8453 AND a.quote->>'product'='archive-analysis' AND a.quote->>'creator'=$1
+    AND a.settled_at IS NOT NULL AND a.payout IS NOT NULL AND a.refund IS NULL
+    ORDER BY a.settled_at DESC,a.id LIMIT 10`,[address]);
+  return {count:Number(rows[0]?.count||0),total:String(rows[0]?.total||0),
+   recent:rows.map(({title,date,amount})=>({title,date,amount}))};
+ }
+ return {history,approvals,watchable,review,start,close:async()=>clearInterval(await ready)};
 }
 
-// Reject copied excerpts. Creators still check meaning and context before approval.
-export function addsDetail(analysis,recap){
- if(!recap?.trim())return true;
- const words=s=>s.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
- const free=new Set(words(recap));
- const excerpts=analysis.split('\n').filter(line=>/^\[\d{2}:/.test(line)).map(line=>line.slice(10));
- return excerpts.some(line=>{
-  const text=line.trim();
-  if(/^(?:(?:hi|hello|hey|welcome|thanks?|today|happy new year)\b|(?:i.m|we.re) (?:going to|sharing|talking about)\b)/i.test(text)&&words(text).length<14)return false;
-  return new Set(words(text).filter(w=>w.length>=3&&!free.has(w))).size>=5;
- });
-}
+export {addsDetail};
 
 export function paidText(analysis,recap,note=''){
  assert(typeof note==='string'&&note.length<=1200&&!/[<>\x00-\x08]|https?:\/\/|www\./i.test(note));

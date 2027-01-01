@@ -77,11 +77,16 @@ function finishScreen(){
   if(!studio?.canDraftRecap?.(hostEpisode))return;
   caption.textContent=partial?'Some audio could not be transcribed. Check the gaps before sharing.':'Review your private transcript before sharing.';
   const episode=hostEpisode;
+  const sale=!partial&&studio.hasHighlights?.(episode);
+  if(sale){
+   title.textContent='Earn from AI';
+   caption.textContent='Let AI assistants buy highlights from this episode. Earn 0.35 USDC per sale.';
+  }
 
   const draft=document.createElement('button');
-  draft.type='button';draft.className='recap-start';draft.textContent='Review transcript';
+  draft.type='button';draft.className='recap-start';draft.textContent=sale?'Review & publish':'Review transcript';
   draft.onclick=()=>{
-   if(!studio.startRecap(episode)){
+   if(!studio.startRecap(episode,sale)){
     draft.remove();link.classList.remove('end-secondary');
     caption.textContent='Transcript unavailable. You can still add a recap in My channel.';
    }

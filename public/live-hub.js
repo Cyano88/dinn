@@ -7,7 +7,8 @@ import {takeGuestWatch} from './guest-watch.js';
 import {pending,spin} from '../scripts/live/pending.mjs';
 import {programUI} from './live-program.js';
 import {icon} from './rail.js';
-import {renderEarnings} from './creator-earnings.js';
+import {replayQuotes,addsDetail} from './replay-quotes.mjs';
+import {renderEarnings,renderAIRevenue} from './creator-earnings.js';
 export function captionComparison(container,notes){
  if(!notes.length)return;
  const changed=notes.filter(note=>note.alternative);
@@ -395,19 +396,20 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      };
     }
     if(e.analysisReview){
-     const review=el('button','episode-recap','Review highlights');
+     const review=el('button','episode-recap',e.saleApproved?'Stop selling':'Earn from AI');
      items.append(review);
+
      review.onclick=()=>{
       const menu=review.closest('details');
       if(menu)menu.open=false;
       const dialog=el('dialog','air-dialog show-review recap-editor');
       dialog.setAttribute('aria-label','Review episode analysis');
-      const note=el('p','','Checking approval...');
+      const note=el('p','','Checking availability...');
       note.setAttribute('role','status');
-      const close=el('button','','Cancel'),submit=el('button','','Approve sale');
+      const close=el('button','','Cancel'),submit=el('button','','Publish highlights');
       const controls=el('footer','sheet-actions'),form=el('div','highlight-review');
       controls.append(close,submit);submit.hidden=true;
-      dialog.append(el('h2','','Replay highlights'),el('strong','',e.title),form,note,controls);
+      dialog.append(el('h2','','Earn from AI'),el('strong','',e.title),form,note,controls);
       dialog.onclose=()=>{dialog.remove();menu?.querySelector('summary')?.focus({preventScroll:true})};
       close.onclick=()=>dialog.close();
       dialog.oncancel=event=>{if(close.disabled)event.preventDefault()};
@@ -421,25 +423,75 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
        return res.json();
       }
       function failed(){
-       note.textContent='Could not verify approval. Reopen AI earnings to check.';
+       note.textContent='Could not confirm the change. Reopen this episode to check.';
        close.disabled=false;close.textContent='Close';submit.hidden=true;
       }
       send('status').then(({approved,used,expiresAt,pilot,readingMode})=>{
        if(!current())return;
        if(pilot&&!approved&&!e.replay){note.textContent='No active approval.';close.textContent='Done';return}
-       if(!approved&&!e.replay){note.textContent='Replay unavailable. Try again later.';close.textContent='Done';return}
+       if(!approved&&!e.replay&&!replayQuotes(transcripts.get(owner,e.id))){note.textContent='Once the replay is ready, open Earn from AI in the episode menu.';close.textContent='Done';return}
        if(readingMode==='recovery'&&!approved){note.textContent='Sales are closed for this episode.';close.textContent='Done';return}
        if(used&&!approved&&!pilot&&!readingMode){note.textContent='This approval has ended.';close.textContent='Done';return}
-       const input=el('textarea',''),consent=el('label',''),check=el('input','');
-       let draftId,creatorNote;
+       const input=el('textarea','');
+       let draftId,selection;
+       function keepFree(){
+        form.replaceChildren();submit.hidden=true;close.disabled=false;close.textContent='Done';
+        note.textContent='Your free recap already covers these highlights. This episode stays free.';
+       }
+       function preview(lines){
+        if(!addsDetail(lines,e.aiRecap))return keepFree();
+        const quotes=el('div','sale-quotes');
+        for(const line of lines.split('\n').filter(l=>l.startsWith('['))){
+         const row=el('div','');
+         row.append(el('time','',line.slice(1,9)),el('span','',line.slice(11)));
+         quotes.append(row);
+        }
+        form.replaceChildren(el('p','',readingMode==='enabled'?'AI assistants pay 0.50 USDC for these excerpts. You earn 0.35 USDC per sale.':'Private preview. Sales are currently off.'),quotes);
+        close.textContent='Keep free';
+        if(readingMode!=='enabled')return;
+        if(!e.replay){
+         note.textContent='Waiting for the replay. Keep this tab open to publish.';
+         close.textContent='Close';
+         let attempts=0;
+         async function refresh(){
+          if(!current())return;
+          if(++attempts>12){
+           note.textContent='Replay unavailable. Open Earn from AI again when it is ready.';
+           return;
+          }
+          try{
+           const response=await channelRead('/live/studio/shows?catalogue=1',{},run);
+           if(response.ok){
+            const fresh=(await response.json()).shows.flatMap(s=>s.episodes||[]).find(row=>row.id===e.id);
+            if(!current())return;
+            if(!fresh?.analysisReview||fresh.revision!==e.revision||replayQuotes(transcripts.get(owner,e.id))!==selection)return failed();
+            if(fresh.replay){
+             e.replay=fresh.replay;
+             preview(selection);return;
+            }
+           }
+          }catch{}
+          if(current())setTimeout(refresh,15000);
+         }
+         setTimeout(refresh,15000);
+         return;
+        }
+        form.append(el('small','','Sales run for 6 days. Access lasts 7 days from publication. Buyers can save a copy.'));
+        note.textContent='By publishing, you confirm these quotes are accurate and yours to sell.';
+        submit.hidden=false;submit.disabled=false;
+       }
        note.textContent='';
        if(approved){
         if(pilot)form.append(el('p','','This purchase is a written companion guide. It does not document what was said on air.'));
-        submit.textContent='Revoke approval';
-        form.append(el('p','','Approved until '+new Date(expiresAt).toLocaleString()+(readingMode==='enabled'?'. You earn 0.35 USDC per purchase.':'. Purchases are off.')+' Revoking removes the saved analysis.'));
+        submit.textContent='Stop selling';
+        form.append(el('p','','Stop new purchases? Your replay and free recap stay public. Buyers may have saved a copy.'));
        }
-       if(!approved||pilot){
-        const file=el('input',''),generate=el('button','',pilot?'Preview highlights':'Find highlights');
+       const prepared=!approved&&!pilot&&readingMode&&replayQuotes(transcripts.get(owner,e.id));
+       submit.hidden=!approved;
+       if(prepared){
+        selection=prepared;preview(prepared);
+       }else if(!approved||pilot){
+        const file=el('input',''),generate=el('button','',pilot?'Preview highlights':'Prepare highlights');
         file.type='file';file.hidden=true;file.accept='.vtt,.srt';file.setAttribute('aria-label','Timestamped captions');
         const captured=transcripts.get(owner,e.id);
         const speech=el('div',''),words=el('textarea','');
@@ -450,7 +502,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
          speech.append(words);reviewed=reviewSpeech(speech,words,captured);
         }
         const more=el('details','recap-source'),choose=el('button','recap-upload','Add captions');
-        const message=el('p','',captured?'Check your captions before finding highlights.':'No captions saved for this replay.');
+        const message=el('p','',captured?'Check the marked lines first.':'No captions saved for this replay.');
         const privacy=el('small','','Dinn uses 0G to find moments in your captions. You decide what to sell.');
         choose.type='button';choose.onclick=()=>file.click();
         more.append(el('summary','','More options'),file,choose);
@@ -459,7 +511,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
          speech.hidden=!captured||uploaded;
          generate.hidden=privacy.hidden=!captured&&!uploaded;
          choose.textContent=uploaded?'Replace captions':'Add captions';
-         message.textContent=uploaded?'Captions added.':captured?'Check your captions before finding highlights.':'No captions saved for this replay.';
+         message.textContent=uploaded?'Captions added.':captured?'Check your captions first.':'No captions saved for this replay.';
         };
         file.onchange=()=>{
          if(file.files[0]&&(!/\.(srt|vtt)$/i.test(file.files[0].name)||file.files[0].size>128000)){
@@ -488,24 +540,8 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
            form.replaceChildren(input);submit.hidden=true;close.textContent='Done';
            note.textContent='Private preview. Your existing purchase stays unchanged.';return;
           }
-          check.type='checkbox';
-          consent.append(check,' I verified the excerpts and have permission to sell these highlights.');
-          creatorNote=el('textarea','');
-          consent.className='speech-confirm';
-          creatorNote.placeholder='Add a new tip or example (30 characters minimum).';
-          creatorNote.rows=3;creatorNote.maxLength=1200;
-          creatorNote.setAttribute('aria-label','Creator note');
-          const validate=()=>{const text=creatorNote.value.trim();submit.disabled=!check.checked||((data.noteRequired||!!text)&&text.length<30)};
-          check.onchange=validate;
-          creatorNote.oninput=()=>{check.checked=false;validate()};
-          const extra=el('details','recap-source');
-          extra.open=data.noteRequired;
-          extra.append(el('summary','',data.noteRequired?'Already in the free recap':'Add a creator note'),
-           el('small','',data.noteRequired?'Keep this replay free or add a new tip to offer paid highlights.':'Shown separately from the recording.'),creatorNote);
-          form.replaceChildren(input,extra,consent,el('small','','0.50 USDC per sale on Base. You earn 0.35. Dinn receives 0.15. Buyers can save a copy.'));
-          note.textContent='Approval lasts 7 days. Sales close 24 hours before expiry.';
-          if(data.noteRequired)close.textContent='Keep free';
-          submit.disabled=true;submit.hidden=false;
+          if(data.noteRequired){keepFree();return}
+          preview(data.analysis);
          }catch{
           if(!current())return;
           choose.disabled=file.disabled=generate.disabled=words.disabled=false;submit.disabled=!approved;
@@ -513,21 +549,30 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
          }
         };
        }
-       submit.hidden=!approved;
        submit.onclick=async()=>{
         if(submit.disabled)return;
-        submit.disabled=close.disabled=input.disabled=check.disabled=true;
+        submit.disabled=close.disabled=input.disabled=true;
         for(const control of form.querySelectorAll('button,input,textarea'))control.disabled=true;
         note.textContent='Saving...';
         try{
-         const saved=await send(approved?'revoke':'authorize',approved?{}:{episodeRevision:e.revision,draftId,analysis:input.value,creatorNote:creatorNote?.value,confirmed:check.checked});
+         if(selection){
+          if(replayQuotes(transcripts.get(owner,e.id))!==selection)throw Error();
+          const data=await send('draft',{episodeRevision:e.revision,captions:selection,selected:true});
+          if(!current()||!data.draftId||data.analysis.split('\n\n').at(-1)!==selection)throw Error();
+          if(data.noteRequired){keepFree();return}
+          draftId=data.draftId;input.value=data.analysis;
+         }
+         const saved=await send(approved?'revoke':'authorize',approved?{}:{episodeRevision:e.revision,draftId,analysis:input.value,confirmed:true});
+         if(!current())return;
          form.replaceChildren();submit.hidden=true;
-         note.textContent=approved?'Approval revoked.':saved.readingMode==='enabled'?'Highlights approved for sale.':'Highlights approved. Purchases are off.';
+         e.saleApproved=!approved;review.textContent=approved?'Earn from AI':'Stop selling';
+         note.textContent=approved?'Sales stopped.':saved.readingMode==='enabled'?'Highlights published.':'Highlights approved. Purchases are off.';
          close.disabled=false;close.textContent='Done';
         }catch{failed()}
        };
       }).catch(failed);
      };
+     if(fromEnd==='sale')review.click();
     }
     function openRecap(){
      if(run!==version||getOwner()!==owner)return;
@@ -650,7 +695,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      if(fromEnd&&captured&&!cached&&!e.aiRecap)text.focus();
     }
     edit.onclick=openRecap;
-    if(fromEnd)openRecap();
+    if(fromEnd===true||fromEnd==='sale'&&!e.analysisReview)openRecap();
     return items;
    }
    async function changeVisibility(item,restore,discard=false,tile=null){
@@ -820,7 +865,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
    status.hidden=!!info?.channel&&!!schedule;
    if(requested&&info?.channel){
     const episode=info.shows.flatMap(s=>s.episodes||[]).find(e=>e.id===requested.id);
-    if(episode&&requested.account===owner&&transcripts.get(owner,episode.id)===requested.text)listing(episode,true);
+    if(episode&&requested.account===owner&&transcripts.get(owner,episode.id)===requested.text)listing(episode,requested.sale?'sale':true);
     if(!root.querySelector('.recap-editor[open]')){
      status.hidden=false;status.textContent='Could not open the recap. Try again from the episode menu.';
     }
@@ -1399,10 +1444,17 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      if(run===version&&owner===getOwner())await onVault(dashboard,el,()=>run===version&&owner===getOwner());
      return;
     }
-    await renderEarnings(dashboard,el,async path=>{
-     if(!await access(true,run))throw Error();
+    const ai=el('section','ai-revenue'),tokens=el('section','token-revenue');
+    dashboard.replaceChildren(ai,tokens);
+    const current=()=>run===version&&owner===getOwner()&&dashboard.contains(ai);
+    let session;
+    const read=async path=>{
+     session??=access(true,run).finally(()=>{session=null});
+     if(!await session||!current())throw Error();
      return channelRead('/live/studio/'+path,{},run);
-    },()=>run===version&&owner===getOwner(),data=>data&&onChannelLaunch?onChannelLaunch(data,false):navigate('studio'),community,onFundEveryone);
+    };
+    await Promise.all([renderAIRevenue(ai,el,read,current),
+     renderEarnings(tokens,el,read,current,data=>data&&onChannelLaunch?onChannelLaunch(data,false):navigate('studio'),community,onFundEveryone)]);
     if(run===version)restorePosition();
     return;
    }
@@ -1451,9 +1503,10 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
    current.transcriptElapsed=id=>account===getOwner()?transcripts.elapsed(account,id):0;
    let episode;
    current.canDraftRecap=id=>!!id&&id===episode&&current===frame&&run===version&&active&&account===getOwner()&&transcripts.get(account,id).trim().length>=40;
-   current.startRecap=id=>{
+   current.hasHighlights=id=>current.canDraftRecap(id)&&!!replayQuotes(transcripts.get(account,id));
+   current.startRecap=(id,sale=false)=>{
     if(!current.canDraftRecap(id))return false;
-    recapRequest={account,id,text:transcripts.get(account,id)};
+    recapRequest={account,id,sale,text:transcripts.get(account,id)};
     current.finishLive();
     return true;
    };

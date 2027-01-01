@@ -303,7 +303,7 @@ export async function renderEarnings(root,el,read,current,channel,request,fund){
   const node=el('article'),amount=el('strong','');
   node.append(el('span','',label),amount);cards.append(node);return amount;
  }
- const personal=card('Your earnings'),community=card('Community reserve');
+ const personal=card('Your token earnings'),community=card('Community reserve');
  const note=el('p','','You keep 50% of net creator fees. The other 50% funds community gifts.');
  root.setAttribute('aria-busy','true');
  const delay=setTimeout(()=>{
@@ -323,9 +323,9 @@ export async function renderEarnings(root,el,read,current,channel,request,fund){
    const panel=el('div','earnings-intro');
    const pending=profile?.launch_pending||profile?.token;
    const paired=profile?.pair_address&&profile?.pair;
-   const title=el('h2','','Your channel portfolio');
+   const title=el('h2','','Channel token fees');
    note.textContent=pending?(profile.token?'Your token is live. Earnings are unavailable right now.':'Your channel token launch is awaiting confirmation.'):
-    'Your portfolio opens when you launch a channel token.';
+    'Launch a channel token to earn trading fees.';
    const link=el('button','',pending?'Open Studio':!profile?'Create channel':!paired?'Choose stock pair':profile.reserveReady?'Launch token':'Plan token launch');
    link.onclick=async()=>{
     if(!current()||link.disabled)return;
@@ -387,4 +387,42 @@ export async function renderEarnings(root,el,read,current,channel,request,fund){
   }
  }catch{if(current())root.replaceChildren(el('p','','Couldn’t load your earnings.'),retry)}
  finally{clearTimeout(delay);if(current())root.removeAttribute('aria-busy')}
+}
+
+export async function renderAIRevenue(root,el,read,current){
+ root.setAttribute('aria-busy','true');
+ const money=atomic=>{
+  const cents=BigInt(atomic)/10000n;
+  return (cents/100n).toLocaleString() + '.' + String(cents%100n).padStart(2,'0')+' USDC';
+ };
+ const heading=el('h2','','AI earnings');
+ try{
+  const response=await read('ai-earnings');
+  if(!current())return;
+  if(response.status===404){root.hidden=true;return}
+  if(!response.ok)throw Error();
+  const data=await response.json();
+  if(!current())return;
+  const total=el('div','reserve-row');
+  total.append(heading,el('strong','',money(data.total)));
+  root.replaceChildren(total);
+  if(!data.count){
+   root.append(el('p','','Open a public replay in My channel and choose Earn from AI.'));
+   return;
+  }
+  const history=el('details','');
+  history.append(el('summary','',data.count===1?'1 purchase':data.count+' purchases'+(data.count>10?' (latest 10)':'')));
+  for(const sale of data.recent){
+   const row=el('div','reserve-row'),description=el('div','');
+   description.append(el('span','',sale.title||'Replay highlights'),el('small','',new Date(sale.date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})));
+   row.append(description,el('strong','',money(sale.amount)));
+   history.append(row);
+  }
+  root.append(history);
+ }catch{
+  if(!current())return;
+  const retry=el('button','','Try again');
+  retry.onclick=()=>{retry.disabled=true;void renderAIRevenue(root,el,read,current)};
+  root.replaceChildren(heading,el('p','','AI earnings unavailable.'),retry);
+ }finally{root.removeAttribute('aria-busy')}
 }

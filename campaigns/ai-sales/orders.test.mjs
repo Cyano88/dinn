@@ -5,10 +5,22 @@ import {EventEmitter} from 'node:events';
 import {saleSchema,saleLedger} from '../../src/ai-sale-ledger.mjs';
 import {PGlite} from '@electric-sql/pglite';
 import {orders,orderSchema} from '../../src/dot-orders.mjs';
+import {replayQuotes} from '../../public/replay-quotes.mjs';
 import {reviewService,addsDetail,paidText} from '../../src/episode-review.mjs';
 import {prepareDot,pairWallet} from './dot-worker.mjs';
 import {taskBudgets} from './task-wallet.mjs';
 
+test('private selection preserves timestamps, omits duplicates and fails closed for uncertain speech',()=>{
+ const first='[00:00:01] Turn your chair toward the window to soften the shadows.';
+ const next='[00:01:22] Before taking another photo move away from direct sunlight.';
+ const text=first+'\n'+next;
+ assert.equal(replayQuotes(text),text);
+ assert.equal(replayQuotes(first+'\n'+text),text);
+ assert.equal(replayQuotes(text+'\n[00:02:00] [speech missing]'),'');
+ assert.equal(replayQuotes('[?] '+text),'');
+ assert.equal(replayQuotes(first),'');
+ assert.equal(replayQuotes(text+'\n[00:02:00] Email me for the details at private@example.com'),text);
+});
 test('free recap copies never qualify as additional highlights',()=>{
  const intro="[00:00:17] Hey everyone, welcome to Shy Explains.\n[00:00:20] Today I'm sharing how I remember what I read.\n[00:00:35] I always use a yellow notebook and review my notes every Sunday morning.";
  assert.equal(addsDetail(intro,'I always use a yellow notebook and review my notes every Sunday morning.'),false);
@@ -39,11 +51,13 @@ test('two creators, two buyers, isolated dispatch, receipt and revocation',async
  ${orderSchema}`);
  const captions='[00:00:00] Toast the spices in the dry pan until the fragrance changes.\n[00:00:22] Add onions and stir them gently until they brown.';
  const hosts=['host','chef'];
- const draft=i=>review.review(hosts[i],{episode:ids[i],episodeRevision:1,action:'draft',captions});
+ const draft=i=>review.review(hosts[i],{episode:ids[i],episodeRevision:1,action:'draft',selected:i===1,captions});
  const drafts=await Promise.all([draft(0),draft(1)]);
  const approve=(i,j)=>review.review(hosts[i],{episode:ids[i],episodeRevision:1,action:'authorize',confirmed:true,...drafts[j]});
  await assert.rejects(approve(0,1));
  await approve(0,0);await approve(1,1);
+ assert.deepEqual([...(await review.approvals('chef'))],[ids[1]]);
+ assert.ok(drafts[1].analysis.endsWith(captions));
  const sales={purchase:async()=>({state:'quoted'}),offer:async()=>({amountAtomic:'500000',chainId:8453,revision:1})};
  const svc=orders({db,sales,watchable,now});
  const payer='0x'+'56'.repeat(20),other='0x'+'78'.repeat(20);
@@ -88,6 +102,13 @@ test('two creators, two buyers, isolated dispatch, receipt and revocation',async
  assert.equal((await getQuote({authorization:'Bearer '+a.token})).code,402);
  assert.equal((await getQuote({}))['PAYMENT-REQUIRED'],'fixture-challenge');
  await pg.exec(saleSchema);
+ const sample=JSON.stringify({episode:ids[1],creator:await wallet('chef'),product:'archive-analysis',creatorAmount:'350000'});
+ await pg.query("INSERT INTO dinn_ai_sales(id,chain_id,quote,payment,nonce,payout,settled_at) VALUES ($1,8453,$2,'tx','1','paid',now()),($3,8453,$2,'pending','2',NULL,NULL)",[randomUUID(),sample,randomUUID()]);
+ assert.equal((await review.history('host')).count,0);
+ const history=await review.history('chef');
+ assert.equal(history.total,'350000');
+ assert.equal(history.count,1);
+ assert.equal(history.recent[0].title,'Second');
  const ledger=saleLedger(db,()=>({getChainId:async()=>8453,getBlockNumber:async()=>42n}));
  const quote={id:a.order,chainId:8453,payer:a.payer,refundAt:Math.floor(time/1000)+86400,requirements:{payTo:other}};
  await ledger.open(quote);

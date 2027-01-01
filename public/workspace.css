@@ -2085,3 +2085,16 @@ dialog>.grip-bar{display:none}
 .recap-editor input[type=file][hidden],.recap-editor .highlight-review [hidden],.recap-editor .recap-upload[hidden]{display:none!important}
 .recap-editor .recap-upload{background:transparent;color:#1c2b22;text-decoration:underline;text-underline-offset:3px;min-height:44px}
 .recap-editor .highlight-review>p{text-align:center;margin:4px auto}
+
+.creator-dashboard .ai-revenue{padding:18px;border:1px solid #dfe7df;border-radius:18px;margin-bottom:18px}
+.creator-dashboard .ai-revenue:empty,.creator-dashboard .ai-revenue[hidden]{display:none}
+.creator-dashboard .ai-revenue :is(p,summary){margin:10px 0 0;font-size:14px}
+.creator-dashboard .ai-revenue summary{cursor:pointer;padding:8px 0}
+.creator-dashboard .ai-revenue details .reserve-row{padding:12px 0;border-top:1px solid #e5ebe7;font-size:14px}
+.creator-dashboard .ai-revenue small{display:block;margin-top:4px;color:#58675e}
+.creator-dashboard .ai-revenue span{overflow-wrap:anywhere}
+.creator-dashboard .ai-revenue strong{white-space:nowrap}
+.recap-editor .sale-quotes{max-height:32dvh;overflow:auto;overscroll-behavior:contain}
+.recap-editor .sale-quotes>div{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid #e5ebe7;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.recap-editor .sale-quotes time{font-variant-numeric:tabular-nums;color:#496553;font-size:12px;padding-top:2px}
+.recap-editor .sheet-actions [hidden]{display:none!important}
