@@ -141,7 +141,7 @@ export function liveOAuth({site,verifyViewer,purchases,permission,now=Date.now,d
   if(permission&&['dot-prepare','dot-budget','dot-daily'].includes(action)){
    const [grant]=await query("SELECT COALESCE(order_binding,access) AS access,expires FROM dinn_ai_grants WHERE owner=$1 AND app='ChatGPT' AND until_at>$2 AND expires>$2",[owner,t]);
    try{
-    if(action==='dot-daily'){await permission.daily(owner,grant?.access,p);return send(200,{ok:true})}
+    if(action==='dot-daily'){await permission.daily(owner,grant?.access,p,Number(grant?.expires));return send(200,{ok:true})}
     if(action==='dot-prepare')return send(200,await permission.prepare(owner,grant?.access,p));
     await permission.decide(owner,grant?.access,p.order,p.allow);return send(200,{ok:true})}
    catch{return fail('unavailable',409)}
@@ -156,7 +156,7 @@ export function liveOAuth({site,verifyViewer,purchases,permission,now=Date.now,d
     budget=await permission.details(owner,grant?.access);
     daily=await permission.dailyStatus?.(owner,grant?.access);
    }
-   return send(200,{budget,daily,grantExpiry,apps:rows.map(r=>r.app),shared:rows.some(r=>r.app==='ChatGPT'&&r.purchase_order)});
+   return send(200,{budget,daily,grantExpiry,hosted:permission?.pending?.(owner),apps:rows.map(r=>r.app),shared:rows.some(r=>r.app==='ChatGPT'&&r.purchase_order)});
   }
   if(typeof p.id!=='string'||p.id.length!==43)return fail();
   if(action==='review'){

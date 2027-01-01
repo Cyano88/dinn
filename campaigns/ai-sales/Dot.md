@@ -11,6 +11,14 @@ Disabled by default. This checkout supports multiple verified creators and conne
 - Sales stop at least one day before expiry to leave time for settlement. Revocation or a replay revision invalidates the saved excerpts. Buyers can keep previously delivered copies.
 - Enabled mode uses the pinned deployment, restricted gas relay, Base RPC, database and CDP facilitator. Verify configuration and recovery before taking payments. If intake must stop, use recovery mode to keep processing outstanding payouts and refunds.
 
+## Hosted operator checkout
+
+Open /?aiSettings=1&hostedWallet=1 from the signed-in operator account. Review Coinbase access for the existing agent wallet. After verification the server holds the proposed connection in memory for up to ten minutes. Cancel clears the proposal. Choose the daily limit and expiry before enabling storage. The diagnostic at /?aiSettings=1&walletCheck=1 remains read-only and discards its session.
+
+DINN_HOSTED_WALLET_KEY is a separate Railway secret. Changing it makes existing encrypted sessions unreadable. Never copy a Windows session or wallet private key to the server. The server keeps a transaction-capable Coinbase credential encrypted at rest. Treat access to the running service as privileged. Stop access in Dinn and disconnect Coinbase if compromise is suspected.
+
+An explicit authenticated purchase request wakes the worker. It renews the access token on demand. Coinbase can independently require fresh signing consent. A permanent handoff and payment-attempt record prevent retrying uncertain orders. The existing Base receipt and distribution checks still determine delivery and creator earnings. Check the original receipt before taking any further action after an interruption.
+
 ## Optional daily budget
 
 Set DINN_EXPECTED_AGENT to the existing Coinbase agent wallet address. Start the Windows helper with `node campaigns/ai-sales/connect.mjs --daily 1` for a ceiling of 1 USDC per rolling 24 hours. Use a ceiling from 0.50 to 10 in increments of 0.50 within Coinbase's limit. This command opens the consent screen and cannot approve a budget. Select a limit and choose 24 hours, 1 week or 30 days. Access ends sooner if the connected ChatGPT grant expires. No automatic renewal.

@@ -6,7 +6,7 @@ import {saleAsset} from '../../src/ai-sale.mjs';
 
 // Private operator process. Never pass an MCP tool caller's client, task or URL.
 // Each wallet session is checked twice. A changed policy leaves the hold intact.
-export function coinbaseTask({client,budgets,order,now=Date.now}){
+export function coinbaseTask({client,budgets,order,now=Date.now,beforePayment}){
  const {payer,episode,order:id,amount,token,expiresAt}=order;
  assert(amount==='500000'&&/^[a-f0-9]{64}$/.test(token));
  assert(Number.isSafeInteger(expiresAt)&&expiresAt>now());
@@ -34,6 +34,8 @@ export function coinbaseTask({client,budgets,order,now=Date.now}){
     payExact:async args=>{
      const current=await check();
      assert(current.walletId===initial.walletId&&now()<deadline);
+     if(beforePayment)await beforePayment(args);
+     assert(now()<deadline);
      const result=await client.callTool({name:'initiate_x402_request',arguments:{
       url:args.url,method:args.method,maxPayment:args.maxPayment,scheme:args.scheme,
       expectedPayTo:args.expectedPayTo,expectedNetwork:args.expectedNetwork,expectedAsset:args.expectedAsset,agentWalletId:current.walletId

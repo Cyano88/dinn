@@ -5,6 +5,7 @@ import {checkout,scoped} from './episode-checkout.mjs';
 import {reviewService,reviewEpisode} from './episode-review.mjs';
 import {createReadStream as speechStream} from 'node:fs';
 import {pipeline as sendSpeechAsset} from 'node:stream/promises';
+import {hostedAgent,sessionStore,tokens} from './hosted-agent.mjs';
 import {hostedWalletCheck} from './hosted-wallet-check.mjs';
 import {liveOAuth} from './live-oauth.mjs';
 import {sceneVideos,videoEnabled} from './live-scene-video.mjs';
@@ -82,15 +83,37 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
   pilot:()=>pilot,watchable:reviewer.watchable,now}):null;
  const mode=env.DINN_DOT_MODE;
  const catalog=['review','enabled','recovery'].includes(mode);
- let marketplace;
+ let marketplace,worker,staged;
+ const secret=env.DINN_HOSTED_WALLET_KEY?.trim();
+ const storeKey=/^[0-9a-f]{64}$/.test(secret||'')&&site==='https://dinnlabs.com'&&mode==='enabled'?sessionStore(secret):null;
+ const pending=owner=>staged?.owner===owner&&staged.deadline>now()?{payer:staged.payer,deadline:staged.deadline,limit:staged.limit,id:staged.id}:undefined;
+ const hosted={
+  available:()=>!!worker,
+  stage(owner,payer,session,info){
+   const id=randomBytes(32).toString('hex');
+   staged={owner,payer,id,limit:Math.min(10000000,Math.floor(Number(info.limitAtomic)/500000)*500000),
+    deadline:now()+600000,tokens:tokens(session,now)};
+   setTimeout(()=>{if(staged?.id===id)staged=null},600000).unref();
+  }
+ };
  const permission=mode==='enabled'?{
-  daily:(...args)=>marketplace.orders.daily.manage(...args),
+  pending,
+  daily:async(owner,binding,p,grantExpiry)=>{
+   if(p.mode==='cancel-hosted'){if(pending(owner)?.id===p.id)staged=null;return}
+   if(p.mode!=='hosted')return marketplace.orders.daily.manage(owner,binding,p);
+   const proposal=pending(owner);
+   if(!worker||!binding||!proposal||proposal.id!==p.id||p.cap>proposal.limit||!(grantExpiry>now()))throw Error();
+   const ticket=randomBytes(32).toString('hex');
+   const selected=staged;staged=null;
+   await marketplace.orders.daily.manage(owner,binding,{mode:'enable',pair:ticket,deadline:proposal.deadline,
+    payer:proposal.payer,cap:p.cap,days:p.days},{store:storeKey,tokens:selected.tokens,grantExpiry});
+  },
   dailyStatus:(...args)=>marketplace?.orders?.daily.status(...args),
   prepare:(...args)=>marketplace.orders.prepare(...args),
   decide:(...args)=>marketplace.orders.decide(...args),
   details:(...args)=>marketplace?.orders?.details(...args)
  }:null;
- const checkWallet=hostedWalletCheck();
+ const checkWallet=hostedWalletCheck({hosted});
  const oauth=liveOAuth({site,verifyViewer,now,purchases,permission});
  let startup='episode review';
  if(catalog||reviewEpisode(reviewEnv))void reviewer.start().then(async()=>{
@@ -99,6 +122,10 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
   startup='AI catalogue';
   if(catalog&&mode!=='review')marketplace=await startBasePilot({env,site,shows,watchable:reviewer.watchable,now,catalog:true,
    excluded:single?[env.DINN_AI_SALES_EPISODE]:[]});
+  if(storeKey&&marketplace?.orders){
+   worker=hostedAgent({db:marketplace.db,client:marketplace.client,store:storeKey,now});
+   worker.start();
+  }
   if(marketplace?.orders)console.info('AI catalogue checkout ready');
   startup='legacy AI recovery';
   if(single)pilot=await startBasePilot({env,site,shows,watchable:reviewer.watchable,now});
@@ -165,7 +192,11 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
      offers:app==='ChatGPT'&&marketplace?.orders?
       ids=>marketplace.orders.offers(viewer,ids):undefined,
      dot:app==='ChatGPT'&&marketplace?.orders?
-      (name,args)=>marketplace.orders.call(viewer,orderBinding,name,args):undefined,
+      async(name,args)=>{
+       const result=await marketplace.orders.call(viewer,orderBinding,name,args);
+       if(result.state==='requested'&&worker)void worker.wake();
+       return result;
+      }:undefined,
      sharedEpisode:app==='ChatGPT'&&sharedOrder&&sharedOrder===pilot?.agent?.order?pilot.agent.episode:undefined,
      readPurchase:app==='ChatGPT'&&purchases?()=>purchases.read(viewer,access):undefined});
    });

@@ -6,15 +6,15 @@ import {origin} from '../campaigns/ai-sales/wallet-registration.mjs';
 import {liveOperatorId} from './waitlist.mjs';
 
 const site='https://dinnlabs.com',callback='/live/wallet/callback';
-const client_id='56a0ba89-8167-4809-ab30-947c992a900d';
+export const client_id='56a0ba89-8167-4809-ab30-947c992a900d';
 const redirect_uri=site+callback;
 const payer='0x95e33d013bd87ca1ea662f05edd88a46c9376229';
 const nonce=()=>randomBytes(32).toString('base64url');
 const cookie='__Host-dinn-wallet-check';
 const digest=x=>createHash('sha256').update(x).digest('base64url');
 
-async function inspect(access){
- const client=new Client({name:'Dinn Labs wallet compatibility check',version:'1.0.0'});
+export async function withCoinbase(access,action){
+ const client=new Client({name:'Dinn Labs',version:'1.0.0'});
  const transport=new StreamableHTTPClientTransport(new URL(origin),{fetch:async(input,init)=>{
   const url=new URL(input.url??input);
   if(url.href!==origin+'/')throw Error();
@@ -24,12 +24,12 @@ async function inspect(access){
  }});
  try{
   await client.connect(transport);
-  await inspectSession(client,payer);
+  return await action(client);
  }finally{await client.close().catch(()=>{})}
 }
 
-// Short-lived diagnostic only. No refresh-token storage, order creation or payment tools.
-export function hostedWalletCheck({verify=liveOperatorId,request=fetch,probe=inspect,now=Date.now}={}){
+const inspect=access=>withCoinbase(access,client=>inspectSession(client,payer));
+export function hostedWalletCheck({verify=liveOperatorId,request=fetch,probe=inspect,now=Date.now,hosted}={}){
  let pending;
  return async function handle(req,res){
   const url=new URL(req.url,site);
@@ -40,9 +40,12 @@ export function hostedWalletCheck({verify=liveOperatorId,request=fetch,probe=ins
   };
   if(url.pathname==='/live/wallet/start'){
    const bearer=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
-   if(req.method!=='POST'||req.headers.origin!==site||!bearer||!await verify(bearer).catch(()=>null))return reply(403,'Access denied.');
+   if(req.method!=='POST'||req.headers.origin!==site||!bearer)return reply(403,'Access denied.');
+   const owner=await verify(bearer).catch(()=>null);
+   const save=url.searchParams.get('hosted')==='1';
+   if(!owner||(save&&!hosted?.available()))return reply(403,'Access denied.');
    const state=nonce(),browser=nonce(),verifier=nonce();
-   pending={state,browser:digest(browser),verifier,until:now()+600000};
+   pending={owner,save,state,browser:digest(browser),verifier,until:now()+600000};
    const link=new URL('/authorize',origin);
    link.search=new URLSearchParams({response_type:'code',client_id,redirect_uri,state,
     code_challenge_method:'S256',code_challenge:digest(verifier),resource:origin+'/',scope:'agent_wallet:transact'});
@@ -55,7 +58,7 @@ export function hostedWalletCheck({verify=liveOperatorId,request=fetch,probe=ins
   if(!pending||now()>=pending.until||!browser||pending.browser!==digest(browser)||
     params.getAll('state').length!==1||params.get('state')!==pending.state)
    return reply(400,'This check expired or belongs to another browser. Start again in Dinn.');
-  const {verifier}=pending;pending=null;
+  const {verifier,owner,save}=pending;pending=null;
   res.setHeader('Set-Cookie',cookie+'=; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=0');
   if(params.has('error')||params.getAll('code').length!==1||!params.get('code')||
    (params.has('iss')&&params.get('iss')!==origin))return reply(400,'Connection cancelled. No purchase was made.');
@@ -67,7 +70,13 @@ export function hostedWalletCheck({verify=liveOperatorId,request=fetch,probe=ins
    session=await r.json();
    if(!session.access_token||session.token_type?.toLowerCase()!=='bearer')throw Error();
   }catch{return reply(502,'Coinbase could not complete the connection. No purchase was made.')}
-  try{await probe(session.access_token)}
+  try{
+   const info=await probe(session.access_token);
+   if(save){
+    hosted.stage(owner,payer,session,info);
+    res.writeHead(303,{Location:'/?aiSettings=1&hostedWallet=1'});return res.end();
+   }
+  }
   catch{return reply(409,'Coinbase connected. Dinn could not verify the expected agent wallet, its available budget or payment tools. No payment was attempted.')}
   return reply(200,'Dinn verified the agent wallet and payment tools on Base. '+(session.refresh_token?'Coinbase issued a refresh token.':'No refresh token was issued.')+' No payment was attempted. Dinn did not save this session.');
  };

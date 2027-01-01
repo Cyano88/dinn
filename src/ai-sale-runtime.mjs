@@ -162,7 +162,7 @@ export async function startBasePilot({env,site,shows,watchable,now=Date.now,cata
     if(input.payment)assert(await client.getBalance({address:account.address})>=cap*6n);
     return service.purchase(buyer,input,bound,available);
    }};
-   return {close,orders:orders({db,sales:guarded,watchable,now,excluded})};
+   return {close,db,client,orders:orders({db,sales:guarded,watchable,now,excluded})};
   }
   return {close,agent,owner:episode.owner,sales:{
    ...service,

@@ -62,7 +62,7 @@ export function orders({db,sales,watchable,now=Date.now,excluded=[]}){
   const row=await one(`INSERT INTO dinn_dot_orders(id,owner,episode,revision,payer,token_hash,expires)
    VALUES($1,$2,$3,$4,$5,$6,$7)
    ON CONFLICT(owner,episode,revision) DO UPDATE SET id=excluded.id,payer=excluded.payer,
-   daily=false,token_hash=excluded.token_hash,expires=excluded.expires,access=NULL,allowed_until=NULL,created=now(),listening_until=NULL,handed_off=NULL,challenge=NULL,may_spend=false
+   daily=false,hosted_ticket=NULL,token_hash=excluded.token_hash,expires=excluded.expires,access=NULL,allowed_until=NULL,created=now(),listening_until=NULL,handed_off=NULL,challenge=NULL,may_spend=false
    WHERE dinn_dot_orders.dispatched IS NULL AND dinn_dot_orders.expires<=$8 RETURNING id`,
    [id,owner,episode,offer.revision,payer,pair??hash(token),expires,now()]);
   assert(row);
