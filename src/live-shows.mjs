@@ -1,4 +1,5 @@
 import {intros,introSchema} from './live-intros.mjs';
+import {privateSchema,privateSpeech} from './private-speech.mjs';
 import {calendar,calendarSchema,image} from './live-calendar.mjs';
 import {randomUUID} from 'node:crypto';
 
@@ -62,11 +63,12 @@ export function showStore(database,now=Date.now,attachRewards){
  let ready;
  async function db(){
   const sql=await database();
-  ready??=sql.query(showSchema+calendarSchema).catch(e=>{ready=null;throw e});
+  ready??=sql.query(showSchema+calendarSchema+privateSchema).catch(e=>{ready=null;throw e});
   await ready;
   return sql;
  }
  return {
+  speech:privateSpeech({database:db,env:process.env}),
   ...intros(db),
   ...calendar(db,now,attachRewards),
   async twitchLink(owner){

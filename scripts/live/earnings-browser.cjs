@@ -71,7 +71,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.waitForFunction(()=>{
    const sheet=document.querySelector('dialog.gift-planner[open]').getBoundingClientRect();
    const input=document.activeElement.getBoundingClientRect();
-   return sheet.top>=0&&Math.abs(sheet.bottom-410)<2&&input.top>=sheet.top+44&&input.bottom<=sheet.bottom;
+   const submit=document.querySelector('.gift-planner .plan-submit').getBoundingClientRect();
+   const split=document.querySelector('.plan-results').getBoundingClientRect();
+   return sheet.top>=0&&Math.abs(sheet.bottom-410)<2&&input.top>=sheet.top+44&&input.bottom<=sheet.bottom&&submit.top>=split.bottom;
   });
   await page.evaluate(()=>{
    delete visualViewport.height;
@@ -98,16 +100,23 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.getByText('Confirm in wallet').waitFor();
   await page.getByText(/Recipients pay their own Base/).waitFor();
   assert.equal(await page.evaluate(()=>window.signs||0),0);
+  assert(await page.locator('.plan-fields').isHidden());
+  assert((await page.locator('.gift-planner .bonus-info').innerText()).includes(label));
+  if(label==='Selected viewers')assert.match(await page.locator('.gift-planner .bonus-info').innerText(),/1 recipient\b.*@one/s);
+  await page.getByRole('button',{name:'Edit',exact:true}).click();
+  assert.equal(await page.getByText('Confirm in wallet').count(),0);
  }
  await page.locator('dialog[open] select').selectOption({label:'Live viewers'});
  await page.getByPlaceholder('Amount in GOOGLc').fill('100');
  await page.getByText('Review gift',{exact:true}).click();
  await page.getByText('Confirm in wallet').waitFor();
+ await page.getByRole('button',{name:'Edit',exact:true}).click();
  await page.getByPlaceholder('Amount in GOOGLc').fill('101');
  assert.equal(await page.getByText('Confirm in wallet').count(),0);
  await page.getByPlaceholder('Amount in GOOGLc').fill('100');
  await page.getByText('Review gift',{exact:true}).click();
  await page.getByText('Confirm in wallet').waitFor();
+ await page.getByRole('button',{name:'Edit',exact:true}).click();
  const bonus=page.getByRole('switch',{name:'Give loyal supporters extra'});
  assert.equal(await bonus.isChecked(),false);
  await page.evaluate(()=>window.none=true);
@@ -161,6 +170,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.getByText('Confirm in wallet').waitFor();
  await page.getByText(/Recipients pay their own Base/).waitFor();
  await page.screenshot({path:'output/self-claim-'+width+'.png'});
+ // Simulate a suspended mobile tab whose expiry timer has not yet fired.
+ await page.evaluate(()=>{window.realNow=Date.now;Date.now=()=>window.realNow()+60000});
+ await page.getByText('Confirm in wallet').click();
+ await page.evaluate(()=>{Date.now=window.realNow});
+ assert.equal(await page.evaluate(()=>window.signs),2);
+ await page.getByRole('heading',{name:'Plan a gift'}).waitFor();
+ assert.equal(await page.getByText('Confirm in wallet').count(),0);
  await page.keyboard.press('Escape');
  for(const code of [404,500]){
   let release;hold=new Promise(resolve=>release=resolve);
@@ -168,7 +184,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.locator('.earnings-loading').waitFor();
   assert.equal(await page.locator('.earnings-pair').count(),0);
   release();hold=null;
-  await page.getByText(code===404?'Your channel portfolio':'Couldn’t load your earnings.').waitFor();
+  await page.getByText(code===404?'Channel token fees':'Couldn’t load your earnings.').waitFor();
   if(code===404){
    await page.getByRole('button',{name:'Launch token',exact:true}).click();
    assert.equal(await page.evaluate(()=>window.launch),'fixture');

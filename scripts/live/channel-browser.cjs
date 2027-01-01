@@ -231,7 +231,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
   return {color:style.color,shadow:style.textShadow,visible:hint.clientHeight>=hint.scrollHeight-1&&panel.scrollHeight<=panel.clientHeight+1,
    readable:title.clientHeight>=parseFloat(getComputedStyle(title).lineHeight)&&getComputedStyle(title).overflowY==='auto'};
  });
- assert.deepEqual(layout,{color:'rgb(64, 86, 73)',shadow:'none',visible:true,readable:true});
+ assert.deepEqual(layout,{color:'rgb(54, 54, 59)',shadow:'none',visible:true,readable:true});
  await f.getByText('Research with Dinn').first().click();assert.equal(await p.evaluate(()=>window.chosen),'NVDAc');
  await f.locator('.topic.open').getByText('Use topic',{exact:true}).click();
  assert.match(await f.inputValue('input[name=title]'),/^Nvidia/);
@@ -525,7 +525,17 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await unlinked.click('#episodeReturn');
  await unlinked.click('#episodes summary');
  await unlinked.getByText('Reschedule',{exact:true}).click();
- await unlinked.fill('#scheduleTime','2030-12-28T12:15');
+ async function pickTime(time){
+  if(await unlinked.locator('#scheduleTime').isVisible())return unlinked.fill('#scheduleTime','2030-12-28T'+time);
+  await unlinked.click('.time-trigger');
+  await unlinked.click('[aria-label="Next month"]');
+  await unlinked.locator('.days button').first().click();
+  await unlinked.getByLabel('Hour',{exact:true}).fill(time.slice(0,2));
+  await unlinked.getByLabel('Minute',{exact:true}).fill(time.slice(3));
+  await unlinked.getByRole('button',{name:'Done',exact:true}).click();
+  assert.ok((await unlinked.inputValue('#scheduleTime')).endsWith(time));
+ }
+ await pickTime('12:15');
  await unlinked.click('#scheduleSave');
  await unlinked.getByText('Start time updated.',{exact:true}).waitFor();
  assert.equal(await unlinked.evaluate(()=>document.querySelector('#settings').dataset.eventId),'test-episode');
@@ -538,7 +548,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
  await unlinked.click('#goLater');
  await unlinked.fill('[name=title]','Meet the team');
  await uploadCover();
- await unlinked.fill('#scheduleTime','2030-12-28T12:30');
+ await pickTime('12:30');
  await unlinked.click('#scheduleSave');
  await unlinked.getByText('Episode scheduled.',{exact:true}).waitFor();
  assert.equal(await unlinked.getAttribute('#settings','data-event-id'),'test-episode');

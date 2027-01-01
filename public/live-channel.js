@@ -200,7 +200,7 @@ export function renderChannel(page,data,following,{bannerAccess,community,valid,
    image.append(start);
   }
   if(art(e))image.append(picture(art(e)));
-  const state=e.live?'Live now':e.state==='scheduled'?'Upcoming':e.active?'Starting':e.replay?'Replay':'Ended';
+  const state=e.live?'LIVE':e.state==='scheduled'?'Upcoming':e.active?'Starting':e.replay?'Replay':'Ended';
   image.append(el('span',state,e.live?'channel-on':''));
   const details=el('div','','channel-caption');
   episodeCaption(details,e,!!manage,hero);

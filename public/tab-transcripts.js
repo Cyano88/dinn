@@ -74,12 +74,12 @@ export function tabTranscripts(getOwner,now=Date.now){
  function elapsed(owner,id){
   return get(owner,id)?Math.max(0,now()-entries.get(id).origin):0;
  }
- function start(owner,id,request=fetch,renew){
+ function start(owner,id,request=fetch,renew,persist=false){
   if(!owner||owner!==getOwner()||!id)return;
   jobs.get(id)?.cancel();
   const controller=new AbortController(),signal=controller.signal;
   const save=writer(owner);
-  let queue=Promise.resolve(),pending=0,ended=false,partial=false,text='';
+  let queue=Promise.resolve(),pending=0,ended=false,saveFailed=false,partial=false,text='';
   const current=()=>!signal.aborted&&owner===getOwner()&&jobs.get(id)===job;
   async function process(start,samples,consent){
    try{
@@ -88,14 +88,15 @@ export function tabTranscripts(getOwner,now=Date.now){
     for(let attempt=0;attempt<4;attempt++){
      if(!current())return;
      response=await request('/live/studio/captions',{method:'POST',headers:{
-      'Content-Type':'application/octet-stream','X-Dinn-Episode':id,...(consent?.allowed?{'X-Dinn-Compare':'0g'}:{})
+      'Content-Type':'application/octet-stream','X-Dinn-Episode':id,...(persist?{'X-Dinn-Save':'private-v1','X-Dinn-Offset':String(Math.round(start))}:{}),...(consent?.allowed?{'X-Dinn-Compare':'0g'}:{})
      },body:samples,signal:AbortSignal.any([signal,AbortSignal.timeout(120000)])});
      if(response.status===403&&attempt===0&&current()&&await renew?.())continue;
      if(response.status!==429||attempt===3)break;
      await new Promise(resolve=>setTimeout(resolve,5000*(attempt+1)));
     }
     if(!response.ok)throw Error();
-    const {rows,alternative}=await response.json();
+    const {rows,alternative,saved}=await response.json();
+    if(persist&&!saved)saveFailed=true;
     if(!current())return;
     const compared=consent?.allowed&&rows.length>0;
     const changes=compared&&alternative?differences(rows,alternative):new Set();
@@ -137,7 +138,7 @@ export function tabTranscripts(getOwner,now=Date.now){
      ended=true;
      job.done=queue.then(()=>{
       if(!current())return;
-      const result={partial,available:!!get(owner,id).replace(/^\[\d\d:\d\d:\d\d\] \[speech missing\]$/gm,'').trim()};
+      const result={partial,...(saveFailed?{saveFailed:true}:{}),available:!!get(owner,id).replace(/^\[\d\d:\d\d:\d\d\] \[speech missing\]$/gm,'').trim()};
       if(!result.available)jobs.delete(id);
       text='';return result;
      });

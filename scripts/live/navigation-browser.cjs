@@ -143,7 +143,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>window.copied=value}}));
 
    await page.locator('#ai-accounts button').first().waitFor();
-   assert.deepEqual(await page.locator('#ai-accounts .ai-client path').evaluateAll(paths=>paths.map(p=>getComputedStyle(p).fill)),['rgb(16, 18, 16)','rgb(217, 119, 87)']);
+   assert.deepEqual(await page.locator('#ai-accounts .ai-client path').evaluateAll(paths=>paths.map(p=>getComputedStyle(p).fill)),['rgb(16, 16, 18)','rgb(217, 119, 87)']);
    for(const app of ['ChatGPT','Claude']){
     await page.getByRole('button',{name:'Connect '+app}).click();
     assert.equal(await page.locator('#live-connector input:visible,#live-connector .ai-row button:visible').count(),0);

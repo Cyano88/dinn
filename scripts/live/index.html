@@ -80,7 +80,7 @@
 <button type="button" id="discardClip" hidden>Back</button>
 <button type="button" id="sceneGenerate">Design background</button>
 <button type="button" id="sceneClear">Reset set</button>
-<div id="micTranscript"><button type="button" id="autoMic" hidden>Auto captions</button><small hidden>Sends your live mic to Dinn for private captions. Dinn discards audio after processing.</small><label hidden class="mic-compare"><input id="compareMic" type="checkbox" autocomplete="off">Send mic audio to 0G for a second transcript</label><button type="button" id="transcribeMic" hidden>Transcribe mic</button><small id="transcriptStatus" role="status"></small></div>
+<div id="micTranscript"><button type="button" id="autoMic" data-save="private-v1" hidden>Auto captions</button><small hidden>Dinn processes your mic, discards the audio and saves private captions for 30 days.</small><label hidden class="mic-compare"><input id="compareMic" type="checkbox" autocomplete="off">Send mic audio to 0G for a second transcript</label><button type="button" id="transcribeMic" hidden>Transcribe mic</button><small id="transcriptStatus" role="status"></small></div>
 <div id="audioRecovery" role="status" hidden><span>Audio paused</span><button type="button" id="resumeAudio">Resume audio</button></div>
 <small id="sceneStatus" role="status"></small><small id="sceneError" role="alert"></small>
 </div>
@@ -179,12 +179,12 @@
 </main>
 <dialog id="discardDialog" aria-labelledby="discardTitle" aria-describedby="discardText">
 <h2 id="discardTitle">Discard draft?</h2>
-<p id="discardText">This clears your unsaved changes. Saved shows and scheduled episodes stay in My channel.</p>
+<p id="discardText">Only unsaved changes will be lost.</p>
 <div><button type="button" id="keepDraft" autofocus>Keep editing</button><button type="button" id="clearDraft">Discard</button></div>
 </dialog>
 <dialog id="cancelEpisode" aria-labelledby="cancelEpisodeTitle" aria-describedby="cancelEpisodeDetail">
 <h2 id="cancelEpisodeTitle">Cancel this episode?</h2>
-<p id="cancelEpisodeDetail"><strong id="episodeName"></strong><span id="episodeDate"></span>Anyone with a reminder will see that this episode was cancelled.</p>
+<p id="cancelEpisodeDetail"><strong id="episodeName"></strong><span id="episodeDate"></span>Viewers with reminders will see the cancellation.</p>
 <p role="alert" id="cancelError"></p>
 <div><button type="button" id="keepEpisode" autofocus>Keep episode</button><button type="button" id="removeEpisode">Cancel episode</button></div>
 </dialog><script type="module" src="/app.mjs"></script><script type="module" src="/room.mjs"></script><script type="module" src="/earnings.mjs"></script></body></html>

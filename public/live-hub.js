@@ -336,11 +336,11 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      const dialog=el('dialog','air-dialog show-review');
      dialog.setAttribute('aria-labelledby','episode-review-title');
      const heading=el('h2','',label+'?');heading.id='episode-review-title';
-     const message=listed?'Anyone can find this episode on your channel and in Discover.':'Only people with the link can see the episode details. The replay leaves public listings.'+(e.aiRecap?' This also removes your AI recap.':'');
+     const message=listed?'Show this episode in Discover. Captions stay private.':'Only people with the link can find this episode on Dinn.'+(e.aiRecap?' This also removes your AI recap.':'')+(e.saleApproved?' New sales will stop.':'');
      const cancel=el('button','','Cancel'),save=el('button','',label),error=el('p','');
      error.setAttribute('role','alert');
      const actions=el('footer','sheet-actions');actions.append(cancel,save);
-     dialog.append(heading,el('strong','',e.title),el('p','',message+' Twitch visibility stays the same.'),error,actions);
+     dialog.append(heading,el('strong','',e.title),el('p','',message+' Twitch settings stay the same.'),error,actions);
      dialog.onclose=()=>{dialog.remove();menu?.querySelector('summary')?.focus({preventScroll:true})};
      dialog.oncancel=event=>{if(save.disabled)event.preventDefault()};
      cancel.onclick=()=>dialog.close();
@@ -352,7 +352,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
         body:JSON.stringify({action:'episode-listing',id:e.id,revision:e.revision,listed}),signal:AbortSignal.timeout(12000)});
        const result=await res.json();
        if(!res.ok||!result.ok){error.textContent=result.error||'Could not update visibility.';return}
-       if(!listed)transcripts.drop(e.id);
+       if(!listed)transcripts.draft(owner,e.id,'');
        dialog.close();
        if(run===version&&getOwner()===owner)await myShows(run,true,e.id);
       }catch{error.textContent='Could not confirm the change. Refresh My channel.'}
@@ -360,11 +360,63 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      spin(save,[cancel]);root.append(dialog);dialog.showModal();
     };
     const processing=transcripts.job(e.id);
-    if(!e.listed||(!processing&&!e.analysisReview&&!e.replay&&!e.aiRecap&&!transcripts.get(owner,e.id)))return action;
+    const local=()=>transcripts.get(owner,e.id);
+    const canSell=()=>e.listed&&e.analysisReview&&(e.saleApproved||e.hasQuotes||!!replayQuotes(local().replace(/\[\?\] */g,'').split('\n').filter(l=>!l.includes('[speech missing]')).join('\n')));
+    if(!processing&&!e.savedSpeech&&!local()&&!e.saleApproved&&(!e.listed||!e.replay&&!e.aiRecap))return action;
     const items=document.createDocumentFragment();
-    const edit=el('button','episode-recap',e.aiRecap?'Edit recap':'Publish recap');
+    const edit=el('button','episode-recap',!e.listed?'Private captions':e.aiRecap?'Edit recap':'Publish recap');
     items.append(action,edit);
-    if(processing?.done){
+    async function speechRequest(operation){
+     if(run!==version||owner!==getOwner())throw Error();
+     const response=await channelRead('/live/studio/private-captions',{method:'POST',headers:{'X-Dinn-Action':operation,'X-Dinn-Episode':e.id}},run);
+     if(!response.ok)throw Error();
+     const data=await response.json();
+     if(run!==version||owner!==getOwner())throw Error();
+     return data;
+    }
+    async function restore(button,open){
+     if(run!==version||owner!==getOwner()||button.disabled)return;
+     if(e.savedSpeech&&!local()&&!(button===review&&e.saleApproved)){
+      button.disabled=true;button.setAttribute('aria-busy','true');
+      const label=button.textContent;
+      try{
+       const {text}=await speechRequest('read');
+       if(!text)throw Error();
+       if(!local())transcripts.writer(owner)(e.id,text);
+       button.textContent=label;
+      }catch{button.textContent='Retry loading captions';return}
+      finally{button.disabled=false;button.removeAttribute('aria-busy')}
+     }
+     if(run===version&&owner===getOwner())open();
+    }
+    async function forget(button,status){
+     if(button.disabled)return false;
+     button.disabled=true;
+     try{
+      if(e.savedSpeech&&!(await speechRequest('delete')).removed)throw Error();
+      transcripts.drop(e.id);e.savedSpeech=e.hasQuotes=false;
+      return true;
+     }catch{status.textContent='Could not delete captions. Try again.';return false}
+     finally{button.disabled=false}
+    }
+    function openPrivate(){
+     const menu=edit.closest('details');
+     if(menu)menu.open=false;
+     const dialog=el('dialog','air-dialog show-review recap-editor');
+     const close=el('button','','Done'),remove=el('button','recap-remove','Delete transcript');
+     const details=el('div','highlight-review'),quotes=el('div','sale-quotes'),message=el('p','');
+     dialog.setAttribute('aria-label','Private captions');
+     message.textContent=e.hasQuotes||replayQuotes(local())?'Make this replay public to offer highlights for sale. Your captions stay private.':'Only you can see these captions.';
+     quotes.style.whiteSpace='pre-wrap';quotes.style.overflowWrap='anywhere';quotes.textContent=local();
+     close.onclick=()=>dialog.close();
+     remove.onclick=async()=>{if(await forget(remove,message)){dialog.close();edit.remove()}};
+     dialog.onclose=()=>dialog.remove();
+     details.append(quotes,message);
+     const controls=el('footer','sheet-actions');controls.append(close);
+     dialog.append(el('h2','','Private captions'),details,controls,remove);
+     root.append(dialog);dialog.showModal();
+    }
+    if(processing?.done&&!fromEnd){
      edit.disabled=true;
      const dots=document.createElement('i');
      dots.className='caption-progress';dots.setAttribute('aria-hidden','true');
@@ -373,7 +425,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      processing.done.then(result=>{
       if(run!==version||getOwner()!==owner)return;
       edit.disabled=false;
-      edit.textContent=result?.available?(result.partial?'Review partial captions':'Review captions'):(e.aiRecap?'Edit recap':'Publish recap');
+      edit.textContent=!e.listed?'Private captions':result?.available?(result.partial?'Review partial captions':'Review captions'):(e.aiRecap?'Edit recap':'Publish recap');
      });
     }
     function reviewSpeech(container,field,original){
@@ -395,11 +447,12 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
       return cleaned;
      };
     }
-    if(e.analysisReview){
-     const review=el('button','episode-recap',e.saleApproved?'Stop selling':'Earn from AI');
+    let review;
+    if(canSell()){
+     review=el('button','episode-recap',e.saleApproved?'Stop selling':'Earn from AI');
      items.append(review);
 
-     review.onclick=()=>{
+     review.onclick=()=>restore(review,()=>{
       const menu=review.closest('details');
       if(menu)menu.open=false;
       const dialog=el('dialog','air-dialog show-review recap-editor');
@@ -490,63 +543,23 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
        submit.hidden=!approved;
        if(prepared){
         selection=prepared;preview(prepared);
-       }else if(!approved||pilot){
-        const file=el('input',''),generate=el('button','',pilot?'Preview highlights':'Prepare highlights');
-        file.type='file';file.hidden=true;file.accept='.vtt,.srt';file.setAttribute('aria-label','Timestamped captions');
-        const captured=transcripts.get(owner,e.id);
+       }else if(!approved&&!pilot){
+        const captured=local();
+        if(!captured){note.textContent='No highlights available.';close.textContent='Done';return}
         const speech=el('div',''),words=el('textarea','');
-        let reviewed;
-        if(captured){
-         words.rows=5;words.value=captured;words.maxLength=64000;
-         words.setAttribute('aria-label','Review mic transcript');
-         speech.append(words);reviewed=reviewSpeech(speech,words,captured);
-        }
-        const more=el('details','recap-source'),choose=el('button','recap-upload','Add captions');
-        const message=el('p','',captured?'Check the marked lines first.':'No captions saved for this replay.');
-        const privacy=el('small','','Dinn uses 0G to find moments in your captions. You decide what to sell.');
-        choose.type='button';choose.onclick=()=>file.click();
-        more.append(el('summary','','More options'),file,choose);
-        const sync=()=>{
-         const uploaded=!!file.files.length;
-         speech.hidden=!captured||uploaded;
-         generate.hidden=privacy.hidden=!captured&&!uploaded;
-         choose.textContent=uploaded?'Replace captions':'Add captions';
-         message.textContent=uploaded?'Captions added.':captured?'Check your captions first.':'No captions saved for this replay.';
-        };
-        file.onchange=()=>{
-         if(file.files[0]&&(!/\.(srt|vtt)$/i.test(file.files[0].name)||file.files[0].size>128000)){
-          file.value='';note.textContent='Choose a subtitle file under 128 KB.';
-         }else{note.textContent='';more.open=false}
-         sync();
-        };
-        sync();
-        form.append(message,speech,privacy,generate,more);
-        generate.onclick=async()=>{
-         if(!current()||generate.disabled)return;
-         const speechText=file.files.length?'':reviewed?.();
-         if(!file.files.length&&!speechText){note.textContent='Check the transcript first. If it expired, choose a caption file.';return}
-         choose.disabled=file.disabled=generate.disabled=submit.disabled=words.disabled=true;
-         note.textContent='Finding highlights...';
-         try{
-          const upload=file.files[0];
-          if(upload&&upload.size>128000)throw Error();
-          const captions=upload?await upload.text():speechText;
-          const data=await send('draft',{episodeRevision:e.revision,captions});
-          if(!current()||!data.analysis||!data.draftId)throw Error();
-          draftId=data.draftId;
-          input.value=data.analysis;input.readOnly=true;input.rows=8;
-          input.setAttribute('aria-label','Caption highlights');
-          if(pilot){
-           form.replaceChildren(input);submit.hidden=true;close.textContent='Done';
-           note.textContent='Private preview. Your existing purchase stays unchanged.';return;
-          }
-          if(data.noteRequired){keepFree();return}
-          preview(data.analysis);
-         }catch{
-          if(!current())return;
-          choose.disabled=file.disabled=generate.disabled=words.disabled=false;submit.disabled=!approved;
-          note.textContent='No highlights found. Check your captions or try again in 90 seconds.';
-         }
+        words.rows=5;words.value=captured;words.maxLength=64000;
+        words.setAttribute('aria-label','Review mic transcript');
+        speech.append(words);
+        const reviewed=reviewSpeech(speech,words,captured);
+        const generate=el('button','','Review highlights');
+        form.append(speech,generate);
+        generate.onclick=()=>{
+         if(!current())return;
+         const clean=reviewed();
+         if(!clean){note.textContent='Check the marked lines first.';return}
+         selection=replayQuotes(clean);
+         if(!selection){note.textContent='There are too few complete quotes. Keep this episode free.';return}
+         note.textContent='';preview(selection);
         };
        }
        submit.onclick=async()=>{
@@ -566,12 +579,13 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
          if(!current())return;
          form.replaceChildren();submit.hidden=true;
          e.saleApproved=!approved;review.textContent=approved?'Earn from AI':'Stop selling';
+         if(!canSell())review.remove();
          note.textContent=approved?'Sales stopped.':saved.readingMode==='enabled'?'Highlights published.':'Highlights approved. Purchases are off.';
          close.disabled=false;close.textContent='Done';
         }catch{failed()}
        };
       }).catch(failed);
-     };
+     });
      if(fromEnd==='sale')review.click();
     }
     function openRecap(){
@@ -598,7 +612,7 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      chooseTranscript.type='button';chooseTranscript.onclick=()=>picker.click();
      picker.hidden=true;picker.type='file';picker.accept='.txt,.srt,.vtt';picker.setAttribute('aria-label','Transcript file');
      text.rows=3;text.maxLength=500000;text.placeholder='Paste a transcript or choose a file';text.setAttribute('aria-label','Transcript text');
-     const note=el('small','','Drafting sends this text to 0G. Dinn saves only the recap you publish.');
+     const note=el('small','','Drafting sends this text to 0G. Only your published recap is public.');
      const status=el('p','');status.setAttribute('role','status');
      source.append(el('summary','','Draft from transcript'),text,picker,chooseTranscript,note,draft,status);
      const captured=transcripts.get(owner,e.id);
@@ -617,13 +631,16 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      if(cached)reviewDraft(cached);
      if(captured){
       text.value=captured;source.open=true;
-      const review=el('div','');draft.before(review);reviewed=reviewSpeech(review,text,captured);
+      const panel=el('div','');draft.before(panel);reviewed=reviewSpeech(panel,text,captured);
       source.querySelector('summary').textContent='Live transcript';
       chooseTranscript.hidden=true;
       discard=el('button','','Delete transcript');
       discard.type='button';
-      discard.onclick=()=>{
-       transcripts.drop(e.id);reviewed=null;review.remove();text.value='';discard.remove();chooseTranscript.hidden=false;
+      discard.onclick=async()=>{
+       if(!await forget(discard,status))return;
+       if(!e.saleApproved)review?.remove();
+       reviewed=null;panel.remove();text.value='';discard.remove();chooseTranscript.hidden=false;
+       if(input.value.trim())source.hidden=true;
        source.open=false;source.querySelector('summary').textContent='Draft from transcript';
       };
       source.append(discard);
@@ -694,8 +711,8 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
      root.append(dialog);dialog.showModal();
      if(fromEnd&&captured&&!cached&&!e.aiRecap)text.focus();
     }
-    edit.onclick=openRecap;
-    if(fromEnd===true||fromEnd==='sale'&&!e.analysisReview)openRecap();
+    edit.onclick=()=>restore(edit,e.listed?openRecap:openPrivate);
+    if(fromEnd===true||fromEnd==='sale'&&!review)edit.click();
     return items;
    }
    async function changeVisibility(item,restore,discard=false,tile=null){
@@ -1510,10 +1527,10 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
     current.finishLive();
     return true;
    };
-   current.startCaptions=id=>{
+   current.startCaptions=(id,persist)=>{
     if(current!==frame||!active||account!==getOwner())return;
     episode=id;
-    return transcripts.start(account,id,fetch,()=>account===getOwner()&&current.renewStudio());
+    return transcripts.start(account,id,fetch,()=>account===getOwner()&&current.renewStudio(),persist);
    };
    current.captionResult=id=>account===getOwner()?transcripts.job(id)?.done:null;
    current.saveTranscript=(id,text)=>{

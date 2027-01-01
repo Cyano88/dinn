@@ -138,7 +138,15 @@ export function captionService({env,shows,now=Date.now,recognize=recognizeMic,co
     finally{clearTimeout(timer)}
    }
    if(!await allowed())return send(403);
-   return send(200,{rows:rows.map(captionRow),...(opted?{alternative}:{})});
+   const cleaned=rows.map(captionRow);
+   let saved;
+   if(req.headers['x-dinn-save']==='private-v1'){
+    const start=Number(req.headers['x-dinn-offset']);
+    try{saved=!!await (await shows()).speech?.append(owner,id,start,cleaned,alternative)}
+    catch{saved=false}
+    if(!valid())return send(403);
+   }
+   return send(200,{rows:cleaned,saved,...(opted?{alternative}:{})});
   }catch{return send(503)}
   finally{controller.abort();pcm?.fill(0);if(locked)busy=false}
  };

@@ -10,11 +10,13 @@ export function typesetCover(image,{title,series,season,episode}){
  shade.addColorStop(1,'rgba(4,20,15,0)');
  ctx.fillStyle=shade;ctx.fillRect(0,0,960,540);
  const font=size=>{ctx.font='800 '+size+'px Jakarta,"DM Sans",sans-serif';ctx.letterSpacing=-size*.04+'px'};
- const number=n=>String(n).padStart(2,'0');
- const label=episode?'S'+number(season)+'  \u00b7  EP '+number(episode):'DINN LIVE';
- font(24);ctx.letterSpacing='2px';
- ctx.fillStyle='#c5f795';ctx.beginPath();ctx.roundRect(52,52,ctx.measureText(label).width+38,50,25);ctx.fill();
- ctx.fillStyle='#10271a';ctx.fillText(label,72,86);
+ if(episode){
+  const number=n=>String(n).padStart(2,'0');
+  const label='S'+number(season)+'  \u00b7  EP '+number(episode);
+  font(24);ctx.letterSpacing='2px';
+  ctx.fillStyle='#c5f795';ctx.beginPath();ctx.roundRect(52,52,ctx.measureText(label).width+38,50,25);ctx.fill();
+  ctx.fillStyle='#10271a';ctx.fillText(label,72,86);
+ }
  const text=title.trim().replace(/\s+/g,' ');
  let lines,size;
  for(size=112;size>=24;size-=2){

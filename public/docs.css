@@ -1,9 +1,9 @@
 ﻿@import url("/typography.css");
 * { box-sizing: border-box }
-:root { --ink:#14241d; --muted:#506158; --line:#dae3dc; --paper:#f3f7f3; color-scheme:light }
+:root { --ink:#141416; --muted:#515157; --line:#d9d9df; --paper:#f3f3f5; color-scheme:light }
 body { margin:0; color:var(--ink); background:white; font:16px/1.65 var(--dinn-font) }
-a { color:#205e42; text-underline-offset:3px }
-a:focus-visible,summary:focus-visible { outline:3px solid #297d54; outline-offset:3px }
+a { color:#36363b; text-underline-offset:3px }
+a:focus-visible,summary:focus-visible { outline:3px solid #515157; outline-offset:3px }
 .skip { position:fixed; top:-5rem; z-index:5; background:white; padding:.6rem }
 .skip:focus { top:0 }
 header { position:sticky; top:0; z-index:2; border-bottom:1px solid var(--line); background:white }
@@ -13,13 +13,13 @@ header { position:sticky; top:0; z-index:2; border-bottom:1px solid var(--line);
 .brand,.open,nav a,.paths a { text-decoration:none }
 .brand { gap:9px; font-size:21px; font-weight:700; color:var(--ink) }
 .brand small { border-left:1px solid var(--line); padding-left:12px; margin-left:5px; font-size:14px; font-weight:500; color:var(--muted) }
-.open { color:white; background:#193e2d; padding:7px 15px; border-radius:8px; font-size:14px }
+.open { color:white; background:#222226; padding:7px 15px; border-radius:8px; font-size:14px }
 .layout { display:grid; grid-template-columns:232px minmax(0,790px); gap:clamp(30px,6vw,88px) }
 aside { position:sticky; top:64px; height:calc(100vh - 64px); overflow:auto; border-right:1px solid var(--line); padding:24px 16px 32px 0 }
 nav section { margin-bottom:24px }
 nav h2 { margin:0 0 5px; padding:0 10px; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted) }
-nav a { display:block; padding:6px 10px; font-size:14px; color:#44574b; border-radius:7px }
-nav a:hover,nav a[aria-current],.paths a:hover { color:#163c27; background:#eaf2eb }
+nav a { display:block; padding:6px 10px; font-size:14px; color:#36363b; border-radius:7px }
+nav a:hover,nav a[aria-current],.paths a:hover { color:#222226; background:#eeeef1 }
 main { min-width:0; padding:clamp(32px,5vw,72px) 0 72px; max-width:740px }
 main [id],main { scroll-margin-top:85px }
 h1,h2 { line-height:1.18; letter-spacing:-.035em }
@@ -27,14 +27,14 @@ h1 { margin:0; font-size:clamp(35px,4.5vw,60px); font-weight:650 }
 main h2 { font-size:26px; margin:42px 0 12px }
 .lead { font-size:20px; color:var(--muted); line-height:1.5; margin:18px 0 24px }
 blockquote,pre,figure,.split { background:var(--paper); border-radius:12px; padding:17px 21px; margin:16px 0 }
-blockquote { border-left:3px solid #6b976c }
+blockquote { border-left:3px solid #808087 }
 pre { white-space:pre-wrap; overflow-wrap:anywhere }
 .paths { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:24px }
 .paths a { padding:10px 14px; border:1px solid var(--line); border-radius:8px; font-weight:600 }
 .paths span { margin-left:12px }
 dt { font-weight:650; margin-top:12px } dd { margin:3px 0 }
 figure { display:flex; align-items:center; gap:28px; margin-top:22px }
-.donut { flex:none; width:140px; height:140px; border-radius:50%; background:conic-gradient(#175939 0 15%,#72967a 15% 25%,#c7dbcd 25% 100%); display:grid; place-items:center }
+.donut { flex:none; width:140px; height:140px; border-radius:50%; background:conic-gradient(#36363b 0 15%,#808087 15% 25%,#d9d9df 25% 100%); display:grid; place-items:center }
 .donut .supply-label { background:var(--paper); border-radius:50%; width:100px; height:100px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; text-align:center }
 .supply-label b { font-size:20px; line-height:1.15 }
 .supply-label small { max-width:9ch; font-size:12px; line-height:1.2 }

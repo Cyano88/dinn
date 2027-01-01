@@ -98,7 +98,12 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
  const videos=sceneVideos({env,request,now});
  const listingAllowed=async owner=>canPublishWithoutX(owner)||Boolean(await profileFor(owner));
  const relay=broadcastRelay({site,sessions,now,twitch,rooms,shows,profileFor:listingAllowed});
+ let nextCleanup=0;
  const timer=setInterval(()=>{
+  if(now()>=nextCleanup){
+   nextCleanup=now()+3600000;
+   void shows().then(db=>db.speech?.purge()).catch(()=>console.error('Caption cleanup unavailable'));
+  }
   for(const [id,session] of sessions)if(session.until<=now())sessions.delete(id);
   rooms.tick();twitch.prune();
  },10000);
@@ -219,6 +224,22 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    await recovery.closeLive(owner,key);waiting.delete(key);
    res.writeHead(204);return res.end();
   }
+  if(!guest&&local==='/studio/private-captions'){
+   if(!post)return reject(405);
+   const session=sessions.get(cookie);
+   const id=req.headers['x-dinn-episode'],action=req.headers['x-dinn-action'];
+   if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id)||!['read','delete'].includes(action))return reject(400);
+   try{
+    const db=await shows();
+    if(!db.speech||!await db.captionOwner(session.owner,id))return reject(404);
+    if(session!==sessions.get(cookie)||session.until<=now())return reject(403);
+    const result=action==='read'?await db.speech.read(session.owner,id):await db.speech.remove(session.owner,id);
+    if(session!==sessions.get(cookie)||session.until<=now())return reject(403);
+    if(!result)return reject(404);
+    res.writeHead(200,{'Content-Type':'application/json'});
+    return res.end(JSON.stringify(action==='read'?{text:result}:{removed:true}));
+   }catch{return reject(503)}
+  }
   if(!guest&&local==='/studio/ai-earnings'){
    if(post||!catalog)return reject(404);
    res.setHeader('Cache-Control','private, no-store');
@@ -334,11 +355,13 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
     const db=await shows();
     const list=await (db.catalogue?db.catalogue(owner):db.list(owner));
     const catalogue=new URL(req.url,site).searchParams.has('catalogue');
+    const saved=catalogue&&db.speech?await db.speech.list(owner).catch(()=>null):null;
     const approvals=catalogue&&catalog?await reviewer.approvals(owner).catch(()=>null):null;
     if(catalogue)await twitch.replays(db,list,rooms.activeEvent,owner).catch(()=>{});
     for(const show of list)for(const ep of show.episodes||[]){
      ep.watch=rooms.liveEvent(ep.id);ep.live=!!ep.watch;
      if(catalogue)ep.active=rooms.activeEvent(ep.id);
+     if(saved?.has(ep.id)){ep.savedSpeech=true;ep.hasQuotes=saved.get(ep.id)}
      if(catalogue&&(ep.id===reviewEpisode(reviewEnv)||catalog)&&ep.listed&&!ep.active){ep.analysisReview=true;ep.saleApproved=!!approvals?.has(ep.id)}
     }
     const identity=await db.channel?.(owner);

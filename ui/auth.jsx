@@ -1,3 +1,4 @@
+import GiftClaim from './gift-claim.jsx';
 import {ensureEmbeddedWallet,accountEmbeddedWallet} from '../src/embedded-wallet-session.mjs';
 import {WaitlistMenu} from './waitlist-menu.jsx';
 import {PolicyGate} from './policy-gate.jsx';
@@ -12,12 +13,8 @@ import {createRoot} from 'react-dom/client';
 import {createPortal} from 'react-dom';
 import {PrivyProvider,usePrivy,useWallets,useUser,useCreateWallet,useSignTransaction,useSignTypedData,useSendTransaction,useConnectWallet,useLoginWithOAuth} from '@privy-io/react-auth';
 const oauthReturn=new URLSearchParams(window.location.search).has('privy_oauth_code');
-const claimParam=new URLSearchParams(location.search).get('claimGift');
-const giftPattern=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const claimGift=giftPattern.test(claimParam)?claimParam:oauthReturn?sessionStorage.getItem('dinn.pending-gift'):null;
-if(giftPattern.test(claimGift)){
- const url=new URL(location.href);url.searchParams.set('claimGift',claimGift);history.replaceState(null,'',url);
-}
+import {clearGiftReturn,rememberGiftReturn,resolveGiftReturn} from './gift-return.mjs';
+const claimGift=resolveGiftReturn();
 const emit=detail=>window.dispatchEvent(new CustomEvent('launchflow:auth',{detail}));
 function AuthRecovery({message='Sign-in could not connect. Your saved drafts are still here.'}){return <div className="signin-actions"><p className="auth-error" role="alert">{message}</p><button className="social-login" onClick={()=>window.location.reload()}>Retry sign-in</button></div>;}
 class Boundary extends Component{
@@ -49,6 +46,7 @@ function Account({accountHost,networkName,networkId,walletConnectProjectId}){
 
 
  function signInFailed(problem){
+  clearGiftReturn();
   if(!activeProvider.current&&!returningFromSignIn)return;
   let provider=activeProvider.current;
   const label=provider==='twitter'?'X':provider==='google'?'Google':'';
@@ -80,7 +78,7 @@ function Account({accountHost,networkName,networkId,walletConnectProjectId}){
   setSignInError('');setWorking(true);
   if(provider==='twitter')sessionStorage.setItem('dinn.community.x-signin',String(Date.now()));
   else sessionStorage.removeItem('dinn.community.x-signin');
-  try{if(giftPattern.test(claimGift))sessionStorage.setItem('dinn.pending-gift',claimGift);else sessionStorage.removeItem('dinn.pending-gift');await initOAuth({provider});}catch(problem){sessionStorage.removeItem('dinn.community.x-signin');signInFailed(problem);}finally{setWorking(false);}
+  try{rememberGiftReturn(claimGift);await initOAuth({provider});}catch(problem){sessionStorage.removeItem('dinn.community.x-signin');signInFailed(problem);}finally{setWorking(false);}
  }
  useEffect(()=>{if(authenticated){activeProvider.current='';setOAuthPending(false);setSignInError('');}},[authenticated]);
  useEffect(()=>{if(!oauthPending)return;const timer=setTimeout(()=>{setOAuthPending(false);setSignInError('Sign-in is taking longer than expected. Please try again.');},30000);return()=>clearTimeout(timer);},[oauthPending]);
@@ -158,7 +156,7 @@ function Account({accountHost,networkName,networkId,walletConnectProjectId}){
  if(initTimedOut)return <AuthRecovery message="Sign-in could not finish loading. Reload to try again."/>;
  if(authPending)return null;
  if(!authenticated)return <><div className="signin-actions"><button className="social-login" disabled={!ready||working||oauthLoading} onClick={()=>startSignIn('twitter')}><img className="social-symbol" src="/brand/x.svg" alt="" width="20" height="20"/>Continue with X</button><button className="social-login" disabled={!ready||working||oauthLoading} onClick={()=>startSignIn('google')}><img className="social-symbol" src="/brand/google.svg" alt="" width="20" height="20"/>Continue with Google</button></div>{!ready&&<p className="auth-status" role="status">Preparing sign-in…</p>}{signInError&&<p className="auth-error" role="alert">{signInError}</p>}</>;
- if(giftPattern.test(claimGift))return <GiftClaim share={claimGift}/>;
+ if(claimGift)return <GiftClaim share={claimGift}/>;
  const xAccount=user?.twitter||user?.linkedAccounts?.find(a=>a.type==='twitter_oauth');
  const photo=xAccount?.profilePictureUrl;
  const label=user?.twitter?.username?'@'+user.twitter.username:user?.google?.name||user?.google?.email||'My account';
@@ -183,35 +181,11 @@ function Account({accountHost,networkName,networkId,walletConnectProjectId}){
  return <><PonsConnect projectId={walletConnectProjectId} userId={user?.id} wallet={embedded} launchWallet={selected}/>{createPortal(menu,accountHost)}{profileHost&&createPortal(profileMethods,profileHost)}{deployerHost&&createPortal(picker,deployerHost)}</>;
 
 }
-function GiftClaim({share}){
- const {user,linkTwitter,logout}=usePrivy();
- const dialog=useRef(null);
- const [error,setError]=useState(''),[busy,setBusy]=useState(false);
- const linked=user?.twitter||user?.linkedAccounts?.find(a=>a.type==='twitter_oauth');
- const card='/gift/'+share;
- useEffect(()=>{dialog.current.showModal();},[]);
- async function claim(){
-  setBusy(true);setError('');
-  try{
-   if(!linked){await linkTwitter();return;}
-   const token=await getAccessToken();
-   const res=await fetch('/api/community/gift-collect',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({share})});
-   const result=await res.json();if(!res.ok)throw Error(result.error||'Could not verify this gift.');
-   sessionStorage.removeItem('dinn.pending-gift');location.replace(card);
-  }catch(e){setError(e.message||'Please try again.');}finally{setBusy(false);}
- }
- return createPortal(<dialog ref={dialog} className="fee-gift" aria-label="Claim gift card" onCancel={()=>location.replace(card)}>
- <h2>Claim gift card</h2><p>{linked?'Claim this gift as @'+linked.username+'.':'Link the X account this gift was sent to.'}</p>
- {error&&<p role="alert">{error}</p>}
- <button className="gift-main" disabled={busy} onClick={claim}>{linked?'Claim gift card':'Link X'}</button>
- {error&&<button className="subtle" disabled={busy} onClick={logout}>Switch account</button>}
- <a className="subtle" href={card}>Back to gift</a></dialog>,document.body);
-}
 export function mountEmbeddedAuth(element,config,accountHost){
  const network={id:config.chainId,name:config.chainName,testnet:config.testnet,nativeCurrency:{name:config.nativeSymbol||'HYPE',symbol:config.nativeSymbol||'HYPE',decimals:18},rpcUrls:{default:{http:[config.rpcUrl]}}};
  const root=createRoot(element);
  root.render(<Boundary><PrivyProvider appId={config.appId} config={{
- loginMethods:['twitter','google'],appearance:{theme:'light',accentColor:'#344b3b',logo:'/favicon.svg',landingHeader:'Sign in to Dinn',loginMessage:'Access your account and embedded wallet.'},
+ loginMethods:['twitter','google'],appearance:{theme:'light',accentColor:'#141416',logo:'/favicon.svg',landingHeader:'Sign in to Dinn',loginMessage:'Access your account and embedded wallet.'},
  embeddedWallets:{showWalletUIs:true,ethereum:{createOnLogin:'off'}},defaultChain:network,supportedChains:network.id===base.id?[network,arbitrum,...(config.xlayerPreview===true?[xLayer]:[])]:[network,base,arbitrum]
  }}><PolicyGate policy={config.policyRelease}><Account accountHost={accountHost} networkName={config.chainName} networkId={config.chainId} walletConnectProjectId={config.walletConnectProjectId}/></PolicyGate></PrivyProvider></Boundary>);
  return ()=>root.unmount();

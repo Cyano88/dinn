@@ -49,7 +49,7 @@ function player(){
   frame.style.marginBottom=scale<1?(300*(scale-1))+'px':'';
  }
 }
-let directoryTimer,finished=false,hostEpisode;
+let directoryTimer,finished=false,hostEpisode,linkOnly=false;
 function finishScreen(){
  finished=true;
  clearTimeout(directoryTimer);
@@ -77,7 +77,8 @@ function finishScreen(){
   if(!studio?.canDraftRecap?.(hostEpisode))return;
   caption.textContent=partial?'Some audio could not be transcribed. Check the gaps before sharing.':'Review your private transcript before sharing.';
   const episode=hostEpisode;
-  const sale=!partial&&studio.hasHighlights?.(episode);
+  const sale=!linkOnly&&!partial&&studio.hasHighlights?.(episode);
+  if(linkOnly)caption.textContent='Your captions are private. Make the replay public when you want to sell highlights.';
   if(sale){
    title.textContent='Earn from AI';
    caption.textContent='Let AI assistants buy highlights from this episode. Earn 0.35 USDC per sale.';
@@ -106,6 +107,7 @@ function finishScreen(){
     caption.textContent=result?.partial?'Transcription interrupted. Add a recap in My channel.':'Not enough speech for a recap.';return;
    }
    offerRecap(result.partial);
+   if(result.saveFailed)caption.textContent='Some captions could not be saved. Review them before leaving this tab.';
   });
  }else offerRecap();
  if(!host){
@@ -739,7 +741,8 @@ if(host){
    const native=media?.active;
    const result=native?await startConfirmedStream(()=>post('start',data),()=>media.active):await post('start',data);
    if(native&&!media.active){await post(result.key+'/end',{});throw Error('Broadcast stopped.')}
-   if(native)media.beginTranscript?.(data.listed?result.eventId:null);
+   linkOnly=!data.listed;
+   if(native)media.beginTranscript?.(result.eventId);
    if(hosted&&!data.eventId&&!data.resumeKey)$('settings').consumeDraft?.();
    open(result);
    if(data.resumeKey){$('settings').recovery=null;$('settings').removeAttribute('data-recovery');$('streamRecovery').hidden=true}

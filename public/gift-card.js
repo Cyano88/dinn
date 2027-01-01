@@ -6,8 +6,22 @@ function complete(already){
  content.replaceChildren(el('h1',already?'Gift already claimed':'Gift collected'),el('p','Delivered to the recipient’s Dinn wallet on Base.','gift-byline'),home());
 }
 async function show(){
- const res=await fetch('/api/gift-card/'+share,{cache:'no-store'});if(!res.ok)throw Error();
- const item=await res.json();if(item.claimed)return complete(true);
+ const res=await fetch('/api/gift-card/'+share,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+ if(res.status===404||res.status===410){
+  content.replaceChildren(el('h1','Gift card unavailable'),el('p','Ask the sender for the gift link.','gift-byline'),home());
+  return;
+ }
+ if(!res.ok)throw Error();
+ const item=await res.json();
+ if(item.claimed===true){
+  let first=false;
+  try{
+   first=sessionStorage.getItem('dinn.just-collected')===share;
+   if(first)sessionStorage.removeItem('dinn.just-collected');
+  }catch{}
+  return complete(!first);
+ }
+ if(item.claimed!==false||!item.amount||!item.symbol)throw Error();
  const art=el('div',null,'gift-art'),parcel=el('div',null,'gift-parcel');
  art.setAttribute('aria-hidden','true');parcel.append(el('i',null,'gift-lid'),el('i',null,'gift-ribbon'));art.append(parcel);
  const sender=item.sender?'@'+item.sender:'a Dinn member';
@@ -24,5 +38,14 @@ async function show(){
  const params=new URLSearchParams(location.search);
  if(params.has('claim')||params.has('privy_oauth_code')){reveal();}
 }
-show().catch(()=>{content.replaceChildren(el('h1','Gift card unavailable'),home());});
+async function load(){
+ content.setAttribute('aria-busy','true');
+ try{await show();}
+ catch{
+  const retry=el('button','Try again','gift-main');
+  retry.onclick=()=>{retry.disabled=true;retry.setAttribute('aria-busy','true');void load();};
+  content.replaceChildren(el('h1','Couldn\u2019t load your gift'),retry);
+ }finally{content.removeAttribute('aria-busy');}
+}
+void load();
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});

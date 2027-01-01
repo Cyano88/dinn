@@ -9,7 +9,7 @@
 #feed-skeleton,#feed-slide{max-width:44rem;margin:clamp(2rem,8vh,6rem) 0 2rem}
 #feed-slide{min-height:10rem}
 #feed-skeleton[hidden]{display:none}
-#feed-skeleton i{display:block;height:1.5rem;margin:0 0 .65rem;border-radius:.4rem;background:linear-gradient(90deg,#edf1ee 25%,#f7f9f7 45%,#edf1ee 65%);background-size:220% 100%;animation:feedback-shimmer 1.4s ease-in-out infinite}
+#feed-skeleton i{display:block;height:1.5rem;margin:0 0 .65rem;border-radius:.4rem;background:linear-gradient(90deg,#eeeef1 25%,#f8f8fa 45%,#eeeef1 65%);background-size:220% 100%;animation:feedback-shimmer 1.4s ease-in-out infinite}
 #feed-skeleton i:nth-child(2){width:74%}
 #feed-skeleton i:last-child{width:9rem;height:.9rem;margin-top:1.4rem}
 @keyframes feedback-shimmer{to{background-position-x:-220%}}

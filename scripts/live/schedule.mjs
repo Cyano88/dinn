@@ -4,6 +4,7 @@ const local=ms=>new Date(ms-new Date(ms).getTimezoneOffset()*60000).toISOString(
 export {mountArtwork} from './artwork.mjs';
 export function mountSchedule(form,loadShows,draft,calendar){
  const fields=form.elements,info=$('calendarMessage'),list=$('episodes'),save=$('scheduleSave');
+ const syncTime=touchSchedule($('scheduleTime'));
  $('scheduleModes').hidden=false;
  $('zone').textContent=Intl.DateTimeFormat().resolvedOptions().timeZone;
  let moving,version=0;
@@ -43,7 +44,7 @@ export function mountSchedule(form,loadShows,draft,calendar){
   fields.channel.required=!later&&!fields.channel.closest("label").hidden;
   $('showHint').hidden=later;
   info.textContent='';
-  if(later)$('scheduleTime').value=local(event?.starts||Date.now()+7200000);
+  if(later){$('scheduleTime').value=local(event?.starts||Date.now()+7200000);syncTime()}
   save.textContent=event?'Save new time':'Schedule show';
   draft();
   if(event){
@@ -180,4 +181,56 @@ export function mountSchedule(form,loadShows,draft,calendar){
  }
  if(query.has('plan'))mode(true);
  return refresh(calendar);
+}
+
+// Keep local wall time in the same format as desktop scheduling.
+function touchSchedule(field){
+ if(!matchMedia('(pointer: coarse), (max-width:760px)').matches)return ()=>{};
+ const trigger=document.createElement('button');
+ trigger.type='button';trigger.className='time-trigger';trigger.setAttribute('aria-haspopup','dialog');
+ field.hidden=true;field.after(trigger);
+ const format=date=>date.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+ const sync=()=>{trigger.textContent=format(new Date(field.value))};
+ trigger.onclick=()=>{
+  const panel=document.createElement('dialog');
+  panel.className='time-sheet';panel.setAttribute('aria-label','Start time');
+  panel.innerHTML='<button type="button" class="sheet-handle" aria-label="Dismiss"></button><h2>Start time</h2><div class="month-bar"><button aria-label="Previous month">&#8249;</button><strong aria-live="polite"></strong><button aria-label="Next month">&#8250;</button></div><div class="days"></div><div class="clock"><label>Hour<input inputmode="numeric" maxlength="2"></label><label>Minute<input inputmode="numeric" maxlength="2"></label></div><small></small><p role="alert"></p><button class="apply-time">Done</button>';
+  const find=s=>panel.querySelector(s), [hour,minute]=panel.querySelectorAll('input');
+  const original=new Date(field.value);
+  let chosen=new Date(original.getFullYear(),original.getMonth(),original.getDate(),12);
+  const month=new Date(chosen.getFullYear(),chosen.getMonth(),1,12);
+  [hour.value,minute.value]=field.value.slice(11).split(':');
+  find('small').textContent='24-hour time \u00b7 '+$('zone').textContent;
+  const days=find('.days'),error=find('[role=alert]');
+  function draw(){
+   const today=new Date();today.setHours(0,0,0,0);
+   const y=month.getFullYear(),m=month.getMonth();
+   find('strong').textContent=month.toLocaleString(undefined,{month:'long',year:'numeric'});
+   find('.month-bar button').disabled=new Date(y,m,0,12)<today;
+   days.replaceChildren();
+   for(const letter of 'MTWTFSS'){const head=document.createElement('span');head.textContent=letter;days.append(head)}
+   for(let i=1;i<=new Date(y,m+1,0).getDate();i++){
+    const d=new Date(y,m,i,12),day=document.createElement('button');
+    day.type='button';day.textContent=i;day.disabled=d<today;
+    if(i===1)day.style.gridColumnStart=String((d.getDay()+6)%7+1);
+    day.setAttribute('aria-label',d.toLocaleDateString(undefined,{dateStyle:'full'}));
+    day.setAttribute('aria-pressed',String(+d===+chosen));
+    day.onclick=()=>{chosen=d;days.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');day.setAttribute('aria-pressed','true');error.textContent=''};
+    days.append(day);
+   }
+  }
+  panel.querySelectorAll('.month-bar button').forEach((b,i)=>b.onclick=()=>{month.setMonth(month.getMonth()+(i?1:-1));draw()});
+  find('.sheet-handle').onclick=()=>panel.close();
+  for(const input of [hour,minute])input.onfocus=()=>input.select();
+  find('.apply-time').onclick=()=>{
+   if(!days.querySelector('button[aria-pressed=true]:enabled')){error.textContent='Choose a day.';return}
+   if(!/^(?:[01]?\d|2[0-3])$/.test(hour.value)||!/^([0-5]?\d)$/.test(minute.value)){error.textContent='Enter a time from 00:00 to 23:59.';return}
+   const date=new Date(chosen);date.setHours(+hour.value,+minute.value,0,0);
+   if(date.getHours()!==+hour.value||date.getMinutes()!==+minute.value||+date<=Date.now()){error.textContent='Choose a future time in your time zone.';return}
+   field.value=local(+date);sync();panel.close();field.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  panel.onclick=e=>{if(e.target===panel&&e.clientY<panel.getBoundingClientRect().top)panel.close()};
+  panel.onclose=()=>panel.remove();draw();document.body.append(panel);panel.showModal();
+ };
+ return sync;
 }

@@ -37,7 +37,7 @@ export function createScenes(form,changed,audioPreferences={micOn:true}){
  }
  const transcriptPanel=$('micTranscript');
  function visibility(){
-  if(!armed&&transcriptPanel)transcriptPanel.hidden=form.elements.streamAudience.value!=='public';
+  if(!armed&&transcriptPanel)transcriptPanel.hidden=false;
  }
  let layout='camera',hold='',closed=false,armed=false,until=0,sceneStart=0;
  visibility();form.addEventListener('change',visibility);

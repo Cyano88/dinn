@@ -141,7 +141,7 @@ export function studioMic({audio,button,compare,local,label,startJob,request=fet
  }
  function capture(){
   if(closed||!enabled||!id||node)return;
-  job??=startJob(id);
+  job??=startJob(id,button.dataset?.save==='private-v1');
   if(!job||!track)return;
   try{
    source=audio.createMediaStreamSource(new MediaStream([track]));

@@ -32,7 +32,8 @@ function planner(root,el,data,open,query,current,request,fund,reload){
  const header=el('header');header.append(title,close);
  close.setAttribute('data-sheet-dismiss','');
  close.onclick=()=>modal.close();
- const select=el('select'),summary=el('p'),seats=el('div','plan-seats'),custom=el('input'),presets=el('div','budget-presets');
+ const select=el('select'),summary=el('span'),seats=el('div','plan-seats'),custom=el('input'),presets=el('div','budget-presets');
+ select.setAttribute('aria-label','Recipients');
  const field=(name,input)=>{const label=el('label','',name);label.append(input);return label};
  const audiences=[
   ['Live viewers','Everyone on the live gift list.'],
@@ -43,11 +44,12 @@ function planner(root,el,data,open,query,current,request,fund,reload){
   ['Token holders','Eligible holders claim with the wallet that held your token at the snapshot.']
  ];
  audiences.forEach(([name])=>select.add(new Option(name,name)));
- const hint=el('p'),output=el('div','plan-results');
+ const hint=el('p','audience-hint'),output=el('div','plan-results');
  output.setAttribute('role','status');
  let count=0;summary.setAttribute('role','status');
  custom.inputMode='decimal';custom.placeholder='Amount in '+data.symbol;custom.maxLength=80;
- const amountLabel=field('Gift amount',custom);
+ const amountLabel=field('Gift amount',custom),amountPreview=el('div','plan-amount');
+ amountLabel.className='gift-value';
  const toggle=el('input'),extra=el('input');
  toggle.type='checkbox';toggle.setAttribute('role','switch');
  const bonusLine=field('Give loyal supporters extra',toggle);
@@ -77,16 +79,16 @@ function planner(root,el,data,open,query,current,request,fund,reload){
  const message=el('p'),action=el('button','plan-submit','Review gift');
  action.hidden=true;message.setAttribute('role','status');
  const scopes=['everyone','selected','channel','loyal','combined','holders'];
- const edit=el('button','','Edit'),fields=el('div'),reviewInfo=el('p','bonus-info');
+ const edit=el('button','','Edit'),fields=el('div','plan-fields'),reviewInfo=el('p','bonus-info');
  edit.hidden=true;header.insertBefore(edit,close);
  edit.onclick=()=>{
   clearTimeout(timer);update();select.focus();
   timer=setTimeout(()=>{if(modal.open&&current())load()},30000);
  };
  let selected=[];
- let snapshot,reviewed,proposed,busy=false,editId=0;
+ let snapshot,reviewed,proposed,busy=false,editId=0,reviewDeadline=0;
  const invalidate=()=>{
-  fields.hidden=false;edit.hidden=true;reviewInfo.hidden=true;title.textContent='Plan a gift';
+  fields.hidden=false;edit.hidden=true;reviewInfo.hidden=true;reviewInfo.replaceChildren();title.textContent='Plan a gift';
   editId++;reviewed=null;proposed=null;action.hidden=true;action.textContent='Review gift';
   message.textContent='Preview only. No gifts will be sent.';
  };
@@ -118,7 +120,7 @@ function planner(root,el,data,open,query,current,request,fund,reload){
     const split=previewSplit(target.total,data.decimals,target.count,100,first.remaining);
     if(next.mode!=='bonus'||next.creator!==first.creator||next.vault!==first.vault||next.symbol!==data.symbol||
        next.decimals!==data.decimals||next.count!==target.count||next.total!==target.total||next.each!==split.each||
-       next.remaining!==split.remaining||!(ttl>0))throw Error();
+       next.remaining!==split.remaining||!Number.isFinite(ttl)||ttl<=0)throw Error();
     plan=next;
     note.replaceChildren(amount+' bonus · '+target.count+(target.count===1?' supporter':' supporters'),el('br'),next.each+' '+data.symbol+' each · '+next.remaining+' '+data.symbol+' left');
     button.textContent='Confirm bonus in wallet';
@@ -135,13 +137,18 @@ function planner(root,el,data,open,query,current,request,fund,reload){
   const id=editId;
   const valid=()=>current()&&id===editId&&modal.open;
   if(reviewed){
+   if(Date.now()>=reviewDeadline){
+    void load();
+    message.textContent='Review expired. Check the recipients and amount again.';
+    return;
+   }
    const plan=reviewed;
    reviewed=null;busy=true;open.disabled=true;
    clearTimeout(timer);
    // Release the native dialog's top layer before Privy requests approval.
    modal.close();
    const status=el('p','','Waiting for wallet approval...');status.setAttribute('role','status');
-   open.parentElement.after(status);
+   root.querySelector('.earnings-pair').after(status);
    try{
     const hash=await fund(plan,current);
     if(!current())return;
@@ -167,19 +174,24 @@ function planner(root,el,data,open,query,current,request,fund,reload){
    if(!valid())return;
    const ttl=plan.validForMs-(performance.now()-start)-12000;
    if(plan.mode!==scope||plan.count!==count||plan.symbol!==data.symbol||plan.decimals!==data.decimals||
-      plan.total!==split.total||plan.each!==split.each||plan.remaining!==split.remaining||!(ttl>0))throw Error();
+      plan.total!==split.total||plan.each!==split.each||plan.remaining!==split.remaining||!Number.isFinite(ttl)||ttl<=0)throw Error();
    if(plan.extra?.revision!==split.extra?.revision||plan.extra?.total!==split.extra?.total||plan.extra?.count!==split.extra?.count)throw Error();
    clearTimeout(timer);
    reviewed=plan;
-   if(plan.extra){
-    fields.hidden=true;edit.hidden=false;reviewInfo.hidden=false;
-    title.textContent='Review gifts';
-    reviewInfo.textContent=audiences[select.selectedIndex][0]+' · '+count+' recipients';
-    modal.scrollTop=0;
+   reviewDeadline=Date.now()+ttl;
+   fields.hidden=true;edit.hidden=false;reviewInfo.hidden=false;
+   title.textContent=plan.extra?'Review gifts':'Review gift';
+   const recipients=count.toLocaleString()+(count===1?' recipient':' recipients');
+   reviewInfo.textContent=audiences[select.selectedIndex][0]+' \u00b7 '+recipients;
+   if(scope==='selected'){
+    const names=selected.map(i=>seats.children[i].textContent);
+    reviewInfo.append(el('span','review-handles',names.join(', ')));
    }
-   message.textContent=plan.extra?'Approve the base gift first, then the bonus. Supporters pay a network fee for each claim.':'You fund the gifts once. Recipients pay their own Base network fee in ETH when they claim.';
+   modal.scrollTop=0;
+   title.tabIndex=-1;title.focus({preventScroll:true});
+   message.textContent=plan.extra?'Approve the gift first, then the bonus. Each claim costs a network fee.':'Recipients pay their own Base network fee in ETH when they claim.';
    action.textContent=plan.extra?'Confirm base gift in wallet':'Confirm in wallet';
-   timer=setTimeout(()=>{if(valid())load()},ttl);
+   timer=setTimeout(()=>{if(valid()){void load();message.textContent='Review expired. Check the recipients and amount again.'}},ttl);
   }catch{
    if(valid()){
     invalidate();message.textContent='The audience or reserve may have changed. Refresh earnings to review again.';
@@ -196,6 +208,8 @@ function planner(root,el,data,open,query,current,request,fund,reload){
   const amount=percent?data.giftBudget:custom.value.trim();
   const split=previewSplit(amount,data.decimals,n,percent||100,data.giftBudget);
   output.replaceChildren();
+  amountPreview.replaceChildren();
+  if(percent&&split&&!split.exceeded&&n)amountPreview.append(split.total,el('small','',data.symbol));
   bonusLine.hidden=!snapshot||!n||scopes[select.selectedIndex]==='loyal'||!fund;
   bonusField.hidden=bonusLine.hidden||!toggle.checked||!eligible?.count;
   if(!n)return;
@@ -225,7 +239,7 @@ function planner(root,el,data,open,query,current,request,fund,reload){
    proposed=split;action.hidden=false;if(!split.extra)message.textContent='Recipients need ETH on Base to claim.';
   }
   for(const [key,value] of rows){
-   const row=el('div');row.append(el('span','',key),el('strong','',value+' '+data.symbol+(data.usd?' \u00b7 '+data.usd(value):'')));output.append(row);
+   const row=el('div',key==='Each receives'||key==='Total'?'plan-emphasis':'');row.append(el('span','',key),el('strong','',value+' '+data.symbol+(data.usd?' \u00b7 '+data.usd(value):'')));output.append(row);
   }
  }
  for(const p of [10,25,50,100,0]){
@@ -288,8 +302,10 @@ function planner(root,el,data,open,query,current,request,fund,reload){
   }
  }
  data.redraw=()=>{if(!reviewed&&!busy)update()};select.onchange=load;custom.oninput=update;
- fields.append(field('Who receives it?',select),hint,
-  summary,seats,el('strong','','Available · '+data.giftBudget+' '+data.symbol),presets,amountLabel,bonusLine,bonusField);
+ const group=el('div','plan-audience'),label=el('label','','Recipients');
+ select.id='gift-audience';label.htmlFor=select.id;group.append(label,summary,select);
+ fields.append(group,hint,
+  seats,el('strong','gift-available',data.giftBudget+' '+data.symbol+' available'),amountPreview,amountLabel,presets,bonusLine,bonusField);
  modal.append(header,fields,reviewInfo,output,message,action);
  root.append(modal);
  open.onclick=()=>{modal.showModal();void load();presets.children[2].click()};
@@ -303,8 +319,8 @@ export async function renderEarnings(root,el,read,current,channel,request,fund){
   const node=el('article'),amount=el('strong','');
   node.append(el('span','',label),amount);cards.append(node);return amount;
  }
- const personal=card('Your token earnings'),community=card('Community reserve');
- const note=el('p','','You keep 50% of net creator fees. The other 50% funds community gifts.');
+ const personal=card('Your earnings'),community=card('Community reserve');
+ const note=el('p','','You keep 50% of net creator fees. The other 50% funds gifts.');
  root.setAttribute('aria-busy','true');
  const delay=setTimeout(()=>{
   if(!current()||root.childElementCount)return;
@@ -350,13 +366,15 @@ export async function renderEarnings(root,el,read,current,channel,request,fund){
   fill(community,giftBudget,'Available for gifts');
   const plan=el('button','','Plan a gift');
   plan.disabled=previewSplit(giftBudget,decimals,1).each==='0';
-  const header=el('header');header.append(el('h3','','Community breakdown'),plan);
+  const header=el('header','reserve-title');header.append(el('h3','','Reserve breakdown'));
+  community.parentElement.append(plan);
   clearTimeout(delay);root.removeAttribute('aria-busy');
+  note.className='fee-split-note';
   root.replaceChildren(cards,note,header);
-  for(const [label,value] of [['In reserve, unallocated',data.available],['Pending viewer fees',data.viewerDue],['Set aside for existing gifts',data.reserved]]){
+  for(const [label,value] of [['Unallocated',data.available],['Pending viewer fees',data.viewerDue],['Already committed to gifts',data.reserved]]){
    const row=el('div','reserve-row');row.append(el('span','',label),el('strong','',value+' '+symbol));root.append(row);
   }
-  root.append(el('p','','Available for gifts includes unallocated funds and eligible pending fees.'));
+  root.append(el('p','reserve-explanation','Committed gifts are excluded from the available balance.'));
   const query=scope=>request('gift-live-earnings',{scope,channelId:data.channelId});
   planner(root,el,data,plan,query,current,request,fund,retry.onclick);
   const meta=await query('summary').catch(()=>null);

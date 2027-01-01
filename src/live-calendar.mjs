@@ -262,7 +262,7 @@ export function calendar(db,now=Date.now,attachRewards){
    if(!owner||!valid(id))return false;
    const {rows}=await (await db()).query(`SELECT 1 FROM dinn_live_events e
     JOIN dinn_live_shows s ON e.show_id=s.id WHERE s.owner=$1 AND e.id=$2
-    AND NOT s.archived AND e.listed AND e.state='started' AND e.stream_id IS NOT NULL`,[owner,id]);
+    AND NOT s.archived AND e.state='started' AND e.stream_id IS NOT NULL`,[owner,id]);
    return rows.length===1;
   },
   async event(id){

@@ -17,7 +17,10 @@ document.addEventListener('beforetoggle',event=>{
   requestAnimationFrame(()=>{
    if(!panel.open||document.activeElement!==field)return;
    const box=panel.getBoundingClientRect(),rect=field.getBoundingClientRect();
-   if(rect.bottom>box.bottom-12)panel.scrollTop+=rect.bottom-box.bottom+12;
+   if(panel.matches('.gift-planner')&&field.closest('.gift-value')&&viewport.height<innerHeight-80){
+    // Keep the amount and its split together while the software keyboard is open.
+    panel.scrollTop+=rect.top-box.top-62;
+   }else if(rect.bottom>box.bottom-12)panel.scrollTop+=rect.bottom-box.bottom+12;
    else if(rect.top<box.top+48)panel.scrollTop+=rect.top-box.top-48;
   });
  },{signal:controller.signal});
@@ -34,7 +37,7 @@ document.addEventListener('beforetoggle',event=>{
 // Reuse each dialog's own cancellation path, including pending-operation guards.
 document.addEventListener('beforetoggle',event=>{
  const sheet=event.target;
- if(event.newState!=='open'||!sheet.matches('dialog:is(.gift-planner,.fee-gift,.swap-asset-panel,.show-review,.banner-dialog,#endDialog,#cancelEpisode,#discardDialog)')||sheet.querySelector(':scope > .grip-bar'))return;
+ if(event.newState!=='open'||!sheet.matches('dialog:is(.gift-reveal,.gift-planner,.fee-gift,.swap-asset-panel,.show-review,.banner-dialog,#endDialog,#cancelEpisode,#discardDialog)')||sheet.querySelector(':scope > .grip-bar'))return;
  const close=sheet.querySelector('.asset-dismiss, [data-sheet-dismiss]');
  const bar=document.createElement('section'),grip=document.createElement('button');
  bar.className='grip-bar';
@@ -100,3 +103,47 @@ document.addEventListener('pointerdown',event=>{
  for(const type of ['pointerup','pointercancel','lostpointercapture'])grip.addEventListener(type,finish,opts);
  sheet.addEventListener('close',finish,opts);
 });
+
+// Keep the original control as the form's source of truth, including dynamic options.
+function mobileChoice(event){
+ const field=event.target;
+ if(!field.matches?.('select:not([multiple]):enabled')||field.size>1||
+    !matchMedia('(max-width: 760px), (pointer: coarse)').matches)return;
+ if(event.type==='keydown'&&!['Enter',' ','F4','ArrowDown','ArrowUp'].includes(event.key))return;
+ event.preventDefault();
+ if(event.type==='mousedown'||document.querySelector('dialog.dinn-choices[open]'))return;
+ const panel=document.createElement('dialog');
+ panel.className='dinn-choices';
+ const grip=document.createElement('button'),title=document.createElement('h2'),list=document.createElement('div');
+ grip.type='button';grip.className='sheet-handle';grip.setAttribute('aria-label','Dismiss');
+ grip.onclick=()=>panel.close();
+ const label=field.labels?.[0]?.cloneNode(true);
+ label?.querySelectorAll('select,button,small').forEach(item=>item.remove());
+ title.textContent=field.title||label?.textContent.trim()||field.getAttribute('aria-label')||'Choose an option';
+ panel.setAttribute('aria-label',title.textContent);
+ panel.append(grip,title,list);
+ for(const option of field.options){
+  if(option.hidden||option.closest('optgroup[hidden]'))continue;
+  const button=document.createElement('button');
+  button.type='button';button.textContent=option.label;
+  button.disabled=option.matches(':disabled');
+  button.setAttribute('aria-pressed',String(option.selected));
+  button.onclick=()=>{
+   panel.close();
+   if(!field.isConnected||field.matches(':disabled')||option.matches(':disabled')||option.closest('select')!==field||option.selected)return;
+   field.selectedIndex=option.index;
+   for(const name of ['input','change'])field.dispatchEvent(new Event(name,{bubbles:true}));
+  };
+  list.append(button);
+ }
+ if(!list.children.length)return;
+ const watcher=new MutationObserver(()=>{if(!field.isConnected||field.matches(':disabled')||!field.getClientRects().length)panel.close()});
+ panel.onclose=()=>{watcher.disconnect();panel.remove()};
+ panel.onclick=e=>{if(e.target===panel&&e.clientY<panel.getBoundingClientRect().top)panel.close()};
+ field.focus({preventScroll:true});
+ document.body.append(panel);
+ panel.showModal();
+ watcher.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','disabled']});
+ list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+}
+for(const name of ['mousedown','click','keydown'])document.addEventListener(name,mobileChoice,true);

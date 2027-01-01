@@ -544,10 +544,14 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
   if(dialog||(!items.length&&!drop))return;
   const d=make('dialog',null,'gift-reveal');dialog=d;
   d.setAttribute('aria-label','Gift card');document.body.append(d);
-  const viewer=key;let index=0;
+  const viewer=key;let index=0,unlockTimer;
+  const bar=make('div',null,'gift-card-head'),close=make('button','Close','gift-close');
+  close.type='button';close.setAttribute('data-sheet-dismiss','');
+  close.onclick=()=>d.close();bar.append(close);d.append(bar);
   function header(){
-   d.replaceChildren();const bar=make('div',null,'gift-card-head'),close=make('button','Close','gift-close');
-   close.onclick=()=>d.close();bar.style.justifyContent='flex-end';bar.append(close);d.append(bar);
+   clearTimeout(unlockTimer);
+   for(const node of [...d.children])if(node!==bar&&!node.classList.contains('grip-bar'))node.remove();
+   d.scrollTop=0;
    if(drop){
     const id=drop.id,displayNumber=drop.displayNumber??id;
     const entry=make('section',null,'santa-entry'+(items.length?' santa-entry-compact':''));
@@ -575,6 +579,7 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
   function draw(open=false,finished=false){
    const item=items[index],sender=item.sender?'@'+item.sender:'a Dinn member';
    if(item.santa&&item.phase!=='choose'&&!item.incoming)open=true;
+   d.onkeydown=null;
    header();mark([item.hash]);
    const art=make('div',null,'gift-art'+(open?' is-open':''));if(open){art.setAttribute('role','img');art.setAttribute('aria-label',item.amount+' '+item.symbol);}
    else art.setAttribute('aria-hidden','true');
@@ -599,17 +604,29 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
     const wallet=session().wallet;
     const storage='dinn.collect.'+wallet.toLowerCase()+'.'+item.batch;
     const sender=session().provider;
-    const current=()=>d.open&&viewer===accountKey()&&items[index]===item&&sender===session().provider;
+    const current=()=>d.open&&action.isConnected&&viewer===accountKey()&&items[index]===item&&sender===session().provider;
     const request=extra=>giftRequest(item.liveReward?'gift-channel-collect':'gift-group-collect',{batch:item.batch,wallet,...(item.liveReward&&connected()?{proof}:{}),...extra});
     let review,attempts=0,retry;
     if(Date.now()<at){
-     status.textContent='A gift for your future. Available '+new Date(at).toLocaleString()+'.';
+     const unlock=make('time',new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}));
+     unlock.dateTime=new Date(at).toISOString();
+     status.append('Unlocks ',unlock);
+     const wake=()=>{
+      if(!current())return;
+      if(Date.now()<at){unlockTimer=setTimeout(wake,Math.min(at-Date.now(),2147483647));return}
+      status.textContent='Ready to collect';
+      action.textContent='Review gift';action.onclick=collect;
+     };
+     unlockTimer=setTimeout(wake,Math.min(at-Date.now(),2147483647));
      action.textContent='Done';action.onclick=()=>d.close();
     }else{
      action.textContent=localStorage.getItem(storage)?'Refresh gift':'Review gift';
-     action.onclick=async()=>{
+     action.onclick=collect;
+     if(item.recovering||localStorage.getItem(storage))queueMicrotask(()=>void collect());
+    }
+    async function collect(){
       if(!current())return;
-      clearTimeout(retry);retry=null;action.disabled=true;action.setAttribute('aria-busy','true');
+      clearTimeout(retry);retry=null;status.className='gift-status';action.disabled=true;action.setAttribute('aria-busy','true');
       try{
        let hash=localStorage.getItem(storage);
        if(!hash&&!review){
@@ -624,7 +641,8 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
          return;
         }
         review=found;
-        status.textContent='Estimated Base network fee: '+review.fee+' ETH';
+        status.classList.add('gift-cost');
+        status.replaceChildren(make('span','Estimated fee on Base'),make('strong',review.fee+' ETH'));
         action.textContent='Collect '+item.amount+' '+item.symbol;return;
        }
        if(!hash){
@@ -656,22 +674,27 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
        if(result.done&&current()){draw(true,true);void refresh();}
        else if(result.reverted){review=null;action.textContent='Review gift';status.textContent='Your gift is still available. Try again.';}
       }catch(e){
-       status.textContent=e.message;
+       status.classList.add('gift-error');status.textContent=e.message;
        review=null;action.textContent='Refresh gift';
       }
       finally{action.disabled=!!retry;if(retry){action.textContent='Confirming gift…';status.textContent='';}else action.removeAttribute('aria-busy');}
-     };
-     if(item.recovering||localStorage.getItem(storage))void action.onclick();
     }
    }
    else{
-    status.textContent='Already delivered on Base. Claiming saves this card as opened.';
+    status.textContent='Already in your wallet on Base. Claim to mark it as opened.';
     action.onclick=async()=>{
      if(!session().user){d.close();return;}
      action.disabled=true;
      try{
       await giftRequest('gift-collect',{hash:item.hash});
-      if(d.open){items.splice(index,1);index=0;if(items.length)draw();else d.close();}
+      if(d.open&&viewer===accountKey()){
+       const active=items[index],position=items.indexOf(item);
+       if(position<0)return;
+       items.splice(position,1);
+       if(!items.length)d.close();
+       else if(active===item){index=Math.min(position,items.length-1);draw();}
+       else{index=items.indexOf(active);syncPages();}
+      }
       void refresh();
      }
      catch(e){status.textContent=e.message;action.disabled=false;
@@ -679,15 +702,67 @@ export function mountGiftInbox(button,session,onEnterDrop,signSanta){
      }
     };
    }
+   function syncPages(){
+    const nav=d.querySelector('.gift-pages');
+    if(!nav)return;
+    if(items.length<2){nav.remove();return;}
+    nav.firstElementChild.disabled=index===0;
+    nav.lastElementChild.disabled=index===items.length-1;
+    const counter=nav.querySelector('.gift-position');
+    const position=(index+1)+' of '+items.length;
+    counter.replaceChildren(make('span',position,'gift-position-label'));
+    const visual=make('span',null,'gift-indicator');
+    visual.setAttribute('aria-hidden','true');
+    if(items.length<=5){
+     items.forEach((_,i)=>visual.append(make('i',null,i===index?'current':'')));
+    }else visual.textContent=(index+1)+' / '+items.length;
+    counter.append(visual);
+   }
    if(items.length>1&&!finished){
-    const nav=make('div',null,'gift-card-head');
+    const nav=make('nav',null,'gift-pages');nav.setAttribute('aria-label','Browse gifts');
     const previous=make('button','Previous','gift-close'),next=make('button','Next','gift-close');
-    previous.disabled=index===0;next.disabled=index===items.length-1;
-    previous.onclick=()=>{index--;draw();};next.onclick=()=>{index++;draw();};
-    nav.append(previous,make('span',(index+1)+' of '+items.length),next);d.append(nav);
+    const counter=make('span',null,'gift-position');counter.setAttribute('aria-live','polite');
+    for(const button of [previous,next]){
+     button.setAttribute('aria-label',button.textContent);
+     button.textContent='';button.type='button';
+    }
+    function move(step,focus=false){
+     const target=index+step;
+     if(!d.open||!nav.isConnected||items[index]!==item||target<0||target>=items.length)return;
+     index=target;draw();
+     if(focus){
+      const buttons=d.querySelectorAll('.gift-pages button');
+      const preferred=buttons[step>0?1:0];
+      (preferred?.disabled?d.querySelector('.gift-pages button:enabled'):preferred)?.focus({preventScroll:true});
+     }
+    }
+    previous.onclick=e=>move(-1,e.detail===0);
+    next.onclick=e=>move(1,e.detail===0);
+    d.onkeydown=e=>{
+     if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.target.closest('input,textarea,select,[contenteditable],.santa-gift-actions'))return;
+     if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+     e.preventDefault();
+     if(!e.repeat)move(e.key==='ArrowRight'?1:-1,true);
+    };
+    // Scope gestures to the parcel so the sheet grip and claim controls stay independent.
+    art.style.touchAction='pan-y pinch-zoom';
+    let start;
+    art.ontouchstart=e=>{start=e.touches.length===1?e.touches[0]:null;};
+    art.ontouchcancel=()=>{start=null;};
+    art.addEventListener('touchend',e=>{
+     const origin=start;start=null;
+     const end=e.changedTouches[0];
+     if(!origin||origin.identifier!==end.identifier||e.touches.length)return;
+     const dx=end.clientX-origin.clientX,dy=end.clientY-origin.clientY;
+     if(Math.hypot(dx,dy)<12)return;
+     // A drag at either boundary must never become a tap to unbox.
+     if(e.cancelable)e.preventDefault();
+     if(Math.abs(dx)>=40&&Math.abs(dx)>1.4*Math.abs(dy))move(dx<0?1:-1);
+    },{passive:false});
+    nav.append(previous,counter,next);d.append(nav);syncPages();
    }
   }
-  d.onclose=()=>{dialog=null;d.remove();void refresh();};
+  d.onclose=()=>{clearTimeout(unlockTimer);dialog=null;d.remove();void refresh();};
   if(items.length)draw(revealed);else header();d.showModal();
  }
  button.onclick=()=>{if(key===accountKey())show(rows.slice());};
