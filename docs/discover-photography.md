@@ -3,7 +3,7 @@
 Dinn uses these [Unsplash photographs](https://unsplash.com/license) as backgrounds for illustrative show ideas. The titles and pitches are original.
 
 - [music](https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3)
-- [gaming](https://images.unsplash.com/photo-1542751371-adc38448a05e)
+- [gaming](https://images.unsplash.com/photo-1534423861386-85a16f5d13fd)
 - [football](https://images.unsplash.com/photo-1574629810360-7efbbe195018)
 - [cinema](https://images.unsplash.com/photo-1489599849927-2ee91cede3ba)
 - [car](https://images.unsplash.com/photo-1503376780353-7e6692767b70)

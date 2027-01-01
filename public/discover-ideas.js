@@ -74,13 +74,13 @@ function reel(cards){
   const b=node('button',cls);
   b.type='button';b.setAttribute('aria-label',name);b.onclick=run;return b;
  }
- const pause=control('Pause rotation','idea-pause',()=>{
-  const paused=stage.classList.toggle('is-paused');
-  pause.setAttribute('aria-label',paused?'Resume rotation':'Pause rotation');
- });
  const track=node('div','idea-steps');
  const steps=cards.map((card,i)=>{
-  const step=control('Show '+card.querySelector('.idea-word').textContent,'idea-step',()=>move(i));
+  const step=control('Show '+card.querySelector('.idea-word').textContent,'idea-step',()=>{
+   if(index===i)stage.classList.toggle('is-paused');
+   else move(i);
+   paint();
+  });
   const fill=node('span','');
   fill.onanimationend=e=>{
    if(e.animationName!=='idea-clock'||index!==i||!stage.isConnected)return;
@@ -111,6 +111,7 @@ function reel(cards){
    card.tabIndex=i===index?0:-1;
    card.classList.toggle('selected',i===index);
    steps[i].classList.toggle('past',i<index);
+   steps[i].setAttribute('aria-label',i===index?(stage.classList.contains('is-paused')?'Resume rotation':'Pause rotation'):'Show '+card.querySelector('.idea-word').textContent);
    steps[i].setAttribute('aria-current',String(i===index));
   });
  }
@@ -138,7 +139,7 @@ function reel(cards){
   if(blockClick&&e.detail&&e.target.closest('.idea-card')){e.preventDefault();e.stopPropagation()}
   blockClick=false;
  },true);
- stage.append(...cards,pause,track);
+ stage.append(...cards,track);
  paint();
  return stage;
 }
@@ -156,7 +157,8 @@ export function renderExamples(root,choices,studio,featured){
   card.append(art);
   if(wide){
    const copy=node('span','idea-copy');
-   art.append(node('span','idea-tag','Show idea \u00b7 '+category));
+   const demo=['localhost','127.0.0.1'].includes(location.hostname);
+   art.append(node('b','idea-tag',demo?'Live':'Show idea'));
    card.setAttribute('aria-label',hooks[i]+' Get started');
    copy.append(node('span','idea-question',hooks[i]),node('span','idea-open','Get started'));
    card.append(copy);

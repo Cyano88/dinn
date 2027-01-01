@@ -41,6 +41,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   assert.equal(await page.locator('.idea-section .broadcast-live').count(),0);
   if(width<600)assert(await page.locator('.category-arrow:last-child svg').isVisible());
   const stage=page.locator('.idea-reel');
+  assert.equal(await stage.locator('.idea-tag:visible').count(),1);
+  assert.equal(await stage.locator('.selected .idea-tag').textContent(),'Show idea');
   const selected=stage.locator('.selected .idea-word');
   const current=async()=>selected.textContent();
   const swipe=async dx=>{
@@ -64,7 +66,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    await swipe(85);
    assert.equal(await current(),'Last Life');
   }
-  await stage.locator('.idea-pause').click();
+  await stage.locator('.idea-step[aria-current=true]').click();
   await page.mouse.move(0,0);
   const state=()=>stage.locator('[aria-current=true] span').evaluate(n=>getComputedStyle(n).animationPlayState);
   assert.equal(await state(),'paused');
@@ -74,7 +76,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await shot('-end');
   await stage.locator('.idea-step').last().press('ArrowRight');
   assert.equal(await current(),'Soundcheck');
-  await stage.locator('.idea-pause').click();
+  await stage.locator('.idea-step[aria-current=true]').click();
   await page.mouse.move(0,0);
   await stage.locator('.selected').click();
   assert.equal(await state(),'paused');
