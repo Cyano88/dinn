@@ -2067,3 +2067,9 @@ dialog>.grip-bar{display:none}
 .recap-editor .caption-comparison p{margin:0 0 12px}
 .recap-editor .caption-comparison strong{display:block;font-size:12px;font-variant-numeric:tabular-nums;color:#455c4e}
 .recap-editor .caption-comparison[open]{max-height:15rem;overflow:auto;overscroll-behavior:contain}
+
+#ai-accounts>a{color:#1c2b22;font-weight:600;line-height:1.4;text-align:center;overflow-wrap:anywhere}
+#ai-accounts .ai-row{flex-wrap:wrap;justify-content:center}
+#ai-accounts .ai-purchase{display:grid;gap:12px;min-width:0}
+#ai-accounts select{width:100%;max-width:100%;min-width:0;font:inherit;color:inherit;padding:8px;border:1px solid #d5ddd6;border-radius:10px;background:white}
+#ai-accounts .ai-guide{min-width:0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}

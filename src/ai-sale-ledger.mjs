@@ -49,7 +49,7 @@ export function saleLedger(db,clientFor){
   return row.payment?{state:row.payout?'settled':'paid'}:{state:'quoted',requirements:row.quote.requirements};
  }
  // Reserve only after facilitator verification. A lost response stays pending.
- async function reserve(quote,nonce,validBefore){
+ async function reserve(quote,nonce,validBefore,delegated=false){
   assert(/^0x[0-9a-f]{64}$/.test(nonce));
   assert(Number.isSafeInteger(validBefore)&&validBefore<quote.refundAt);
   const row=await load(quote.id);
@@ -59,6 +59,12 @@ export function saleLedger(db,clientFor){
   const start=await client.getBlockNumber({cacheTime:0});
   const updated=await db.query(`UPDATE dinn_ai_sales SET reserved_nonce=$2,start_block=$3,valid_before=$4
    WHERE id=$1 AND payment IS NULL AND reserved_nonce IS NULL AND $4>extract(epoch from now())
+   ${delegated?`AND EXISTS(SELECT 1 FROM dinn_dot_orders d
+     JOIN dinn_ai_grants g ON g.owner=d.owner AND g.access=d.access AND g.app='ChatGPT'
+     JOIN dinn_ai_licenses l ON l.episode=d.episode AND l.chain_id=8453 AND l.product='archive-analysis'
+     WHERE d.id=$1 AND d.may_spend AND d.dispatched IS NOT NULL AND l.revision=d.revision AND l.revoked_at IS NULL
+     AND l.analysis IS NOT NULL AND l.expires_at>now()+interval '1 day'
+     AND LEAST(g.until_at,g.expires,d.allowed_until,d.expires,d.dispatched+90000)>extract(epoch from clock_timestamp())*1000)`:''}
    RETURNING id`,[quote.id,nonce,String(start),validBefore]);
   return updated.rows.length===1;
  }
@@ -109,9 +115,7 @@ export function saleLedger(db,clientFor){
   const row=await load(id);
   return !!row.payout&&row.quote.payer===authenticatedBuyer.toLowerCase()&&isDeepStrictEqual(row.quote,freshQuote);
  }
- // Only the authenticated Base pilot can read before distribution finality.
- // One pilot order per process. Cache a transaction hint, never access rights.
- let hint,scan;
+ const scans=new Map();
  async function buyerPaid(q,buyer){
   const row=await load(q.id);
   if(q.chainId!==8453||row.refund||row.expired_at||row.start_block==null||!row.reserved_nonce||
@@ -119,7 +123,7 @@ export function saleLedger(db,clientFor){
   if(row.payment)return true; // recordPayment already verified finalized inclusion
   const client=clientFor(q.chainId),start=BigInt(row.start_block);
   try{
-   if(hint?.id!==q.id){
+   let scan=scans.get(q.id);
     if(scan?.id!==q.id||Date.now()>=scan.until){
      const lookup=async()=>{
       const head=await client.getBlockNumber({cacheTime:0});
@@ -130,13 +134,14 @@ export function saleLedger(db,clientFor){
       if(hits.length===1)return {id:q.id,tx:hits[0].transactionHash};
      };
      scan={id:q.id,until:Date.now()+1500,promise:lookup()};
+     scans.set(q.id,scan);
+     setTimeout(()=>{if(scans.get(q.id)===scan)scans.delete(q.id)},1600).unref();
     }
-    hint=await scan.promise;
-   }
+   const hint=await scan.promise;
    if(!hint||hint.id!==q.id)return false;
    await verifyBuyerReceipt(client,q,hint.tx,row.reserved_nonce,start);
    return true;
-  }catch{hint=undefined;return false}
+  }catch{return false}
  }
  async function earnings(verifiedWallet){
   return (await db.query(`SELECT chain_id AS chain,quote->'requirements'->>'asset' AS asset,

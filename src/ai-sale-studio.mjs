@@ -12,7 +12,7 @@ const scope=(episode,chainId)=>({episode,chainId,product});
 
 // The authenticated host and buyer are supplied by the server, never by JSON.
 // This fixed product sells one approved text. No raw captions or arbitrary prompts.
-export function studioSales({db,config,clientFor,wallet,servers,prices,origin,now=Date.now,recoveryOnly=false,reviewOnly=false}){
+export function studioSales({db,config,clientFor,wallet,servers,prices,origin,now=Date.now,recoveryOnly=false,reviewOnly=false,delegated=false}){
  const ledger=saleLedger(db,clientFor);
  const rights=episodeSales(db,ledger,wallet);
  if(recoveryOnly)return {canDistribute};
@@ -73,13 +73,14 @@ export function studioSales({db,config,clientFor,wallet,servers,prices,origin,no
   const amount=grant.amount;
   return {product,chainId:8453,currency:'USDC',amountAtomic:String(amount),
    price:String(amount/1000000n)+'.'+String(amount%1000000n).padStart(6,'0'),
-   revision:grant.revision,access:'Private pilot. Requires a linked buyer wallet and payment approval.'};
+   revision:grant.revision,access:'Requires a linked buyer wallet and payment approval.'};
  }
  async function purchase(buyer,input,agent,watchable){
   if(agent){
    assert(agent.active()&&agent.wallet===buyer&&input.id===agent.order);
   }
   const stored=input.id?await ledger.order(input.id,buyer,!!agent):null;
+  if(agent&&!stored&&input.statusOnly&&!input.payment)return {state:'quoted'};
   if(stored){
    if(agent)assert(agent.matches(stored));
    const state=await ledger.open(stored);
@@ -104,7 +105,10 @@ export function studioSales({db,config,clientFor,wallet,servers,prices,origin,no
   const result=await ledger.open(q);
   if(result.state==='settled'){
    assert(await ledger.canDeliver(q.id,buyer,q));
-   return {state:'settled',analysis:await authorized(q)};
+   const {rows:[receipt]}=await db.query('SELECT payment,payout FROM dinn_ai_sales WHERE id=$1 AND payout IS NOT NULL',[q.id]);
+   assert(receipt?.payment&&receipt.payout);
+   return {state:'settled',analysis:await authorized(q),receipt:{...receipt,
+    creatorAtomic:q.creatorAmount,platformAtomic:q.platformAmount}};
   }
   if(result.state!=='quoted')return result;
   await authorized(q,true);
@@ -113,7 +117,7 @@ export function studioSales({db,config,clientFor,wallet,servers,prices,origin,no
    async reserve(...args){
     if(agent){assert(await watchable(q.episode));assert(agent.active())}
     await authorized(q,true);
-    return ledger.reserve(...args);
+    return ledger.reserve(...args,delegated);
    }
   });
   const {header}=await saleChallenge(server,origin,q);

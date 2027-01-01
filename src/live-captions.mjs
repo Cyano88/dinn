@@ -87,7 +87,7 @@ export function captionService({env,shows,now=Date.now,recognize=recognizeMic,co
  const pilot=env.DINN_CAPTION_COMPARE_OWNER_SHA256;
  const key=env.DINN_CAPTION_COMPARE==='1'&&env.OG_API_KEY;
  const eligible=owner=>!!key&&typeof owner==='string'&&!!owner&&
-  createHash('sha256').update(owner).digest('hex')===pilot;
+  (['review','enabled'].includes(env.DINN_DOT_MODE)||createHash('sha256').update(owner).digest('hex')===pilot);
  env=captionPaths(env);
  const model=env.DINN_CAPTION_MODEL,python=env.DINN_CAPTION_PYTHON;
  const ready=!!(model&&python&&isAbsolute(model)&&isAbsolute(python)&&existsSync(python)&&

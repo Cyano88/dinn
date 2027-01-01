@@ -424,18 +424,19 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
        note.textContent='Could not verify approval. Reopen AI earnings to check.';
        close.disabled=false;close.textContent='Close';submit.hidden=true;
       }
-      send('status').then(({approved,used,expiresAt,pilot})=>{
+      send('status').then(({approved,used,expiresAt,pilot,readingMode})=>{
        if(!current())return;
        if(pilot&&!approved&&!e.replay){note.textContent='No active approval.';close.textContent='Done';return}
        if(!approved&&!e.replay){note.textContent='Replay unavailable. Try again later.';close.textContent='Done';return}
-       if(used&&!approved&&!pilot){note.textContent='This approval has ended.';close.textContent='Done';return}
+       if(readingMode==='recovery'&&!approved){note.textContent='Sales are closed for this episode.';close.textContent='Done';return}
+       if(used&&!approved&&!pilot&&!readingMode){note.textContent='This approval has ended.';close.textContent='Done';return}
        const input=el('textarea',''),consent=el('label',''),check=el('input','');
-       let draftId;
+       let draftId,creatorNote;
        note.textContent='';
        if(approved){
         if(pilot)form.append(el('p','','This purchase is a written companion guide. It does not document what was said on air.'));
         submit.textContent='Revoke approval';
-        form.append(el('p','','Approved until '+new Date(expiresAt).toLocaleString()+(pilot?'. One buyer - 0.50 USDC.':'. Purchases are off.')+' Revoking removes the saved analysis.'));
+        form.append(el('p','','Approved until '+new Date(expiresAt).toLocaleString()+(readingMode==='enabled'?'. You earn 0.35 USDC per purchase.':'. Purchases are off.')+' Revoking removes the saved analysis.'));
        }
        if(!approved||pilot){
         const file=el('input',''),generate=el('button','',pilot?'Preview highlights':'Find highlights');
@@ -472,9 +473,15 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
            note.textContent='Private preview. Your existing purchase stays unchanged.';return;
           }
           check.type='checkbox';
-          consent.append(check,' I checked these excerpts against the replay and have permission to sell them.');
-          check.onchange=()=>{submit.disabled=!check.checked};
-          form.replaceChildren(input,consent,el('small','','One buyer pays 0.50 USDC. You keep 0.35 USDC. Approval lasts 7 days. The buyer can keep a copy.'));
+          consent.append(check,' I verified these moments against the replay. They add detail beyond the free recap and I have permission to sell them.');
+          creatorNote=el('textarea','');
+          creatorNote.placeholder='Share an example or a practical tip beyond your free recap.';
+          creatorNote.rows=3;creatorNote.maxLength=1200;
+          creatorNote.setAttribute('aria-label','Creator note');
+          const validate=()=>{submit.disabled=!check.checked||((data.noteRequired||creatorNote.value.trim())&&creatorNote.value.trim().length<30)};
+          check.onchange=validate;
+          creatorNote.oninput=()=>{check.checked=false;validate()};
+          form.replaceChildren(input,el('strong','',data.noteRequired?'Add a creator note':'Creator note (optional)'),el('small','',data.noteRequired?'These excerpts are already free. Add a new tip in at least 30 characters.':'Your note appears separately from the recording.'),creatorNote,consent,el('small','','Each buyer pays 0.50 USDC on Base. You earn 0.35 and Dinn receives 0.15. Buyers can keep a copy. Approval lasts 7 days. Sales close 24 hours before expiry.'));
           note.textContent='Review within 10 minutes.';
           submit.disabled=true;submit.hidden=false;
          }catch{
@@ -488,12 +495,12 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
        submit.onclick=async()=>{
         if(submit.disabled)return;
         submit.disabled=close.disabled=input.disabled=check.disabled=true;
-        for(const control of form.querySelectorAll('button,input'))control.disabled=true;
+        for(const control of form.querySelectorAll('button,input,textarea'))control.disabled=true;
         note.textContent='Saving...';
         try{
-         await send(approved?'revoke':'authorize',approved?{}:{episodeRevision:e.revision,draftId,analysis:input.value,confirmed:check.checked});
+         const saved=await send(approved?'revoke':'authorize',approved?{}:{episodeRevision:e.revision,draftId,analysis:input.value,creatorNote:creatorNote?.value,confirmed:check.checked});
          form.replaceChildren();submit.hidden=true;
-         note.textContent=approved?'Approval revoked.':'Analysis approved. Purchases are still off.';
+         note.textContent=approved?'Approval revoked.':saved.readingMode==='enabled'?'Highlights approved for sale.':'Highlights approved. Purchases are off.';
          close.disabled=false;close.textContent='Done';
         }catch{failed()}
        };

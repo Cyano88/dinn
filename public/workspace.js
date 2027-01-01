@@ -1842,7 +1842,8 @@ function renderToolDirectory(capabilities){
 }
 let aiRequest=new URLSearchParams(location.search).get('aiRequest');
 let purchaseInvite=/^#share-analysis=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1];
-if(purchaseInvite)window.history.replaceState(window.history.state,'',location.pathname+location.search);
+let dotPair=/^#dot=([a-f0-9-]{36})\.(0x[0-9a-f]{40})\.([a-f0-9]{64})\.([0-9]{13})$/.exec(location.hash);
+if(dotPair||purchaseInvite)window.history.replaceState(window.history.state,'',location.pathname+location.search);
 let aiGeneration=0;
 async function showConnections(refresh=false){
  const root=$('ai-accounts'),generation=++aiGeneration,viewer=user;
@@ -1882,8 +1883,43 @@ async function showConnections(refresh=false){
    root.append(node('strong','Connect '+app+' to Dinn?'),node('p',app+' can see which channels you follow are live, browse public shows and read shared recaps.'),node('p','Read only for 30 days. No wallet access. Disconnect anytime.'),controls);
    return;
   }
-  const {apps,shared}=await request('connections');
+  const {apps,shared,budget}=await request('connections');
   if(!current())return;
+  if(dotPair&&!apps.includes('ChatGPT')){
+   root.replaceChildren(node('strong','Connect ChatGPT first'),node('p','Link your Dinn account, then return to your wallet request.'),
+    button('Connections',()=>{dotPair=null;void showConnections()}));
+   return;
+  }
+  if(dotPair&&apps.includes('ChatGPT')){
+   const [,episode,payer,pair,until]=dotPair;
+   const deadline=Number(until);
+   if(deadline<=Date.now()){dotPair=null;return fail(Error('expired'))}
+   const controls=node('div','','ai-row');
+   const finish=()=>{dotPair=null;delete root.dataset.reviewing;root.dataset.apps='';void showConnections()};
+   controls.append(button('Cancel',finish,'ai-secondary'),button('Review purchase',async()=>{
+    for(const b of controls.children)b.disabled=true;
+    try{
+     const staged=await request('dot-prepare',{episode,payer,pair,deadline});
+     const info=await request('connections');
+     if(!current())return;
+     const item=[info.budget,...(info.budget?.others||[])].find(b=>b?.order===staged.order);
+     if(!item||item.payer!==payer||item.episode!==episode||item.readOnly)throw Error();
+     dotPair=null;root.dataset.reviewing='1';
+     const replay=node('a',item.title);replay.href='/live/shows/'+episode;replay.target='_blank';replay.rel='noopener';
+     const approve=button('Allow 0.50 USDC',async()=>{
+      approve.disabled=true;
+      try{
+       await request('dot-budget',{order:item.order,allow:true});
+       if(current())root.replaceChildren(node('strong','Purchase authorized'),node('p','Keep your wallet connected. Ask ChatGPT to buy these highlights before '+new Date(item.expires).toLocaleTimeString()+'. No payment yet.'),button('Manage access',finish,'ai-secondary'));
+      }catch(e){fail(e)}
+     });
+     controls.replaceChildren(button('Cancel',finish,'ai-secondary'),approve);
+     root.replaceChildren(node('strong','Replay highlights'),replay,node('p','Let ChatGPT spend 0.50 USDC once on Base from '+payer.slice(0,6)+'...'+payer.slice(-4)+' by '+new Date(item.expires).toLocaleTimeString()+'. It can read the purchased highlights.'),controls);
+    }catch(e){dotPair=null;fail(e)}
+   }));
+   root.replaceChildren(node('strong','Connect your agent wallet'),node('p','Only continue if you started this request for '+payer.slice(0,6)+'...'+payer.slice(-4)+' on this device. Reviewing costs nothing.'),controls);
+   return;
+  }
   if(purchaseInvite&&apps.includes('ChatGPT')&&!shared){
    $('ai-advanced').hidden=true;
    const controls=node('div','','ai-row');
@@ -1899,7 +1935,7 @@ async function showConnections(refresh=false){
    root.replaceChildren(node('strong','How AI Agents Can Pay Human Creators'),node('p','Share this Shy Explains analysis with your connected ChatGPT account. ChatGPT can read it until you stop sharing or access expires. No charge or wallet access.'),controls);
    return;
   }
-  const status=JSON.stringify([shared,...[...apps].sort()]);
+  const status=JSON.stringify([shared,budget,...[...apps].sort()]);
   if(refresh===true&&root.dataset.apps===status&&root.children.length)return;
   root.dataset.apps=status;
   root.replaceChildren();
@@ -1928,6 +1964,28 @@ async function showConnections(refresh=false){
      try{await request('disconnect',{app});await showConnections()}catch(e){fail(e)}
     },'ai-secondary');
     guide.append(node('strong',app+' is connected'));
+    if(budget&&app==='ChatGPT'){
+     const available=[budget,...(budget.others||[])];
+     const choices=node('select');
+     choices.setAttribute('aria-label','Episode purchase');
+     const controls=node('div','','ai-purchase');
+     const renderPurchase=()=>{
+      const item=available[Number(choices.value)||0];
+      const toggle=button(item.enabled?'Turn off access':item.readOnly?'Share receipt':'Allow one purchase',async()=>{
+       toggle.disabled=true;
+       try{await request('dot-budget',{allow:!item.enabled,order:item.order});await showConnections()}
+       catch(e){fail(e)}
+      },'ai-secondary');
+      const until=new Date(item.enabled?item.until:item.expires).toLocaleTimeString();
+      controls.replaceChildren(node('p',item.enabled?'Access ends at '+until+'. Turning it off stops new requests.':
+       item.readOnly?'Let ChatGPT check this purchase and read verified highlights for 15 minutes. No new payment.':
+       'Allow ChatGPT to spend 0.50 USDC once on Base from '+item.payer.slice(0,6)+'...'+item.payer.slice(-4)+' for these highlights by '+until+'.'),toggle);
+     };
+     available.forEach((item,i)=>choices.add(new Option(item.title,String(i))));
+     choices.onchange=renderPurchase;
+     guide.append(available.length>1?choices:node('strong',budget.title),controls);
+     renderPurchase();
+    }
     if(shared&&app==='ChatGPT'){
      const stop=button('Stop sharing',async()=>{
       stop.disabled=true;
@@ -1956,7 +2014,7 @@ async function showConnections(refresh=false){
   }
  }catch(e){fail(e)}
 }
-window.addEventListener('focus',()=>{if(!aiRequest&&!$('agent-access-view').hidden&&$('ai-accounts').querySelector('button:not(:disabled)')&&!$('ai-accounts').querySelector('button:disabled'))void showConnections(true)});
+window.addEventListener('focus',()=>{if(!aiRequest&&!$('ai-accounts').dataset.reviewing&&!$('agent-access-view').hidden&&$('ai-accounts').querySelector('button:not(:disabled)')&&!$('ai-accounts').querySelector('button:disabled'))void showConnections(true)});
 
 function renderAgentAccess(manifest,checking=false){
  const connector=$('live-connector');
@@ -2101,7 +2159,7 @@ let launchesOwner=user;window.addEventListener('launchflow:auth',event=>{const d
 
 let restoredPageOwner=null;
 window.addEventListener('launchflow:auth',()=>{
- if(!user){aiGeneration++;$('ai-accounts').replaceChildren();if(!$('live-view').guestSignIn)showLive(false);restoredPageOwner=null;return;}
+ if(!user){aiGeneration++;delete $('ai-accounts').dataset.reviewing;$('ai-accounts').replaceChildren();if(!$('live-view').guestSignIn)showLive(false);restoredPageOwner=null;return;}
  if(restoredPageOwner===user)return;
  const destination=$('live-view').afterGuestLogin;
  delete $('live-view').afterGuestLogin;

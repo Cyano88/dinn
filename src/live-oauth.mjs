@@ -32,7 +32,7 @@ function params(p){
  return result;
 }
 
-export function liveOAuth({site,verifyViewer,purchases,now=Date.now,database=async()=> (await import('./community.mjs')).pilotDatabase()}){
+export function liveOAuth({site,verifyViewer,purchases,permission,now=Date.now,database=async()=> (await import('./community.mjs')).pilotDatabase()}){
  const resource=site+'/live/mcp/account',base=site+'/live/oauth/';
  const metadata='/.well-known/oauth-protected-resource/live/mcp/account';
  let ready;
@@ -137,10 +137,22 @@ export function liveOAuth({site,verifyViewer,purchases,now=Date.now,database=asy
    await query('DELETE FROM dinn_ai_grants WHERE owner=$1 AND app=$2',[owner,p.app]);
    return send(200,{});
   }
+  if(permission&&['dot-prepare','dot-budget'].includes(action)){
+   const [grant]=await query("SELECT access FROM dinn_ai_grants WHERE owner=$1 AND app='ChatGPT' AND until_at>$2 AND expires>$2",[owner,t]);
+   try{
+    if(action==='dot-prepare')return send(200,await permission.prepare(owner,grant?.access,p));
+    await permission.decide(owner,grant?.access,p.order,p.allow);return send(200,{ok:true})}
+   catch{return fail('unavailable',409)}
+  }
   if(action==='connections'){
    await query('DELETE FROM dinn_ai_grants WHERE owner=$1 AND expires<=$2',[owner,t]);
    const rows=await query('SELECT app,purchase_order FROM dinn_ai_grants WHERE owner=$1 AND expires>$2',[owner,t]);
-   return send(200,{apps:rows.map(r=>r.app),shared:rows.some(r=>r.app==='ChatGPT'&&r.purchase_order)});
+   let budget;
+   if(permission){
+    const [grant]=await query("SELECT access FROM dinn_ai_grants WHERE owner=$1 AND app='ChatGPT' AND until_at>$2 AND expires>$2",[owner,t]);
+    budget=await permission.details(owner,grant?.access);
+   }
+   return send(200,{budget,apps:rows.map(r=>r.app),shared:rows.some(r=>r.app==='ChatGPT'&&r.purchase_order)});
   }
   if(typeof p.id!=='string'||p.id.length!==43)return fail();
   if(action==='review'){

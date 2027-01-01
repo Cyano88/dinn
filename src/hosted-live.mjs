@@ -1,3 +1,4 @@
+
 import {captionService} from './live-captions.mjs';
 import {purchaseConnector} from './purchase-connector.mjs';
 import {checkout,scoped} from './episode-checkout.mjs';
@@ -78,11 +79,21 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
  let pilot;
  const purchases=single?purchaseConnector({database:async()=>(await import('./community.mjs')).pilotDatabase(),
   pilot:()=>pilot,watchable:reviewer.watchable,now}):null;
- const oauth=liveOAuth({site,verifyViewer,now,purchases});
- if(reviewEpisode(reviewEnv))void reviewer.start().then(async()=>{
-  if(!single)return;
+ const mode=env.DINN_DOT_MODE;
+ const catalog=['review','enabled','recovery'].includes(mode);
+ let marketplace;
+ const permission=mode==='enabled'?{
+  prepare:(...args)=>marketplace.orders.prepare(...args),
+  decide:(...args)=>marketplace.orders.decide(...args),
+  details:(...args)=>marketplace?.orders?.details(...args)
+ }:null;
+ const oauth=liveOAuth({site,verifyViewer,now,purchases,permission});
+ if(catalog||reviewEpisode(reviewEnv))void reviewer.start().then(async()=>{
+  if(!single&&!catalog)return;
   const {startBasePilot}=await import('./ai-sale-runtime.mjs');
-  pilot=await startBasePilot({env,site,shows,watchable:reviewer.watchable,now});
+  if(catalog&&mode!=='review')marketplace=await startBasePilot({env,site,shows,watchable:reviewer.watchable,now,catalog:true,
+   excluded:single?[env.DINN_AI_SALES_EPISODE]:[]});
+  if(single)pilot=await startBasePilot({env,site,shows,watchable:reviewer.watchable,now});
  }).catch(()=>console.error('Episode review initialization failed'));
  const videos=sceneVideos({env,request,now});
  const listingAllowed=async owner=>canPublishWithoutX(owner)||Boolean(await profileFor(owner));
@@ -107,11 +118,29 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
   }
   const path=req.url.split('?')[0];
   if(path==='/live/paid/connect'&&purchases)return purchases.manage(req,res);
+  if(path==='/live/paid/pair'&&marketplace?.orders){
+   if(req.method!=='POST'||req.headers.origin)return reject(403);
+   try{
+    const token=req.headers.authorization?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
+    const order=await marketplace.orders.paired(token);
+    res.writeHead(order?200:202,{'Content-Type':'application/json'});
+    return res.end(JSON.stringify(order||{state:'waiting'}));
+   }catch{return reject(403)}
+  }
+  const orderRoute=path.match(/^\/live\/paid\/episodes\/([0-9a-f-]{36})(\/listen|\/status)?$/);
+  if(marketplace?.orders&&orderRoute&&orderRoute[1]!==pilot?.agent?.order){
+   try{
+    if(await marketplace.orders.route(req,res,orderRoute[1],orderRoute[2]))return;
+    return reject(404);
+   }catch{if(!res.headersSent)return reject(403);return res.end()}
+  }
   if(path.startsWith('/live/paid/episodes/'))return checkout(req,res,pilot,reviewer.watchable);
   if(path.startsWith('/live/oauth/')||path.startsWith('/.well-known/')||path==='/live/mcp/account'){
    return oauth(req,res,path,async (viewer,app,access,sharedOrder)=>{
     const {serveDiscovery}=await import('./live-mcp.mjs');
     return serveDiscovery(req,res,site,rooms,{shows,replays:twitch.replays,viewer,
+     dot:app==='ChatGPT'&&marketplace?.orders?
+      (name,args)=>marketplace.orders.call(viewer,access,name,args):undefined,
      sharedEpisode:app==='ChatGPT'&&sharedOrder&&sharedOrder===pilot?.agent?.order?pilot.agent.episode:undefined,
      readPurchase:app==='ChatGPT'&&purchases?()=>purchases.read(viewer,access):undefined});
    });
@@ -191,7 +220,7 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
    res.writeHead(204);return res.end();
   }
   if(!guest&&local==='/studio/ai-sales'){
-   if(!post||!reviewEpisode(reviewEnv))return reject(404);
+   if(!post||(!catalog&&!reviewEpisode(reviewEnv)))return reject(404);
    res.setHeader('Cache-Control','no-store');
    try{
     if(!req.headers['content-type']?.startsWith('application/json'))return reject(415);
@@ -202,11 +231,14 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
      chunks.push(Buffer.from(part));
     }
     const input=JSON.parse(Buffer.concat(chunks).toString());
-    if(single&&input.action==='authorize')return reject(403);
+    const readingReview=catalog&&(!single||input.episode!==env.DINN_AI_SALES_EPISODE);
+    if(single&&!readingReview&&input.action==='authorize')return reject(403);
+    if(readingReview&&mode==='recovery'&&input.action==='authorize')return reject(403);
     const session=sessions.get(cookie);
     const result=await reviewer.review(session.owner,input);
     if(session!==sessions.get(cookie)||session.until<=now())return reject(403);
-    if(single)result.pilot=true;
+    if(single&&!readingReview)result.pilot=true;
+    if(readingReview)result.readingMode=mode==='enabled'&&!marketplace?.orders?'review':mode;
     res.writeHead(200,{'Content-Type':'application/json'});
     return res.end(JSON.stringify(result));
    }catch{return reject(409)}
@@ -295,7 +327,7 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
     for(const show of list)for(const ep of show.episodes||[]){
      ep.watch=rooms.liveEvent(ep.id);ep.live=!!ep.watch;
      if(catalogue)ep.active=rooms.activeEvent(ep.id);
-     if(catalogue&&ep.id===reviewEpisode(reviewEnv)&&ep.listed&&!ep.active)ep.analysisReview=true;
+     if(catalogue&&(ep.id===reviewEpisode(reviewEnv)||catalog)&&ep.listed&&!ep.active)ep.analysisReview=true;
     }
     const identity=await db.channel?.(owner);
     const channel=identity?{id:identity.id,name:identity.name,category:identity.category,pair:identity.pair,token:identity.token,earnings:!!identity.viewer_vault,description:identity.description}:null;
@@ -453,7 +485,7 @@ export function liveRouter({loyalty,funding,gifting=channelGifts(),scanner,sugge
 let active,scanner;
 export function useScanner(service){
  scanner=service;
- if(process.env.DINN_HOSTED_LIVE==='1'&&scoped(process.env))active??=liveRouter({scanner});
+ if(process.env.DINN_HOSTED_LIVE==='1'&&(scoped(process.env)||['enabled','recovery'].includes(process.env.DINN_DOT_MODE)))active??=liveRouter({scanner});
 }
 export const activeEvent=id=>active?.activeEvent(id)===true;
 export const liveEvent=id=>active?.liveEvent(id)||null;

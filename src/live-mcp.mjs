@@ -1,3 +1,4 @@
+import {dotTools} from './dot-checkout.mjs';
 import {purchaseTool} from './purchase-connector.mjs';
 import {Server} from '@modelcontextprotocol/sdk/server/index.js';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -79,8 +80,15 @@ export async function serveDiscovery(req,res,site,rooms,source){
  const server=new Server({name:'dinn-live',version:'1.0.0'},{capabilities:{tools:{}}});
  const tools=source.viewer?[tool,upcoming,recap,following]:[tool,upcoming,recap];
  if(source.viewer&&source.readPurchase)tools.push(purchaseTool);
+ if(source.viewer&&source.dot)tools.push(...dotTools);
  server.setRequestHandler(ListToolsRequestSchema,()=>({tools}));
  server.setRequestHandler(CallToolRequestSchema,async({params})=>{
+  if(source.viewer&&source.dot&&dotTools.some(t=>t.name===params.name)){
+   try{
+    const result=await source.dot(params.name,params.arguments);
+    return {content:[{type:'text',text:JSON.stringify(result)}],structuredContent:result};
+   }catch{return {isError:true,content:[{type:'text',text:'Purchase unavailable or unconfirmed. Check the existing order before trying again.'}]}}
+  }
   if(params.name===purchaseTool.name&&source.viewer&&source.readPurchase){
    if(Object.keys(params.arguments??{}).length)throw new McpError(ErrorCode.InvalidParams,'This tool accepts no arguments');
    try{

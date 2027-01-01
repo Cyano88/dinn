@@ -6,7 +6,7 @@ import {saleLedger} from './ai-sale-ledger.mjs';
 
 // Run one worker per configured network. Leases and retry limits survive restarts.
 // relay is an optional, restricted gas payer. Never replay a buyer authorization.
-export function saleRecovery({db,client,chainId,config,relay,canDistribute,orderId=null,limit=8}){
+export function saleRecovery({db,client,chainId,config,relay,canDistribute,orderId=null,catalog=false,limit=8}){
  assert([196,8453].includes(chainId)&&Number.isInteger(limit)&&limit>0&&limit<=25);
  if(relay)assert.equal(typeof canDistribute,"function");
  const ledger=saleLedger(db,n=>{assert.equal(n,chainId);return client});
@@ -68,7 +68,7 @@ export function saleRecovery({db,client,chainId,config,relay,canDistribute,order
  }
  async function tick(){
   const {rows}=await db.query(`WITH due AS (
-   SELECT id FROM dinn_ai_sales WHERE chain_id=$1 AND ($4::uuid IS NULL OR id=$4) AND reserved_nonce IS NOT NULL
+   SELECT id FROM dinn_ai_sales WHERE chain_id=$1 AND ($4::uuid IS NULL OR id=$4) ${catalog?'AND EXISTS(SELECT 1 FROM dinn_dot_orders d WHERE d.id=dinn_ai_sales.id AND d.dispatched IS NOT NULL)':''} AND reserved_nonce IS NOT NULL
     AND expired_at IS NULL AND payout IS NULL AND refund IS NULL
     AND next_check<=now() AND (lease_until IS NULL OR lease_until<=now())
     ORDER BY next_check,id LIMIT $2 FOR UPDATE SKIP LOCKED)

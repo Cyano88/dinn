@@ -113,9 +113,9 @@ test('comparison requires the feature switch, consent and a valid owner. Provide
  t.after(()=>rmSync(dir,{recursive:true,force:true}));
  for(const file of ['config.json','model.bin','tokenizer.json','vocabulary.txt'])writeFileSync(join(dir,file),'');
  let calls=0;
- async function send({enabled=true,consent=true,owner=true,fail=false,pilot='a'}={}){
+ async function send({enabled=true,consent=true,owner=true,fail=false,pilot='a',mode}={}){
   const handle=captionService({env:{DINN_CAPTION_MODEL:dir,DINN_CAPTION_PYTHON:process.execPath,
-    DINN_CAPTION_COMPARE_OWNER_SHA256:pilot&&createHash('sha256').update(pilot).digest('hex'),DINN_CAPTION_COMPARE:enabled?'1':'0',OG_API_KEY:'test'},
+    DINN_DOT_MODE:mode,DINN_CAPTION_COMPARE_OWNER_SHA256:pilot&&createHash('sha256').update(pilot).digest('hex'),DINN_CAPTION_COMPARE:enabled?'1':'0',OG_API_KEY:'test'},
    shows:async()=>({captionOwner:async()=>owner}),
    recognize:async()=>[{start:3,text:'fix the window'}],
    compare:async()=>{calls++;if(fail)throw Error('private failure');return 'face the window'}});
@@ -135,6 +135,7 @@ test('comparison requires the feature switch, consent and a valid owner. Provide
  assert.equal((await send()).data.alternative,'face the window');
  assert.deepEqual((await send({fail:true})).data,{rows:[{start:3,text:'fix the window'}],alternative:null});
  assert.equal(calls,2);
+ assert.equal((await send({mode:'enabled',pilot:'other'})).data.alternative,'face the window');
 });
 
 test('timestamps stay local, alternate words remain separate, revocation covers queued clips',async()=>{

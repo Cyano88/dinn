@@ -132,7 +132,9 @@ test('new categories keep previous show IDs and filter research by topic',async(
  const stories=headlines.map((title,i)=>({title,url:'https://example.org/'+i,source:'Desk',symbol:shows[9+i].stock,publishedAt:new Date().toISOString()}));
  for(let i=0;i<headlines.length;i++)assert.deepEqual(programStories(stories,9+i,{strict:true}).map(a=>a.title),[headlines[i]]);
 });
-test('unknown Studio users and lookalike handles cannot gain pilot access',async()=>{
+test('Studio accepts verified Dinn IDs and rejects handles and unauthenticated requests',async()=>{
  const {studioCreatorId}=await import('../../src/waitlist.mjs');
- for(const who of ['UseVeilDesk','@UseVeilDesk','did:privy:other',null])assert.equal(await studioCreatorId('token',async()=>who),null);
+ for(const who of ['UseVeilDesk','@UseVeilDesk','did:privy:',null])assert.equal(await studioCreatorId('token',async()=>who),null);
+ assert.equal(await studioCreatorId('token',async()=> 'did:privy:other'),'did:privy:other');
+ assert.equal(await studioCreatorId('',async()=> 'did:privy:other'),null);
 });
