@@ -10,6 +10,8 @@ import {prepareDot,pairWallet} from './dot-worker.mjs';
 import {taskBudgets} from './task-wallet.mjs';
 
 test('free recap copies never qualify as additional highlights',()=>{
+ const intro="[00:00:17] Hey everyone, welcome to Shy Explains.\n[00:00:20] Today I'm sharing how I remember what I read.\n[00:00:35] I always use a yellow notebook and review my notes every Sunday morning.";
+ assert.equal(addsDetail(intro,'I always use a yellow notebook and review my notes every Sunday morning.'),false);
  const excerpt='[00:00:12] Close the book and recall three facts.';
  assert.throws(()=>paidText(excerpt,excerpt));
  assert.throws(()=>paidText(excerpt,excerpt,excerpt));

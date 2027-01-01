@@ -103,7 +103,11 @@ export function addsDetail(analysis,recap){
  const words=s=>s.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
  const free=new Set(words(recap));
  const excerpts=analysis.split('\n').filter(line=>/^\[\d{2}:/.test(line)).map(line=>line.slice(10));
- return excerpts.some(line=>new Set(words(line).filter(w=>!free.has(w))).size>=5);
+ return excerpts.some(line=>{
+  const text=line.trim();
+  if(/^(?:(?:hi|hello|hey|welcome|thanks?|today|happy new year)\b|(?:i.m|we.re) (?:going to|sharing|talking about)\b)/i.test(text)&&words(text).length<14)return false;
+  return new Set(words(text).filter(w=>w.length>=3&&!free.has(w))).size>=5;
+ });
 }
 
 export function paidText(analysis,recap,note=''){

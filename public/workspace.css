@@ -2073,3 +2073,11 @@ dialog>.grip-bar{display:none}
 #ai-accounts .ai-purchase{display:grid;gap:12px;min-width:0}
 #ai-accounts select{width:100%;max-width:100%;min-width:0;font:inherit;color:inherit;padding:8px;border:1px solid #d5ddd6;border-radius:10px;background:white}
 #ai-accounts .ai-guide{min-width:0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+
+.recap-editor .highlight-review:not(:empty){display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:12px 0 0;text-align:left}
+.recap-editor .highlight-review small{display:block;font-size:13px;line-height:1.5;color:#455c4e}
+.recap-editor .highlight-review .speech-confirm{margin:0}
+.recap-editor .highlight-review input[type=file]{max-width:100%;font-size:14px}
+.recap-editor .highlight-review textarea[readonly]{max-height:23dvh;line-height:1.45}
+.recap-editor .highlight-review button{min-height:44px}
+.recap-editor:has(.highlight-review) .sheet-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}

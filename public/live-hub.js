@@ -404,8 +404,8 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
       dialog.setAttribute('aria-label','Review episode analysis');
       const note=el('p','','Checking approval...');
       note.setAttribute('role','status');
-      const close=el('button','','Cancel'),submit=el('button','','Approve analysis');
-      const controls=el('footer','sheet-actions'),form=el('div','');
+      const close=el('button','','Cancel'),submit=el('button','','Approve sale');
+      const controls=el('footer','sheet-actions'),form=el('div','highlight-review');
       controls.append(close,submit);submit.hidden=true;
       dialog.append(el('h2','','AI earnings'),el('strong','',e.title),form,note,controls);
       dialog.onclose=()=>{dialog.remove();menu?.querySelector('summary')?.focus({preventScroll:true})};
@@ -473,16 +473,22 @@ export function mountLive(root,routeTo,requestCommunity,getOwner,onResearch,onCh
            note.textContent='Private preview. Your existing purchase stays unchanged.';return;
           }
           check.type='checkbox';
-          consent.append(check,' I verified these moments against the replay. They add detail beyond the free recap and I have permission to sell them.');
+          consent.append(check,' I verified the excerpts and have permission to sell these highlights.');
           creatorNote=el('textarea','');
-          creatorNote.placeholder='Share an example or a practical tip beyond your free recap.';
+          consent.className='speech-confirm';
+          creatorNote.placeholder='Add a new tip or example (30 characters minimum).';
           creatorNote.rows=3;creatorNote.maxLength=1200;
           creatorNote.setAttribute('aria-label','Creator note');
-          const validate=()=>{submit.disabled=!check.checked||((data.noteRequired||creatorNote.value.trim())&&creatorNote.value.trim().length<30)};
+          const validate=()=>{const text=creatorNote.value.trim();submit.disabled=!check.checked||((data.noteRequired||!!text)&&text.length<30)};
           check.onchange=validate;
           creatorNote.oninput=()=>{check.checked=false;validate()};
-          form.replaceChildren(input,el('strong','',data.noteRequired?'Add a creator note':'Creator note (optional)'),el('small','',data.noteRequired?'These excerpts are already free. Add a new tip in at least 30 characters.':'Your note appears separately from the recording.'),creatorNote,consent,el('small','','Each buyer pays 0.50 USDC on Base. You earn 0.35 and Dinn receives 0.15. Buyers can keep a copy. Approval lasts 7 days. Sales close 24 hours before expiry.'));
-          note.textContent='Review within 10 minutes.';
+          const extra=el('details','recap-source');
+          extra.open=data.noteRequired;
+          extra.append(el('summary','',data.noteRequired?'Already in the free recap':'Add a creator note'),
+           el('small','',data.noteRequired?'Keep this replay free or add a new tip to offer paid highlights.':'Shown separately from the recording.'),creatorNote);
+          form.replaceChildren(input,extra,consent,el('small','','0.50 USDC per sale on Base. You earn 0.35. Dinn receives 0.15. Buyers can save a copy.'));
+          note.textContent='Approval lasts 7 days. Sales close 24 hours before expiry.';
+          if(data.noteRequired)close.textContent='Keep free';
           submit.disabled=true;submit.hidden=false;
          }catch{
           if(!current())return;
